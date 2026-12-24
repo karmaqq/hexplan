@@ -45,7 +45,7 @@ export const CONFIG = {
   },
   player: {
     radius: 0.34,
-    height: 1.72,
+    height: 1.84,
     speed: 4.4,
     sprintMultiplier: 1.75,
     crouchMultiplier: 0.5,
@@ -129,7 +129,8 @@ export type AppConfig = typeof CONFIG;
 
 /* ═════════ rooms ═════════ */
 
-export type EdgeMode = 'closed' | 'two-way' | 'one-way' | 'locked' | 'drift';
+/** closed: duvar · two-way/one-way/drift: açık geçit · panel: E ile kayan kapı · laser: zamanlı lazer geçidi · locked: kilit */
+export type EdgeMode = 'closed' | 'two-way' | 'one-way' | 'locked' | 'drift' | 'panel' | 'laser';
 
 export type RoomDef = {
   id: number;
@@ -237,35 +238,35 @@ export function getNeighbors(id: number, coords: Axial[], index: Map<string, num
 }
 
 export function edgeAllowsPass(mode: EdgeMode): boolean {
-  return mode === 'two-way' || mode === 'one-way' || mode === 'drift';
+  return mode === 'two-way' || mode === 'one-way' || mode === 'drift' || mode === 'panel' || mode === 'laser';
 }
 
 const EDGE_KEY = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 const EDGE_TABLE: Record<string, EdgeMode> = {
   '0-1': 'two-way', '0-2': 'two-way', '0-3': 'two-way', '0-4': 'two-way', '0-5': 'two-way', '0-6': 'drift',
-  '1-2': 'two-way', '1-6': 'two-way', '1-7': 'two-way', '1-8': 'two-way', '1-18': 'two-way',
-  '2-3': 'two-way', '2-8': 'two-way', '2-9': 'closed', '2-10': 'two-way',
+  '1-2': 'two-way', '1-6': 'two-way', '1-7': 'two-way', '1-8': 'panel', '1-18': 'two-way',
+  '2-3': 'two-way', '2-8': 'panel', '2-9': 'closed', '2-10': 'laser',
   '3-4': 'two-way', '3-10': 'two-way', '3-11': 'two-way', '3-12': 'two-way',
   '4-5': 'two-way', '4-12': 'closed', '4-13': 'two-way', '4-14': 'two-way',
-  '5-6': 'two-way', '5-14': 'two-way', '5-15': 'two-way', '5-16': 'two-way',
+  '5-6': 'two-way', '5-14': 'panel', '5-15': 'two-way', '5-16': 'two-way',
   '6-16': 'two-way', '6-17': 'two-way', '6-18': 'two-way',
   '7-8': 'closed', '7-18': 'two-way', '7-19': 'two-way', '7-20': 'one-way', '7-36': 'closed',
   '8-9': 'closed', '8-20': 'closed', '8-21': 'two-way',
   '9-10': 'two-way', '9-21': 'closed', '9-22': 'two-way', '9-23': 'two-way',
-  '10-11': 'two-way', '10-23': 'closed', '10-24': 'two-way',
+  '10-11': 'two-way', '10-23': 'closed', '10-24': 'laser',
   '11-12': 'two-way', '11-24': 'closed', '11-25': 'closed', '11-26': 'one-way',
-  '12-13': 'closed', '12-26': 'closed', '12-27': 'two-way',
+  '12-13': 'closed', '12-26': 'closed', '12-27': 'panel',
   '13-14': 'two-way', '13-27': 'closed', '13-28': 'closed', '13-29': 'two-way',
   '14-15': 'closed', '14-29': 'closed', '14-30': 'closed',
   '15-16': 'two-way', '15-30': 'closed', '15-31': 'closed', '15-32': 'closed',
   '16-17': 'closed', '16-32': 'closed', '16-33': 'closed',
   '17-18': 'two-way', '17-33': 'closed', '17-34': 'closed', '17-35': 'two-way',
-  '18-35': 'drift', '18-36': 'two-way',
+  '18-35': 'drift', '18-36': 'panel',
   '19-20': 'closed', '19-36': 'two-way',
   '20-21': 'closed',
   '21-22': 'two-way',
-  '22-23': 'two-way',
+  '22-23': 'laser',
   '23-24': 'two-way',
   '24-25': 'two-way',
   '25-26': 'closed',
@@ -276,7 +277,7 @@ const EDGE_TABLE: Record<string, EdgeMode> = {
   '30-31': 'two-way',
   '31-32': 'two-way',
   '32-33': 'two-way',
-  '33-34': 'two-way',
+  '33-34': 'laser',
   '34-35': 'drift',
   '35-36': 'two-way',
 };

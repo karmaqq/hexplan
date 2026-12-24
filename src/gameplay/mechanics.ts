@@ -1,9 +1,9 @@
-import * as THREE from 'three';
-import { CONFIG, type WorldState } from '../core/world';
-import { type PlayerController } from '../player/PlayerController';
-import { type ItemSystem, type ItemId } from '../player/items';
-import { type Box } from '../rooms/registry';
-import { game, visit } from '../core/GameState';
+import * as THREE from "three";
+import { CONFIG, type WorldState } from "../core/world";
+import { type PlayerController } from "../player/PlayerController";
+import { type ItemSystem, type ItemId } from "../player/items";
+import { type Box } from "../rooms/registry";
+import { game, visit } from "../core/GameState";
 
 /* ═════════ LockSystem ═════════ */
 
@@ -62,10 +62,15 @@ export class LockSystem {
       const group = this.createBarrier(lock.kind);
       scene.add(group);
       const extra = lock.kind === "raft" ? this.createMoat(scene) : {};
-      return { ...lock, group, open: game.openLocks.includes(`${lock.a}-${lock.b}`), ...extra };
+      return {
+        ...lock,
+        group,
+        open: game.openLocks.includes(`${lock.a}-${lock.b}`),
+        ...extra,
+      };
     });
     window.addEventListener("keydown", (e) => {
-      if ((e.target as HTMLInputElement).type === 'text') return;
+      if ((e.target as HTMLInputElement).type === "text") return;
       if (e.code === "KeyE" && !e.repeat) this.tryOpen();
     });
   }
@@ -156,7 +161,10 @@ export class LockSystem {
     // Mühür kalır, diğerleri harcanır. Sigorta iki ışını birden kapatır.
     if (need && need !== "seal") this.items.consume(need);
     for (const d of this.doors) {
-      if (!d.open && (d === door || (door.kind === "laser" && d.kind === "laser"))) {
+      if (
+        !d.open &&
+        (d === door || (door.kind === "laser" && d.kind === "laser"))
+      ) {
         d.open = true;
         game.openLocks.push(`${d.a}-${d.b}`);
       }
@@ -257,7 +265,7 @@ export class CodeLock {
     });
     scene.add(this.group);
     window.addEventListener("keydown", (e) => {
-      if ((e.target as HTMLInputElement).type === 'text') return;
+      if ((e.target as HTMLInputElement).type === "text") return;
       if (e.code !== "KeyE" || e.repeat || game.codeSolved) return;
       const p = player.group.position;
       const dist = this.digits.map((_, k) =>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Gesture } from '../player/character';
 import { type RoomState, type RoomFocusSpec } from '../core/world';
 import { buildRoom01Uv } from './room01UvCode';
 import { buildRoom02Sound } from './room02Sound';
@@ -44,6 +45,10 @@ export type RoomPlayerState = {
   die?: () => void;
   /** Bulmaca geri bildirim sesi */
   cue: (name: 'step' | 'fail' | 'solve', rate?: number) => void;
+  /** Karaktere jest yaptırır (ör. kapıyı iterken 'push') */
+  act: (name: Gesture) => void;
+  /** Kapı kayması gibi mekanik sesler */
+  mechanical: (name: 'doorOpen' | 'doorClose') => void;
 };
 
 export type Box = {
@@ -53,6 +58,10 @@ export type Box = {
   d: number;
   y0: number;
   y1: number;
+  /** Tırmanılamaz ve tutunulamaz (kapı paneli gibi) */
+  noClimb?: boolean;
+  /** Y ekseni etrafında dönüş (kenar hizalı kapı ve lento için) */
+  rot?: number;
 };
 
 export type RoomThemeResult = {

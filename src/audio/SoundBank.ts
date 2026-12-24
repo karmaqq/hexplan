@@ -61,8 +61,10 @@ class Layer {
     for (const v of this.data) max = Math.max(max, Math.abs(v));
     const scale = max > 0 ? peak / max : 0;
     const fade = Math.min(this.data.length, Math.floor(this.rate * 0.012));
+    // 3 ms giriş yumuşatması: tampon ilk örnekte sıfırdan açılır, tık ve patlama olmaz
+    const fadeIn = Math.max(1, Math.floor(this.rate * 0.003));
     for (let i = 0; i < this.data.length; i++) {
-      this.data[i] *= scale * Math.min(1, (this.data.length - 1 - i) / fade);
+      this.data[i] *= scale * Math.min(1, i / fadeIn, (this.data.length - 1 - i) / fade);
     }
     return this.data;
   }
@@ -110,12 +112,13 @@ export const RECIPES = {
     l.mode(0, rand(150, 175), 0.035, 1, 0.3).mode(0, rand(290, 340), 0.022, 0.45).noise(0, 0.003, 0.012, 'lowpass', 900, 0.8);
   }),
   // Önce topuk, hemen ardından daha hafif parmak ucu
-  stepGrit: recipe(8, 0.16, 0.22, (l) => {
-    l.noise(0, 0.004, rand(0.009, 0.015), 'bandpass', rand(800, 1300), 1)
-      .noise(rand(0.04, 0.065), 0.008, rand(0.012, 0.02), 'bandpass', rand(1100, 1800), 0.45);
+  stepGrit: recipe(8, 0.16, 0.13, (l) => {
+    // Yumuşak taban dokusu: düşük bantta, hafif
+    l.noise(0, 0.006, rand(0.012, 0.02), 'bandpass', rand(520, 780), 1)
+      .noise(rand(0.04, 0.065), 0.01, rand(0.015, 0.024), 'bandpass', rand(700, 1000), 0.35);
   }),
-  cloth: recipe(4, 0.26, 0.25, (l) => {
-    l.noise(0, rand(0.06, 0.1), 0.045, 'bandpass', rand(700, 1100), 1, 0.6);
+  cloth: recipe(4, 0.3, 0.2, (l) => {
+    l.noise(0, rand(0.08, 0.12), 0.05, 'bandpass', rand(420, 640), 1, 0.6);
   }),
   jump: recipe(3, 0.3, 0.55, (l) => {
     l.mode(0, rand(70, 80), 0.035, 0.8, 0.4)
@@ -161,10 +164,10 @@ export const RECIPES = {
   wall: recipe(3, 0.28, 0.55, (l) => {
     l.mode(0, rand(75, 90), 0.045, 1, 0.3).noise(0, 0.004, 0.025, 'lowpass', 600, 1.6).noise(0.01, 0.03, 0.04, 'bandpass', 900, 0.35);
   }),
-  skid: recipe(3, 0.3, 0.3, (l) => {
+  skid: recipe(3, 0.3, 0.2, (l) => {
     // Kısa, düzensiz taneler gerçek sürtünme hissi verir
     for (let i = 0; i < 9; i++) {
-      l.noise(i * 0.022, 0.012, 0.018, 'bandpass', 1700 - i * 90 + rand(-150, 150), (1 - i / 11) * rand(0.6, 1), 1.2);
+      l.noise(i * 0.022, 0.014, 0.02, 'bandpass', 1100 - i * 60 + rand(-100, 100), (1 - i / 11) * rand(0.5, 0.8), 1.2);
     }
   }),
   roomShift: recipe(2, 0.9, 0.3, (l) => {
@@ -191,6 +194,58 @@ export const RECIPES = {
   }),
   ui: recipe(1, 0.08, 0.25, (l) => {
     l.mode(0, 900, 0.008, 1).noise(0, 0.001, 0.004, 'bandpass', 2000, 0.4);
+  }),
+  /* Tırmanma ve asılma: el, kumaş, nefes, ayağın tepeye basışı */
+  vault: recipe(4, 0.4, 0.5, (l) => {
+    // Eller kenara basar, gövde yukarı itilir: sürtünme ve kısa bir gıcırtı
+    l.noise(0, 0.03, 0.12, 'bandpass', rand(900, 1300), 0.9, 1.2)
+      .noise(0.06, 0.04, 0.14, 'bandpass', rand(500, 700), 0.6)
+      .mode(0.1, rand(150, 180), 0.05, 0.25, 0.2);
+  }),
+  vaultEnd: recipe(3, 0.35, 0.6, (l) => {
+    // Ayaklar üst yüzeye iner: kısa gövde tınısı ve kumaş
+    l.mode(0, rand(95, 115), 0.04, 0.9, 0.3)
+      .noise(0, 0.003, 0.03, 'lowpass', 700, 1.2)
+      .noise(0.02, 0.02, 0.05, 'bandpass', rand(600, 800), 0.4);
+  }),
+  hang: recipe(4, 0.3, 0.45, (l) => {
+    // Eldiven kenara tutunur: tok bir tık
+    l.noise(0, 0.001, 0.012, 'bandpass', rand(1800, 2400), 1, 1.5)
+      .mode(0.002, rand(900, 1200), 0.02, 0.22)
+      .noise(0.01, 0.01, 0.05, 'lowpass', 400, 0.8);
+  }),
+  pullUp: recipe(3, 0.5, 0.5, (l) => {
+    // Çekilerek çıkış: efor nefesi ve gövdenin üste oturması
+    l.noise(0, 0.07, 0.12, 'bandpass', rand(600, 800), 0.7, 1.1)
+      .noise(0.1, 0.04, 0.1, 'bandpass', rand(900, 1100), 0.5, 1.3)
+      .mode(0.14, rand(110, 130), 0.06, 0.3, 0.2);
+  }),
+  drop: recipe(3, 0.25, 0.35, (l) => {
+    // Kenardan bırakma: kısa hava sürtünmesi ve yere hafif değiş
+    l.noise(0, 0.004, 0.06, 'bandpass', rand(1200, 1600), 0.5, 1.2)
+      .mode(0.03, rand(120, 140), 0.025, 0.2, 0.2);
+  }),
+  push: recipe(3, 0.5, 0.45, (l) => {
+    // Kapıya yaslanma: düşük sürtünme ve gövdenin gıcırtısı
+    l.noise(0, 0.12, 0.25, 'bandpass', rand(260, 340), 0.9, 1.4)
+      .noise(0.05, 0.1, 0.2, 'bandpass', rand(1400, 1800), 0.12, 2)
+      .mode(0.2, rand(70, 85), 0.05, 0.22);
+  }),
+  /* Kapı mekaniği: kilit tıkları, servo kayması, ağır oturma */
+  doorOpen: recipe(2, 1.0, 0.5, (l) => {
+    l.noise(0, 0.001, 0.004, 'bandpass', rand(2200, 2800), 1, 2)
+      .mode(0, 1600, 0.006, 0.2)
+      .noise(0.12, 0.25, 0.5, 'bandpass', rand(480, 560), 0.5, 3)
+      .noise(0.12, 0.2, 0.55, 'bandpass', rand(900, 1100), 0.12, 4)
+      .noise(0.9, 0.002, 0.03, 'lowpass', 500, 1.2)
+      .mode(0.9, rand(85, 100), 0.05, 0.4, 0.2);
+  }),
+  doorClose: recipe(2, 0.9, 0.55, (l) => {
+    l.noise(0, 0.1, 0.35, 'bandpass', rand(480, 560), 0.45, 3)
+      .noise(0, 0.1, 0.3, 'bandpass', rand(900, 1100), 0.1, 4)
+      .mode(0.7, rand(70, 85), 0.09, 0.8, 0.3)
+      .noise(0.7, 0.003, 0.05, 'lowpass', 450, 1.6)
+      .noise(0.72, 0.002, 0.02, 'bandpass', rand(1300, 1700), 0.5, 1.5);
   }),
 };
 

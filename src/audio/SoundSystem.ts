@@ -76,6 +76,8 @@ export class SoundSystem {
   private readonly bank = new Map<SoundName, AudioBuffer[]>();
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
+  /** Tüm gürültü efektlerinin ortak tamponu (2 sn beyaz gürültü) */
+  private noiseBuffer: AudioBuffer | null = null;
 
   constructor() {
     // Tarayıcılar sesi ancak kullanıcı etkileşiminden sonra açar
@@ -120,7 +122,13 @@ export class SoundSystem {
       CONFIG.audio.enabled ? CONFIG.audio.masterVolume : 0,
       limiter,
     );
-    this.sfx = gain(CONFIG.audio.sfxVolume, this.master);
+    // Yumuşatma: efekt kanalı 6 kHz üstünü süzer; tiz hışırtı ve çatlama azalır
+    const tame = ctx.createBiquadFilter();
+    tame.type = "lowpass";
+    tame.frequency.value = 6000;
+    tame.Q.value = 0.5;
+    tame.connect(this.master);
+    this.sfx = gain(CONFIG.audio.sfxVolume, tame);
     this.ui = gain(CONFIG.audio.uiVolume, this.master);
 
     this.reverb = ctx.createConvolver();
@@ -128,6 +136,12 @@ export class SoundSystem {
     this.reverbSend = gain(0, this.reverb);
     this.sfx.connect(this.reverbSend);
     this.buildImpulse();
+
+    // Gürültü efektleri bu tek tampondan dilimlenir; her vuruşta yeni dizi üretilmez
+    const shared = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const noiseData = shared.getChannelData(0);
+    for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = shared;
 
     const buffer = (data: Float32Array): AudioBuffer => {
       const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
@@ -342,10 +356,16 @@ export class SoundSystem {
   }
 
   /* ─────────────────── Etkileşim Sesleri (kodla üretilir) ─────────────────── */
-  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash"): void {
-    if (!CONFIG.audio.enabled || !this.ready()) return;
+  /** Kısa, tek seferlik efektler. Sinüs ve süzgeçli gürültüden oluşur. */
+  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push"): void {
+    if (!CONFIG.audio.enabled || !this.ready() || !this.noiseBuffer) return;
+    if (name === "push") {
+      this.play("push", { gain: 0.6 });
+      return;
+    }
     const ctx = this.ctx!;
     const now = ctx.currentTime;
+    const shared = this.noiseBuffer;
     const route = (from: AudioNode, gain: number, start: number, time: number): void => {
       const level = ctx.createGain();
       level.gain.setValueAtTime(0.0001, start);
@@ -363,29 +383,58 @@ export class SoundSystem {
       osc.stop(now + delay + time);
     };
     const noise = (a: number, b: number, time: number, gain: number) => {
-      const data = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * time), ctx.sampleRate);
-      const samples = data.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
       const source = ctx.createBufferSource();
-      source.buffer = data;
+      source.buffer = shared;
       const filter = ctx.createBiquadFilter();
       filter.type = "bandpass";
       filter.frequency.setValueAtTime(a, now);
       filter.frequency.exponentialRampToValueAtTime(b, now + time);
       source.connect(filter);
       route(filter, gain, now, time);
-      source.start(now);
+      // Tamponun rastgele bir yerinden başlar: her vuruş farklı kulağa gelir
+      source.start(now, Math.random() * (shared.duration - time), time);
     };
     switch (name) {
-      case "reach": noise(900, 2200, 0.18, 0.25); tone(500, 760, 0.09, 0.12, 0.2); break;
+      case "reach": noise(600, 1400, 0.18, 0.15); tone(500, 760, 0.09, 0.12, 0.2); break;
       case "give": tone(190, 80, 0.16, 0.35, 0.25); noise(700, 400, 0.2, 0.15); break;
-      case "throw": noise(350, 2400, 0.3, 0.4); break;
+      case "throw": noise(300, 1300, 0.3, 0.25); break;
       case "press": tone(1400, 900, 0.05, 0.18, 0.1, "square"); break;
       case "deny": tone(170, 120, 0.14, 0.12, 0, "square"); tone(150, 100, 0.18, 0.12, 0.17, "square"); break;
       case "cheer": tone(523, 523, 0.15, 0.18); tone(659, 659, 0.15, 0.18, 0.12); tone(784, 784, 0.3, 0.18, 0.24); break;
       case "stretch": noise(500, 900, 0.7, 0.07); break;
-      case "splash": noise(1800, 350, 0.45, 0.55); tone(300, 90, 0.2, 0.2); break;
+      case "splash": noise(1000, 300, 0.45, 0.35); tone(300, 90, 0.2, 0.2); break;
     }
+  }
+
+  /* ─────────────────── Tırmanma, Asılma, Mekanik ─────────────────── */
+  /** Kenara tutunma: eldiven tok bir tık verir */
+  hang(): void {
+    this.play("hang", { gain: CONFIG.audio.clothVolume * 1.3 });
+  }
+
+  /** Kenardan bırakma */
+  drop(): void {
+    this.play("drop", { gain: CONFIG.audio.clothVolume });
+  }
+
+  /** Kollarla çekilerek çıkış */
+  pullUp(): void {
+    this.play("pullUp", { gain: 0.6 });
+  }
+
+  /** Zıplamadan tırmanmanın başı: eller kenara basar */
+  vault(): void {
+    this.play("vault", { gain: 0.6 });
+  }
+
+  /** Tepeye çıkış: ayakların üst yüzeye inişi */
+  vaultEnd(): void {
+    this.play("vaultEnd", { gain: CONFIG.audio.landVolume * 0.6 });
+  }
+
+  /** Kapı kayması ve oturması */
+  mechanical(name: "doorOpen" | "doorClose"): void {
+    this.play(name, { gain: CONFIG.audio.bumpVolume * 0.9, steady: true });
   }
 
   /* ─────────────────── Çalma ─────────────────── */

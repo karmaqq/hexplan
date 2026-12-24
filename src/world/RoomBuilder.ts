@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode } from '../core/world';
 import { ROOM_OVERRIDES, type Box, type RoomPlayerState, type RoomThemeResult, type RoomUvState } from '../rooms/registry';
+import { DoorSystem, type Opening } from './doors';
+import { LASER_PERIOD } from '../rooms/doorMath';
 
 export type WallSegment = {
   ax: number;
@@ -49,6 +51,7 @@ export class RoomBuilder {
     NonNullable<RoomThemeResult["update"]>
   > = [];
   private pillars: THREE.Vector2[] = [];
+  private doors: DoorSystem | null = null;
   private gridAngle = 0;
   private radius = 0;
 
@@ -61,6 +64,7 @@ export class RoomBuilder {
     this.clear();
     this.createMaterials();
     this.measureGrid();
+    this.doors = new DoorSystem();
 
     for (const room of this.world.rooms) {
       const group = new THREE.Group();
@@ -82,6 +86,7 @@ export class RoomBuilder {
     for (const fn of this.overrideUpdaters) {
       fn(dt, uv, player);
     }
+    this.doors?.update(dt, player);
   }
 
   private addRoomOverride(room: RoomState): void {
@@ -212,6 +217,8 @@ export class RoomBuilder {
     this.overrideDisposers.length = 0;
     this.overrideObstacles.length = 0;
     this.overrideUpdaters.length = 0;
+    this.doors?.dispose();
+    this.doors = null;
     this.geometries.forEach((g) => g.dispose());
     this.geometries.clear();
     if (this.mats) {
@@ -357,6 +364,7 @@ export class RoomBuilder {
         this.addDoorWall(edge, mode);
         this.addDoorLabels(edge, room.id, neighbor, mode);
         this.addDoorCollision(room, angle, apothem);
+        this.addOpeningBody(room, angle, apothem, edge, mode);
       } else {
         if (neighbor !== null && mode === "locked") {
           this.addLockedWall(edge);
@@ -543,6 +551,50 @@ export class RoomBuilder {
         height + CAP_H / 2,
         z,
       );
+    }
+  }
+
+  /**
+   * Açıklığın gövdeye çarpan kısmı: lento (baş yüksekliğinde engel) ve
+   * türe göre panel ya da lazer. Lento olmadan oyuncu zıplayınca içinden geçerdi.
+   */
+  private addOpeningBody(
+    room: RoomState,
+    angle: number,
+    apothem: number,
+    edge: THREE.Group,
+    mode: EdgeMode,
+  ): void {
+    const cx = room.center.x + Math.cos(angle) * apothem;
+    const cz = room.center.z + Math.sin(angle) * apothem;
+    // Yerel x = teğet, yerel z = normal: edge.rotation.y ile aynı dönüş
+    const rot = Math.PI / 2 - angle;
+    const width = this.doorWidth();
+    const top = this.doorTop();
+    const lintelTop = CONFIG.world.wallHeight - CAP_H;
+    this.overrideObstacles.push({
+      x: cx,
+      z: cz,
+      w: width,
+      d: CONFIG.world.wallThickness,
+      y0: top,
+      y1: lintelTop,
+      rot,
+      noClimb: true,
+    });
+    const opening: Opening = {
+      cx,
+      cz,
+      rot,
+      width,
+      top,
+      parent: edge,
+      phase: Math.random() * LASER_PERIOD,
+    };
+    if (mode === 'panel') {
+      this.overrideObstacles.push(this.doors!.addPanel(opening));
+    } else if (mode === 'laser') {
+      this.doors!.addLaser(opening);
     }
   }
 

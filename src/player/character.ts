@@ -33,10 +33,14 @@ export interface CharacterMotion {
   strafe?: number;
   /** Eldeki eşyanın tutuş biçimi */
   hold?: 'lamp' | 'carry' | 'small' | null;
+  /** Tırmanma ilerlemesi (0..1); tırmanmıyorsa null */
+  climb?: number | null;
+  /** Asılma ağırlığı (0 = yok, 1 = tam asılı) */
+  hang?: number;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75 };
 
 interface Leg {
   hip: THREE.Group;
@@ -82,14 +86,15 @@ export class CharacterModel {
     if (weight < 0.001) return;
     const { shoulder, elbow } = this.arms[1];
     const up = THREE.MathUtils.clamp(pitch, -0.7, 0.8);
-    const pose = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.7 - up * 0.6, 0, -0.22));
-    shoulder.quaternion.slerp(pose, weight);
+    this.tPose.setFromEuler(this.tEuler.set(-0.7 - up * 0.6, 0, -0.22));
+    shoulder.quaternion.slerp(this.tPose, weight);
     shoulder.updateWorldMatrix(true, false);
     // Ön kol yukarı, hafif ileri ve yüze doğru
-    const dir = new THREE.Vector3(0.08, 0.95, 0.28 - up * 0.25).normalize();
-    dir.applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));
-    dir.applyQuaternion(shoulder.getWorldQuaternion(new THREE.Quaternion()).invert());
-    elbow.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir), weight);
+    const dir = this.tDir.set(0.08, 0.95, 0.28 - up * 0.25).normalize();
+    dir.applyQuaternion(this.root.getWorldQuaternion(this.tRoot));
+    dir.applyQuaternion(shoulder.getWorldQuaternion(this.tShoulder).invert());
+    this.tElbow.setFromUnitVectors(this.tDown, dir);
+    elbow.quaternion.slerp(this.tElbow, weight);
   }
 
   private gesture: Gesture | null = null;
@@ -167,6 +172,14 @@ export class CharacterModel {
         set(left.elbow, -0.4);
         set(right.elbow, -0.4);
         break;
+      case 'push':
+        // Kapıya iki elle yaslanıp itmek: kollar düz öne, gövde hafifçe öne eğilir
+        set(left.shoulder, -1.5, 0.2);
+        set(right.shoulder, -1.5, -0.2);
+        set(left.elbow, -0.05);
+        set(right.elbow, -0.05);
+        this.spine.rotation.x += 0.28 * w;
+        break;
       case 'stretch':
         set(left.shoulder, -2.9, 0.5);
         set(right.shoulder, -2.9, -0.5);
@@ -217,7 +230,19 @@ export class CharacterModel {
   private lastSpeed = 0;
   private accelLean = 0;
   /** Eklemlerin bir önceki karedeki açıları */
-  private readonly smoothed = new Map<THREE.Object3D, THREE.Vector3>();
+  private readonly smoothed = new Map<THREE.Object3D, { x: number; y: number; z: number }>();
+  /** Yumuşatılan eklemler; bir kez kurulur, her karede yeniden dizilmez */
+  private readonly smoothJointList: THREE.Object3D[];
+  private hangWeight = 0;
+  private readonly antenna: THREE.Group;
+  /** aimArm için yeniden kullanılan geçici nesneler */
+  private readonly tPose = new THREE.Quaternion();
+  private readonly tEuler = new THREE.Euler();
+  private readonly tRoot = new THREE.Quaternion();
+  private readonly tShoulder = new THREE.Quaternion();
+  private readonly tElbow = new THREE.Quaternion();
+  private readonly tDir = new THREE.Vector3();
+  private readonly tDown = new THREE.Vector3(0, -1, 0);
 
   constructor(palette: CharacterPalette) {
     this.root.name = 'character';
@@ -375,6 +400,7 @@ export class CharacterModel {
     const antenna = new THREE.Group();
     antenna.position.set(-(R + 0.012), 0.04, -0.01);
     antenna.rotation.set(-0.5, 0, 0.12);
+    this.antenna = antenna;
     skull.add(antenna);
     const stem = this.mesh(new THREE.CylinderGeometry(0.009, 0.013, 0.22, 8), joint, antenna);
     stem.position.y = 0.11;
@@ -385,6 +411,12 @@ export class CharacterModel {
     // +X karakterin solu
     this.arms = [this.createArm(1, shell, suit, joint, trim), this.createArm(-1, shell, suit, joint, trim)];
     this.legs = [this.createLeg(1, shell, suit, joint, trim), this.createLeg(-1, shell, suit, joint, trim)];
+    this.smoothJointList = [
+      this.spine,
+      this.head,
+      ...this.arms.flatMap((a) => [a.shoulder, a.elbow]),
+      ...this.legs.flatMap((l) => [l.hip, l.knee, l.ankle]),
+    ];
 
     this.update(0, { speed: 0, turnRate: 0, sprinting: false });
   }
@@ -467,7 +499,8 @@ export class CharacterModel {
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? 1 : -1;
       const armPhase = -Math.sin(this.phase + i * Math.PI + Math.PI);
-      const swing = -armPhase * lerp(-0.55, -0.95, run) * move * (1 - side * 0.7);
+      // İki kol aynı genlikte sallanır; faz bacaklara ters (karşı kol öne)
+      const swing = armPhase * lerp(0.55, 0.95, run) * move;
       // set(): aimArm'ın bıraktığı y/z açıları her karede sıfırlanır
       arm.shoulder.rotation.set(swing, 0, side * (0.14 + 0.02 * breath + 0.06 * run));
       arm.elbow.rotation.set(-(0.18 + lerp(0.2, 1.25, run) * move + Math.max(0, -swing) * 0.35), 0, 0);
@@ -488,9 +521,13 @@ export class CharacterModel {
     }
 
     this.applyPose(dt, motion);
+    this.applyClimb(motion.climb ?? null);
+    this.applyHang(dt, motion.hang ?? 0);
     this.applyActions(dt, motion);
     this.smoothJoints(dt);
     this.core.rotation.y += dt * 1.6;
+    // Anten koşarken daha hızlı sallanır: hiperaktif duruş
+    this.antenna.rotation.z = 0.12 + Math.sin(this.time * (2.2 + 2.5 * this.run)) * (0.025 + 0.04 * this.run);
     this.updateScarf();
   }
 
@@ -553,25 +590,76 @@ export class CharacterModel {
     this.root.position.y = 0.22 * down;
   }
 
+  /* ─────────────────── Tırmanma / Üst Geçme ─────────────────── */
+  /** p: 0..1 ilerleme. Kollar öne uzanır, bir diz kalkar, gövde çekilir. */
+  private applyClimb(p: number | null): void {
+    if (p === null) return;
+    const [left, right] = this.arms;
+    const reach =
+      THREE.MathUtils.smoothstep(p, 0, 0.35) *
+      (1 - THREE.MathUtils.smoothstep(p, 0.8, 1));
+    const pull = THREE.MathUtils.smoothstep(p, 0.35, 0.75);
+
+    for (const [arm, side] of [[left, 1], [right, -1]] as const) {
+      arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, lerp(-2.7, -1.0, pull), reach);
+      arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, side * 0.25, reach);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, lerp(-0.2, -1.5, pull), reach);
+    }
+
+    const [up, push] = this.legs;
+    up.hip.rotation.x = lerp(up.hip.rotation.x, -1.25, reach);
+    up.knee.rotation.x = lerp(up.knee.rotation.x, 1.7, reach);
+    push.hip.rotation.x = lerp(push.hip.rotation.x, 0.25, reach);
+    push.knee.rotation.x = lerp(push.knee.rotation.x, 0.2, reach);
+    this.spine.rotation.x = lerp(this.spine.rotation.x, 0.3, reach);
+  }
+
+  /** Birinci şahıs: kafa (ve anten, göz, maske) gizlenir */
+  setHeadVisible(visible: boolean): void {
+    this.head.visible = visible;
+  }
+
+  /** Asılma: kollar kenarı kavrar, bacaklar sarkar, kafa kenara bakar */
+  private applyHang(dt: number, want: number): void {
+    this.hangWeight = damp(this.hangWeight, want, 10, dt);
+    const w = this.hangWeight;
+    if (w < 0.001) return;
+    const [left, right] = this.arms;
+    for (const [arm, side] of [[left, 1], [right, -1]] as const) {
+      arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, -2.85, w);
+      arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, side * 0.16, w);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.12, w);
+    }
+    const [a, b] = this.legs;
+    const sway = Math.sin(this.time * 2.2) * 0.06 * w;
+    a.hip.rotation.x = lerp(a.hip.rotation.x, 0.1 + sway, w);
+    a.knee.rotation.x = lerp(a.knee.rotation.x, 0.5, w);
+    b.hip.rotation.x = lerp(b.hip.rotation.x, 0.25 - sway, w);
+    b.knee.rotation.x = lerp(b.knee.rotation.x, 0.35, w);
+    this.spine.rotation.x = lerp(this.spine.rotation.x, -0.12, w);
+    this.head.rotation.x = lerp(this.head.rotation.x, -0.35, w);
+  }
+
+  /** Zıplamaya hazırlık ve iniş dışında kısa bir çömelme darbesi (yaylı esneme) */
+  punch(strength: number): void {
+    this.squashSpeed += strength;
+  }
+
   /* ─────────────────── Eklem Yumuşatma ─────────────────── */
   /** Poz değişimlerindeki ani sıçramaları siler */
   private smoothJoints(dt: number): void {
-    const joints = [
-      this.spine,
-      this.head,
-      ...this.arms.flatMap((a) => [a.shoulder, a.elbow]),
-      ...this.legs.flatMap((l) => [l.hip, l.knee, l.ankle]),
-    ];
     const k = 1 - Math.exp(-28 * dt);
-    for (const joint of joints) {
-      const target = new THREE.Vector3().setFromEuler(joint.rotation);
+    for (const joint of this.smoothJointList) {
+      const r = joint.rotation;
       const current = this.smoothed.get(joint);
       if (!current) {
-        this.smoothed.set(joint, target);
+        this.smoothed.set(joint, { x: r.x, y: r.y, z: r.z });
         continue;
       }
-      current.lerp(target, k);
-      joint.rotation.setFromVector3(current);
+      current.x += (r.x - current.x) * k;
+      current.y += (r.y - current.y) * k;
+      current.z += (r.z - current.z) * k;
+      r.set(current.x, current.y, current.z);
     }
   }
 
