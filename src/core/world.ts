@@ -1,3 +1,5 @@
+import { DOORS, type DoorType } from './level';
+
 /* ═════════ Config ═════════ */
 
 export const CONFIG = {
@@ -151,42 +153,42 @@ export type RoomDef = {
 
 export const ROOM_DEFS: RoomDef[] = [
   { id: 0, label: 'Merkez', role: 'hub', note: '6 kapılı nötr çıkış' },
-  { id: 1, label: 'UV Şifre', role: 'mechanic', note: 'UV fener ile yazı' },
-  { id: 2, label: 'Ses Odası', role: 'mechanic', note: 'Sese duyarlı tetik' },
-  { id: 3, label: 'Toz Odası', role: 'empty', note: 'Toz fırtınası, sessizlikte iz' },
+  { id: 1, label: 'Görünmeyen Kayıt', role: 'mechanic', note: 'UV fener ile yazı' },
+  { id: 2, label: 'Dinleyen Duvar', role: 'mechanic', note: 'Sese duyarlı tetik' },
+  { id: 3, label: 'Toz Arşivi', role: 'empty', note: 'Toz fırtınası, sessizlikte iz' },
   { id: 4, label: 'Atölye', role: 'mechanic', note: 'Odun, çivi / sal' },
-  { id: 5, label: 'Kulaklık', role: 'mechanic', note: 'Kulaklık zorunlu' },
-  { id: 6, label: 'Sapma Sinyali', role: 'drift', note: 'İlk numara kayması' },
-  { id: 7, label: 'Boş', role: 'empty', note: 'Sahte şüphe' },
+  { id: 5, label: 'Kör Frekans', role: 'mechanic', note: 'Kulaklık zorunlu' },
+  { id: 6, label: 'Sapma Halkası', role: 'drift', note: 'İlk numara kayması' },
+  { id: 7, label: 'Tırmalama Boşluğu', role: 'empty', note: 'Sahte şüphe' },
   { id: 8, label: 'Sandık A', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 9, label: 'Güvenlik', role: 'mechanic', note: '30 sn imha riski' },
-  { id: 10, label: 'Baskı', role: 'danger', note: 'Durulamayan oda' },
-  { id: 11, label: 'Görev Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
+  { id: 9, label: 'Karantina', role: 'mechanic', note: '30 sn imha riski' },
+  { id: 10, label: 'Basınç Panosu', role: 'danger', note: 'Durulamayan oda' },
+  { id: 11, label: 'Mühür Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
   { id: 12, label: 'Sandık B', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 13, label: 'Pirana Havuz', role: 'mechanic', note: 'Sal ile geçiş' },
+  { id: 13, label: 'Balıklı Havuz', role: 'mechanic', note: 'Sal ile geçiş' },
   { id: 14, label: 'Sandık C', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 15, label: 'Botanik Sera', role: 'sanctuary', note: 'Sığınak adayı' },
-  { id: 16, label: 'Boş', role: 'empty', note: 'Yankı odası' },
-  { id: 17, label: 'Çanta/Ekip', role: 'mechanic', note: '+2 slot çanta' },
+  { id: 15, label: 'Sera', role: 'sanctuary', note: 'Sığınak adayı' },
+  { id: 16, label: 'Yankı Odası', role: 'empty', note: 'Yankı odası' },
+  { id: 17, label: 'Ekip Dolabı', role: 'mechanic', note: '+2 slot çanta' },
   { id: 18, label: 'Sandık D', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 19, label: 'Açık Tavan', role: 'sanctuary', note: 'Dış hava/ışık' },
-  { id: 20, label: 'İğrenç Yaratık', role: 'danger', note: 'Tek kapılı kapan' },
-  { id: 21, label: 'Boş', role: 'empty', note: 'Sessiz çeper' },
-  { id: 22, label: 'Arşiv', role: 'mechanic', note: 'Kilitli kayıt' },
-  { id: 23, label: 'Pirana', role: 'danger', note: 'Yüksek risk' },
-  { id: 24, label: 'Ses (Yüksek)', role: 'danger', note: 'Gürültü cezası' },
-  { id: 25, label: 'Basınç', role: 'danger', note: 'Hızlı çıkış' },
-  { id: 26, label: 'Zombi', role: 'danger', note: 'Tek kapılı kapan' },
-  { id: 27, label: 'Boş', role: 'empty', note: 'Psikolojik boşluk' },
-  { id: 28, label: 'Eşik Kapısı', role: 'mechanic', note: 'Görev kilitli' },
-  { id: 29, label: 'Mekanizma', role: 'mechanic', note: 'Çoklu sinerji' },
-  { id: 30, label: 'UV Gizli', role: 'drift', note: 'Gizli katman' },
-  { id: 31, label: 'Sera II', role: 'sanctuary', note: 'Bozulmuş sığınak' },
-  { id: 32, label: 'Seyir Ceb', role: 'sanctuary', note: 'Çıkmak istememe' },
-  { id: 33, label: 'Boş', role: 'empty', note: 'Dış hücre' },
-  { id: 34, label: 'Yedek Term.', role: 'mechanic', note: 'Kısmi harita' },
-  { id: 35, label: 'Işınlanma', role: 'drift', note: 'Sıçrama eşiği' },
-  { id: 36, label: 'Boş', role: 'empty', note: 'Son boşluk' },
+  { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Tek kapılı kapan' },
+  { id: 21, label: 'Sessiz Çeper', role: 'empty', note: 'Sessiz çeper' },
+  { id: 22, label: 'Mühür Arşivi', role: 'mechanic', note: 'Kilitli kayıt' },
+  { id: 23, label: 'Vana Köprüsü', role: 'danger', note: 'Yüksek risk' },
+  { id: 24, label: 'Gürültü Odası', role: 'danger', note: 'Gürültü cezası' },
+  { id: 25, label: 'Pres Hattı', role: 'danger', note: 'Hızlı çıkış' },
+  { id: 26, label: 'Gölge Odası', role: 'danger', note: 'Tek kapılı kapan' },
+  { id: 27, label: 'Ters Yüz Boşluk', role: 'empty', note: 'Psikolojik boşluk' },
+  { id: 28, label: 'Eşik Kolu', role: 'mechanic', note: 'Görev kilitli' },
+  { id: 29, label: 'Ana Mekanizma', role: 'mechanic', note: 'Çoklu sinerji' },
+  { id: 30, label: 'Gizli Katman', role: 'drift', note: 'Gizli katman' },
+  { id: 31, label: 'Solmuş Sera', role: 'sanctuary', note: 'Bozulmuş sığınak' },
+  { id: 32, label: 'Seyir Cebi', role: 'sanctuary', note: 'Çıkmak istememe' },
+  { id: 33, label: 'Dış Hücre', role: 'empty', note: 'Dış hücre' },
+  { id: 34, label: 'Yedek Terminal', role: 'mechanic', note: 'Kısmi harita' },
+  { id: 35, label: 'Geri Çağırma Halkası', role: 'drift', note: 'Sıçrama eşiği' },
+  { id: 36, label: 'Son Boşluk', role: 'empty', note: 'Son boşluk' },
 ];
 
 /* ═════════ hexGrid ═════════ */
@@ -253,44 +255,14 @@ export function edgeAllowsPass(mode: EdgeMode): boolean {
 
 const EDGE_KEY = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
-const EDGE_TABLE: Record<string, EdgeMode> = {
-  '0-1': 'two-way', '0-2': 'two-way', '0-3': 'two-way', '0-4': 'two-way', '0-5': 'two-way', '0-6': 'drift',
-  '1-2': 'two-way', '1-6': 'two-way', '1-7': 'two-way', '1-8': 'panel', '1-18': 'two-way',
-  '2-3': 'two-way', '2-8': 'panel', '2-9': 'closed', '2-10': 'laser',
-  '3-4': 'two-way', '3-10': 'two-way', '3-11': 'two-way', '3-12': 'two-way',
-  '4-5': 'two-way', '4-12': 'closed', '4-13': 'two-way', '4-14': 'two-way',
-  '5-6': 'two-way', '5-14': 'panel', '5-15': 'two-way', '5-16': 'two-way',
-  '6-16': 'two-way', '6-17': 'two-way', '6-18': 'two-way',
-  '7-8': 'closed', '7-18': 'two-way', '7-19': 'two-way', '7-20': 'one-way', '7-36': 'closed',
-  '8-9': 'closed', '8-20': 'closed', '8-21': 'two-way',
-  '9-10': 'two-way', '9-21': 'closed', '9-22': 'two-way', '9-23': 'two-way',
-  '10-11': 'two-way', '10-23': 'closed', '10-24': 'laser',
-  '11-12': 'two-way', '11-24': 'closed', '11-25': 'closed', '11-26': 'one-way',
-  '12-13': 'closed', '12-26': 'closed', '12-27': 'panel',
-  '13-14': 'two-way', '13-27': 'closed', '13-28': 'closed', '13-29': 'two-way',
-  '14-15': 'closed', '14-29': 'closed', '14-30': 'closed',
-  '15-16': 'two-way', '15-30': 'closed', '15-31': 'closed', '15-32': 'closed',
-  '16-17': 'closed', '16-32': 'closed', '16-33': 'closed',
-  '17-18': 'two-way', '17-33': 'closed', '17-34': 'closed', '17-35': 'two-way',
-  '18-35': 'drift', '18-36': 'panel',
-  '19-20': 'closed', '19-36': 'two-way',
-  '20-21': 'closed',
-  '21-22': 'two-way',
-  '22-23': 'laser',
-  '23-24': 'two-way',
-  '24-25': 'two-way',
-  '25-26': 'closed',
-  '26-27': 'closed',
-  '27-28': 'two-way',
-  '28-29': 'two-way',
-  '29-30': 'drift',
-  '30-31': 'two-way',
-  '31-32': 'two-way',
-  '32-33': 'two-way',
-  '33-34': 'laser',
-  '34-35': 'drift',
-  '35-36': 'two-way',
+const EDGE_MODES: Record<DoorType, EdgeMode> = {
+  A: 'two-way', P: 'panel', L: 'laser', S: 'drift', T: 'one-way',
+  K: 'two-way', // kilit engelini LockSystem koyar
 };
+
+const EDGE_TABLE: Record<string, EdgeMode> = Object.fromEntries(
+  DOORS.map((d) => [EDGE_KEY(d.a, d.b), EDGE_MODES[d.type]]),
+);
 
 export function createAllEdges(neighbors: Array<Array<number | null>>): EdgeMode[][] {
   const edges: EdgeMode[][] = neighbors.map((n) => n.map((): EdgeMode => 'closed'));
@@ -423,7 +395,7 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
 
 /* Pirana havuzlarının ortak ölçüleri (zemin, oyuncu fiziği ve oda dekoru kullanır) */
 
-export const POOL_ROOMS = [13, 23];
+export const POOL_ROOMS = [13];
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 

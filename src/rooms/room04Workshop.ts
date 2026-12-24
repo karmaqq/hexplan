@@ -61,7 +61,7 @@ export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeR
   add(new THREE.PlaneGeometry(1.5, 0.75), signMat, BX, 1.75, BZ - 0.54).rotation.y = Math.PI;
   let shown = '';
   const drawSign = (counts: Record<string, number>, built: boolean) => {
-    const rows = [['Odun', 'wood', 3], ['Çivi', 'nails', 2], ['Halat', 'rope', 1]] as const;
+    const rows = [['Odun', 'wood', 1], ['Çivi', 'nails', 1], ['Halat', 'rope', 1]] as const;
     const ctx = canvas.getContext('2d');
     const key = rows.map((r) => counts[r[1]] ?? 0).join() + built;
     if (!ctx || key === shown) return;

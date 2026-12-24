@@ -7,19 +7,15 @@ export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: numb
 export const SPAWNS: readonly Spawn[] = [
   { item: 'uvLamp', room: 0, x: 2, z: 0 },
   { item: 'wood', room: 16, x: 0, z: 0 },
-  { item: 'wood', room: 6, x: -3, z: 2 },
-  { item: 'wood', room: 14, x: 3, z: 2 },
   { item: 'nails', room: 10, x: 2.5, z: 2 },
-  { item: 'nails', room: 18, x: -3, z: 2 },
   { item: 'rope', room: 19, x: 0, z: 0 },
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
-  { item: 'bag', room: 17, x: 0, z: 1.5 },
   { item: 'seal', room: 22, x: 0, z: 1 },
   { item: 'gear', room: 25, x: 0, z: 0 },
 ];
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = 1;
+const VERSION = 2;
 
 const fresh = () => ({
   version: VERSION,
@@ -32,6 +28,9 @@ const fresh = () => ({
   counts: { wood: 0, nails: 0, rope: 0 },
   crafted: false,
   headsetTaken: false,
+  /** Takılı aletler yuva harcamaz */
+  hasUv: false,
+  lampOut: false,
   soundSolved: false,
   digits: [0, 0, 0, 0],
   codeSolved: false,

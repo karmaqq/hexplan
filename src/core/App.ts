@@ -6,9 +6,7 @@ import { Hud, GuiPanel, applyStoredWorldSizes } from "../ui/interface";
 import { ItemSystem } from "../player/items";
 import {
   LockSystem,
-  CodeLock,
   PurgeSystem,
-  HazardSystem,
 } from "../gameplay/mechanics";
 import { SoundSystem } from "../audio/SoundSystem";
 import type { Box, RoomPlayerState } from "../rooms/registry";
@@ -27,9 +25,7 @@ export class App {
 
   private readonly items: ItemSystem;
   private readonly locks: LockSystem;
-  private readonly codeLock: CodeLock;
   private readonly purge: PurgeSystem;
-  private readonly hazards: HazardSystem;
   /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly obstacles: Box[] = [];
   /** Oda güncellemesine her karede aynı nesne verilir */
@@ -114,26 +110,11 @@ export class App {
         this.player.act(name === "fail" ? "deny" : "cheer");
       },
     );
-    this.codeLock = new CodeLock(
-      this.scene,
-      this.world,
-      this.player,
-      (name) => {
-        this.sound.cue(name);
-        this.player.act(name === "solve" ? "cheer" : "press");
-      },
-    );
     this.purge = new PurgeSystem(
       this.world,
       this.player,
       this.items,
       (name, rate) => this.sound.cue(name, rate),
-    );
-    this.hazards = new HazardSystem(
-      this.scene,
-      this.world,
-      this.player,
-      this.purge,
     );
     this.hud = new Hud();
     this.gui = new GuiPanel(this, this.roomBuilder);
@@ -217,7 +198,7 @@ export class App {
    * yenilemek kaçış olmasın diye bu durum ölüm sayılır.
    */
   private resume(): void {
-    if (![9, 20, 26].includes(game.room)) return;
+    if (!([] as number[]).includes(game.room) /* tehlike odaları kurulunca eklenir */) return;
     this.player.currentRoomId = game.room;
     this.purge.die();
     game.room = 0;
@@ -248,7 +229,6 @@ export class App {
     list.length = 0;
     for (const b of this.roomBuilder.overrideObstacles) list.push(b);
     for (const b of this.locks.update()) list.push(b);
-    for (const b of this.hazards.update(dt)) list.push(b);
     this.player.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
@@ -264,7 +244,6 @@ export class App {
       room,
     );
     this.purge.update(dt);
-    this.codeLock.update();
     this.items.update(this.clock.elapsedTime);
     this.sound.update(
       this.player.audioMotion,

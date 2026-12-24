@@ -123,10 +123,11 @@ function build(id: ItemId): THREE.Group {
 
 /* E al / koy / birleştir, G at, 1-6 slot seç. */
 
-export const RECIPE = { wood: 3, nails: 2, rope: 1 } as const;
+export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag'];
-const CHEST_ROOMS = [8, 12, 14, 18];
+/** Sandık odaları (8, 12, 14, 18) kurulunca buraya yazılır */
+const CHEST_ROOMS: number[] = [];
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
@@ -191,7 +192,8 @@ export class ItemSystem {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
-      if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) game.selected = n;
+      if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) { game.selected = n; game.lampOut = false; }
+      else if (e.code === 'KeyQ' && game.hasUv) game.lampOut = !game.lampOut;
       else if (e.code === 'KeyE') this.interact();
       else if (e.code === 'KeyG') this.throwItem();
       else return;
@@ -222,6 +224,8 @@ export class ItemSystem {
   }
 
   has(id: ItemId): boolean {
+    if (id === 'uvLamp') return game.hasUv;
+    if (id === 'headset') return game.headsetTaken;
     return this.slots.includes(id);
   }
 
@@ -257,10 +261,8 @@ export class ItemSystem {
   }
 
   private add(id: ItemId): boolean {
-    if (id === 'bag') {
-      this.slots.push(null, null);
-      return true;
-    }
+    if (id === 'uvLamp') return (game.hasUv = game.lampOut = true);
+    if (id === 'headset') return (game.headsetTaken = true);
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = id;
@@ -298,7 +300,7 @@ export class ItemSystem {
       .filter((p) => p.model.visible && this.near(p.model.position))
       .sort((a, b) => gap(a) - gap(b))[0];
     if (found) {
-      if (found.item !== 'bag' && !this.slots.includes(null)) return;
+      if (found.item !== 'uvLamp' && !this.slots.includes(null)) return;
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
@@ -314,7 +316,8 @@ export class ItemSystem {
     if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
       const at = reward.getWorldPosition(new THREE.Vector3());
       this.player.faceTowards(at.x, at.z);
-      if (this.add('headset')) game.headsetTaken = true;
+      this.add('headset');
+      this.render();
       return;
     }
     const room = this.player.currentRoomId;
@@ -327,6 +330,7 @@ export class ItemSystem {
     this.player.faceTowards(center.x, center.z);
     this.player.act('give');
     const item = this.slots[game.selected];
+    if (item === 'raft') return; // büyük eşya sandığa girmez
     const inside = this.at(room, 0, 0.55, 0);
     if (item) {
       if (this.chest.length >= 8) return;
@@ -376,7 +380,7 @@ export class ItemSystem {
 
   private throwItem(): void {
     const item = this.slots[game.selected];
-    if (!item || this.tweens.length) return;
+    if (!item || game.lampOut || this.tweens.length) return;
     this.slots[game.selected] = null;
     this.player.act('throw');
     const room = this.player.currentRoomId;
@@ -426,7 +430,9 @@ export class ItemSystem {
   }
 
   private render(): void {
-    this.bar.replaceChildren(...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected)));
+    this.bar.replaceChildren(...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut)),
+      ...(game.hasUv ? [this.cell('uvLamp', 'Q', game.lampOut)] : []),
+      ...(game.headsetTaken ? [this.cell('headset', '', true)] : []));
   }
 
   private animate(dt: number): void {
@@ -467,8 +473,7 @@ export class ItemSystem {
     for (const p of this.pickups) {
       p.model.position.copy(this.at(p.room, p.x, (p.y ?? 0.7) + Math.sin(time * 2) * 0.06, p.z));
       p.model.rotation.y = time;
-      const locked = p.item === 'bag' && !game.codeSolved;
-      p.model.visible = !locked && (!p.needs || this.has(p.needs));
+      p.model.visible = (!p.needs || this.has(p.needs));
     }
     const room = this.player.currentRoomId;
     let open: ItemId[] | null = null;
@@ -484,7 +489,7 @@ export class ItemSystem {
       this.panel.replaceChildren(...(open ? Array.from({ length: 8 }, (_, i) => this.cell(open![i] ?? null, '', !!open![i])) : []));
     }
 
-    const item = this.slots[game.selected];
+    const item = game.lampOut ? 'uvLamp' : this.slots[game.selected];
     this.player.holding = item;
     if (item !== 'uvLamp') this.player.uvEnabled = false;
     const first = this.player.mode === 'first';

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode } from '../core/world';
 import { ROOM_OVERRIDES, type Box, type RoomPlayerState, type RoomThemeResult, type RoomUvState } from '../rooms/registry';
+import { driftNumber } from '../core/level';
 import { DoorSystem, type Opening } from './doors';
 import { LASER_PERIOD } from '../rooms/doorMath';
 
@@ -162,14 +163,14 @@ export class RoomBuilder {
       () => new THREE.PlaneGeometry(1.15, 0.43),
     );
 
-    const toNeighborMat = this.createDoorLabelMaterial(String(neighbor), drift);
+    const toNeighborMat = this.createDoorLabelMaterial(String(drift ? driftNumber(neighbor) : neighbor), drift);
     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
     toNeighbor.position.set(0, y, -zOffset);
     toNeighbor.rotation.y = Math.PI;
     edge.add(toNeighbor);
 
     const toRoomMat = this.createDoorLabelMaterial(
-      drift ? "?" : String(roomId),
+      String(drift ? driftNumber(roomId) : roomId),
       drift,
     );
     const toRoom = new THREE.Mesh(geo, toRoomMat);

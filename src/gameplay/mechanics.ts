@@ -3,50 +3,48 @@ import { CONFIG, type WorldState } from "../core/world";
 import { type PlayerController } from "../player/PlayerController";
 import { type ItemSystem, type ItemId } from "../player/items";
 import { type Box } from "../rooms/registry";
+import { DOORS, reachable } from "../core/level";
 import { game, visit } from "../core/GameState";
 
 /* ═════════ LockSystem ═════════ */
 
-/* Kapı kilitleri. Kapı önünde E. Yazı yok; renk kilidin türünü söyler. */
+/* Kapı kilitleri (level.md). Kapı önünde E. Kalıcı bayrak game.openLocks'ta tutulur. */
 
-type Kind = "laser" | "seal" | "gear" | "raft" | "side";
-type Lock = { a: number; b: number; kind: Kind; from?: number };
+type Kind = "seal" | "gear" | "raft" | "side";
+/** Bayrağın nasıl açılacağı: eşya, açılabildiği odalar, harcanıp harcanmadığı, ön bayrak */
+type Rule = { kind: Kind; item?: ItemId; from?: number[]; keep?: boolean; needs?: string };
 
-/** from: kilit yalnızca bu odadan açılır */
-const LOCKS: Lock[] = [
-  { a: 10, b: 9, kind: "laser", from: 10 },
-  { a: 24, b: 23, kind: "laser", from: 24 },
-  { a: 3, b: 11, kind: "seal" },
-  { a: 10, b: 11, kind: "seal" },
-  { a: 29, b: 30, kind: "gear", from: 29 },
-  { a: 13, b: 29, kind: "raft", from: 13 },
-  { a: 22, b: 21, kind: "side", from: 22 },
-  { a: 28, b: 27, kind: "side", from: 28 },
-  { a: 11, b: 12, kind: "side", from: 11 },
-  { a: 34, b: 35, kind: "side", from: 34 },
-];
-
-const COLORS: Record<Kind, string> = {
-  laser: "#ff2d2d",
-  seal: "#ff8a80",
-  gear: "#c69738",
-  raft: "#1f8fb3",
-  side: "#8b95a5",
+const RULES: Record<string, Rule> = {
+  muhur: { kind: "seal", item: "seal", keep: true },
+  // Sigorta panosu (10) henüz boş oda: sigorta şimdilik kapıda takılır
+  guc: { kind: "side", item: "fuse", from: [10] },
+  // Karantina koşusu (9) kurulana kadar güç varsa kapıdan açılır
+  kasa: { kind: "side", from: [9, 23], needs: "guc" },
+  sal: { kind: "raft", item: "raft", from: [13] },
+  disli: { kind: "gear", item: "gear", from: [29] },
+  kol21: { kind: "side", from: [21] },
+  kol11: { kind: "side", from: [11] },
+  kacis20: { kind: "side", from: [20] },
+  ses_cek: { kind: "side", from: [26] },
+  kol28: { kind: "side", from: [28] },
+  kol34: { kind: "side", from: [34] },
 };
 
-const NEEDS: Partial<Record<Kind, ItemId>> = {
-  laser: "fuse",
-  seal: "seal",
-  gear: "gear",
-  raft: "raft",
-};
-
-type Door = Lock & {
+/** a: kuralın uygulandığı oda (sal hendeği bu tarafa kurulur) */
+type Door = {
+  a: number;
+  b: number;
+  flag?: string;
+  rule: Rule;
   group: THREE.Group;
   open: boolean;
   moat?: THREE.Group;
   bridge?: THREE.Group;
 };
+
+const ONE_WAY: Rule = { kind: "side" };
+
+const COLORS: Record<Kind, string> = { seal: "#ff8a80", gear: "#c69738", raft: "#1f8fb3", side: "#8b95a5" };
 
 export class LockSystem {
   private readonly doors: Door[];
@@ -58,15 +56,20 @@ export class LockSystem {
     private readonly items: ItemSystem,
     private readonly cue: (name: "fail" | "solve") => void,
   ) {
-    this.doors = LOCKS.map((lock) => {
-      const group = this.createBarrier(lock.kind);
+    this.doors = DOORS.filter((d) => d.flag || d.type === "T").map((d) => {
+      const rule = d.flag ? RULES[d.flag] : ONE_WAY;
+      // a tarafı, eylemin yapıldığı oda olsun (tek yönde sıra korunur)
+      const flip = !!rule.from && !rule.from.includes(d.a);
+      const group = this.createBarrier(rule.kind);
       scene.add(group);
-      const extra = lock.kind === "raft" ? this.createMoat(scene) : {};
       return {
-        ...lock,
+        a: flip ? d.b : d.a,
+        b: flip ? d.a : d.b,
+        flag: d.flag,
+        rule,
         group,
-        open: game.openLocks.includes(`${lock.a}-${lock.b}`),
-        ...extra,
+        open: !!d.flag && game.openLocks.includes(d.flag),
+        ...(rule.kind === "raft" ? this.createMoat(scene) : {}),
       };
     });
     window.addEventListener("keydown", (e) => {
@@ -82,16 +85,14 @@ export class LockSystem {
     const mat = new THREE.MeshStandardMaterial({
       color: COLORS[kind],
       emissive: new THREE.Color(COLORS[kind]),
-      emissiveIntensity: kind === "laser" ? 2 : 0.35,
+      emissiveIntensity: 0.35,
     });
     const bar = (w: number, h: number, d: number, x: number, y: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y, 0);
       group.add(mesh);
     };
-    if (kind === "laser") {
-      for (let y = 0.25; y < height; y += 0.32) bar(width, 0.025, 0.025, 0, y);
-    } else if (kind === "side") {
+    if (kind === "side") {
       for (let x = -width / 2; x <= width / 2; x += width / 6)
         bar(0.07, height, 0.07, x, height / 2);
     } else if (kind !== "raft") {
@@ -144,32 +145,26 @@ export class LockSystem {
     const p = this.player.group.position;
     const door = this.doors.find(
       (d) =>
+        d.flag &&
         !d.open &&
         Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
-          (d.kind === "raft" ? 3.4 : 2.2),
+          (d.rule.kind === "raft" ? 3.4 : 2.2),
     );
     if (!door) return;
     this.player.faceTowards(door.group.position.x, door.group.position.z);
-    const room = this.player.currentRoomId;
-    const need = NEEDS[door.kind];
+    const { item, from, keep, needs } = door.rule;
     if (
-      (door.from !== undefined && room !== door.from) ||
-      (need && !this.items.has(need))
+      (from && !from.includes(this.player.currentRoomId)) ||
+      (item && !this.items.has(item)) ||
+      (needs && !game.openLocks.includes(needs))
     ) {
       this.cue("fail");
       return;
     }
-    // Mühür kalır, diğerleri harcanır. Sigorta iki ışını birden kapatır.
-    if (need && need !== "seal") this.items.consume(need);
-    for (const d of this.doors) {
-      if (
-        !d.open &&
-        (d === door || (door.kind === "laser" && d.kind === "laser"))
-      ) {
-        d.open = true;
-        game.openLocks.push(`${d.a}-${d.b}`);
-      }
-    }
+    if (item && !keep) this.items.consume(item);
+    game.openLocks.push(door.flag!);
+    // Aynı bayrağa bağlı bütün kapılar birlikte açılır
+    for (const d of this.doors) if (d.flag === door.flag) d.open = true;
     this.cue("solve");
   }
 
@@ -184,14 +179,19 @@ export class LockSystem {
       const yaw = Math.atan2(b.x - a.x, b.z - a.z);
       d.group.position.set(x, 0, z);
       d.group.rotation.y = yaw;
-      d.group.visible = !d.open;
+      // Tek yön: hedef odaya girip eşikten uzaklaşınca arkadan kapanır
+      const shut = d.flag
+        ? !d.open
+        : this.player.currentRoomId === d.b &&
+          Math.hypot(this.player.group.position.x - x, this.player.group.position.z - z) > 1;
+      d.group.visible = shut;
       if (d.moat && d.bridge) {
         d.moat.position.copy(d.group.position);
         d.moat.rotation.y = yaw;
         d.bridge.visible = d.open;
       }
-      if (d.open) continue;
-      if (d.kind === "raft") {
+      if (!shut) continue;
+      if (d.rule.kind === "raft") {
         for (let i = -3; i <= 3; i++) {
           for (let j = 0; j < 5; j++) {
             const t = i * 0.45;
@@ -464,10 +464,11 @@ export class HazardSystem {
 
 /* Oda 9 imha sayacı ve ölüm kuralı: oyuncu 0'da doğar, eşyalar bilinen bir odaya taşınır. */
 
-const PURGE_ROOM = 9;
+/** Karantina (9) henüz boş oda: sayaç kapalı. Açmak için 9 yapın. */
+const PURGE_ROOM: number = -1;
 const LIMIT = 30;
-/** Eşyaların taşınmadığı odalar: sandıklar, tehlikeler, kapanlar */
-const EXCLUDED = [8, 9, 10, 12, 13, 14, 18, 20, 23, 24, 25, 26];
+/** Eşyaların taşınmadığı odalar: merkez, havuz, tehlikeler, dönüşsüz odalar */
+const EXCLUDED = [0, 9, 10, 13, 20, 24, 25, 26];
 
 export class PurgeSystem {
   private readonly veil = document.createElement("div");
@@ -516,9 +517,12 @@ export class PurgeSystem {
 
   die(): void {
     const death = this.player.currentRoomId;
-    const options = game.visited.filter(
-      (id) => id !== death && !EXCLUDED.includes(id),
+    const open = reachable(0, game.openLocks);
+    const safe = game.visited.filter(
+      (id) => id !== death && !EXCLUDED.includes(id) && open.has(id),
     );
+    const chests = safe.filter((id) => [8, 12, 14, 18].includes(id));
+    const options = chests.length ? chests : safe;
     const target = options[Math.floor(Math.random() * options.length)] ?? 0;
     const moved = this.items.scatter(target);
     const c = this.world.rooms[0].center;
