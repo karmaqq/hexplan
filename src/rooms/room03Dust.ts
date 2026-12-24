@@ -104,7 +104,7 @@ export function buildRoom03Dust(room: RoomState, radius: number): RoomThemeResul
   const sandColor = new THREE.Color('#6e5a3e');
 
   /* ─────────────── Kilitli kapıya giden iz ─────────────── */
-  const locked = room.edges.findIndex((mode) => mode === 'locked');
+  const locked = room.neighbors.indexOf(11); // mühürlü kapı
   const trail: THREE.MeshBasicMaterial[] = [];
   if (locked >= 0) {
     const angle = room.edgeAngles[locked];

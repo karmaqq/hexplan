@@ -6,6 +6,7 @@ import { Hud, GuiPanel, applyStoredWorldSizes } from '../ui/interface';
 import { ItemSystem } from '../player/items';
 import { LockSystem, CodeLock, PurgeSystem, HazardSystem } from '../gameplay/mechanics';
 import { SoundSystem } from '../audio/SoundSystem';
+import { game, saveGame } from './GameState';
 
 export class App {
   readonly renderer: THREE.WebGLRenderer;
@@ -27,6 +28,7 @@ export class App {
   private frameId = 0;
   private readonly fpsEl = document.createElement('div');
   private fpsFrames = 0;
+  private saveTimer = 0;
   private fpsSince = performance.now();
 
   constructor() {
@@ -85,6 +87,7 @@ export class App {
 
     this.setupLights();
     this.bindEvents();
+    this.resume();
     this.loop = this.loop.bind(this);
   }
 
@@ -127,11 +130,29 @@ export class App {
   }
 
   private bindEvents(): void {
+    window.addEventListener('pagehide', () => this.save());
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
+  }
+
+  /**
+   * Yüklemede oyuncu merkezde doğar. Kapanda ya da imha odasında sayfayı
+   * yenilemek kaçış olmasın diye bu durum ölüm sayılır.
+   */
+  private resume(): void {
+    if (![9, 20, 26].includes(game.room)) return;
+    this.player.currentRoomId = game.room;
+    this.purge.die();
+    game.room = 0;
+  }
+
+  private save(): void {
+    if (this.items.busy) return;
+    game.room = this.player.currentRoomId;
+    saveGame();
   }
 
   private updateFps(): void {
@@ -178,6 +199,11 @@ export class App {
     this.sound.update(this.player.audioMotion, this.world.rooms[this.player.currentRoomId]);
     this.hud.update(this.player.currentRoomId, this.world);
     this.renderer.render(this.scene, this.camera);
+    this.saveTimer += dt;
+    if (this.saveTimer >= 1) {
+      this.saveTimer = 0;
+      this.save();
+    }
     this.updateFps();
   }
 }

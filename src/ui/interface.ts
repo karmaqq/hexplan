@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ROOM_DEFS, type WorldState, edgeAllowsPass, CONFIG, axialToWorld } from '../core/world';
 import GUI from 'lil-gui';
+import { resetGame } from '../core/GameState';
 import { type App } from '../core/App';
 import { type RoomBuilder } from '../world/RoomBuilder';
 
@@ -497,6 +498,10 @@ export class GuiPanel {
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
+    // Yalnız geliştirme sunucusunda görünür
+    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+      f.add(CONFIG.debug, 'teleport').name('Panodan ışınlan');
+    }
     f.add(CONFIG.debug, 'showAxes').name('Eksen göster').onChange((v: boolean) => {
       this.toggleHelper('axes-helper', v, () => new THREE.AxesHelper(10));
     });
@@ -544,6 +549,8 @@ export class GuiPanel {
     this.gui.add(actions, 'save').name('Ayarları kaydet');
     this.gui.add(actions, 'copy').name("Config'i panoya kopyala");
     this.gui.add(actions, 'reset').name('Varsayılana dön');
+    this.gui.add({ restart: () => { if (confirm('Tüm ilerleme silinsin mi?')) resetGame(); } }, 'restart')
+      .name('Oyunu sıfırla');
   }
 
   private loadStoredSettings(): void {

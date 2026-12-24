@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type RoomState, edgeAllowsPass } from '../core/world';
 import { type Box, type NoiseLevel, type RoomThemeResult } from './registry';
+import { game } from '../core/GameState';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA 2 — DİNLEYEN DUVAR                           */
@@ -32,9 +33,6 @@ const GREEN = new THREE.Color("#4dff9a");
 const RED = new THREE.Color("#ff4d4d");
 const OFF = new THREE.Color("#1c2636");
 const BLACK = new THREE.Color("#000000");
-
-/** Çözülme, dünya yeniden kurulsa da korunur */
-let solvedOnce = false;
 
 export function buildRoom02Sound(
   room: RoomState,
@@ -185,22 +183,22 @@ export function buildRoom02Sound(
     mesh(cup, headsetMat, headset, side * 0.22, -0.02, 0);
   }
   headset.position.set(0, 0.4, PEDESTAL_Z);
-  headset.visible = solvedOnce;
+  headset.visible = game.soundSolved && !game.headsetTaken;
   headset.name = "reward-headset";
   rig.add(headset);
 
   /* ─────────────── Bulmaca durumu ─────────────── */
   const state = {
-    step: solvedOnce ? SEQUENCE.length : 0,
+    step: game.soundSolved ? SEQUENCE.length : 0,
     hold: 0,
     wrong: 0,
-    solved: solvedOnce,
+    solved: game.soundSolved,
   };
   group.userData.state = state;
   let cooldown = 0;
   let failTimer = 0;
   let spike = 0;
-  let rise = solvedOnce ? 1 : 0;
+  let rise = game.soundSolved ? 1 : 0;
   let elapsed = 0;
 
   const restart = (): void => {
@@ -243,8 +241,7 @@ export function buildRoom02Sound(
         if (state.step < SEQUENCE.length) {
           player.cue("step", STEP_PITCH[state.step - 1]);
         } else {
-          state.solved = solvedOnce = true;
-          headset.visible = true;
+          state.solved = game.soundSolved = true;
           player.cue("solve");
         }
       };
@@ -271,6 +268,8 @@ export function buildRoom02Sound(
           if (state.wrong > WRONG_LIMIT) fail();
         }
       }
+
+      headset.visible = state.solved && !game.headsetTaken;
 
       /* Görseller */
       const loud = spike > 0 ? 4 : level;

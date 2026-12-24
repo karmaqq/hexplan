@@ -120,6 +120,8 @@ export const CONFIG = {
     showAxes: false,
     showFps: true,
     freeCam: false,
+    /** Merkezdeki panodan ışınlanma (yalnızca test için) */
+    teleport: false,
   },
 };
 

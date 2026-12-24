@@ -62,7 +62,7 @@ export class PlayerController {
 
   readonly audioMotion = { speed: 0, fallSpeed: 0, uv: false };
   /** Oyunun duyduğu gürültü (sesi kapatmak bunu etkilemez) */
-  readonly noise = { level: 0 as NoiseLevel, impact: false };
+  readonly noise = { level: 0 as NoiseLevel, impact: false, air: false };
   private bang = false;
   private aimTick = 0;
   private swimTime = 0;
@@ -422,7 +422,7 @@ export class PlayerController {
 
   private tryTeleportBoard(): void {
     const scene = this.group.parent;
-    if (!scene || this.currentRoomId !== 0) return; // pano yalnızca merkez odadan
+    if (!CONFIG.debug.teleport || !scene || this.currentRoomId !== 0) return; // pano yalnızca merkez odadan
 
     const targets: THREE.Object3D[] = [];
     scene.traverse((obj) => {
@@ -551,6 +551,7 @@ export class PlayerController {
     }
     this.noise.level = level;
     this.noise.impact = this.bang;
+    this.noise.air = !this.grounded;
     this.bang = false;
   }
 

@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { type RoomState } from '../core/world';
 import { type Box, type RoomThemeResult } from './registry';
+import { game } from '../core/GameState';
 
 /* ODA 4 — ATÖLYE. Tezgâhtaki şablon yapılacak şeyi,
    arkasındaki pano eksik malzemeyi gösterir. */
-
-/** Dünya yeniden kurulsa da korunur */
-let builtOnce = false;
 
 export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeResult {
   const group = new THREE.Group();
@@ -117,7 +115,7 @@ export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeR
   }
 
   let work = 0;
-  let wasBuilt = builtOnce;
+  let wasBuilt = game.crafted;
 
   const paint = (m: THREE.MeshStandardMaterial, color: string, glow: number) => {
     m.color.set(color);
@@ -138,16 +136,16 @@ export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeR
       decisionKey: 'raft_craft',
     },
     update: (dt, _uv, player) => {
-      const built = group.userData.built === true || builtOnce;
+      const built = game.crafted;
       if (built && !wasBuilt) work = 2.4; // çekiçleme anı
-      wasBuilt = builtOnce = built;
+      wasBuilt = built;
 
       const before = work;
       work = Math.max(0, work - dt);
       if (Math.ceil(before / 0.4) !== Math.ceil(work / 0.4)) player.cue('step', 0.7);
       hammer.rotation.z = work > 0 ? Math.abs(Math.sin(work * Math.PI * 2.5)) * 1.1 : 0;
 
-      drawSign(group.userData.counts ?? {}, built);
+      drawSign(game.counts, built);
       paint(chalk, built ? '#4dff9a' : '#7ce3ff', built ? 1 : 0.6);
     },
     dispose: () => {

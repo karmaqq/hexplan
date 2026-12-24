@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import { type RoomState, axialToWorld, buildClockwiseHexCoords } from '../core/world';
 import { type RoomThemeResult } from './registry';
+import { game, visit } from '../core/GameState';
 
 /* ODA 34: yedek terminal. Yalnızca gezdiğin odaları gösteren kısmi harita. */
-
-/** Dünya yeniden kurulsa da korunur */
-const visited = new Set<number>([0]);
 
 export function buildMapTerminal(room: RoomState, radius: number): RoomThemeResult {
   const group = new THREE.Group();
@@ -40,7 +38,7 @@ export function buildMapTerminal(room: RoomState, radius: number): RoomThemeResu
     ctx.textBaseline = 'middle';
     ctx.font = '700 24px "Segoe UI", sans-serif';
     cells.forEach((c, id) => {
-      const known = visited.has(id);
+      const known = game.visited.includes(id);
       ctx.beginPath();
       for (let i = 0; i < 6; i++) {
         const a = Math.PI / 6 + (i * Math.PI) / 3;
@@ -61,9 +59,9 @@ export function buildMapTerminal(room: RoomState, radius: number): RoomThemeResu
     surface: 'metal',
     focus: { roomId: room.id, focalLabel: 'Yedek Terminal', focalOffset: [0, 0.9, z], focalYaw: 0, interactRadius: 2.5, decisionKey: 'terminal_scan' },
     update: (_dt, _uv, player) => {
-      visited.add(player.roomId);
-      if (visited.size !== shown) {
-        shown = visited.size;
+      visit(player.roomId);
+      if (game.visited.length !== shown) {
+        shown = game.visited.length;
         draw();
       }
     },

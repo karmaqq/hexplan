@@ -3,6 +3,11 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { type PlayerController } from './PlayerController';
 import { type WorldState } from '../core/world';
 import { createHandLamp } from './character';
+import { game, type ItemId, type Spawn } from '../core/GameState';
+import { POOL_ROOMS } from '../core/world';
+import { poolStones } from '../rooms/room13_23Piranha';
+
+export type { ItemId };
 
 /* ═════════ itemModels ═════════ */
 
@@ -118,31 +123,13 @@ function build(id: ItemId): THREE.Group {
 
 /* E al / koy / birleştir, G at, 1-6 slot seç. */
 
-export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag';
-
 export const RECIPE = { wood: 3, nails: 2, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag'];
 const CHEST_ROOMS = [8, 12, 14, 18];
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
 
-type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
-
-const SPAWNS: Spawn[] = [
-  { item: 'uvLamp', room: 0, x: 2, z: 0 },
-  { item: 'wood', room: 16, x: 0, z: 0 },
-  { item: 'wood', room: 6, x: -3, z: 2 },
-  { item: 'wood', room: 14, x: 3, z: 2 },
-  { item: 'nails', room: 10, x: 2.5, z: 2 },
-  { item: 'nails', room: 18, x: -3, z: 2 },
-  { item: 'rope', room: 19, x: 0, z: 0 },
-  { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
-  { item: 'bag', room: 17, x: 0, z: 1.5 },
-  { item: 'seal', room: 22, x: 0, z: 1 },
-  { item: 'gear', room: 25, x: 0, z: 0 },
-];
-
-type Pickup = Spawn & { model: THREE.Group };
+type Pickup = Spawn & { model: THREE.Group; source: Spawn };
 type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; time: number; arc: number; done: () => void };
 
 /** Slot resimleri: her modelin bir kez çekilen küçük görüntüsü */
@@ -171,19 +158,16 @@ function renderIcons(): Map<ItemId, string> {
 }
 
 export class ItemSystem {
-  private readonly slots: Array<ItemId | null> = [null, null, null, null];
-  private selected = 0;
+  private readonly slots = game.slots;
   private pickups: Pickup[] = [];
   private tweens: Tween[] = [];
   private held: THREE.Group | null = null;
   private heldKey = '';
-  private headsetTaken = false;
-  private readonly chest: ItemId[] = [];
+  private readonly chest = game.chest;
   private chestViews: THREE.Object3D[] = [];
-  private readonly counts: Record<Material, number> = { wood: 0, nails: 0, rope: 0 };
+  private readonly counts: Record<Material, number> = game.counts;
   private placed: THREE.Object3D[] = [];
   private craftTime = -1;
-  private crafted = false;
   private last = 0;
   private readonly icons = renderIcons();
   private readonly bar = document.createElement('div');
@@ -196,22 +180,45 @@ export class ItemSystem {
     private readonly world: WorldState,
   ) {
     scene.add(camera);
-    for (const s of SPAWNS) this.place(s);
+    for (const s of game.pickups) this.show(s);
+    this.restoreBench();
     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
     this.bar.style.cssText = row + 'bottom:14px';
     this.panel.style.cssText = row + 'bottom:92px';
     document.getElementById('app')?.append(this.bar, this.panel);
-    this.render();
+    this.showChest();
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
-      if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) this.selected = n;
+      if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) game.selected = n;
       else if (e.code === 'KeyE') this.interact();
       else if (e.code === 'KeyG') this.throwItem();
       else return;
       this.render();
     });
+  }
+
+  /** Eşya havadayken durum tutarsızdır; kayıt bekler */
+  get busy(): boolean {
+    return this.tweens.length > 0 || this.craftTime >= 0;
+  }
+
+  /** Kayıttan: tezgâha konmuş ama henüz birleşmemiş parçalar */
+  private restoreBench(): void {
+    if (game.crafted) return;
+    for (const item of Object.keys(RECIPE) as Material[]) {
+      for (let i = 0; i < this.counts[item]; i++) {
+        const model = createItemModel(item);
+        model.position.copy(this.benchSpot(this.placed.length));
+        this.scene.add(model);
+        this.placed.push(model);
+      }
+    }
+  }
+
+  private benchSpot(n: number): THREE.Vector3 {
+    return this.at(BENCH.room, BENCH.x - 0.8 + (n % 3) * 0.8, 0.98, BENCH.z - 0.22 + Math.floor(n / 3) * 0.44);
   }
 
   has(id: ItemId): boolean {
@@ -235,12 +242,18 @@ export class ItemSystem {
     return count > 0;
   }
 
+  /** Kayda giren yeni bir yer eşyası */
   private place(s: Spawn): void {
+    game.pickups.push(s);
+    this.show(s);
+  }
+
+  private show(s: Spawn): void {
     const model = createItemModel(s.item);
     model.scale.setScalar(1.6);
     model.visible = false;
     this.scene.add(model);
-    this.pickups.push({ ...s, model });
+    this.pickups.push({ ...s, model, source: s });
   }
 
   private add(id: ItemId): boolean {
@@ -251,7 +264,7 @@ export class ItemSystem {
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = id;
-    this.selected = free;
+    game.selected = free;
     return true;
   }
 
@@ -282,6 +295,7 @@ export class ItemSystem {
     if (found) {
       if (found.item !== 'bag' && !this.slots.includes(null)) return;
       this.pickups.splice(this.pickups.indexOf(found), 1);
+      game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.act('reach');
       this.fly(found.model, found.model.position.clone(), this.hand(), () => {
         found.model.removeFromParent();
@@ -291,8 +305,8 @@ export class ItemSystem {
       return;
     }
     const reward = this.scene.getObjectByName('reward-headset');
-    if (reward?.visible && !this.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
-      if (this.add('headset')) this.headsetTaken = true;
+    if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
+      if (this.add('headset')) game.headsetTaken = true;
       return;
     }
     const room = this.player.currentRoomId;
@@ -302,11 +316,11 @@ export class ItemSystem {
 
   private useChest(room: number): void {
     this.player.act('give');
-    const item = this.slots[this.selected];
+    const item = this.slots[game.selected];
     const inside = this.at(room, 0, 0.55, 0);
     if (item) {
       if (this.chest.length >= 8) return;
-      this.slots[this.selected] = null;
+      this.slots[game.selected] = null;
       const model = createItemModel(item);
       this.fly(model, this.hand(), inside, () => {
         model.removeFromParent();
@@ -331,28 +345,27 @@ export class ItemSystem {
     const wants = (id: ItemId | null): id is Material =>
       !!id && id in RECIPE && this.counts[id as Material] < RECIPE[id as Material];
     // Seçili eşya uymuyorsa uyan ilk slot kullanılır
-    const slot = wants(this.slots[this.selected]) ? this.selected : this.slots.findIndex((s) => wants(s));
+    const slot = wants(this.slots[game.selected]) ? game.selected : this.slots.findIndex((s) => wants(s));
     const item = this.slots[slot] as Material | undefined;
-    if (!item || this.crafted) return;
+    if (!item || game.crafted) return;
     this.slots[slot] = null;
     this.player.act('give');
-    const n = this.placed.length;
-    const to = this.at(BENCH.room, BENCH.x - 0.8 + (n % 3) * 0.8, 0.98, BENCH.z - 0.22 + Math.floor(n / 3) * 0.44);
+    const to = this.benchSpot(this.placed.length);
     const model = createItemModel(item);
     this.fly(model, this.hand(), to, () => {
       this.counts[item]++;
       this.placed.push(model);
       if ((Object.keys(RECIPE) as Material[]).every((k) => this.counts[k] >= RECIPE[k])) {
         this.craftTime = 0;
-        this.crafted = true;
+        game.crafted = true;
       }
     });
   }
 
   private throwItem(): void {
-    const item = this.slots[this.selected];
+    const item = this.slots[game.selected];
     if (!item || this.tweens.length) return;
-    this.slots[this.selected] = null;
+    this.slots[game.selected] = null;
     this.player.act('throw');
     const room = this.player.currentRoomId;
     const c = this.world.rooms[room].center;
@@ -360,6 +373,12 @@ export class ItemSystem {
     const p = this.player.group.position;
     const off = new THREE.Vector2(p.x + Math.sin(yaw) * 2.4 - c.x, p.z + Math.cos(yaw) * 2.4 - c.z);
     off.clampLength(0, this.world.radius * 0.75); // duvarın dışına düşmesin
+    // Havuz odasında suya ya da boş kenara düşen eşya alınamaz: en yakın taşa konur
+    if (POOL_ROOMS.includes(room)) {
+      const stones = poolStones(this.world.rooms[room]);
+      const best = stones.reduce((a, b) => (off.distanceToSquared(a) <= off.distanceToSquared(b) ? a : b));
+      off.copy(best);
+    }
     const model = createItemModel(item);
     model.scale.setScalar(1.6);
     this.fly(model, this.hand(), this.at(room, off.x, 0.7, off.y), () => {
@@ -395,7 +414,7 @@ export class ItemSystem {
   }
 
   private render(): void {
-    this.bar.replaceChildren(...this.slots.map((id, i) => this.cell(id, String(i + 1), i === this.selected)));
+    this.bar.replaceChildren(...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected)));
   }
 
   private animate(dt: number): void {
@@ -436,12 +455,9 @@ export class ItemSystem {
     for (const p of this.pickups) {
       p.model.position.copy(this.at(p.room, p.x, (p.y ?? 0.7) + Math.sin(time * 2) * 0.06, p.z));
       p.model.rotation.y = time;
-      const locked = p.item === 'bag' && !this.scene.getObjectByName('code-lock')?.userData.solved;
+      const locked = p.item === 'bag' && !game.codeSolved;
       p.model.visible = !locked && (!p.needs || this.has(p.needs));
     }
-    const bench = this.scene.getObjectByName('workshop');
-    if (bench) Object.assign(bench.userData, { counts: this.counts, built: this.crafted });
-
     const room = this.player.currentRoomId;
     let open: ItemId[] | null = null;
     for (const id of CHEST_ROOMS) {
@@ -456,10 +472,7 @@ export class ItemSystem {
       this.panel.replaceChildren(...(open ? Array.from({ length: 8 }, (_, i) => this.cell(open![i] ?? null, '', !!open![i])) : []));
     }
 
-    const reward = this.scene.getObjectByName('reward-headset');
-    if (reward && this.headsetTaken) reward.visible = false;
-
-    const item = this.slots[this.selected];
+    const item = this.slots[game.selected];
     this.player.holding = item;
     if (item !== 'uvLamp') this.player.uvEnabled = false;
     const first = this.player.mode === 'first';

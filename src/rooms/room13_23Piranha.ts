@@ -1,12 +1,28 @@
 import * as THREE from 'three';
-import { type RoomState, POOL_DEPTH, poolRadius } from '../core/world';
+import { CONFIG, type RoomState, POOL_DEPTH, poolRadius, edgeAllowsPass } from '../core/world';
 import { type Box, type RoomThemeResult } from './registry';
 
-/* ODA 13 ve 23: pirana havuzu. Basamak taşlarından atla; suya değen ölür. */
+/* ODA 13 ve 23: pirana havuzu. Basamak taşlarından atla; suya değen ölür.
+   Kapıların kenar boşlukları korkulukla ayrılır: birinden diğerine yalnız taşlardan geçilir. */
 
 const STONE = 1.8;
 const STONE_H = 0.3;
 const GAP_STEP = 2.9; // taş merkezleri arası
+const RAIL_H = 1.6; // zıplayarak aşılamaz
+const RAIL_REACH = 3; // korkuluk suyun içine bu kadar uzanır
+
+/** Taş merkezleri (odaya göre): ortadan açık her kapıya doğru birer kol */
+export function poolStones(room: RoomState): THREE.Vector2[] {
+  const pool = poolRadius(CONFIG.world.hexRadius);
+  const count = Math.floor((pool - STONE / 2) / GAP_STEP);
+  const stones = [new THREE.Vector2(0, 0)];
+  room.edges.forEach((mode, k) => {
+    if (room.neighbors[k] === null || !edgeAllowsPass(mode)) return;
+    const a = room.edgeAngles[k];
+    for (let i = 1; i <= count; i++) stones.push(new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(i * GAP_STEP));
+  });
+  return stones;
+}
 
 export function buildPiranhaPool(room: RoomState, radius: number): RoomThemeResult {
   const group = new THREE.Group();
@@ -42,19 +58,39 @@ export function buildPiranhaPool(room: RoomState, radius: number): RoomThemeResu
   splash.frustumCulled = false;
   group.add(splash);
 
-  // Taş yolu: 13'te sal kapısına, 23'te lazer kapısına doğru
-  const target = room.neighbors.indexOf(room.id === 13 ? 29 : 24);
-  const angle = target >= 0 ? room.edgeAngles[target] : 0;
-  const count = Math.floor((pool - STONE / 2) / GAP_STEP);
   const obstacles: Box[] = [];
-  for (let i = -count; i <= count; i++) {
-    const x = Math.cos(angle) * i * GAP_STEP;
-    const z = Math.sin(angle) * i * GAP_STEP;
+  for (const { x, y: z } of poolStones(room)) {
     const stone = new THREE.Mesh(stoneGeo, stoneMat);
     stone.position.set(x, (STONE_H - POOL_DEPTH) / 2, z);
     stone.castShadow = stone.receiveShadow = true;
     group.add(stone);
     obstacles.push({ x: room.center.x + x, z: room.center.z + z, w: STONE, d: STONE, y0: -POOL_DEPTH, y1: STONE_H });
+  }
+
+  // Altı köşede korkuluk: suyun içinden köşe sütununa
+  const from = pool - RAIL_REACH;
+  const length = radius - from;
+  const railGeo = new THREE.BoxGeometry(length, 0.08, 0.08);
+  const postGeo = new THREE.BoxGeometry(0.1, RAIL_H, 0.1);
+  const railMat = new THREE.MeshStandardMaterial({ color: '#39424f', metalness: 0.7, roughness: 0.4 });
+  for (const edgeAngle of room.edgeAngles) {
+    const a = edgeAngle + Math.PI / 6;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    for (const y of [RAIL_H * 0.5, RAIL_H - 0.04]) {
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(cos * (from + length / 2), y, sin * (from + length / 2));
+      rail.rotation.y = -a;
+      group.add(rail);
+    }
+    for (let r = from; r <= radius; r += 1.2) {
+      const post = new THREE.Mesh(postGeo, railMat);
+      post.position.set(cos * r, RAIL_H / 2, sin * r);
+      group.add(post);
+    }
+    for (let r = from; r <= radius; r += 0.2) {
+      obstacles.push({ x: room.center.x + cos * r, z: room.center.z + sin * r, w: 0.25, d: 0.25, y0: -POOL_DEPTH, y1: RAIL_H });
+    }
   }
 
   const bodyGeo = new THREE.SphereGeometry(0.16, 10, 8).scale(0.55, 0.8, 1.6);
@@ -124,8 +160,8 @@ export function buildPiranhaPool(room: RoomState, radius: number): RoomThemeResu
       }
     },
     dispose: () => {
-      [waterGeo, rimGeo, stoneGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
-      [waterMat, stoneMat, fishMat, pitMat, splashMat].forEach((m) => m.dispose());
+      [railGeo, postGeo, waterGeo, rimGeo, stoneGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
+      [railMat, waterMat, stoneMat, fishMat, pitMat, splashMat].forEach((m) => m.dispose());
     },
   };
 }

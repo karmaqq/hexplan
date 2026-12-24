@@ -3,6 +3,7 @@ import { CONFIG, type WorldState } from '../core/world';
 import { type PlayerController } from '../player/PlayerController';
 import { type ItemSystem, type ItemId } from '../player/items';
 import { type Box } from '../rooms/registry';
+import { game, visit } from '../core/GameState';
 
 /* ═════════ LockSystem ═════════ */
 
@@ -61,7 +62,7 @@ export class LockSystem {
       const group = this.createBarrier(lock.kind);
       scene.add(group);
       const extra = lock.kind === "raft" ? this.createMoat(scene) : {};
-      return { ...lock, group, open: false, ...extra };
+      return { ...lock, group, open: game.openLocks.includes(`${lock.a}-${lock.b}`), ...extra };
     });
     window.addEventListener("keydown", (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
@@ -155,8 +156,10 @@ export class LockSystem {
     // Mühür kalır, diğerleri harcanır. Sigorta iki ışını birden kapatır.
     if (need && need !== "seal") this.items.consume(need);
     for (const d of this.doors) {
-      if (d === door || (door.kind === "laser" && d.kind === "laser"))
+      if (!d.open && (d === door || (door.kind === "laser" && d.kind === "laser"))) {
         d.open = true;
+        game.openLocks.push(`${d.a}-${d.b}`);
+      }
     }
     this.cue("solve");
   }
@@ -220,7 +223,7 @@ const CODE = "4180";
 
 export class CodeLock {
   private readonly group = new THREE.Group();
-  private readonly digits = [0, 0, 0, 0];
+  private readonly digits = game.digits;
   private readonly textures: THREE.CanvasTexture[] = [];
 
   constructor(
@@ -255,7 +258,7 @@ export class CodeLock {
     scene.add(this.group);
     window.addEventListener("keydown", (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
-      if (e.code !== "KeyE" || e.repeat || this.group.userData.solved) return;
+      if (e.code !== "KeyE" || e.repeat || game.codeSolved) return;
       const p = player.group.position;
       const dist = this.digits.map((_, k) =>
         Math.hypot(
@@ -268,7 +271,7 @@ export class CodeLock {
       if (i < 0) return;
       this.digits[i] = (this.digits[i] + 1) % 10;
       const solved = this.digits.join("") === CODE;
-      this.group.userData.solved = solved;
+      game.codeSolved = solved;
       this.digits.forEach((_, k) => this.draw(k));
       cue(solved ? "solve" : "step");
     });
@@ -280,7 +283,7 @@ export class CodeLock {
     if (!ctx) return;
     ctx.fillStyle = "#07111f";
     ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = this.group.userData.solved ? "#4dff9a" : "#7ce3ff";
+    ctx.fillStyle = game.codeSolved ? "#4dff9a" : "#7ce3ff";
     ctx.font = '700 92px "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -390,7 +393,11 @@ export class HazardSystem {
 
     const noise = this.player.noise.level;
     if (room === 24) {
-      this.meter = Math.max(0, this.meter + (noise >= 2 ? dt / 1.5 : -dt / 3));
+      const { impact, air } = this.player.noise;
+      // Zıplama ve iniş ayrı birer darbe
+      if (impact) this.meter += 0.35;
+      else if (noise >= 2) this.meter += dt / 1.5;
+      else if (!air) this.meter = Math.max(0, this.meter - dt / 3);
     } else if (room === 25) {
       this.meter = Math.max(0, this.meter + (noise === 0 ? dt / 3 : -dt));
     }
@@ -453,7 +460,6 @@ const LIMIT = 30;
 const EXCLUDED = [8, 9, 10, 12, 13, 14, 18, 20, 23, 24, 25, 26];
 
 export class PurgeSystem {
-  private readonly discovered = new Set<number>();
   private readonly veil = document.createElement("div");
   private readonly notice = document.createElement("div");
   private time = 0;
@@ -475,7 +481,7 @@ export class PurgeSystem {
 
   update(dt: number): void {
     const room = this.player.currentRoomId;
-    this.discovered.add(room);
+    visit(room);
     this.noticeTime -= dt;
     if (this.noticeTime <= 0) this.notice.style.display = "none";
 
@@ -500,7 +506,7 @@ export class PurgeSystem {
 
   die(): void {
     const death = this.player.currentRoomId;
-    const options = [...this.discovered].filter(
+    const options = game.visited.filter(
       (id) => id !== death && !EXCLUDED.includes(id),
     );
     const target = options[Math.floor(Math.random() * options.length)] ?? 0;
