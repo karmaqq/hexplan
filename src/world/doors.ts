@@ -80,6 +80,7 @@ export class DoorSystem {
     if (!best || best.target === 1) return;
     best.target = 1;
     best.hold = PANEL_HOLD;
+    this.player.face?.(best.o.cx, best.o.cz);
     this.player.act('push');
     this.player.mechanical('doorOpen');
   };

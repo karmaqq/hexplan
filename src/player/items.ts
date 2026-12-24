@@ -291,11 +291,17 @@ export class ItemSystem {
 
   private interact(): void {
     if (this.tweens.length || this.craftTime >= 0) return; // animasyon bitmeden yeni işlem yok
-    const found = this.pickups.find((p) => p.model.visible && this.near(p.model.position));
+    // Menzildekilerden en yakını alınır
+    const me = this.player.group.position;
+    const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
+    const found = this.pickups
+      .filter((p) => p.model.visible && this.near(p.model.position))
+      .sort((a, b) => gap(a) - gap(b))[0];
     if (found) {
       if (found.item !== 'bag' && !this.slots.includes(null)) return;
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
+      this.player.faceTowards(found.model.position.x, found.model.position.z);
       this.player.act('reach');
       this.fly(found.model, found.model.position.clone(), this.hand(), () => {
         found.model.removeFromParent();
@@ -306,6 +312,8 @@ export class ItemSystem {
     }
     const reward = this.scene.getObjectByName('reward-headset');
     if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
+      const at = reward.getWorldPosition(new THREE.Vector3());
+      this.player.faceTowards(at.x, at.z);
       if (this.add('headset')) game.headsetTaken = true;
       return;
     }
@@ -315,6 +323,8 @@ export class ItemSystem {
   }
 
   private useChest(room: number): void {
+    const center = this.at(room, 0, 0, 0);
+    this.player.faceTowards(center.x, center.z);
     this.player.act('give');
     const item = this.slots[game.selected];
     const inside = this.at(room, 0, 0.55, 0);
@@ -349,6 +359,8 @@ export class ItemSystem {
     const item = this.slots[slot] as Material | undefined;
     if (!item || game.crafted) return;
     this.slots[slot] = null;
+    const bench = this.at(BENCH.room, BENCH.x, 0, BENCH.z);
+    this.player.faceTowards(bench.x, bench.z);
     this.player.act('give');
     const to = this.benchSpot(this.placed.length);
     const model = createItemModel(item);

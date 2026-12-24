@@ -170,6 +170,8 @@ export class Hud {
   private readonly roomEl: HTMLElement;
   private readonly metaEl: HTMLElement;
   private lastRoomId = -1;
+  private readonly camEl = document.getElementById("hud-cam");
+  private lastMode = '';
 
   constructor() {
     const roomEl = document.getElementById("hud-room");
@@ -182,7 +184,11 @@ export class Hud {
   }
 
   /* ─────────────────── HUD Güncelle ─────────────────── */
-  update(roomId: number, world: WorldState): void {
+  update(roomId: number, world: WorldState, mode: 'third' | 'first'): void {
+    if (mode !== this.lastMode && this.camEl) {
+      this.lastMode = mode;
+      this.camEl.textContent = `Kamera: ${mode === 'first' ? 'Birinci' : 'Üçüncü'} şahıs (V)`;
+    }
     if (roomId === this.lastRoomId) {
       return;
     }
@@ -343,6 +349,14 @@ export class GuiPanel {
     f.add(CONFIG.player, 'cameraHeight', 0.5, 4, 0.01).name('Bakış yüksekliği');
     f.add(CONFIG.player, 'cameraSmoothing', 0.02, 1, 0.01).name('Takip sertliği');
     f.add(CONFIG.player, 'lookSensitivity', 0.0005, 0.005, 0.0001).name('Fare hassasiyeti');
+    f.add(CONFIG.player, 'lookSmoothing', 0, 60, 1).name('Fare yumuşatma');
+    f.add(CONFIG.player, 'freeRoam').name('Serbest gezinme');
+    f.add(CONFIG.player, 'followDeadZone', 0, 1.5, 0.05).name('Serbest alan');
+    f.add(CONFIG.player, 'followSpeed', 1, 30, 0.5).name('Yetişme hızı');
+    f.add(CONFIG.player, 'turnSpeed', 3, 30, 0.5).name('Dönüş hızı');
+    const hud = (): void => this.applyUi();
+    f.add(CONFIG.ui, 'showHud').name('Bilgi paneli').onChange(hud);
+    f.add(CONFIG.ui, 'showHelp').name('Tuş yardımı').onChange(hud);
   }
 
   private addCrosshair(): void {

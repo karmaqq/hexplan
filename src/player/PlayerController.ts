@@ -24,12 +24,20 @@ const CAMERA_RADIUS = 0.18;
 const CAMERA_STEP = 0.08;
 const CAMERA_RETURN = 6;
 const HIDE_BODY_DISTANCE = 0.9;
+/** Karakter bir karede bundan uzağa taşınırsa (ışınlanma, ölüm) kamera anında yetişir */
+const FOLLOW_SNAP = 4;
+/** Serbest alanın dışında kameranın en fazla geride kalacağı mesafe */
+const FOLLOW_MAX_LAG = 1.4;
 /** Kamera yere bundan fazla yaklaşmaz; yukarı bakarken karaktere sokulur */
 const CAMERA_FLOOR = 0.25;
 const AIM_RANGE = 40;
 const VISOR_RANGE = 9;
 const VISOR_ANGLE = 0.7;
 const VISOR_POWER = 4;
+/** 3. şahısta fenerin hafif yukarı açısı (radyan) */
+const LAMP_PITCH = 0.08;
+/** Etkileşimde eşyaya dönmeye ayrılan süre (sn) */
+const FACE_TIME = 0.45;
 const JUMP_SPEED = 6.4;
 const HARD_LANDING = 9;
 const SOFT_LANDING = 6.5;
@@ -57,7 +65,18 @@ export class PlayerController {
   pitch = -0.22;
   mode: 'third' | 'first' = 'third';
   uvEnabled = false;
-  private bodyYaw: number | null = null;
+  /** Tuşlarla istenen yürüme yönü (dünya açısı); tuş yoksa null */
+  private moveHeading: number | null = null;
+  /** E ile etkileşimde dönülecek yön ve kalan süre */
+  private focusHeading = 0;
+  private focusTime = 0;
+  private readonly lampAim = new THREE.Vector3();
+  /** Kameranın yumuşatılmış bakış açıları */
+  private viewYaw = 0;
+  private viewPitch = 0;
+  private lastMode: 'third' | 'first' = 'third';
+  /** Bu karenin başındaki konum (havuz duvarı hesabı için) */
+  private readonly prevPos = new THREE.Vector3();
   private uvLevel = 0;
   private uvTime = 0;
   private uvWasOn = false;
@@ -151,6 +170,8 @@ export class PlayerController {
     this.group.position.set(spawn.x, 0, spawn.z);
     this.group.rotation.y = this.yaw;
 
+    this.viewYaw = this.yaw;
+    this.viewPitch = this.pitch;
     this.bindEvents();
     this.applyCrosshair();
     this.updateCamera(0);
@@ -180,33 +201,90 @@ export class PlayerController {
     this.visorLight.color.set(player.visorColor);
   }
 
-  /** Dururken önce kafa döner; sınır aşılınca veya yürüyünce gövde gelir */
-  private updateLook(speed: number, dt: number): void {
-    const { headTurnLimit, headPitchLimit } = CONFIG.player;
-    const first = this.mode === 'first';
-    let body = this.bodyYaw ?? this.yaw;
-    let diff = Math.atan2(Math.sin(this.yaw - body), Math.cos(this.yaw - body));
-    if (first) body = this.yaw;
-    else if (speed > 0.2 || this.uvEnabled) body += diff * (1 - Math.exp(-12 * dt));
-    else if (Math.abs(diff) > headTurnLimit) body += diff - Math.sign(diff) * headTurnLimit;
-    this.bodyYaw = body;
-    this.group.rotation.y = body;
-    diff = Math.atan2(Math.sin(this.yaw - body), Math.cos(this.yaw - body));
-    let pitch = this.pitch;
-    if (!first) {
-      // Kafa, kameraya değil nişanın değdiği noktaya bakar
-      const { x, y, z } = this.group.position;
-      const flat = Math.hypot(this.aimPoint.x - x, this.aimPoint.z - z);
-      pitch = Math.atan2(this.aimPoint.y - y - CONFIG.player.cameraHeight, Math.max(flat, 0.5));
-      pitch = THREE.MathUtils.clamp(pitch, -headPitchLimit, headPitchLimit);
+  /** 3. şahısta karakteri etkileşime girdiği noktaya döndürür */
+  faceTowards(x: number, z: number): void {
+    const dx = x - this.group.position.x;
+    const dz = z - this.group.position.z;
+    if (Math.hypot(dx, dz) < 0.15) return;
+    this.focusHeading = Math.atan2(dx, dz);
+    this.focusTime = FACE_TIME;
+  }
+
+  /**
+   * Fenerin tutulduğu nokta. 1. şahıs: ekran merkezi (nişan).
+   * 3. şahıs: karakterin önü; kameradan etkilenmez.
+   */
+  private lampTarget(from: THREE.Vector3): THREE.Vector3 {
+    if (this.mode === 'first') return this.lampAim.copy(this.aimPoint);
+    const yaw = this.group.rotation.y;
+    const flat = Math.cos(LAMP_PITCH) * 4;
+    return this.lampAim.set(
+      from.x + Math.sin(yaw) * flat,
+      from.y + Math.sin(LAMP_PITCH) * 4,
+      from.z + Math.cos(yaw) * flat,
+    );
+  }
+
+  /**
+   * Gövdenin yönünü belirleyen tek yer. 1. şahıs: fareyle birlikte döner.
+   * 3. şahıs: yürüdüğü yöne döner; dururken kamera dönse de yerinde kalır.
+   */
+  private updateBody(dt: number): void {
+    this.turnRate = 0;
+    if (this.mode === 'first') {
+      this.group.rotation.y = this.yaw;
+      return;
     }
-    this.model.aimHead(THREE.MathUtils.clamp(diff, -headTurnLimit, headTurnLimit), pitch, dt);
+    const pos = this.group.position;
+    let target: number | null = null;
+    if (this.climb) target = Math.atan2(this.climb.tx - this.climb.start.x, this.climb.tz - this.climb.start.z);
+    else if (this.hang) target = Math.atan2(this.hang.tx - pos.x, this.hang.tz - pos.z);
+    else if (this.downTime === null) {
+      // Yürümek etkileşim dönüşünü iptal eder
+      if (this.moveHeading !== null) this.focusTime = 0;
+      target = this.moveHeading ?? (this.focusTime > 0 ? this.focusHeading : null);
+    }
+    this.focusTime = Math.max(0, this.focusTime - dt);
+    if (target === null || dt <= 0) return;
+    const diff = target - this.group.rotation.y;
+    const step = Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-CONFIG.player.turnSpeed * dt));
+    this.group.rotation.y += step;
+    this.turnRate = step / dt;
+  }
+
+  /** Kafa bakış yönünü takip eder; bakış arkaya kayınca yumuşakça düz konuma döner */
+  private updateHead(dt: number): void {
+    const { headTurnLimit, headPitchLimit } = CONFIG.player;
+    if (this.mode === 'first') {
+      this.model.aimHead(0, this.pitch, dt);
+      return;
+    }
+    const raw = this.yaw - this.group.rotation.y;
+    const diff = Math.atan2(Math.sin(raw), Math.cos(raw));
+    // Arkaya bakarken kafa sağa / sola sıçramasın
+    const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(diff), headTurnLimit + 0.4, 2.7);
+    const { x, y, z } = this.group.position;
+    const flat = Math.hypot(this.aimPoint.x - x, this.aimPoint.z - z);
+    const pitch = THREE.MathUtils.clamp(
+      Math.atan2(this.aimPoint.y - y - CONFIG.player.cameraHeight, Math.max(flat, 0.5)),
+      -headPitchLimit,
+      headPitchLimit,
+    );
+    this.model.aimHead(
+      THREE.MathUtils.clamp(diff, -headTurnLimit, headTurnLimit) * weight,
+      pitch * weight,
+      dt,
+    );
   }
 
   /** Nişan ayarlarını ekrana uygular */
   applyCrosshair(): void {
     const ui = CONFIG.ui;
-    this.aimNdc.set(ui.crosshairX / 50 - 1, 1 - ui.crosshairY / 50);
+    // 1. şahısta nişan her zaman ekranın merkezindedir
+    const first = this.mode === 'first';
+    const cx = first ? 50 : ui.crosshairX;
+    const cy = first ? 50 : ui.crosshairY;
+    this.aimNdc.set(cx / 50 - 1, 1 - cy / 50);
     const el = document.getElementById('crosshair');
     if (!el) return;
     const size = ui.crosshairSize;
@@ -214,8 +292,8 @@ export class PlayerController {
     const cross = ui.crosshairStyle === 'artı';
     Object.assign(el.style, {
       display: ui.showCrosshair ? '' : 'none',
-      left: `${ui.crosshairX}%`,
-      top: `${ui.crosshairY}%`,
+      left: `${cx}%`,
+      top: `${cy}%`,
       width: `${size}px`,
       height: `${size}px`,
       marginLeft: `${-size / 2}px`,
@@ -276,13 +354,17 @@ export class PlayerController {
     this.armWeight = THREE.MathUtils.damp(this.armWeight, want, 12, dt);
     this.group.updateMatrixWorld(true);
     const flat = Math.hypot(this.aimPoint.x - this.group.position.x, this.aimPoint.z - this.group.position.z);
-    const pitch = Math.atan2(this.aimPoint.y - this.group.position.y - 1.2, Math.max(flat, 0.3));
+    const pitch = this.mode === 'first'
+      ? Math.atan2(this.aimPoint.y - this.group.position.y - 1.2, Math.max(flat, 0.3))
+      : LAMP_PITCH;
     this.model.aimArm(this.aimPoint, pitch, this.armWeight);
 
     if (!this.lamp) return;
     this.lamp.updateWorldMatrix(true, false);
-    // Açıkken fener tam nişana döner, kapalıyken eli takip eder
-    if (this.armWeight > 0.5 || this.mode === 'first') this.lamp.lookAt(this.aimPoint);
+    // Kol kalkıkken fener hedefine döner, değilse eli takip eder
+    if (this.armWeight > 0.5 || this.mode === 'first') {
+      this.lamp.lookAt(this.lampTarget(this.lamp.getWorldPosition(this.lampAim)));
+    }
     else this.lamp.rotation.set(Math.PI / 2, 0, 0);
   }
 
@@ -309,10 +391,10 @@ export class PlayerController {
     const from = new THREE.Vector3();
     const to = new THREE.Vector3();
     if (uv && this.lamp) {
-      // UV fenerin ucundan nişana
+      // UV fenerin ucundan, fenerin tutulduğu yöne
       this.lamp.updateWorldMatrix(true, false);
       this.lamp.localToWorld(from.set(0, 0, 0.14));
-      to.subVectors(this.aimPoint, from).normalize().multiplyScalar(4).add(from);
+      to.subVectors(this.lampTarget(from), from).normalize().multiplyScalar(4).add(from);
     } else {
       const anchor = this.model.visorAnchor;
       anchor.updateWorldMatrix(true, false);
@@ -518,6 +600,9 @@ export class PlayerController {
   }
 
   update(dt: number): void {
+    this.syncMode();
+    this.prevPos.copy(this.group.position);
+    this.moveHeading = null;
     const { x, z } = this.group.position;
     this.intent.step(dt, this.grounded);
     this.hangCooldown = Math.max(0, this.hangCooldown - dt);
@@ -535,6 +620,7 @@ export class PlayerController {
     const speed = !climbing && !hanging && dt > 0 ? moved / dt : 0;
     this.model.footfallOffset = CONFIG.audio.stepOffset;
     const airborne = !this.grounded && !climbing && !hanging;
+    this.updateBody(dt);
     this.model.update(dt, {
       speed,
       turnRate: this.turnRate,
@@ -547,7 +633,7 @@ export class PlayerController {
       climb: this.climb ? this.climb.t : null,
       hang: hanging ? 1 : 0,
     });
-    this.updateLook(speed, dt);
+    this.updateHead(dt);
     const wasSwimming = this.swimTime;
     this.swimTime = this.inWater() ? this.swimTime + dt : 0;
     // Suya giriş ve çırpınma sesleri
@@ -565,7 +651,18 @@ export class PlayerController {
     this.updateCurrentRoom();
   }
 
+  /** Görünüm V ile ya da ayar panelinden değişince bir kez çalışır */
+  private syncMode(): void {
+    if (this.mode === this.lastMode) return;
+    this.lastMode = this.mode;
+    // 3. şahsa geçerken kamera kafadan geriye doğru açılır
+    if (this.mode === 'third') this.viewDistance = 0.4;
+    this.applyCrosshair();
+  }
+
   private localDirection(): { forward: number; strafe: number } {
+    // Serbest yürüyüşte karakter döndüğü yöne hep ileri adım atar
+    if (this.mode === 'third') return { forward: 1, strafe: 0 };
     const { x, z } = this.velocity;
     const length = Math.hypot(x, z);
     if (length < 0.15) return { forward: 1, strafe: 0 };
@@ -634,14 +731,7 @@ export class PlayerController {
     const rate = this.downTime !== null ? 6 : this.grounded ? 11 : 6;
     this.velocity.lerp(move, 1 - Math.exp(-rate * dt));
 
-    this.turnRate = 0;
-    if (move.lengthSq() > 0) {
-      const diff = Math.atan2(move.x, move.z) - this.group.rotation.y;
-      const step =
-        Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-10 * dt));
-      this.group.rotation.y += step;
-      this.turnRate = dt > 0 ? step / dt : 0;
-    }
+    if (move.lengthSq() > 0) this.moveHeading = Math.atan2(move.x, move.z);
 
     const idle = move.lengthSq() === 0;
     if (idle && this.wasSprinting && this.grounded && this.downTime === null) {
@@ -910,7 +1000,7 @@ export class PlayerController {
     const pool = poolAt(pos.x, pos.z, this.world);
     if (pos.y < -0.3) {
       // Çukurdayken havuz duvarından dışarı çıkılamaz
-      const near = pool ?? poolAt(this.pivot.x, this.pivot.z, this.world);
+      const near = pool ?? poolAt(this.prevPos.x, this.prevPos.z, this.world);
       if (near) {
         const dx = pos.x - near.x;
         const dz = pos.z - near.z;
@@ -1042,6 +1132,45 @@ export class PlayerController {
     return { x: (dx / dist) * overlap, z: (dz / dist) * overlap };
   }
 
+  /**
+   * Kameranın takip noktası. Serbest gezinme açıkken karakter küçük bir alanda
+   * kamerayı oynatmadan yürür; dışına çıkınca kamera yumuşakça peşinden gelir.
+   */
+  private followPivot(goal: THREE.Vector3, dt: number): void {
+    // Yükseklik: eğilme ve zıplamada sarsılmasın
+    const smoothing = Math.min(CONFIG.player.cameraSmoothing, 0.95);
+    const y = dt === 0 ? goal.y : THREE.MathUtils.lerp(this.pivot.y, goal.y, 1 - Math.pow(1 - smoothing, dt * 60));
+
+    const dx = goal.x - this.pivot.x;
+    const dz = goal.z - this.pivot.z;
+    const dist = Math.hypot(dx, dz);
+    const p = CONFIG.player;
+    if (dt === 0 || this.mode === 'first' || !p.freeRoam || dist > FOLLOW_SNAP) {
+      this.pivot.set(goal.x, y, goal.z);
+      return;
+    }
+    // Yakın zoomda alan küçülür: karakter kameranın içine girmesin
+    const scale = Math.min(1, this.viewDistance / 3.4);
+    const dead = p.followDeadZone * scale;
+    if (dist <= dead) {
+      this.pivot.y = y;
+      return;
+    }
+    const lag = Math.min((dist - dead) * Math.exp(-p.followSpeed * dt), FOLLOW_MAX_LAG * scale);
+    const keep = (dead + lag) / dist;
+    let ox = dx * keep;
+    let oz = dz * keep;
+    // Kameraya doğru yürürken daha erken geri çekil: ayaklar ekrandan çıkmasın
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    const excess = -(ox * fx + oz * fz) - this.viewDistance * 0.2;
+    if (excess > 0) {
+      ox += fx * excess;
+      oz += fz * excess;
+    }
+    this.pivot.set(goal.x - ox, y, goal.z - oz);
+  }
+
   private updateCamera(dt: number): void {
     this.clampPitch();
 
@@ -1049,15 +1178,18 @@ export class PlayerController {
     goal.y +=
       CONFIG.player.cameraHeight *
       (1 - 0.3 * this.crouchPose() - 0.7 * this.down);
-    // Yatayda gecikme yok (nişan yüzmesin); yalnızca yükseklik yumuşatılır
-    const smoothing = Math.min(CONFIG.player.cameraSmoothing, 0.95);
-    const y = dt === 0 ? goal.y : THREE.MathUtils.lerp(this.pivot.y, goal.y, 1 - Math.pow(1 - smoothing, dt * 60));
-    this.pivot.set(goal.x, y, goal.z);
+    this.followPivot(goal, dt);
+
+    // 1. şahısta fare birebir; 3. şahısta çok hafif yumuşatılır
+    const rate = CONFIG.player.lookSmoothing;
+    const k = dt === 0 || this.mode === 'first' || rate <= 0 ? 1 : 1 - Math.exp(-rate * dt);
+    this.viewYaw += (this.yaw - this.viewYaw) * k;
+    this.viewPitch += (this.pitch - this.viewPitch) * k;
 
     const look = new THREE.Vector3(
-      Math.sin(this.yaw) * Math.cos(this.pitch),
-      Math.sin(this.pitch),
-      Math.cos(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.viewYaw) * Math.cos(this.viewPitch),
+      Math.sin(this.viewPitch),
+      Math.cos(this.viewYaw) * Math.cos(this.viewPitch),
     );
 
     if (this.mode === 'first') {
@@ -1073,8 +1205,8 @@ export class PlayerController {
     const desired = this.pivot
       .clone()
       .addScaledVector(look, -this.viewDistance);
-    desired.x -= Math.cos(this.yaw) * CONFIG.player.shoulderOffset;
-    desired.z += Math.sin(this.yaw) * CONFIG.player.shoulderOffset;
+    desired.x -= Math.cos(this.viewYaw) * CONFIG.player.shoulderOffset;
+    desired.z += Math.sin(this.viewYaw) * CONFIG.player.shoulderOffset;
     desired.y += CONFIG.player.cameraLift;
 
     let free = this.freeFraction(goal, desired);

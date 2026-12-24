@@ -47,6 +47,8 @@ export type RoomPlayerState = {
   cue: (name: 'step' | 'fail' | 'solve', rate?: number) => void;
   /** Karaktere jest yaptırır (ör. kapıyı iterken 'push') */
   act: (name: Gesture) => void;
+  /** Karakteri etkileşime girdiği noktaya döndürür */
+  face?: (x: number, z: number) => void;
   /** Kapı kayması gibi mekanik sesler */
   mechanical: (name: 'doorOpen' | 'doorClose') => void;
 };

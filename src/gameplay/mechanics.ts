@@ -149,6 +149,7 @@ export class LockSystem {
           (d.kind === "raft" ? 3.4 : 2.2),
     );
     if (!door) return;
+    this.player.faceTowards(door.group.position.x, door.group.position.z);
     const room = this.player.currentRoomId;
     const need = NEEDS[door.kind];
     if (
@@ -277,6 +278,7 @@ export class CodeLock {
       const near = Math.min(...dist);
       const i = near < 0.8 ? dist.indexOf(near) : -1;
       if (i < 0) return;
+      player.faceTowards(this.group.position.x + (i - 1.5) * 1.1, this.group.position.z - 3);
       this.digits[i] = (this.digits[i] + 1) % 10;
       const solved = this.digits.join("") === CODE;
       game.codeSolved = solved;

@@ -144,6 +144,7 @@ export class App {
       position: this.player.group.position,
       cue: (name, rate) => this.sound.cue(name, rate),
       act: (name) => this.player.act(name),
+      face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
       die: () => this.purge.die(),
     };
@@ -269,7 +270,7 @@ export class App {
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],
     );
-    this.hud.update(this.player.currentRoomId, this.world);
+    this.hud.update(this.player.currentRoomId, this.world, this.player.mode);
     this.renderer.render(this.scene, this.camera);
     this.saveTimer += dt;
     if (this.saveTimer >= 1) {

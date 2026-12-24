@@ -10,7 +10,7 @@ export const CONFIG = {
     doorHeight: 2.35,
     boardDistance: 0.82,
     boardHeightOffset: 0.18,
-    showCeiling: false,
+    showCeiling: true,
     showLabels: true,
     ambientIntensity: 0.7,
     hemiIntensity: 0.75,
@@ -69,6 +69,16 @@ export const CONFIG = {
     headTurnLimit: 1.0,
     headPitchLimit: 0.6,
     cameraSmoothing: 0.16,
+    /** 3. şahıs: karakter küçük bir alanda kamerayı oynatmadan gezinir */
+    freeRoam: true,
+    /** Kameranın kıpırdamadığı alanın yarıçapı */
+    followDeadZone: 0.5,
+    /** Alanın dışında kameranın yetişme hızı */
+    followSpeed: 6,
+    /** 3. şahıs fare yumuşatması (büyük = daha keskin, 0 = kapalı) */
+    lookSmoothing: 30,
+    /** Karakterin yürüdüğü yöne dönme hızı */
+    turnSpeed: 12,
     lookSensitivity: 0.0022,
     glowIntensity: 1.4,
     uvColor: '#8f4dff',
@@ -121,7 +131,7 @@ export const CONFIG = {
     showFps: true,
     freeCam: false,
     /** Merkezdeki panodan ışınlanma (yalnızca test için) */
-    teleport: false,
+    teleport: true,
   },
 };
 
