@@ -1,0 +1,232 @@
+﻿<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hexplan</title>
+    <style>
+      :root {
+        --bg: #07111f;
+        --panel: linear-gradient(160deg, rgba(9, 25, 48, 0.82), rgba(6, 16, 32, 0.88));
+        --line: rgba(126, 224, 255, 0.28);
+        --line-bright: rgba(214, 247, 255, 0.65);
+        --text: #eef9ff;
+        --muted: #b6d6ec;
+        --accent: #7ce3ff;
+        --cell: rgba(17, 56, 98, 0.56);
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(ellipse at top, #132c4c 0%, #081322 60%, #050b14 100%);
+        color: var(--text);
+        font-family: "Segoe UI", Tahoma, sans-serif;
+      }
+      #app {
+        width: 100%;
+        height: 100%;
+        position: relative;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        cursor: crosshair;
+      }
+      .hud-card {
+        position: absolute;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 10px 30px rgba(0, 10, 24, 0.45), inset 0 0 0 1px rgba(124, 227, 255, 0.08);
+      }
+      .hud-card::before,
+      .hud-card::after {
+        content: "";
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-color: var(--line-bright);
+        pointer-events: none;
+      }
+      .hud-card::before {
+        top: -1px;
+        left: -1px;
+        border-top: 2px solid;
+        border-left: 2px solid;
+        border-top-left-radius: 4px;
+      }
+      .hud-card::after {
+        bottom: -1px;
+        right: -1px;
+        border-bottom: 2px solid;
+        border-right: 2px solid;
+        border-bottom-right-radius: 4px;
+      }
+      #hud {
+        top: 14px;
+        left: 14px;
+        padding: 12px 16px;
+        min-width: 240px;
+        pointer-events: none;
+      }
+      #hud .title {
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        color: var(--accent);
+        text-transform: uppercase;
+        margin-bottom: 6px;
+      }
+      #hud .room {
+        font-size: 20px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      #hud .meta {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      #help {
+        bottom: 14px;
+        left: 14px;
+        padding: 10px 12px;
+        min-width: 164px;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #help .help-row {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #help .help-row.wasd-row {
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--line);
+      }
+      #help .wasd {
+        display: grid;
+        grid-template-columns: repeat(3, 22px);
+        grid-template-rows: repeat(2, 22px);
+        gap: 3px;
+      }
+      #help .wasd .k-w { grid-column: 2; grid-row: 1; }
+      #help .wasd .k-a { grid-column: 1; grid-row: 2; }
+      #help .wasd .k-s { grid-column: 2; grid-row: 2; }
+      #help .wasd .k-d { grid-column: 3; grid-row: 2; }
+      #help kbd {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 5px;
+        background: var(--cell);
+        border: 1px solid var(--line);
+        border-bottom: 2px solid var(--line-bright);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+      }
+      #help .wasd kbd {
+        padding: 0;
+        width: 22px;
+      }
+      #help .label {
+        color: var(--text);
+        font-weight: 500;
+        text-align: left;
+      }
+      #crosshair {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        margin-left: -5px;
+        margin-top: -5px;
+        border: 2px solid rgba(226, 249, 255, 0.72);
+        border-radius: 50%;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+        box-shadow: 0 0 12px rgba(124, 227, 255, 0.55);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="hud" class="hud-card">
+        <div class="title">Hexplan / NOVA</div>
+        <div class="room" id="hud-room">Oda 0</div>
+        <div class="meta" id="hud-meta">Merkez</div>
+      </div>
+      <div id="help" class="hud-card">
+        <div class="help-row wasd-row">
+          <div class="wasd">
+            <kbd class="k-w">W</kbd>
+            <kbd class="k-a">A</kbd>
+            <kbd class="k-s">S</kbd>
+            <kbd class="k-d">D</kbd>
+          </div>
+          <span class="label">Yürü</span>
+        </div>
+        <div class="help-row">
+          <kbd>CTRL</kbd>
+          <span class="label">Eğil</span>
+        </div>
+        <div class="help-row">
+          <kbd>SHIFT</kbd>
+          <span class="label">Koş</span>
+        </div>
+        <div class="help-row">
+          <kbd>BOŞLUK</kbd>
+          <span class="label">Zıpla</span>
+        </div>
+        <div class="help-row">
+          <kbd>ESC</kbd>
+          <span class="label">Ayarlar</span>
+        </div>
+        <div class="help-row">
+          <kbd>V</kbd>
+          <span class="label">Kamera</span>
+        </div>
+        <div class="help-row">
+          <kbd>F</kbd>
+          <span class="label">UV Işığı</span>
+        </div>
+        <div class="help-row">
+          <kbd>E</kbd>
+          <span class="label">Al / Koy</span>
+        </div>
+        <div class="help-row">
+          <kbd>G</kbd>
+          <span class="label">At</span>
+        </div>
+        <div class="help-row">
+          <kbd>TEKER</kbd>
+          <span class="label">Yakınlaş</span>
+        </div>
+        <div class="help-row">
+          <kbd>M</kbd>
+          <span class="label">Sessize Al</span>
+        </div>
+      </div>
+      <div id="crosshair"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

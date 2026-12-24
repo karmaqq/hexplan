@@ -1,0 +1,12 @@
+{
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "package-lock.json": true,
+    "fix.mjs": true,
+    "package.json": true,
+    "tsconfig.json": true,
+    "vite.config.ts": true,
+    ".vscode": true,
+    ".gitignore": true,
+    "src-tauri": true}}

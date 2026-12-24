@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "$(globe) Tarayıcı",
+      "type": "shell",
+      "command": "npm run dev",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(play) Oyna",
+      "type": "shell",
+      "command": "npm run oyna",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "$(tools) Exe",
+      "type": "shell",
+      "command": "npm run exe",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(package) Kurulum",
+      "type": "shell",
+      "command": "npm run kurulum",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(cloud-upload) Yayınla",
+      "type": "shell",
+      "command": "npm run deploy",
+      "problemMatcher": []
+    }
+  ]
+}
