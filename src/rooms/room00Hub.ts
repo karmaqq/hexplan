@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { type RoomState } from '../core/world';
-import { type RoomThemeResult } from './registry';
-import { createIsolatedGroup, addRing, finalizeTheme } from './shared';
+import { type RoomPlayerState, type RoomThemeResult } from './registry';
+import { createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './shared';
+import { LAMP_STAND, lampStandOffset } from '../core/level';
+import { game } from '../core/GameState';
+import { CONFIG } from '../core/world';
 import { BOARD_H, BOARD_NAME, BOARD_W, createBoardTexture } from '../ui/interface';
 
 export function buildHubRoom(room: RoomState, radius: number): RoomThemeResult {
@@ -12,6 +15,8 @@ export function buildHubRoom(room: RoomState, radius: number): RoomThemeResult {
     emissiveIntensity: 1.1,
     roughness: 0.35,
   });
+
+  const stand = createLampStand(ctx);
 
   const cornerAngle = Math.PI / 6;
   const dirX = Math.cos(cornerAngle);
@@ -29,47 +34,114 @@ export function buildHubRoom(room: RoomState, radius: number): RoomThemeResult {
   const boardW = Math.min(BOARD_W, maxSpan);
   const boardH = boardW * (BOARD_H / BOARD_W);
 
-  const backGeo = new THREE.BoxGeometry(boardW + 0.22, boardH + 0.22, 0.16);
-  const backMat = new THREE.MeshStandardMaterial({
-    color: '#0b1018',
-    roughness: 0.7,
-    metalness: 0.2,
-  });
-  const backing = new THREE.Mesh(backGeo, backMat);
-  backing.position.set(boardX + dirX * 0.12, boardY, boardZ + dirZ * 0.12);
-  backing.rotation.y = yaw;
-  ctx.group.add(backing);
-
+  // Sanal pano: arkalığı ve çarpışması yok, içinden geçilebilir
   const texture = createBoardTexture();
   const geo = new THREE.PlaneGeometry(boardW, boardH);
-  const mat = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false });
+  const mat = new THREE.MeshBasicMaterial({
+    map: texture,
+    toneMapped: false,
+    fog: false,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const board = new THREE.Mesh(geo, mat);
   board.name = BOARD_NAME;
   board.position.set(boardX, boardY, boardZ);
   board.rotation.y = yaw;
+  board.visible = CONFIG.debug.teleport;
   ctx.group.add(board);
   ctx.geometries.push(geo);
   ctx.materials.push(mat);
 
-  const segSpan = boardW / 3;
-  for (const offset of [-segSpan, 0, segSpan]) {
-    ctx.obstacles.push({
-      x: room.center.x + boardX + dirX * 0.12 + tanX * offset,
-      z: room.center.z + boardZ + dirZ * 0.12 + tanZ * offset,
-      w: 0.42,
-      d: 0.42,
-      y0: 0,
-      y1: boardY + boardH / 2 + 0.12,
-    });
-  }
-
   const theme = finalizeTheme(ctx, 'floor');
+  theme.update = (dt, _uv, player) => {
+    // Geliştirici aracı: Debug ayarı kapalıyken oyuncu panoyu görmez
+    board.visible = CONFIG.debug.teleport;
+    stand.update(dt, player);
+  };
   const dispose = theme.dispose;
   theme.dispose = () => {
     dispose();
-    backGeo.dispose();
-    backMat.dispose();
     texture.dispose();
   };
   return theme;
+}
+
+/** Fener alındıktan sonra kaidenin inmeye başlaması (sn) */
+const SINK_DELAY = 0.85;
+const SINK_TIME = 1.4;
+
+/** Fener kaidesi: fener alınınca zemine iner ve iz bırakmadan kaybolur */
+function createLampStand(ctx: RoomBuildContext) {
+  const { height } = LAMP_STAND;
+  const { x, z } = lampStandOffset(ctx.radius);
+  const material = (params: THREE.MeshStandardMaterialParameters) => {
+    const mat = new THREE.MeshStandardMaterial(params);
+    ctx.materials.push(mat);
+    return mat;
+  };
+  const stone = material({ color: '#2b3342', roughness: 0.6, metalness: 0.35 });
+  const glow = material({ color: '#8f4dff', emissive: new THREE.Color('#8f4dff'), emissiveIntensity: 1.2 });
+  const box = (parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, px: number, py: number, pz: number) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    ctx.geometries.push(geo);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(px, py, pz);
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  root.rotation.y = LAMP_STAND.turn;
+  ctx.group.add(root);
+
+  const column = new THREE.Group();
+  root.add(column);
+  box(column, stone, 0.6, 0.1, 0.6, 0, 0.05, 0);
+  box(column, stone, 0.3, height - 0.18, 0.3, 0, 0.1 + (height - 0.18) / 2, 0);
+  box(column, stone, 0.5, 0.08, 0.5, 0, height - 0.04, 0);
+  box(column, glow, 0.52, 0.02, 0.52, 0, height - 0.09, 0);
+
+  const solid = {
+    x: ctx.room.center.x + x,
+    z: ctx.room.center.z + z,
+    w: 0.6,
+    d: 0.6,
+    y0: 0,
+    y1: height,
+    noClimb: false,
+    rot: LAMP_STAND.turn,
+  };
+  ctx.obstacles.push(solid);
+
+  const taken = () => !game.pickups.some((p) => p.item === 'uvLamp');
+  const end = SINK_DELAY + SINK_TIME;
+  // Kayıtta fener zaten alınmışsa kaide kapalı başlar (animasyon ve ses yok)
+  let time = taken() ? end : 0;
+
+  const pose = (): void => {
+    const sink = THREE.MathUtils.smootherstep(time, SINK_DELAY, end);
+    column.position.y = -(height + 0.05) * sink;
+    root.visible = sink < 1;
+    const top = height * (1 - sink);
+    // Neredeyse indiğinde engel tamamen kalkar
+    solid.y0 = top > 0.08 ? 0 : -2;
+    solid.y1 = top > 0.08 ? top : -1;
+  };
+  pose();
+
+  return {
+    update(dt: number, player: RoomPlayerState): void {
+      if (time >= end || !taken()) return;
+      const before = time;
+      time = Math.min(end, time + dt);
+      const crossed = (at: number) => before < at && time >= at;
+      if (crossed(SINK_DELAY)) player.mechanical('standDown');
+      pose();
+    },
+  };
 }

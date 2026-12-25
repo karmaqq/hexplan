@@ -5,7 +5,8 @@ export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' |
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
 export const SPAWNS: readonly Spawn[] = [
-  { item: 'uvLamp', room: 0, x: 2, z: 0 },
+  // Fenerin yeri kaideden hesaplanır (lampStandOffset); x / z kullanılmaz
+  { item: 'uvLamp', room: 0, x: 0, z: 0 },
   { item: 'wood', room: 16, x: 0, z: 0 },
   { item: 'nails', room: 10, x: 2.5, z: 2 },
   { item: 'rope', room: 19, x: 0, z: 0 },

@@ -4,6 +4,7 @@ import { RoomBuilder } from "../world/RoomBuilder";
 import { PlayerController } from "../player/PlayerController";
 import { Hud, GuiPanel, applyStoredWorldSizes } from "../ui/interface";
 import { ItemSystem } from "../player/items";
+import { PromptView } from "../ui/prompt";
 import {
   LockSystem,
   PurgeSystem,
@@ -26,6 +27,7 @@ export class App {
   private readonly items: ItemSystem;
   private readonly locks: LockSystem;
   private readonly purge: PurgeSystem;
+  private readonly prompts: PromptView;
   /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly obstacles: Box[] = [];
   /** Oda güncellemesine her karede aynı nesne verilir */
@@ -116,6 +118,7 @@ export class App {
       this.items,
       (name, rate) => this.sound.cue(name, rate),
     );
+    this.prompts = new PromptView(this.camera);
     this.hud = new Hud();
     this.gui = new GuiPanel(this, this.roomBuilder);
     this.roomState = {
@@ -245,6 +248,10 @@ export class App {
     );
     this.purge.update(dt);
     this.items.update(this.clock.elapsedTime);
+    this.prompts.update(
+      [this.items.prompt(), this.locks.prompt(), this.roomBuilder.doorPrompt()],
+      this.player.group.position,
+    );
     this.sound.update(
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],

@@ -6,14 +6,13 @@
     <title>Hexplan</title>
     <style>
       :root {
-        --bg: #07111f;
-        --panel: linear-gradient(160deg, rgba(9, 25, 48, 0.82), rgba(6, 16, 32, 0.88));
-        --line: rgba(126, 224, 255, 0.28);
-        --line-bright: rgba(214, 247, 255, 0.65);
-        --text: #eef9ff;
-        --muted: #b6d6ec;
-        --accent: #7ce3ff;
-        --cell: rgba(17, 56, 98, 0.56);
+        --panel: rgba(28, 30, 34, 0.32);
+        --line: rgba(255, 255, 255, 0.16);
+        --line-bright: rgba(255, 255, 255, 0.4);
+        --text: #fff;
+        --muted: rgba(255, 255, 255, 0.72);
+        --accent: rgba(255, 255, 255, 0.85);
+        --cell: rgba(255, 255, 255, 0.1);
       }
       * { box-sizing: border-box; }
       html, body {
@@ -37,37 +36,33 @@
         outline: none;
         cursor: crosshair;
       }
+      /* Buğulu saydam cam */
       .hud-card {
         position: absolute;
         background: var(--panel);
         border: 1px solid var(--line);
         border-radius: 10px;
-        backdrop-filter: blur(10px);
-        box-shadow: 0 10px 30px rgba(0, 10, 24, 0.45), inset 0 0 0 1px rgba(124, 227, 255, 0.08);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
       }
-      .hud-card::before,
-      .hud-card::after {
-        content: "";
-        position: absolute;
-        width: 10px;
-        height: 10px;
-        border-color: var(--line-bright);
+      /* Etkileşim uyarısı (ui/prompt.ts) */
+      .prompt {
+        display: none;
+        transform: translate(-50%, -100%);
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.6;
+        text-align: center;
+        white-space: nowrap;
         pointer-events: none;
       }
-      .hud-card::before {
-        top: -1px;
-        left: -1px;
-        border-top: 2px solid;
-        border-left: 2px solid;
-        border-top-left-radius: 4px;
-      }
-      .hud-card::after {
-        bottom: -1px;
-        right: -1px;
-        border-bottom: 2px solid;
-        border-right: 2px solid;
-        border-bottom-right-radius: 4px;
-      }
+      .prompt .key { color: #ffd83d; }
+      .prompt .key.off { color: rgba(255, 255, 255, 0.38); }
+      .prompt .met { color: #5dff9a; }
+      .prompt .unmet { color: #ff6b6b; }
       #hud {
         top: 14px;
         left: 14px;
@@ -158,12 +153,12 @@
         height: 10px;
         margin-left: -5px;
         margin-top: -5px;
-        border: 2px solid rgba(226, 249, 255, 0.72);
+        border: 2px solid rgba(255, 255, 255, 0.72);
         border-radius: 50%;
         pointer-events: none;
         opacity: 0;
         transition: opacity 0.15s ease;
-        box-shadow: 0 0 12px rgba(124, 227, 255, 0.55);
+        box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
       }
     </style>
   </head>
@@ -211,7 +206,7 @@
         </div>
         <div class="help-row">
           <kbd>F</kbd>
-          <span class="label">UV Işığı</span>
+          <span class="label">UV Fener</span>
         </div>
         <div class="help-row">
           <kbd>E</kbd>

@@ -4,8 +4,10 @@ import { type PlayerController } from './PlayerController';
 import { type WorldState } from '../core/world';
 import { createHandLamp } from './character';
 import { game, type ItemId, type Spawn } from '../core/GameState';
-import { POOL_ROOMS } from '../core/world';
+import { CONFIG, POOL_ROOMS } from '../core/world';
 import { poolStones } from '../rooms/room13_23Piranha';
+import { LAMP_STAND, lampStandOffset } from '../core/level';
+import { type Prompt } from '../ui/prompt';
 
 export type { ItemId };
 
@@ -121,7 +123,7 @@ function build(id: ItemId): THREE.Group {
 
 /* ═════════ ItemSystem ═════════ */
 
-/* E al / koy / birleştir, G at, 1-6 slot seç. */
+/* E al / koy / birleştir, G at, 1-4 slot seç, F fener (çıkar ve yak / söndür ve kaldır). */
 
 export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
@@ -129,6 +131,13 @@ const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fu
 /** Sandık odaları (8, 12, 14, 18) kurulunca buraya yazılır */
 const CHEST_ROOMS: number[] = [];
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
+/** Kaidenin üstünde süzülen fenerin yüksekliği */
+const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
+/** Uyarı yazılarında görünen adlar */
+export const NAMES: Record<ItemId, string> = {
+  uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
+  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta',
+};
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
 type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; time: number; arc: number; done: () => void };
@@ -169,6 +178,8 @@ export class ItemSystem {
   private readonly counts: Record<Material, number> = game.counts;
   private placed: THREE.Object3D[] = [];
   private craftTime = -1;
+  /** Kaideden fener alma animasyonu */
+  private taking: { model: THREE.Object3D; from: THREE.Vector3; turn: THREE.Quaternion; t: number; clicked: boolean } | null = null;
   private last = 0;
   private readonly icons = renderIcons();
   private readonly bar = document.createElement('div');
@@ -181,6 +192,7 @@ export class ItemSystem {
     private readonly world: WorldState,
   ) {
     scene.add(camera);
+    game.lampOut = false; // oyun eller boş başlar
     for (const s of game.pickups) this.show(s);
     this.restoreBench();
     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
@@ -192,18 +204,25 @@ export class ItemSystem {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
-      if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) { game.selected = n; game.lampOut = false; }
-      else if (e.code === 'KeyQ' && game.hasUv) game.lampOut = !game.lampOut;
-      else if (e.code === 'KeyE') this.interact();
-      else if (e.code === 'KeyG') this.throwItem();
-      else return;
+      if (e.code === 'KeyF') {
+        if (game.hasUv) game.lampOut = !game.lampOut;
+      } else if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) {
+        game.selected = n;
+        game.lampOut = false;
+      } else if (e.code === 'KeyE' || e.code === 'KeyG' || e.code === 'KeyH') {
+        // Başka bir iş yapılırken fener kaldırılır; G bu basışta eşya atmaz
+        const lit = game.lampOut;
+        game.lampOut = false;
+        if (e.code === 'KeyE') this.interact();
+        else if (e.code === 'KeyG' && !lit) this.throwItem();
+      } else return;
       this.render();
     });
   }
 
   /** Eşya havadayken durum tutarsızdır; kayıt bekler */
   get busy(): boolean {
-    return this.tweens.length > 0 || this.craftTime >= 0;
+    return this.tweens.length > 0 || this.craftTime >= 0 || this.taking !== null;
   }
 
   /** Kayıttan: tezgâha konmuş ama henüz birleşmemiş parçalar */
@@ -261,7 +280,7 @@ export class ItemSystem {
   }
 
   private add(id: ItemId): boolean {
-    if (id === 'uvLamp') return (game.hasUv = game.lampOut = true);
+    if (id === 'uvLamp') return (game.hasUv = true);
     if (id === 'headset') return (game.headsetTaken = true);
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
@@ -279,7 +298,7 @@ export class ItemSystem {
     return this.player.group.position.clone().add(new THREE.Vector3(0, 1.1, 0));
   }
 
-  private near(v: THREE.Vector3, reach = 1.8): boolean {
+  private near(v: THREE.Vector3, reach: number = CONFIG.ui.pickupReach): boolean {
     const p = this.player.group.position;
     return Math.hypot(p.x - v.x, p.z - v.z) < reach;
   }
@@ -292,18 +311,18 @@ export class ItemSystem {
   }
 
   private interact(): void {
-    if (this.tweens.length || this.craftTime >= 0) return; // animasyon bitmeden yeni işlem yok
-    // Menzildekilerden en yakını alınır
-    const me = this.player.group.position;
-    const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
-    const found = this.pickups
-      .filter((p) => p.model.visible && this.near(p.model.position))
-      .sort((a, b) => gap(a) - gap(b))[0];
+    if (this.busy) return; // animasyon bitmeden yeni işlem yok
+    const found = this.nearestPickup();
     if (found) {
       if (found.item !== 'uvLamp' && !this.slots.includes(null)) return;
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
+      if (found.item === 'uvLamp') {
+        this.taking = { model: found.model, from: found.model.position.clone(), turn: found.model.quaternion.clone(), t: 0, clicked: false };
+        this.player.act('take');
+        return;
+      }
       this.player.act('reach');
       this.fly(found.model, found.model.position.clone(), this.hand(), () => {
         found.model.removeFromParent();
@@ -323,6 +342,50 @@ export class ItemSystem {
     const room = this.player.currentRoomId;
     if (CHEST_ROOMS.includes(room) && this.near(this.at(room, 0, 0, 0), 2.2)) this.useChest(room);
     else if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
+  }
+
+  /** E'ye basılınca alınacak eşya: menzildekilerin en yakını */
+  private nearestPickup(): Pickup | undefined {
+    const me = this.player.group.position;
+    const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
+    return this.pickups
+      .filter((p) => p.model.visible && this.near(p.model.position))
+      .sort((a, b) => gap(a) - gap(b))[0];
+  }
+
+  /** E ile yapılacak işin yazısı; sıra interact() ile aynıdır */
+  prompt(): Prompt | null {
+    if (this.busy) return null;
+    const above = (v: THREE.Vector3, lift: number) => v.clone().setY(v.y + lift);
+    const found = this.nearestPickup();
+    if (found) {
+      const fits = found.item === 'uvLamp' || this.slots.includes(null);
+      return {
+        title: NAMES[found.item],
+        at: above(found.model.position, 0.3),
+        ready: fits,
+        needs: fits ? undefined : [{ label: 'Boş yuva', have: 0, need: 1, met: false }],
+      };
+    }
+    const reward = this.scene.getObjectByName('reward-headset');
+    if (reward?.visible && !game.headsetTaken) {
+      const at = reward.getWorldPosition(new THREE.Vector3());
+      if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.3), ready: true };
+    }
+    const room = this.player.currentRoomId;
+    if (CHEST_ROOMS.includes(room) && this.near(this.at(room, 0, 0, 0), 2.2)) {
+      return { title: 'Sandık', at: this.at(room, 0, 1.2, 0), ready: true };
+    }
+    if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
+    const materials = Object.keys(RECIPE) as Material[];
+    return {
+      title: 'Tezgâh',
+      at: this.at(BENCH.room, BENCH.x, 1.6, BENCH.z),
+      ready: materials.some((m) => this.counts[m] < RECIPE[m] && this.slots.includes(m)),
+      needs: materials.map((m) => ({
+        label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
+      })),
+    };
   }
 
   private useChest(room: number): void {
@@ -380,7 +443,7 @@ export class ItemSystem {
 
   private throwItem(): void {
     const item = this.slots[game.selected];
-    if (!item || game.lampOut || this.tweens.length) return;
+    if (!item || game.lampOut || this.busy) return;
     this.slots[game.selected] = null;
     this.player.act('throw');
     const room = this.player.currentRoomId;
@@ -418,7 +481,7 @@ export class ItemSystem {
   private cell(id: ItemId | null, label: string, active: boolean): HTMLElement {
     const cell = document.createElement('div');
     cell.className = 'hud-card';
-    cell.style.cssText = `position:relative;width:64px;height:64px;font-size:10px;padding:2px 5px;${active ? 'border-color:#d6f7ff;' : 'opacity:.7;'}`;
+    cell.style.cssText = `position:relative;width:64px;height:64px;font-size:10px;padding:2px 5px;${active ? 'border-color:rgba(255,255,255,.85);' : 'opacity:.7;'}`;
     cell.textContent = label;
     if (id) {
       const img = document.createElement('img');
@@ -431,8 +494,49 @@ export class ItemSystem {
 
   private render(): void {
     this.bar.replaceChildren(...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut)),
-      ...(game.hasUv ? [this.cell('uvLamp', 'Q', game.lampOut)] : []),
+      this.cell(game.hasUv ? 'uvLamp' : null, 'F', game.lampOut),
       ...(game.headsetTaken ? [this.cell('headset', '', true)] : []));
+  }
+
+  /**
+   * Fener kaideden: el uzanır, süzülen fener hafifçe yükselip doğrulur,
+   * ele gelir, elle birlikte geri çekilip bele takılır.
+   */
+  private animateTake(dt: number): void {
+    const take = this.taking;
+    if (!take) return;
+    take.t += dt;
+    const step = THREE.MathUtils.smoothstep;
+    const lift = step(take.t, 0.3, 0.65);
+    const grab = step(take.t, 0.62, 1.0);
+    const stow = step(take.t, 1.15, 1.45);
+    if (!take.clicked && take.t >= 0.3) {
+      take.clicked = true;
+      this.player.takeLampSound();
+    }
+
+    // Elin o anki yeri; 1. şahısta gövde görünmediği için kameraya göre
+    let hand: THREE.Vector3;
+    if (this.player.mode === 'first') {
+      this.camera.updateMatrixWorld();
+      hand = this.camera.localToWorld(new THREE.Vector3(0.26, -0.24 - stow * 0.45, -0.6));
+    } else {
+      this.player.handAnchor.updateWorldMatrix(true, false);
+      hand = this.player.handAnchor.localToWorld(new THREE.Vector3(0, -0.29, 0));
+    }
+
+    const above = take.from.clone();
+    above.y += 0.2 * lift;
+    take.model.position.lerpVectors(above, hand, grab);
+    const aim = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, this.player.group.rotation.y, 0, 'YXZ'));
+    take.model.quaternion.slerpQuaternions(take.turn, aim, lift);
+    take.model.scale.setScalar((1.6 - 0.6 * grab) * (1 - 0.9 * stow));
+
+    if (take.t < 1.45) return;
+    take.model.removeFromParent();
+    this.taking = null;
+    this.add('uvLamp');
+    this.render();
   }
 
   private animate(dt: number): void {
@@ -470,8 +574,14 @@ export class ItemSystem {
     const dt = Math.min(0.05, time - this.last);
     this.last = time;
     this.animate(dt);
+    this.animateTake(dt);
     for (const p of this.pickups) {
-      p.model.position.copy(this.at(p.room, p.x, (p.y ?? 0.7) + Math.sin(time * 2) * 0.06, p.z));
+      // Eşyalar süzülüp döner; fener kaidesinin üstünde
+      const onStand = p.item === 'uvLamp';
+      const y = (onStand ? LAMP_FLOAT_Y : (p.y ?? 0.7)) + Math.sin(time * 2) * 0.06;
+      // Fenerin yeri kayıttan değil kaideden gelir (eski kayıtlar da uyar)
+      const spot = onStand ? lampStandOffset(this.world.radius) : p;
+      p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
       p.model.visible = (!p.needs || this.has(p.needs));
     }
@@ -489,14 +599,19 @@ export class ItemSystem {
       this.panel.replaceChildren(...(open ? Array.from({ length: 8 }, (_, i) => this.cell(open![i] ?? null, '', !!open![i])) : []));
     }
 
-    const item = game.lampOut ? 'uvLamp' : this.slots[game.selected];
-    this.player.holding = item;
-    if (item !== 'uvLamp') this.player.uvEnabled = false;
+    const selected = this.slots[game.selected];
+    this.player.holding = game.lampOut ? 'uvLamp' : selected;
+    this.player.uvEnabled = game.lampOut && this.player.lampReady;
+    // Kaldırırken fener kol inene kadar elde kalır
+    const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
     const heldKey = `${item}:${first}`;
     // Görünüm ayarı karakteri yeniden kurarsa eldeki eşya tekrar takılır
     const parent: THREE.Object3D = first ? this.camera : this.player.handAnchor;
-    if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) return;
+    if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) {
+      this.poseFirstPersonLamp(item, first);
+      return;
+    }
     this.heldKey = heldKey;
     this.held?.removeFromParent();
     this.player.lamp = null;
@@ -510,5 +625,12 @@ export class ItemSystem {
     }
     parent.add(this.held);
     if (item === 'uvLamp') this.player.lamp = this.held;
+    this.poseFirstPersonLamp(item, first);
+  }
+
+  /** 1. şahısta fener ekranın altından kalkar, kaldırılırken aşağı iner */
+  private poseFirstPersonLamp(item: ItemId | null, first: boolean): void {
+    if (!first || item !== 'uvLamp' || !this.held) return;
+    this.held.position.y = -0.24 - (1 - this.player.lampRaise) * 0.4;
   }
 }

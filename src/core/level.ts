@@ -41,3 +41,23 @@ export function reachable(from: number, flags: readonly string[]): Set<number> {
   }
   return seen;
 }
+
+/**
+ * Merkez odadaki UV fener kaidesi: doğuş halkasının (0.16–0.22) panoya bakan
+ * düz kenarının tam ortasında durur. Oda yarıçapı değişse de yerinde kalır.
+ */
+export const LAMP_STAND = {
+  /** Merkezden uzaklık (oda yarıçapının oranı): halka şeridinin orta çizgisi */
+  ring: 0.19 * Math.cos(Math.PI / 6),
+  /** Oda merkezi etrafındaki yön: panoya doğru */
+  angle: Math.PI / 6,
+  height: 0.9,
+  /** Kendi ekseninde dönüş: kenarları halkanın kenarına paralel */
+  turn: Math.PI / 3,
+};
+
+/** Kaidenin oda merkezine göre konumu */
+export function lampStandOffset(radius: number): { x: number; z: number } {
+  const d = radius * LAMP_STAND.ring;
+  return { x: Math.cos(LAMP_STAND.angle) * d, z: Math.sin(LAMP_STAND.angle) * d };
+}

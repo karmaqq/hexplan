@@ -31,9 +31,9 @@ const FOLLOW_MAX_LAG = 1.4;
 /** Kamera yere bundan fazla yaklaşmaz; yukarı bakarken karaktere sokulur */
 const CAMERA_FLOOR = 0.25;
 const AIM_RANGE = 40;
-const VISOR_RANGE = 9;
-const VISOR_ANGLE = 0.7;
-const VISOR_POWER = 4;
+const UV_POWER = 4;
+/** 1. şahısta demetin nişanla buluştuğu sabit mesafe (m) */
+const UV_FOCUS = 6;
 /** 3. şahısta fenerin hafif yukarı açısı (radyan) */
 const LAMP_PITCH = 0.08;
 /** Etkileşimde eşyaya dönmeye ayrılan süre (sn) */
@@ -81,6 +81,20 @@ export class PlayerController {
   private uvTime = 0;
   private uvWasOn = false;
   private armWeight = 0;
+  /** Kol yeterince kalktı mı: fener ancak o zaman yanar */
+  get lampReady(): boolean {
+    return this.holding === 'uvLamp' && (this.armWeight > 0.7 || this.swimTime > 0);
+  }
+
+  /** Kolun fener duruşundaki ağırlığı (0 indirilmiş, 1 kalkık) */
+  get lampRaise(): number {
+    return this.armWeight;
+  }
+
+  takeLampSound(): void {
+    this.sound?.lampTake();
+  }
+
   /** Eldeki fener (ItemSystem bağlar); fener seçili değilse null */
   lamp: THREE.Object3D | null = null;
   /** Nişanın dünyada değdiği nokta */
@@ -115,7 +129,8 @@ export class PlayerController {
   private collisionSegments: WallSegment[] = [];
   private model!: CharacterModel;
   private nameSprite!: THREE.Sprite;
-  private readonly visorLight: THREE.SpotLight;
+  /** Oyuncunun tek ışık kaynağı: eldeki UV fener */
+  private readonly uvLight: THREE.SpotLight;
   private turnRate = 0;
   private readonly velocity = new THREE.Vector3();
   private obstacles: Box[] = [];
@@ -154,15 +169,11 @@ export class PlayerController {
     this.group = new THREE.Group();
     this.group.name = 'player';
 
-    this.visorLight = new THREE.SpotLight(
-      CONFIG.player.visorColor,
-      0,
-      VISOR_RANGE,
-      VISOR_ANGLE,
-      0.85,
-      2,
-    );
-    this.group.add(this.visorLight, this.visorLight.target);
+    // Kapalıyken şiddeti 0; sahneden çıkarılmaz (gölgelendiriciler yeniden derlenmesin)
+    this.uvLight = new THREE.SpotLight(CONFIG.player.uvColor, 0);
+    this.uvLight.penumbra = 0.6;
+    this.uvLight.decay = 1.5;
+    this.group.add(this.uvLight, this.uvLight.target);
 
     this.refreshAppearance();
 
@@ -197,8 +208,6 @@ export class PlayerController {
     this.nameSprite = this.createNameSprite(player.name);
     this.nameSprite.position.set(0, player.height + 0.35, 0);
     this.group.add(this.model.root, this.nameSprite);
-
-    this.visorLight.color.set(player.visorColor);
   }
 
   /** 3. şahısta karakteri etkileşime girdiği noktaya döndürür */
@@ -211,11 +220,15 @@ export class PlayerController {
   }
 
   /**
-   * Fenerin tutulduğu nokta. 1. şahıs: ekran merkezi (nişan).
+   * Fenerin tutulduğu nokta. 1. şahıs: ekran merkezinde sabit uzaklık;
+   * ışının çarptığı yüzeye bağlı değildir, dönerken titremez.
    * 3. şahıs: karakterin önü; kameradan etkilenmez.
    */
   private lampTarget(from: THREE.Vector3): THREE.Vector3 {
-    if (this.mode === 'first') return this.lampAim.copy(this.aimPoint);
+    if (this.mode === 'first') {
+      this.camera.updateMatrixWorld();
+      return this.camera.localToWorld(this.lampAim.set(0, 0, -UV_FOCUS));
+    }
     const yaw = this.group.rotation.y;
     const flat = Math.cos(LAMP_PITCH) * 4;
     return this.lampAim.set(
@@ -351,7 +364,7 @@ export class PlayerController {
   /** Fener açıkken sağ kol nişanı takip eder */
   private updateArm(dt: number): void {
     const want = this.holdStyle() === 'lamp' && this.swimTime === 0 ? 1 : 0;
-    this.armWeight = THREE.MathUtils.damp(this.armWeight, want, 12, dt);
+    this.armWeight = THREE.MathUtils.damp(this.armWeight, want, 9, dt);
     this.group.updateMatrixWorld(true);
     const flat = Math.hypot(this.aimPoint.x - this.group.position.x, this.aimPoint.z - this.group.position.z);
     const pitch = this.mode === 'first'
@@ -377,34 +390,25 @@ export class PlayerController {
     // Fener açılırken kısa bir titremeyle yanar, kapanırken hızla söner
     this.uvTime = this.uvEnabled ? this.uvTime + dt : 0;
     this.uvLevel = THREE.MathUtils.damp(this.uvLevel, this.uvEnabled ? 1 : 0, this.uvEnabled ? 9 : 18, dt);
-    const uv = this.uvLevel > 0.02;
+    const lamp = this.lamp;
     const flicker = this.uvTime < 0.3 && Math.sin(this.uvTime * 90) < 0 ? 0.25 : 1;
     const { player } = CONFIG;
-    this.visorLight.color.set(uv ? player.uvColor : player.visorColor);
-    this.visorLight.intensity =
-      player.glowIntensity * VISOR_POWER * (uv ? player.uvBrightness * this.uvLevel * flicker : 1);
-    this.visorLight.angle = uv ? player.uvAngle : VISOR_ANGLE;
-    this.visorLight.distance = uv ? player.uvRange : VISOR_RANGE;
-    this.visorLight.penumbra = uv ? 0.6 : 0.85;
-    this.visorLight.decay = uv ? 1.5 : 2;
+    this.uvLight.color.set(player.uvColor);
+    this.uvLight.intensity = lamp && this.uvLevel > 0.02
+      ? player.glowIntensity * UV_POWER * player.uvBrightness * this.uvLevel * flicker
+      : 0;
+    this.uvLight.angle = player.uvAngle;
+    this.uvLight.distance = player.uvRange;
+    if (!lamp) return;
 
-    const from = new THREE.Vector3();
-    const to = new THREE.Vector3();
-    if (uv && this.lamp) {
-      // UV fenerin ucundan, fenerin tutulduğu yöne
-      this.lamp.updateWorldMatrix(true, false);
-      this.lamp.localToWorld(from.set(0, 0, 0.14));
-      to.subVectors(this.lampTarget(from), from).normalize().multiplyScalar(4).add(from);
-    } else {
-      const anchor = this.model.visorAnchor;
-      anchor.updateWorldMatrix(true, false);
-      anchor.getWorldPosition(from);
-      anchor.localToWorld(to.set(0, 0, 4));
-    }
+    // UV fenerin ucundan, fenerin tutulduğu yöne
+    lamp.updateWorldMatrix(true, false);
+    const from = lamp.localToWorld(new THREE.Vector3(0, 0, 0.15));
+    const to = this.lampTarget(from).clone().sub(from).normalize().multiplyScalar(4).add(from);
     this.uvOrigin.copy(from);
     this.uvDirection.subVectors(to, from).normalize();
-    this.visorLight.position.copy(this.group.worldToLocal(from));
-    this.visorLight.target.position.copy(this.group.worldToLocal(to));
+    this.uvLight.position.copy(this.group.worldToLocal(from));
+    this.uvLight.target.position.copy(this.group.worldToLocal(to));
   }
 
   private createNameSprite(name: string): THREE.Sprite {
@@ -417,13 +421,13 @@ export class PlayerController {
       return new THREE.Sprite(mat);
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(10, 16, 24, 0.55)';
+    ctx.fillStyle = 'rgba(28, 30, 34, 0.45)';
     this.roundRect(ctx, 28, 18, 200, 54, 18);
     ctx.fill();
-    ctx.strokeStyle = '#7dffea';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = '#eaffff';
+    ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 34px Segoe UI';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -498,10 +502,6 @@ export class PlayerController {
       if (e.code === 'KeyV' && !e.repeat) {
         this.mode = this.mode === 'third' ? 'first' : 'third';
         this.sound?.cameraToggle(this.mode === 'first');
-      }
-      if (e.code === 'KeyF' && !e.repeat) {
-        // Elde fener yoksa açılmaz
-        if (this.lamp) this.uvEnabled = !this.uvEnabled;
       }
     });
 

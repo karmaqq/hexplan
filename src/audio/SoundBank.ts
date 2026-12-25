@@ -192,6 +192,25 @@ export const RECIPES = {
     l.noise(0, 0.001, 0.005, 'bandpass', rand(1500, 1900), 1, 2).mode(0, 800, 0.008, 0.3)
       .noise(0.03, 0.001, 0.003, 'bandpass', 2600, 0.45, 2);
   }),
+  /* Fener kaideden alınır: mıknatıs yuvası bırakır, metal kısa çınlar */
+  lampTake: recipe(2, 0.7, 0.45, (l) => {
+    l.noise(0, 0.001, 0.008, 'bandpass', rand(2000, 2500), 1, 2)
+      .mode(0.004, rand(170, 190), 0.04, 0.6, 0.4)
+      .mode(0.05, rand(1250, 1350), 0.12, 0.14)
+      .mode(0.05, rand(1870, 1980), 0.09, 0.08)
+      .noise(0.08, 0.1, 0.08, 'bandpass', rand(900, 1200), 0.25, 1.2);
+  }),
+  /* Kaide: kilit açılır, motor alçalarak iner, dibe oturur */
+  standDown: recipe(1, 1.7, 0.55, (l) => {
+    l.noise(0, 0.001, 0.008, 'bandpass', 2400, 1.2, 2)
+      .mode(0.02, 140, 0.05, 0.7, 0.4)
+      .noise(0.08, 0.45, 0.45, 'bandpass', 420, 0.5, 3)
+      .noise(0.08, 0.35, 0.4, 'bandpass', 950, 0.16, 5)
+      .mode(0.12, 96, 0.8, 0.16, 0.6)
+      .mode(0.12, 192, 0.6, 0.07, 0.6)
+      .mode(1.38, 62, 0.08, 0.9, 0.5)
+      .noise(1.38, 0.003, 0.05, 'lowpass', 420, 1.4);
+  }),
   ui: recipe(1, 0.08, 0.25, (l) => {
     l.mode(0, 900, 0.008, 1).noise(0, 0.001, 0.004, 'bandpass', 2000, 0.4);
   }),

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../core/world';
 import { type Box, type RoomPlayerState } from '../rooms/registry';
 import { orientedTouches } from '../rooms/boxMath';
+import { type Prompt } from '../ui/prompt';
 import {
   LASER_HEIGHTS,
   PANEL_CLEAR,
@@ -67,6 +68,17 @@ export class DoorSystem {
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.code !== 'KeyE' || e.repeat || !this.player) return;
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    const best = this.nearestPanel();
+    if (!best || best.target === 1) return;
+    best.target = 1;
+    best.hold = PANEL_HOLD;
+    this.player.face?.(best.o.cx, best.o.cz);
+    this.player.act('push');
+    this.player.mechanical('doorOpen');
+  };
+
+  private nearestPanel(): Panel | null {
+    if (!this.player) return null;
     const p = this.player.position;
     let best: Panel | null = null;
     let bestDist = PANEL_REACH;
@@ -77,13 +89,15 @@ export class DoorSystem {
         bestDist = d;
       }
     }
-    if (!best || best.target === 1) return;
-    best.target = 1;
-    best.hold = PANEL_HOLD;
-    this.player.face?.(best.o.cx, best.o.cz);
-    this.player.act('push');
-    this.player.mechanical('doorOpen');
-  };
+    return best;
+  }
+
+  /** Kapalı kayar kapının yazısı; açılırken gösterilmez */
+  prompt(): Prompt | null {
+    const panel = this.nearestPanel();
+    if (!panel || panel.target === 1) return null;
+    return { title: 'Kapı', at: new THREE.Vector3(panel.o.cx, 1.7, panel.o.cz), ready: true };
+  }
 
   constructor() {
     window.addEventListener('keydown', this.onKey);

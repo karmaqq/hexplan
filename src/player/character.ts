@@ -39,8 +39,8 @@ export interface CharacterMotion {
   hang?: number;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45 };
 
 interface Leg {
   hip: THREE.Group;
@@ -134,7 +134,10 @@ export class CharacterModel {
       this.gesture = null;
       return;
     }
-    const w = Math.sin(Math.PI * t);
+    // 'take': uzan, bir an tut, geri çek; diğerleri tek yumuşak dalga
+    const w = this.gesture === 'take'
+      ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
+      : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
       joint.rotation.x = lerp(joint.rotation.x, x, w);
       joint.rotation.z = lerp(joint.rotation.z, z, w);
@@ -144,6 +147,14 @@ export class CharacterModel {
         set(right.shoulder, -1.1);
         set(right.elbow, -0.2);
         this.spine.rotation.x += 0.45 * w;
+        break;
+      case 'take':
+        // Yalnız sağ el kaideye uzanır, gövde ve baş hafifçe eşlik eder
+        set(right.shoulder, -1.05, -0.1);
+        set(right.elbow, -0.35);
+        this.spine.rotation.x += 0.2 * w;
+        this.spine.rotation.y += 0.18 * w;
+        this.head.rotation.x += 0.2 * w;
         break;
       case 'give':
         for (const arm of this.arms) {
@@ -192,8 +203,6 @@ export class CharacterModel {
   get handAnchor(): THREE.Group {
     return this.arms[1].elbow;
   }
-  /** Vizör ışığının çıktığı nokta; kafayla ve boyla birlikte hareket eder */
-  readonly visorAnchor = new THREE.Object3D();
 
   private readonly hips = new THREE.Group();
   private readonly spine = new THREE.Group();
@@ -361,9 +370,6 @@ export class CharacterModel {
       glass,
       skull
     );
-
-    this.visorAnchor.position.set(0, -0.01, R + 0.03);
-    skull.add(this.visorAnchor);
 
     for (const x of [-0.078, 0.078]) {
       const y = -0.01;

@@ -4,6 +4,7 @@ import { ROOM_OVERRIDES, type Box, type RoomPlayerState, type RoomThemeResult, t
 import { driftNumber } from '../core/level';
 import { DoorSystem, type Opening } from './doors';
 import { LASER_PERIOD } from '../rooms/doorMath';
+import { type Prompt } from '../ui/prompt';
 
 export type WallSegment = {
   ax: number;
@@ -88,6 +89,10 @@ export class RoomBuilder {
       fn(dt, uv, player);
     }
     this.doors?.update(dt, player);
+  }
+
+  doorPrompt(): Prompt | null {
+    return this.doors?.prompt() ?? null;
   }
 
   private addRoomOverride(room: RoomState): void {

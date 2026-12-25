@@ -357,7 +357,7 @@ export class SoundSystem {
 
   /* ─────────────────── Etkileşim Sesleri (kodla üretilir) ─────────────────── */
   /** Kısa, tek seferlik efektler. Sinüs ve süzgeçli gürültüden oluşur. */
-  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push"): void {
+  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take"): void {
     if (!CONFIG.audio.enabled || !this.ready() || !this.noiseBuffer) return;
     if (name === "push") {
       this.play("push", { gain: 0.6 });
@@ -433,8 +433,13 @@ export class SoundSystem {
   }
 
   /** Kapı kayması ve oturması */
-  mechanical(name: "doorOpen" | "doorClose"): void {
-    this.play(name, { gain: CONFIG.audio.bumpVolume * 0.9, steady: true });
+  mechanical(name: "doorOpen" | "doorClose" | "standDown"): void {
+    const gain = name === "standDown" ? CONFIG.audio.standVolume : CONFIG.audio.bumpVolume * 0.9;
+    this.play(name, { gain, steady: true });
+  }
+
+  lampTake(): void {
+    this.play("lampTake", { gain: CONFIG.audio.takeVolume, steady: true });
   }
 
   /* ─────────────────── Çalma ─────────────────── */

@@ -42,8 +42,10 @@ export const CONFIG = {
     crosshairX: 50,
     crosshairY: 50,
     crosshairSize: 10,
-    crosshairColor: '#e2f9ff',
+    crosshairColor: '#ffffff',
     crosshairStyle: 'halka',
+    /** Eşyayı E ile alma mesafesi; uyarı yazısı da bu mesafede görünür (m) */
+    pickupReach: 1.8,
   },
   player: {
     radius: 0.34,
@@ -126,6 +128,8 @@ export const CONFIG = {
     skidVolume: 0.4,
     uvClickVolume: 0.7,
     uvHumVolume: 0.35,
+    takeVolume: 0.8,
+    standVolume: 0.8,
   },
   debug: {
     showGridHelper: false,

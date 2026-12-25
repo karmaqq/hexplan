@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { CONFIG, type WorldState } from "../core/world";
 import { type PlayerController } from "../player/PlayerController";
-import { type ItemSystem, type ItemId } from "../player/items";
+import { NAMES, type ItemSystem, type ItemId } from "../player/items";
+import { type Prompt, type Requirement } from "../ui/prompt";
 import { type Box } from "../rooms/registry";
 import { DOORS, reachable } from "../core/level";
 import { game, visit } from "../core/GameState";
@@ -141,26 +142,55 @@ export class LockSystem {
     return { moat, bridge };
   }
 
-  private tryOpen(): void {
+  /** Menzildeki açılmamış kilitli kapı (E ve uyarı aynı kapıyı görür) */
+  private lockedNearby(): Door | undefined {
     const p = this.player.group.position;
-    const door = this.doors.find(
+    return this.doors.find(
       (d) =>
         d.flag &&
         !d.open &&
         Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
           (d.rule.kind === "raft" ? 3.4 : 2.2),
     );
+  }
+
+  /** Kapının açılma koşulları ve karşılanıp karşılanmadığı */
+  private requirements({ rule }: Door): Requirement[] {
+    const { item, from, needs } = rule;
+    const list: Requirement[] = [];
+    if (from && !from.includes(this.player.currentRoomId)) {
+      list.push({ label: "Diğer taraftan açılır", met: false });
+    }
+    if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
+    if (item) {
+      const have = this.items.has(item) ? 1 : 0;
+      list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
+    }
+    return list;
+  }
+
+  prompt(): Prompt | null {
+    const door = this.lockedNearby();
+    if (!door) return null;
+    const needs = this.requirements(door);
+    const { x, z } = door.group.position;
+    return {
+      title: door.rule.kind === "raft" ? "Su Geçidi" : "Kapı",
+      at: new THREE.Vector3(x, 1.7, z),
+      ready: needs.every((r) => r.met),
+      needs,
+    };
+  }
+
+  private tryOpen(): void {
+    const door = this.lockedNearby();
     if (!door) return;
     this.player.faceTowards(door.group.position.x, door.group.position.z);
-    const { item, from, keep, needs } = door.rule;
-    if (
-      (from && !from.includes(this.player.currentRoomId)) ||
-      (item && !this.items.has(item)) ||
-      (needs && !game.openLocks.includes(needs))
-    ) {
+    if (!this.requirements(door).every((r) => r.met)) {
       this.cue("fail");
       return;
     }
+    const { item, keep } = door.rule;
     if (item && !keep) this.items.consume(item);
     game.openLocks.push(door.flag!);
     // Aynı bayrağa bağlı bütün kapılar birlikte açılır

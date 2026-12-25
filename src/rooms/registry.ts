@@ -36,7 +36,7 @@ export type RoomPlayerState = {
   /** Karakteri etkileşime girdiği noktaya döndürür */
   face?: (x: number, z: number) => void;
   /** Kapı kayması gibi mekanik sesler */
-  mechanical: (name: 'doorOpen' | 'doorClose') => void;
+  mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
 
 export type Box = {

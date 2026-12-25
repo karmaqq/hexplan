@@ -47,24 +47,6 @@ function drawFrame(
   ctx.strokeStyle = accent;
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-
-  const c = 12;
-  ctx.strokeStyle = '#e8f7ff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x, y + c);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + c, y);
-  ctx.moveTo(x + w - c, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + c);
-  ctx.moveTo(x, y + h - c);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x + c, y + h);
-  ctx.moveTo(x + w - c, y + h);
-  ctx.lineTo(x + w, y + h);
-  ctx.lineTo(x + w, y + h - c);
-  ctx.stroke();
 }
 
 export function createBoardTexture(): THREE.CanvasTexture {
@@ -308,8 +290,8 @@ export class GuiPanel {
     f.add(CONFIG.player, 'height', 1, 2.5, 0.01).name('Boy').onChange(refresh);
     f.addColor(CONFIG.player, 'bodyColor').name('Gövde').onFinishChange(refresh);
     f.addColor(CONFIG.player, 'accentColor').name('Vurgu / atkı').onFinishChange(refresh);
-    f.addColor(CONFIG.player, 'visorColor').name('Vizör ışığı').onFinishChange(refresh);
-    f.add(CONFIG.player, 'glowIntensity', 0, 6, 0.1).name('Karakter ışığı').onChange(refresh);
+    f.addColor(CONFIG.player, 'visorColor').name('Göz / detay rengi').onFinishChange(refresh);
+    f.add(CONFIG.player, 'glowIntensity', 0, 6, 0.1).name('Fener gücü').onChange(refresh);
   }
 
   private addMovement(): void {
@@ -357,6 +339,7 @@ export class GuiPanel {
     const hud = (): void => this.applyUi();
     f.add(CONFIG.ui, 'showHud').name('Bilgi paneli').onChange(hud);
     f.add(CONFIG.ui, 'showHelp').name('Tuş yardımı').onChange(hud);
+    f.add(CONFIG.ui, 'pickupReach', 1, 4, 0.1).name('Eşya alma mesafesi');
   }
 
   private addCrosshair(): void {
@@ -487,6 +470,8 @@ export class GuiPanel {
     const lamp = folder('UV fener');
     slider(lamp, 'uvClickVolume', 'Aç / kapa');
     slider(lamp, 'uvHumVolume', 'Uğultu');
+    slider(lamp, 'takeVolume', 'Kaideden alma');
+    slider(lamp, 'standVolume', 'Kaide');
 
     const sound = this.app.sound;
     const tests: Record<string, () => void> = {
@@ -512,10 +497,7 @@ export class GuiPanel {
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
-    // Yalnız geliştirme sunucusunda görünür
-    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
-      f.add(CONFIG.debug, 'teleport').name('Panodan ışınlan');
-    }
+    f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');
     f.add(CONFIG.debug, 'showAxes').name('Eksen göster').onChange((v: boolean) => {
       this.toggleHelper('axes-helper', v, () => new THREE.AxesHelper(10));
     });
