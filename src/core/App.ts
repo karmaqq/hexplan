@@ -5,12 +5,11 @@ import { PlayerController } from "../player/PlayerController";
 import { Hud, GuiPanel, applyStoredWorldSizes } from "../ui/interface";
 import { ItemSystem } from "../player/items";
 import { PromptView } from "../ui/prompt";
-import {
-  LockSystem,
-  PurgeSystem,
-} from "../gameplay/mechanics";
+import { createLockSystem } from "../mechanics/lockSystem";
+import { createDeathSystem } from "../mechanics/deathSystem";
+import type { Mechanic } from "../mechanics/types";
 import { SoundSystem } from "../audio/SoundSystem";
-import type { Box, RoomPlayerState } from "../rooms/registry";
+import type { Box, RoomPlayerState } from "../rooms/types";
 import { game, saveGame } from "./GameState";
 
 export class App {
@@ -25,13 +24,11 @@ export class App {
   readonly sound = new SoundSystem();
 
   private readonly items: ItemSystem;
-  private readonly locks: LockSystem;
-  private readonly purge: PurgeSystem;
+  private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
-  /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly obstacles: Box[] = [];
-  /** Oda güncellemesine her karede aynı nesne verilir */
   private readonly roomState: RoomPlayerState;
+  /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly clock = new THREE.Clock();
   private frameId = 0;
   private readonly fpsEl = document.createElement("div");
@@ -102,25 +99,13 @@ export class App {
       this.player,
       this.world,
     );
-    this.locks = new LockSystem(
-      this.scene,
-      this.world,
-      this.player,
-      this.items,
-      (name) => {
-        this.sound.cue(name);
-        this.player.act(name === "fail" ? "deny" : "cheer");
-      },
-    );
-    this.purge = new PurgeSystem(
-      this.world,
-      this.player,
-      this.items,
-      (name, rate) => this.sound.cue(name, rate),
-    );
-    this.prompts = new PromptView(this.camera);
-    this.hud = new Hud();
-    this.gui = new GuiPanel(this, this.roomBuilder);
+    const death = createDeathSystem({
+      scene: this.scene,
+      world: this.world,
+      player: this.player,
+      items: this.items,
+      cue: (name, rate) => this.sound.cue(name, rate),
+    });
     this.roomState = {
       roomId: 0,
       noise: 0,
@@ -130,8 +115,25 @@ export class App {
       act: (name) => this.player.act(name),
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
-      die: () => this.purge.die(),
+      die: () => death.die(),
     };
+    this.player.onDeath = () => death.die();
+    this.mechanics = [
+      createLockSystem({
+        scene: this.scene,
+        world: this.world,
+        player: this.player,
+        items: this.items,
+        cue: (name) => {
+          this.sound.cue(name);
+          this.player.act(name === "fail" ? "deny" : "cheer");
+        },
+      }),
+      death,
+    ];
+    this.prompts = new PromptView(this.camera);
+    this.hud = new Hud();
+    this.gui = new GuiPanel(this, this.roomBuilder);
 
     this.setupLights();
     this.bindEvents();
@@ -201,10 +203,8 @@ export class App {
    * yenilemek kaçış olmasın diye bu durum ölüm sayılır.
    */
   private resume(): void {
-    if (!([] as number[]).includes(game.room) /* tehlike odaları kurulunca eklenir */) return;
-    this.player.currentRoomId = game.room;
-    this.purge.die();
-    game.room = 0;
+    /* Tehlike odaları modülü eklendiğinde buraya bağlanır */
+    game.room = this.player.currentRoomId;
   }
 
   private save(): void {
@@ -230,8 +230,11 @@ export class App {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const list = this.obstacles;
     list.length = 0;
-    for (const b of this.roomBuilder.overrideObstacles) list.push(b);
-    for (const b of this.locks.update()) list.push(b);
+    for (const b of this.roomBuilder.roomObstacles) list.push(b);
+    for (const m of this.mechanics) {
+      const boxes = m.update?.(dt);
+      if (boxes) for (const b of boxes) list.push(b);
+    }
     this.player.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
@@ -246,10 +249,9 @@ export class App {
       },
       room,
     );
-    this.purge.update(dt);
     this.items.update(this.clock.elapsedTime);
     this.prompts.update(
-      [this.items.prompt(), this.locks.prompt(), this.roomBuilder.doorPrompt()],
+      [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(

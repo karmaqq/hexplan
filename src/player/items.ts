@@ -378,10 +378,11 @@ export class ItemSystem {
     }
     if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
+    const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
     return {
-      title: 'Tezgâh',
-      at: this.at(BENCH.room, BENCH.x, 1.6, BENCH.z),
-      ready: materials.some((m) => this.counts[m] < RECIPE[m] && this.slots.includes(m)),
+      title: ready ? 'Üret' : 'Tezgâh',
+      at: this.at(BENCH.room, BENCH.x, 1.35, BENCH.z),
+      ready,
       needs: materials.map((m) => ({
         label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
       })),
@@ -419,12 +420,22 @@ export class ItemSystem {
   }
 
   private useBench(): void {
+    if (game.crafted) return;
+    const materials = Object.keys(RECIPE) as Material[];
+    const ready = materials.every((k) => this.counts[k] >= RECIPE[k]);
+    if (ready) {
+      const bench = this.at(BENCH.room, BENCH.x, 0, BENCH.z);
+      this.player.faceTowards(bench.x, bench.z);
+      this.craftTime = 0;
+      game.crafted = true;
+      return;
+    }
     const wants = (id: ItemId | null): id is Material =>
       !!id && id in RECIPE && this.counts[id as Material] < RECIPE[id as Material];
     // Seçili eşya uymuyorsa uyan ilk slot kullanılır
     const slot = wants(this.slots[game.selected]) ? game.selected : this.slots.findIndex((s) => wants(s));
     const item = this.slots[slot] as Material | undefined;
-    if (!item || game.crafted) return;
+    if (!item) return;
     this.slots[slot] = null;
     const bench = this.at(BENCH.room, BENCH.x, 0, BENCH.z);
     this.player.faceTowards(bench.x, bench.z);
@@ -434,10 +445,6 @@ export class ItemSystem {
     this.fly(model, this.hand(), to, () => {
       this.counts[item]++;
       this.placed.push(model);
-      if ((Object.keys(RECIPE) as Material[]).every((k) => this.counts[k] >= RECIPE[k])) {
-        this.craftTime = 0;
-        game.crafted = true;
-      }
     });
   }
 

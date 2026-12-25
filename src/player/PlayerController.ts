@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, type WorldState, POOL_DEPTH, poolAt } from '../core/world';
 import { type WallSegment } from '../world/RoomBuilder';
-import { type Box, type NoiseLevel } from '../rooms/registry';
+import type { Box, NoiseLevel } from '../rooms/types';
 import { orientedPush, orientedTouches } from '../rooms/boxMath';
 import { roomAt } from '../ui/interface';
 import { CharacterModel, type Gesture } from './character';
@@ -114,6 +114,8 @@ export class PlayerController {
   private swimTime = 0;
   /** Eldeki eşya (ItemSystem bildirir) */
   holding: string | null = null;
+  /** Ölüm mekaniği tarafından bağlanır */
+  onDeath: (() => void) | null = null;
 
   /** Karakter hareketi ve sesi birlikte oynatılır */
   act(name: Gesture): void {
@@ -134,7 +136,7 @@ export class PlayerController {
   private turnRate = 0;
   private readonly velocity = new THREE.Vector3();
   private obstacles: Box[] = [];
-  private velocityY = 0;
+  velocityY = 0;
   private grounded = true;
   private crouch = 0;
   private landing = 0;

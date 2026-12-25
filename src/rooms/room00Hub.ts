@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { type RoomState } from '../core/world';
-import { type RoomPlayerState, type RoomThemeResult } from './registry';
+import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
 import { createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './shared';
 import { LAMP_STAND, lampStandOffset } from '../core/level';
 import { game } from '../core/GameState';
 import { CONFIG } from '../core/world';
 import { BOARD_H, BOARD_NAME, BOARD_W, createBoardTexture } from '../ui/interface';
 
-export function buildHubRoom(room: RoomState, radius: number): RoomThemeResult {
+function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
   addRing(ctx, radius * 0.16, radius * 0.22, 0.03, {
     color: '#6fdcff',
@@ -68,6 +68,8 @@ export function buildHubRoom(room: RoomState, radius: number): RoomThemeResult {
   };
   return theme;
 }
+
+export const room00: RoomModule = { id: 0, build: buildHubRoom };
 
 /** Fener alındıktan sonra kaidenin inmeye başlaması (sn) */
 const SINK_DELAY = 0.85;

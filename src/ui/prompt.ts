@@ -46,14 +46,14 @@ export class PromptView {
       this.camera.updateMatrixWorld();
       this.point.copy(best.at).project(this.camera);
     }
-    // Kameranın arkasında kalan nesneye yazı çizilmez
-    const visible = best !== null && this.point.z < 1;
-    this.root.style.display = visible ? 'block' : 'none';
-    if (!visible || !best) return;
-    // Yakındaki yazı ekranın dışına taşmasın
-    const clamp = (v: number) => THREE.MathUtils.clamp(v, 8, 92);
-    this.root.style.left = `${clamp((this.point.x + 1) * 50)}%`;
-    this.root.style.top = `${clamp((1 - this.point.y) * 50)}%`;
+    const x = (this.point.x + 1) * 50;
+    const y = (1 - this.point.y) * 50;
+    // Dünya noktasına sabitlenir; ekran dışına taşınca gizlenir (kenara yapışmaz)
+    const onScreen = best !== null && this.point.z > -1 && this.point.z < 1 && x >= 2 && x <= 98 && y >= 2 && y <= 98;
+    this.root.style.display = onScreen ? 'block' : 'none';
+    if (!onScreen || !best) return;
+    this.root.style.left = `${x}%`;
+    this.root.style.top = `${y}%`;
 
     const key = JSON.stringify([best.title, best.ready, best.needs]);
     if (key === this.shown) return;

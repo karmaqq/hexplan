@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode } from '../core/world';
-import { ROOM_OVERRIDES, type Box, type RoomPlayerState, type RoomThemeResult, type RoomUvState } from '../rooms/registry';
+import { getRoomModule } from '../rooms';
+import type { Box, RoomPlayerState, RoomRuntime, RoomUvState } from '../rooms/types';
 import { driftNumber } from '../core/level';
 import { DoorSystem, type Opening } from './doors';
-import { LASER_PERIOD } from '../rooms/doorMath';
 import { type Prompt } from '../ui/prompt';
+import { LASER_PERIOD } from '../rooms/doorMath';
 
 export type WallSegment = {
   ax: number;
@@ -42,16 +43,14 @@ export class RoomBuilder {
   readonly world: WorldState;
   readonly roomGroups: Map<number, THREE.Group> = new Map();
   readonly collisionSegments: WallSegment[] = [];
-  readonly overrideObstacles: Box[] = [];
+  readonly roomObstacles: Box[] = [];
 
   private mats!: Materials;
   private readonly geometries = new Map<string, THREE.BufferGeometry>();
   private readonly labelMats: THREE.MeshBasicMaterial[] = [];
-  private readonly overrideGroups: THREE.Group[] = [];
-  private readonly overrideDisposers: Array<() => void> = [];
-  private readonly overrideUpdaters: Array<
-    NonNullable<RoomThemeResult["update"]>
-  > = [];
+  private readonly roomGroups3d: THREE.Group[] = [];
+  private readonly roomDisposers: Array<() => void> = [];
+  private readonly roomUpdaters: Array<NonNullable<RoomRuntime['update']>> = [];
   private pillars: THREE.Vector2[] = [];
   private doors: DoorSystem | null = null;
   private gridAngle = 0;
@@ -85,7 +84,7 @@ export class RoomBuilder {
   }
 
   update(dt: number, uv: RoomUvState, player: RoomPlayerState): void {
-    for (const fn of this.overrideUpdaters) {
+    for (const fn of this.roomUpdaters) {
       fn(dt, uv, player);
     }
     this.doors?.update(dt, player);
@@ -96,21 +95,13 @@ export class RoomBuilder {
   }
 
   private addRoomOverride(room: RoomState): void {
-    const factory = ROOM_OVERRIDES[room.id];
-    if (!factory) {
-      return;
-    }
-    const result: RoomThemeResult = factory(
-      room,
-      this.radius,
-      CONFIG.world.wallHeight,
-    );
-    this.overrideGroups.push(result.group);
-    this.overrideDisposers.push(result.dispose);
-    this.overrideObstacles.push(...result.obstacles);
-    if (result.update) {
-      this.overrideUpdaters.push(result.update);
-    }
+    const mod = getRoomModule(room.id);
+    if (!mod) return;
+    const result = mod.build(room, this.radius, CONFIG.world.wallHeight);
+    this.roomGroups3d.push(result.group);
+    this.roomDisposers.push(result.dispose);
+    this.roomObstacles.push(...result.obstacles);
+    if (result.update) this.roomUpdaters.push(result.update);
     this.scene.add(result.group);
   }
 
@@ -213,16 +204,16 @@ export class RoomBuilder {
     for (const group of this.roomGroups.values()) {
       this.scene.remove(group);
     }
-    for (const group of this.overrideGroups) {
+    for (const group of this.roomGroups3d) {
       this.scene.remove(group);
     }
-    for (const dispose of this.overrideDisposers) {
+    for (const dispose of this.roomDisposers) {
       dispose();
     }
-    this.overrideGroups.length = 0;
-    this.overrideDisposers.length = 0;
-    this.overrideObstacles.length = 0;
-    this.overrideUpdaters.length = 0;
+    this.roomGroups3d.length = 0;
+    this.roomDisposers.length = 0;
+    this.roomObstacles.length = 0;
+    this.roomUpdaters.length = 0;
     this.doors?.dispose();
     this.doors = null;
     this.geometries.forEach((g) => g.dispose());
@@ -578,7 +569,7 @@ export class RoomBuilder {
     const width = this.doorWidth();
     const top = this.doorTop();
     const lintelTop = CONFIG.world.wallHeight - CAP_H;
-    this.overrideObstacles.push({
+    this.roomObstacles.push({
       x: cx,
       z: cz,
       w: width,
@@ -598,7 +589,7 @@ export class RoomBuilder {
       phase: Math.random() * LASER_PERIOD,
     };
     if (mode === 'panel') {
-      this.overrideObstacles.push(this.doors!.addPanel(opening));
+      this.roomObstacles.push(this.doors!.addPanel(opening));
     } else if (mode === 'laser') {
       this.doors!.addLaser(opening);
     }

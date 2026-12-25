@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../core/world';
-import { type Box, type RoomThemeResult } from './registry';
+import type { Box, RoomModule, RoomRuntime } from './types';
 
 function createInfoCanvasTexture(hintText: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -48,11 +48,11 @@ function createUvCodeTexture(codeText: string): THREE.CanvasTexture {
   return tex;
 }
 
-export function buildRoom01Uv(
+function buildRoom01Uv(
   room: RoomState,
   radius: number,
   wallHeight: number
-): RoomThemeResult {
+): RoomRuntime {
   const group = new THREE.Group();
   group.name = 'room-override-1-uv';
   group.position.set(room.center.x, 0, room.center.z);
@@ -297,3 +297,5 @@ export function buildRoom01Uv(
     },
   };
 }
+
+export const room01: RoomModule = { id: 1, build: buildRoom01Uv };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../core/world';
-import { type Box, type RoomPlayerState } from '../rooms/registry';
+import type { Box, RoomPlayerState } from '../rooms/types';
 import { orientedTouches } from '../rooms/boxMath';
 import { type Prompt } from '../ui/prompt';
 import {

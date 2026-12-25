@@ -591,7 +591,6 @@ export class GuiPanel {
     }
     this.roomBuilder.build();
     player.setCollisionSegments(this.roomBuilder.collisionSegments);
-    player.setObstacles([...this.roomBuilder.overrideObstacles]);
     if (moved) this.recenter();
   }
 }

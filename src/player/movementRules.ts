@@ -5,7 +5,7 @@
 /*  böylece tarayıcı olmadan Node'da test edilebilir (tests/hareket.test.ts).   */
 /*  Yalnızca düz TypeScript kullanır (enum, namespace, parametre özelliği yok). */
 
-/** Çarpışan kutu. registry.ts içindeki Box ile aynı biçimde. */
+/** Çarpışan kutu. rooms/types.ts içindeki Box ile aynı biçimde. */
 export type Solid = {
   x: number;
   z: number;

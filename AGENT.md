@@ -1,0 +1,95 @@
+# Hexplan: Ajan Rehberi
+
+37 altıgen odalı 3D bulmaca oyunu. Three.js + TypeScript + Vite; masaüstü paketi Tauri. Arayüz ve kod yorumları Türkçedir.
+Depo: https://github.com/karmaqq/hexplan
+
+## 1. Çalışma kuralları
+
+**Bağlamı koru**
+- Başlangıçta yalnız bu dosyayı oku. Projeyi "tanımak için" dosya açma, hepsini asla tek seferde okuma.
+- Görevi aşağıdaki haritada bul, yalnız ilgili dosyaları aç. Gerektikçe genişlet.
+- Büyük dosyada (`PlayerController`, `character`, `items`, `RoomBuilder`, `mechanics`, `interface`, `level.md`) önce sembolü ara, sonra ilgili aralığı oku.
+- Okuma: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, lock dosyaları kapsam dışıdır.
+
+**Asla tahmin etme**
+- Küçük değişiklikte bile, değiştireceğin kodu ve onu kullanan yerleri oku (sembol adını `src/` içinde ara).
+- Dosyalara erişemiyorsan (sohbet penceresi), kod yazmadan önce gereken dosyaları haritadan seç ve kullanıcıdan adlarıyla iste. Görmediğin kodu uydurma.
+- Değişikliği ilgili dosyanın üzerinde yap; paralel kopya ya da ikinci sürüm üretme. Çevredeki stile uy.
+- Harita ile kod çelişirse kod doğrudur. Dosya ekler, silersen ya da sorumluluk taşırsan haritayı güncelle.
+
+**Doğrula**
+- `npx tsc --noEmit` ve `npm run build`. Geliştirme sunucusu: `npm run dev`.
+- Otomatik test yoktur (`npm test` yer tutucudur); davranış tarayıcıda denenir. Çalıştıramadıysan bunu açıkça söyle.
+
+## 2. Harita (`src/`)
+
+**Çekirdek**
+- `main.ts`: `App`'i başlatır.
+- `core/App.ts`: renderer, sahne, ışıklar, sistemlerin kurulumu, kare döngüsü, otomatik kayıt, FPS.
+- `core/world.ts`: `CONFIG` (ayarlar), `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara matematiği, `WorldState`, havuz ölçüleri.
+- `core/level.ts`: `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`, fener kaidesi konumu. Three.js içermez.
+- `core/GameState.ts`: kalıcı ilerleme, `ItemId`, yer eşyaları `SPAWNS`, kayıt ve sıfırlama.
+
+**Dünya ve odalar**
+- `world/RoomBuilder.ts`: zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma; oda modülünü `rooms/index.ts` üzerinden yükler.
+- `world/doors.ts`: kayar panel kapı ve lazer geçidi.
+- `rooms/types.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`).
+- `rooms/index.ts`: aktif oda modüllerinin tek kaydı. Oda ekle/sil yalnız burada.
+- `rooms/shared.ts`: basit oda yardımcıları (`createIsolatedGroup`, `addBox`, `finalizeTheme`).
+- `rooms/doorMath.ts`, `rooms/boxMath.ts`: kapı zamanlaması, döndürülmüş kutu çarpışması (saf).
+- `rooms/room00Hub.ts`: merkez halka, fener kaidesi, ışınlanma panosu.
+- `rooms/room01UvCode.ts`: UV ile görünen şifre panosu.
+- `rooms/room02Sound.ts`: gürültü seviyesi bulmacası, kulaklık ödülü.
+- `rooms/room03Dust.ts`: toz fırtınası, sessizlikte beliren iz.
+- `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
+- `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
+
+**Mekanikler (genel, oda-bağımsız)**
+- `mechanics/types.ts`: mekanik sözleşmesi ve bağlamı.
+- `mechanics/lockSystem.ts`: kilitli/tek yön kapılar, bayraklı geçişler.
+- `mechanics/deathSystem.ts`: ölüm/yeniden doğma servisi. Oda kendi içinde `player.die()` ile tetikler.
+
+**Oyuncu, arayüz, ses**
+- `player/PlayerController.ts`: girdi, hareket, çarpışma, tırmanma ve asılma, kamera, nişan, UV ışığı, gürültü seviyesi.
+- `player/movementRules.ts`: tırmanma, asılma, zıplama tamponu (saf).
+- `player/character.ts`: prosedürel karakter, animasyon, jestler, eldeki fener modeli.
+- `player/items.ts`: eşya modelleri, envanter, al ve at, sandık, tezgâhta birleştirme, slot çubuğu.
+- `ui/interface.ts`: HUD, ayar paneli (lil-gui), ışınlanma panosu dokusu.
+- `ui/prompt.ts`: "Ad (E)" etkileşim yazısı.
+- `audio/SoundBank.ts`: seslerin sentez tarifleri (ses dosyası yoktur). `audio/SoundSystem.ts`: çalma, karışım, yankı.
+
+**Kök**
+- `index.html`: HUD iskeleti, CSS, tuş yardımı.
+- `vite.config.ts`, `tsconfig.json`, `package.json`: derleme ve komutlar.
+- `src-tauri/`: masaüstü kabuğu. `kur.mjs`: ilk kurulum betiği.
+- `PLAN/level.md`: seviye tasarımının hedefi (oda oda; §9 değişmez kurallar, §11 veri). `PLAN/hex.md`: tasarım notları; çelişkide `level.md` geçerlidir. Plandaki bir özelliğin kodda olduğunu varsayma.
+
+## 3. Görevden dosyaya
+
+| Görev | Bak |
+|---|---|
+| Oda ekleme | `rooms/roomXX*.ts` (RoomModule export) + `rooms/index.ts` kaydı. `ROOM_DEFS`/`ROOM_FOCUS` oda verisi içindir; kurulum modülden gelir. |
+| Oda silme | `rooms/index.ts` kaydını kaldır (dosya kalabilir/istenirse silinebilir). |
+| Kapı, bağlantı | `core/level.ts`, `core/world.ts` (`EDGE_MODES`), `level.md` §9 ve §11 |
+| Kilit koşulu | `core/level.ts`, `mechanics/lockSystem.ts` (`RULES`) |
+| Eşya | `core/GameState.ts`, `player/items.ts`, `PlayerController.holdStyle` |
+| Hareket, kamera | `PlayerController.ts`, `movementRules.ts`, `CONFIG.player` |
+| Animasyon, jest | `character.ts`, `SoundSystem.action` |
+| Ses | `SoundBank.ts`, `SoundSystem.ts`, `CONFIG.audio` |
+| HUD, ayar paneli | `ui/interface.ts`, `index.html`, `core/world.ts` |
+| Tuş | `PlayerController`, `items`, `mechanics`, `doors`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
+| Ölüm / yeniden doğma | `mechanics/deathSystem.ts` (genel servis), oda içinden `player.die()` çağrısı |
+
+## 4. Sessizce bozulan bağlantılar
+
+- **Tanımlı olmak çalışmak değildir.** Bir mekanik `App.ts` içinde kurulup güncellenmiyorsa etkisizdir. Bir oda `rooms/index.ts` kaydında yoksa o oda boşaltılmış sayılır (geometri kurulmaz); oda dosyası tek başına yetmez.
+- `level.ts` içindeki her kapı bayrağının `mechanics/lockSystem.ts` `RULES` girdisi olmalıdır; yoksa açılışta hata verir.
+- Oda grubu oda merkezine konur (içi yerel koordinat), `obstacles` kutuları ise dünya koordinatındadır. `rot` taşıyan kutuya tırmanılmaz.
+- `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
+- `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
+- Ölüm genel servistir (`mechanics/deathSystem.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.
+- Sahne nesnesi adları sözleşmedir: `reward-headset` (room02, items), `teleport-board` (hub, PlayerController).
+- Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
+- Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
+- Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.
+- `CONFIG` içindeki her değer kullanılmaz (ör. `jumpSpeed`, `crouchMultiplier` yerine koddaki sabitler geçerlidir). Bir ayarı değiştirmeden önce okunduğu yeri ara.

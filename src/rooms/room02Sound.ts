@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, edgeAllowsPass } from '../core/world';
-import { type Box, type NoiseLevel, type RoomThemeResult } from './registry';
+import type { Box, NoiseLevel, RoomModule, RoomRuntime } from './types';
 import { game } from '../core/GameState';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -34,10 +34,10 @@ const RED = new THREE.Color("#ff4d4d");
 const OFF = new THREE.Color("#1c2636");
 const BLACK = new THREE.Color("#000000");
 
-export function buildRoom02Sound(
+function buildRoom02Sound(
   room: RoomState,
   radius: number,
-): RoomThemeResult {
+): RoomRuntime {
   const group = new THREE.Group();
   group.name = "room-override-2-sound";
   group.position.set(room.center.x, 0, room.center.z);
@@ -332,3 +332,5 @@ export function buildRoom02Sound(
     },
   };
 }
+
+export const room02: RoomModule = { id: 2, build: buildRoom02Sound };

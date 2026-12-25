@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../core/world';
-import { type RoomThemeResult } from './registry';
+import type { RoomModule, RoomRuntime } from './types';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA 3 — TOZ ODASI                              */
@@ -15,7 +15,7 @@ const TRAIL_STEPS = 9;
 const REVEAL_START = 3;
 const REVEAL_END = 7;
 
-export function buildRoom03Dust(room: RoomState, radius: number): RoomThemeResult {
+function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = 'room-override-3-dust';
   group.position.set(room.center.x, 0, room.center.z);
@@ -258,3 +258,5 @@ export function buildRoom03Dust(room: RoomState, radius: number): RoomThemeResul
     },
   };
 }
+
+export const room03: RoomModule = { id: 3, build: buildRoom03Dust };

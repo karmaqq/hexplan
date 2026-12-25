@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { type RoomState } from '../core/world';
-import { type Box, type RoomThemeResult } from './registry';
+import type { Box, RoomModule, RoomRuntime } from './types';
 import { game } from '../core/GameState';
 
 /* ODA 4 — ATÖLYE. Tezgâhtaki şablon yapılacak şeyi,
    arkasındaki pano eksik malzemeyi gösterir. */
 
-export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeResult {
+function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = 'workshop';
   group.position.set(room.center.x, 0, room.center.z);
@@ -46,37 +46,10 @@ export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeR
   solid(BX, BZ, 2.4, 1, 0.9);
   add(box(0.22, 0.14, 0.18), steel, BX + 1.05, 0.97, BZ + 0.35); // mengene
 
-  /* Sal şablonu ve malzeme lambaları */
+  /* Tezgâh üzerindeki sal şablonu */
   const chalk = mat('#cfe3f5');
   for (let i = -2; i <= 2; i++) add(box(0.02, 0.008, 0.7), chalk, BX + i * 0.2, 0.905, BZ);
   for (const z of [-0.22, 0.22]) add(box(1, 0.008, 0.02), chalk, BX, 0.906, BZ + z);
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const signMat = new THREE.MeshBasicMaterial({ map: texture });
-  materials.push(signMat);
-  add(new THREE.PlaneGeometry(1.5, 0.75), signMat, BX, 1.75, BZ - 0.52);
-  add(new THREE.PlaneGeometry(1.5, 0.75), signMat, BX, 1.75, BZ - 0.54).rotation.y = Math.PI;
-  let shown = '';
-  const drawSign = (counts: Record<string, number>, built: boolean) => {
-    const rows = [['Odun', 'wood', 1], ['Çivi', 'nails', 1], ['Halat', 'rope', 1]] as const;
-    const ctx = canvas.getContext('2d');
-    const key = rows.map((r) => counts[r[1]] ?? 0).join() + built;
-    if (!ctx || key === shown) return;
-    shown = key;
-    ctx.fillStyle = '#07111f';
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.font = '700 56px "Segoe UI", sans-serif';
-    rows.forEach(([name, id, need], i) => {
-      const have = built ? need : counts[id] ?? 0;
-      ctx.fillStyle = have >= need ? '#4dff9a' : '#eef9ff';
-      ctx.fillText(name, 40, 76 + i * 72);
-      ctx.fillText(`${have}/${need}`, 360, 76 + i * 72);
-    });
-    texture.needsUpdate = true;
-  };
 
   /* Çekiç */
   const hammer = new THREE.Group();
@@ -145,13 +118,13 @@ export function buildRoom04Workshop(room: RoomState, radius: number): RoomThemeR
       if (Math.ceil(before / 0.4) !== Math.ceil(work / 0.4)) player.cue('step', 0.7);
       hammer.rotation.z = work > 0 ? Math.abs(Math.sin(work * Math.PI * 2.5)) * 1.1 : 0;
 
-      drawSign(game.counts, built);
       paint(chalk, built ? '#4dff9a' : '#7ce3ff', built ? 1 : 0.6);
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      texture.dispose();
     },
   };
 }
+
+export const room04: RoomModule = { id: 4, build: buildRoom04Workshop };

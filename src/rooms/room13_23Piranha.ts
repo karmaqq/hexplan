@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type RoomState, POOL_DEPTH, poolRadius, edgeAllowsPass } from '../core/world';
-import { type Box, type RoomThemeResult } from './registry';
+import type { Box, RoomModule, RoomRuntime } from './types';
 
 /* ODA 13 ve 23: pirana havuzu. Basamak taşlarından atla; suya değen ölür.
    Kapıların kenar boşlukları korkulukla ayrılır: birinden diğerine yalnız taşlardan geçilir. */
@@ -24,7 +24,7 @@ export function poolStones(room: RoomState): THREE.Vector2[] {
   return stones;
 }
 
-export function buildPiranhaPool(room: RoomState, radius: number): RoomThemeResult {
+function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = `piranha-pool-${room.id}`;
   group.position.set(room.center.x, 0, room.center.z);
@@ -165,3 +165,5 @@ export function buildPiranhaPool(room: RoomState, radius: number): RoomThemeResu
     },
   };
 }
+
+export const room13: RoomModule = { id: 13, build: buildPiranhaPool };

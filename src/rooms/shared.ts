@@ -1,6 +1,10 @@
+/* ═══════════════════════════════════════════════════════════════════════════ */
+/*                          ODA ORTAK YARDIMCILARI                           */
+/* ═══════════════════════════════════════════════════════════════════════════ */
+
 import * as THREE from 'three';
-import { type RoomState, ROOM_FOCUS } from '../core/world';
-import { type Box, type RoomThemeResult, type RoomSurface } from './registry';
+import { ROOM_FOCUS, type RoomState } from '../core/world';
+import type { Box, RoomRuntime, RoomSurface } from './types';
 
 export type RoomBuildContext = {
   room: RoomState;
@@ -13,7 +17,7 @@ export type RoomBuildContext = {
 
 export function createIsolatedGroup(room: RoomState, radius: number): RoomBuildContext {
   const group = new THREE.Group();
-  group.name = `room-override-${room.id}`;
+  group.name = `room-${room.id}`;
   group.position.set(room.center.x, 0, room.center.z);
   return { room, radius, group, geometries: [], materials: [], obstacles: [] };
 }
@@ -23,7 +27,7 @@ export function addBox(
   params: THREE.MeshStandardMaterialParameters,
   size: [number, number, number],
   pos: [number, number, number],
-  opts?: { solid?: boolean; castShadow?: boolean; receiveShadow?: boolean }
+  opts?: { solid?: boolean; castShadow?: boolean; receiveShadow?: boolean },
 ): THREE.Mesh {
   const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
   const mat = new THREE.MeshStandardMaterial(params);
@@ -53,7 +57,7 @@ export function addRing(
   inner: number,
   outer: number,
   y: number,
-  params: THREE.MeshStandardMaterialParameters
+  params: THREE.MeshStandardMaterialParameters,
 ): THREE.Mesh {
   const geo = new THREE.RingGeometry(inner, outer, 6);
   geo.rotateX(-Math.PI / 2);
@@ -66,7 +70,7 @@ export function addRing(
   return mesh;
 }
 
-export function finalizeTheme(ctx: RoomBuildContext, surface?: RoomSurface): RoomThemeResult {
+export function finalizeTheme(ctx: RoomBuildContext, surface?: RoomSurface): RoomRuntime {
   const focus = ROOM_FOCUS[ctx.room.id] ?? {
     roomId: ctx.room.id,
     focalLabel: ctx.room.label,
