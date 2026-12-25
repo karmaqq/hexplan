@@ -15,5 +15,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "src/gameplay/mechanics.ts"]
+  "include": ["src", "src/gameplay/mechanics.ts", "src/ui"]
 }

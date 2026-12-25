@@ -1,8 +1,8 @@
-import * as THREE from 'three';
-import { CONFIG } from '../core/world';
-import type { Box, RoomPlayerState } from '../rooms/types';
-import { orientedTouches } from '../rooms/boxMath';
-import { type Prompt } from '../ui/prompt';
+import * as THREE from "three";
+import { CONFIG } from "../core/world";
+import type { Box, RoomPlayerState } from "../rooms/types";
+import { orientedTouches } from "../rooms/boxMath";
+import { type Prompt } from "../ui/prompt";
 import {
   LASER_HEIGHTS,
   PANEL_CLEAR,
@@ -12,7 +12,7 @@ import {
   laserOn,
   laserWarning,
   panelOffset,
-} from '../rooms/doorMath';
+} from "../rooms/doorMath";
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                         KAPI SİSTEMİ (oda kenarları)                        */
@@ -66,15 +66,15 @@ export class DoorSystem {
   private player: RoomPlayerState | null = null;
   private clock = 0;
   private readonly onKey = (e: KeyboardEvent): void => {
-    if (e.code !== 'KeyE' || e.repeat || !this.player) return;
-    if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    if (e.code !== "KeyE" || e.repeat || !this.player) return;
+    if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
     const best = this.nearestPanel();
     if (!best || best.target === 1) return;
     best.target = 1;
     best.hold = PANEL_HOLD;
     this.player.face?.(best.o.cx, best.o.cz);
-    this.player.act('push');
-    this.player.mechanical('doorOpen');
+    this.player.act("push");
+    this.player.mechanical("doorOpen");
   };
 
   private nearestPanel(): Panel | null {
@@ -96,11 +96,15 @@ export class DoorSystem {
   prompt(): Prompt | null {
     const panel = this.nearestPanel();
     if (!panel || panel.target === 1) return null;
-    return { title: 'Kapı', at: new THREE.Vector3(panel.o.cx, 1.7, panel.o.cz), ready: true };
+    return {
+      title: "Kapı",
+      at: new THREE.Vector3(panel.o.cx, 1.7, panel.o.cz),
+      ready: true,
+    };
   }
 
   constructor() {
-    window.addEventListener('keydown', this.onKey);
+    window.addEventListener("keydown", this.onKey);
   }
 
   /** Panel kapı: çarpışma kutusunu döndürür; RoomBuilder listeye ekler. */
@@ -109,10 +113,10 @@ export class DoorSystem {
     const slide = o.width;
     const geo = new THREE.BoxGeometry(inner, o.top, PANEL_THICKNESS);
     const mat = new THREE.MeshStandardMaterial({
-      color: '#b8c6d6',
+      color: "#b8c6d6",
       roughness: 0.4,
       metalness: 0.45,
-      emissive: new THREE.Color('#1d3550'),
+      emissive: new THREE.Color("#1d3550"),
       emissiveIntensity: 0.3,
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -139,8 +143,8 @@ export class DoorSystem {
   addLaser(o: Opening): void {
     const inner = o.width - FRAME_W * 2;
     const mat = new THREE.MeshStandardMaterial({
-      color: '#ff2d2d',
-      emissive: new THREE.Color('#ff2d2d'),
+      color: "#ff2d2d",
+      emissive: new THREE.Color("#ff2d2d"),
       emissiveIntensity: 0.15,
       transparent: true,
       opacity: 0.9,
@@ -154,14 +158,26 @@ export class DoorSystem {
     }
     // Çerçevede iki yayıcı sütun
     const postGeo = new THREE.BoxGeometry(0.08, o.top, 0.1);
-    const postMat = new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: 0.6, metalness: 0.4 });
+    const postMat = new THREE.MeshStandardMaterial({
+      color: "#2a2f38",
+      roughness: 0.6,
+      metalness: 0.4,
+    });
     this.disposables.push(postGeo, postMat);
     for (const sign of [-1, 1]) {
       const post = new THREE.Mesh(postGeo, postMat);
       post.position.set(sign * (inner / 2 + FRAME_W / 2), o.top / 2, 0);
       o.parent.add(post);
     }
-    const zone: Box = { x: o.cx, z: o.cz, w: inner, d: LASER_THICKNESS, y0: 0, y1: CONFIG.world.wallHeight, rot: o.rot };
+    const zone: Box = {
+      x: o.cx,
+      z: o.cz,
+      w: inner,
+      d: LASER_THICKNESS,
+      y0: 0,
+      y1: CONFIG.world.wallHeight,
+      rot: o.rot,
+    };
     this.lasers.push({ o, zone, mat });
   }
 
@@ -180,7 +196,7 @@ export class DoorSystem {
           panel.hold -= dt;
           if (panel.hold <= 0) {
             panel.target = 0;
-            player.mechanical('doorClose');
+            player.mechanical("doorClose");
           }
         }
       }
@@ -190,7 +206,10 @@ export class DoorSystem {
           ? Math.min(1, panel.progress + step)
           : Math.max(0, panel.progress - step);
       const off = panelOffset(panel.progress, panel.slide);
-      const { cos, sin } = { cos: Math.cos(panel.o.rot), sin: Math.sin(panel.o.rot) };
+      const { cos, sin } = {
+        cos: Math.cos(panel.o.rot),
+        sin: Math.sin(panel.o.rot),
+      };
       // Yerel teğet yönü dünyada (cos, −sin)
       panel.box.x = panel.o.cx + cos * off;
       panel.box.z = panel.o.cz - sin * off;
@@ -208,7 +227,7 @@ export class DoorSystem {
       const top = p.y + CONFIG.player.height;
       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
       if (hit) {
-        player.cue('fail');
+        player.cue("fail");
         player.die?.();
         return;
       }
@@ -216,7 +235,7 @@ export class DoorSystem {
   }
 
   dispose(): void {
-    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener("keydown", this.onKey);
     for (const d of this.disposables) d.dispose();
     this.panels.length = 0;
     this.lasers.length = 0;

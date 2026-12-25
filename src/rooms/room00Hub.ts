@@ -1,17 +1,27 @@
-import * as THREE from 'three';
-import { type RoomState } from '../core/world';
-import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
-import { createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './shared';
-import { LAMP_STAND, lampStandOffset } from '../core/level';
-import { game } from '../core/GameState';
-import { CONFIG } from '../core/world';
-import { BOARD_H, BOARD_NAME, BOARD_W, createBoardTexture } from '../ui/interface';
+import * as THREE from "three";
+import { type RoomState } from "../core/world";
+import type { RoomModule, RoomPlayerState, RoomRuntime } from "./types";
+import {
+  createIsolatedGroup,
+  addRing,
+  finalizeTheme,
+  type RoomBuildContext,
+} from "./shared";
+import { LAMP_STAND, lampStandOffset } from "../core/level";
+import { game } from "../core/GameState";
+import { CONFIG } from "../core/world";
+import {
+  BOARD_H,
+  BOARD_NAME,
+  BOARD_W,
+  createBoardTexture,
+} from "../ui/interface";
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
   addRing(ctx, radius * 0.16, radius * 0.22, 0.03, {
-    color: '#6fdcff',
-    emissive: new THREE.Color('#4fa3ff'),
+    color: "#6fdcff",
+    emissive: new THREE.Color("#4fa3ff"),
     emissiveIntensity: 1.1,
     roughness: 0.35,
   });
@@ -55,7 +65,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   ctx.geometries.push(geo);
   ctx.materials.push(mat);
 
-  const theme = finalizeTheme(ctx, 'floor');
+  const theme = finalizeTheme(ctx, "floor");
   theme.update = (dt, _uv, player) => {
     // Geliştirici aracı: Debug ayarı kapalıyken oyuncu panoyu görmez
     board.visible = CONFIG.debug.teleport;
@@ -84,9 +94,22 @@ function createLampStand(ctx: RoomBuildContext) {
     ctx.materials.push(mat);
     return mat;
   };
-  const stone = material({ color: '#2b3342', roughness: 0.6, metalness: 0.35 });
-  const glow = material({ color: '#8f4dff', emissive: new THREE.Color('#8f4dff'), emissiveIntensity: 1.2 });
-  const box = (parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, px: number, py: number, pz: number) => {
+  const stone = material({ color: "#2b3342", roughness: 0.6, metalness: 0.35 });
+  const glow = material({
+    color: "#8f4dff",
+    emissive: new THREE.Color("#8f4dff"),
+    emissiveIntensity: 1.2,
+  });
+  const box = (
+    parent: THREE.Object3D,
+    mat: THREE.Material,
+    w: number,
+    h: number,
+    d: number,
+    px: number,
+    py: number,
+    pz: number,
+  ) => {
     const geo = new THREE.BoxGeometry(w, h, d);
     ctx.geometries.push(geo);
     const mesh = new THREE.Mesh(geo, mat);
@@ -119,7 +142,7 @@ function createLampStand(ctx: RoomBuildContext) {
   };
   ctx.obstacles.push(solid);
 
-  const taken = () => !game.pickups.some((p) => p.item === 'uvLamp');
+  const taken = () => !game.pickups.some((p) => p.item === "uvLamp");
   const end = SINK_DELAY + SINK_TIME;
   // Kayıtta fener zaten alınmışsa kaide kapalı başlar (animasyon ve ses yok)
   let time = taken() ? end : 0;
@@ -141,7 +164,7 @@ function createLampStand(ctx: RoomBuildContext) {
       const before = time;
       time = Math.min(end, time + dt);
       const crossed = (at: number) => before < at && time >= at;
-      if (crossed(SINK_DELAY)) player.mechanical('standDown');
+      if (crossed(SINK_DELAY)) player.mechanical("standDown");
       pose();
     },
   };

@@ -1,12 +1,25 @@
-import type { Ladder } from '../player/ladder';
-import * as THREE from 'three';
-import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode } from '../core/world';
-import { getRoomModule } from '../rooms';
-import type { Box, RoomPlayerState, RoomRuntime, RoomUvState } from '../rooms/types';
-import { driftNumber } from '../core/level';
-import { DoorSystem, type Opening } from './doors';
-import { type Prompt } from '../ui/prompt';
-import { LASER_PERIOD } from '../rooms/doorMath';
+import type { Ladder } from "../player/ladder";
+import * as THREE from "three";
+import {
+  CONFIG,
+  type WorldState,
+  type RoomState,
+  POOL_ROOMS,
+  poolRadius,
+  edgeAllowsPass,
+  type EdgeMode,
+} from "../core/world";
+import { getRoomModule } from "../rooms";
+import type {
+  Box,
+  RoomPlayerState,
+  RoomRuntime,
+  RoomUvState,
+} from "../rooms/types";
+import { driftNumber } from "../core/level";
+import { DoorSystem, type Opening } from "./doors";
+import { type Prompt } from "../ui/prompt";
+import { LASER_PERIOD } from "../rooms/doorMath";
 
 export type WallSegment = {
   ax: number;
@@ -53,7 +66,7 @@ export class RoomBuilder {
   private readonly labelMats: THREE.MeshBasicMaterial[] = [];
   private readonly roomGroups3d: THREE.Group[] = [];
   private readonly roomDisposers: Array<() => void> = [];
-  private readonly roomUpdaters: Array<NonNullable<RoomRuntime['update']>> = [];
+  private readonly roomUpdaters: Array<NonNullable<RoomRuntime["update"]>> = [];
   private pillars: THREE.Vector2[] = [];
   private doors: DoorSystem | null = null;
   private gridAngle = 0;
@@ -94,7 +107,11 @@ export class RoomBuilder {
   }
 
   doorPrompt(): Prompt | null {
-    return this.doors?.prompt() ?? this.roomPrompts.map((p) => p()).find(Boolean) ?? null;
+    return (
+      this.doors?.prompt() ??
+      this.roomPrompts.map((p) => p()).find(Boolean) ??
+      null
+    );
   }
 
   private addRoomOverride(room: RoomState): void {
@@ -164,7 +181,10 @@ export class RoomBuilder {
       () => new THREE.PlaneGeometry(1.15, 0.43),
     );
 
-    const toNeighborMat = this.createDoorLabelMaterial(String(drift ? driftNumber(neighbor) : neighbor), drift);
+    const toNeighborMat = this.createDoorLabelMaterial(
+      String(drift ? driftNumber(neighbor) : neighbor),
+      drift,
+    );
     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
     toNeighbor.position.set(0, y, -zOffset);
     toNeighbor.rotation.y = Math.PI;
@@ -594,9 +614,9 @@ export class RoomBuilder {
       parent: edge,
       phase: Math.random() * LASER_PERIOD,
     };
-    if (mode === 'panel') {
+    if (mode === "panel") {
       this.roomObstacles.push(this.doors!.addPanel(opening));
-    } else if (mode === 'laser') {
+    } else if (mode === "laser") {
       this.doors!.addLaser(opening);
     }
   }

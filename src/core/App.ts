@@ -252,7 +252,11 @@ export class App {
     );
     this.items.update(this.clock.elapsedTime);
     this.prompts.update(
-      [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+      [
+        this.items.prompt(),
+        ...this.mechanics.map((m) => m.prompt?.() ?? null),
+        this.roomBuilder.doorPrompt(),
+      ],
       this.player.group.position,
     );
     this.sound.update(
