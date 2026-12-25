@@ -3,6 +3,7 @@ import { game } from '../core/GameState';
 import { CONFIG } from '../core/world';
 import { buildDecor, onWall } from './room05Decor';
 import { PIT, createBreaker, createConsole, createHatch, createKitTracker, createNiche, createValve } from './room05Devices';
+import { ZONE, setZone } from '../world/zones';
 import { UV_CODE } from './room01UvCode';
 import type { RoomState } from '../core/world';
 import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
@@ -15,7 +16,7 @@ import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
 /*  1) duvarda şalter, 2) duvarda vana, 3) yerden yükselen şifre paneli         */
 /*  (oda 1'in UV şifresi; nişangâhla tıkla ya da klavyeden yaz).                */
 /*  Üçü bitince kapağın kilidi açılır; kapağı oyuncu E ile açar. İlerleme       */
-/*  kalıcıdır. Açık bölmeye düşülür; Boşluk ile basamaklardan çıkılır.          */
+/*  kalıcıdır. Açık bölmeye düşen elektriğe çarpılır ve ölür; sigorta kenardan alınır. */
 
 /* ═══ YERLEŞİM ═══ İnce ayar buradan yapılır.
    Oda merkezine göre; x ve z metre cinsindendir. */
@@ -45,6 +46,8 @@ const DWELL = 2;
 const STILL_SPEED = 0.4;
 /** Kaynağın bir sonraki noktaya sıçrama süresi (sn) */
 const FLEE_TIME = 0.9;
+/** Bölmede elektriğe çarpılma süresi (sn) */
+const SHOCK_TIME = 3;
 /** Toz bulutundaki parça sayısı ve yarıçapı (m) */
 const MOTES = 360;
 const CLOUD_RADIUS = 1.5;
@@ -67,6 +70,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const track = <T extends THREE.Material>(m: T): T => (materials.push(m), m);
   const face = (radius * Math.sqrt(3)) / 2 - CONFIG.world.wallThickness / 2;
   const hatchAt = LAYOUT.kapak;
+  // Kazan dairesi her yerden loş ve isli görünür
+  setZone(ZONE.boiler, room.center.x, room.center.z, (radius * Math.sqrt(3)) / 2, 0.62, '#1b100c', 0.03);
 
   const hidden = LAYOUT.izler.flatMap((iz) => (iz.kayma === undefined ? [] : [[iz.aci, iz.kayma] as const]));
   const decor = buildDecor(group, room.center.x, room.center.z, face, wallHeight, hidden);
@@ -87,11 +92,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     { x: hx, z: hz + PIT.d / 2 + 0.3, w: PIT.w, d: 0.6 },
   ].map((b) => ({ ...b, y0: -PIT.depth, y1: -0.05 }));
   obstacles.push(...pitWalls);
-  const ladder = {
-    x: hx - 0.45, z: hz + PIT.d / 2 - 0.4, yaw: 0, top: 0,
-    exitX: hx - 0.45, exitZ: hz + PIT.d / 2 + 0.55, active: false,
-  };
-
   /* ─────────────── İzler ve düzenekler ─────────────── */
   const breaker = createBreaker(kit);
   const valve = createValve(kit);
@@ -294,9 +294,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   return {
     group,
     obstacles,
-    ladders: [ladder],
     surface: 'floor',
-    mood: { ambient: 0.35, sun: 0.15, fog: '#1b100c', fogScale: 1.9 },
     focus: {
       roomId: room.id,
       focalLabel: 'Kör Frekans',
@@ -436,6 +434,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const gap = THREE.MathUtils.clamp((post.position.y + 2) * 2, 0, 1);
       for (const lid of lids) {
         const shift = lid.s * (0.25 + gap * 0.5);
+        lid.mesh.visible = post.visible; // panel gizliyken zeminde iz kalmaz
         lid.mesh.position.x = sources[2].at.x + Math.cos(post.rotation.y) * shift;
         lid.mesh.position.z = sources[2].at.y - Math.sin(post.rotation.y) * shift;
       }
@@ -448,7 +447,12 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         state.device('spark', Math.max(0, 0.8 - Math.hypot(px - hatchAt.x, pz - hatchAt.z) * 0.08));
       }
       pitBox.pit = game.hatchOpen ? PIT.depth : 0;
-      ladder.active = game.hatchOpen && state.position.y < -0.6;
+
+      // Bölmeye düşen çarpılır ve ölür
+      if (inside && game.hatchOpen && state.position.y < 0.2 - PIT.depth) state.electrocute(SHOCK_TIME);
+      const boiler = decor.obstacles[0];
+      const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);
+      state.fire(inside ? THREE.MathUtils.clamp(1 - far / (radius * 1.8), 0.15, 1) : 0);
       decor.update(elapsed, dt);
       instant = false;
     },

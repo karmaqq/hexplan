@@ -32,6 +32,7 @@ Depo: https://github.com/karmaqq/hexplan
 
 **Dünya ve odalar**
 - `world/RoomBuilder.ts`: zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma; oda modülünü `rooms/index.ts` üzerinden yükler.
+- `world/zones.ts`: odaya özel karartma ve sis (`setZone`, sis shader yaması); yalnız o altıgenin içinde etkili. Oda havası için genel ışık ya da `scene.fog` değiştirme.
 - `world/doors.ts`: kayar panel kapı ve lazer geçidi.
 - `rooms/types.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`).
 - `rooms/index.ts`: aktif oda modüllerinin tek kaydı. Oda ekle/sil yalnız burada.
@@ -42,13 +43,14 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room02Sound.ts`: yankı pisti (eğil, yürü, koş, zıpla, düş, bekle), dalga zemini, merkez kaide, kulaklık ödülü. Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room03Dust.ts`: toz fırtınası, sessizlikte beliren iz.
 - `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
-- `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: takılı kulaklıkla (`game.headsetOn`) duvar/zemin izleri, iz -> pano -> şalter (E) üç aşaması, oda havası (`RoomRuntime.mood`), delikli zemin (`RoomModule.floor`). Yerleşim dosya başındaki `LAYOUT`'ta.
+- `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: takılı kulaklıkla (`game.headsetOn`) duvar/zemin izleri, iz -> pano -> şalter (E) üç aşaması, delikli zemin (`RoomModule.floor`). Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room05Decor.ts`: kazan dairesi dekoru, led ve lambalar. `rooms/room05Devices.ts`: şalter panosu, zemin kapağı ve sigorta bölmesi.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 
 **Mekanikler (genel, oda-bağımsız)**
 - `mechanics/types.ts`: mekanik sözleşmesi ve bağlamı.
 - `mechanics/lockSystem.ts`: kilitli/tek yön kapılar, bayraklı geçişler.
+- `mechanics/electricShock.ts`: elektrik çarpması (kilit, titreme, akım, süre sonunda ölüm); odalar `RoomPlayerState.electrocute()` ile tetikler. Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
 - `mechanics/deathSystem.ts`: ölüm/yeniden doğma servisi. Oda kendi içinde `player.die()` ile tetikler.
 
 **Oyuncu, arayüz, ses**

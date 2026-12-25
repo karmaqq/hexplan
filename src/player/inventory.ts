@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { type PlayerController } from './PlayerController';
 import { type WorldState } from '../core/world';
 import { createItemModel } from '../items/items';
-import { createHandLamp } from '../items/uvLamp';
 import { HeadsetWear } from '../items/headset';
 import { game, type ItemId, type Spawn } from '../core/GameState';
 import { CONFIG, POOL_ROOMS } from '../core/world';
@@ -543,7 +542,7 @@ export class ItemSystem {
     this.heldKey = heldKey;
     this.held?.removeFromParent();
     this.player.lamp = null;
-    this.held = !item ? null : item === 'uvLamp' ? createHandLamp() : createItemModel(item);
+    this.held = item ? createItemModel(item) : null;
     if (!this.held) return;
     if (first) {
       this.held.position.set(0.28, -0.24, -0.55);

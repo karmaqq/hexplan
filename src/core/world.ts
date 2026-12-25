@@ -86,7 +86,7 @@ export const CONFIG = {
     lookSensitivity: 0.0022,
     glowIntensity: 1.4,
     uvColor: '#8f4dff',
-    uvRange: 11.5,
+    uvRange: 3,
     uvAngle: 0.58,
     uvBrightness: 1.6,
     bodyColor: '#f0d7b2',

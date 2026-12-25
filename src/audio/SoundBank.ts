@@ -324,5 +324,20 @@ export const LOOPS = {
     return data;
   },
   wind: (rate: number) => loop(rate, 4, 900),
+  /* Kazan ateşi: yumuşak uğultu üstünde seyrek, sönen çıtırtılar */
+  fire: (rate: number) => {
+    const data = loop(rate, 8, 220).map((v) => v * 0.45);
+    for (let n = 0; n < 90; n++) {
+      const length = Math.floor(rate * (0.004 + Math.random() * 0.018));
+      const at = Math.floor(Math.random() * (data.length - length));
+      const amp = 0.08 + Math.pow(Math.random(), 3) * 0.55;
+      let low = 0;
+      for (let i = 0; i < length; i++) {
+        low += 0.45 * (Math.random() * 2 - 1 - low);
+        data[at + i] += low * amp * Math.exp((-5 * i) / length);
+      }
+    }
+    return data;
+  },
   roomTone: (rate: number) => loop(rate, 6, 160),
 };

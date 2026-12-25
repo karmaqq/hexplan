@@ -10,7 +10,6 @@ import {
   type EdgeMode,
 } from "../core/world";
 import { getRoomModule } from "../rooms";
-import type { RoomMood } from "../rooms/types";
 import type {
   Box,
   RoomPlayerState,
@@ -107,11 +106,6 @@ export class RoomBuilder {
     this.doors?.update(dt, player);
   }
 
-  private readonly moods = new Map<number, RoomMood>();
-
-  mood(roomId: number): RoomMood | null {
-    return this.moods.get(roomId) ?? null;
-  }
 
   doorPrompt(): Prompt | null {
     return (
@@ -126,7 +120,6 @@ export class RoomBuilder {
     if (!mod) return;
     const result = mod.build(room, this.radius, CONFIG.world.wallHeight);
     this.roomGroups3d.push(result.group);
-    if (result.mood) this.moods.set(room.id, result.mood);
     this.roomDisposers.push(result.dispose);
     this.roomObstacles.push(...result.obstacles);
     if (result.ladders) this.roomLadders.push(...result.ladders);

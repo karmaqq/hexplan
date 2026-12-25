@@ -46,7 +46,12 @@ export function buildDecor(
     // Kapı üstünden geçen iki boru ve flanşları
     for (const [y, r, mat] of [[3.3, 0.16, mats.copper], [3.85, 0.1, mats.iron]] as const) {
       const p = onWall(face, deg, 0, r + 0.08);
-      put(mat, cyl(r, face * 1.1), p.x, y, p.z, p.rot, [0, half]);
+      // Boru duvar boyunca köşeden köşeye uzanır, dirsekle komşusuna bağlanır
+      const inner = face - r - 0.08;
+      put(mat, cyl(r, (2 * inner) / Math.sqrt(3)), p.x, y, p.z, p.rot, [0, half]);
+      const corner = THREE.MathUtils.degToRad(deg + 30);
+      const reach = inner / Math.cos(Math.PI / 6);
+      put(mat, new THREE.SphereGeometry(r * 1.2, 14, 10), Math.cos(corner) * reach, y, Math.sin(corner) * reach);
       for (const u of [-3.8, -1.3, 1.3, 3.8]) {
         const f = onWall(face, deg, u, r + 0.08);
         put(mats.iron, cyl(r * 1.35, 0.12), f.x, y, f.z, f.rot, [0, half]);
@@ -137,32 +142,27 @@ export function buildDecor(
   });
   group.add(leds);
 
-  /* Kafesli tavan lambaları: iki gerçek ışık, kazan ağzında bir */
-  const bulbGeo = new THREE.SphereGeometry(0.16, 14, 10);
-  const cageGeo = new THREE.TorusGeometry(0.22, 0.015, 6, 20);
-  const cordGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.2, 6);
-  const lamps = [[-4, 1], [4, -2]].map(([x, z]) => {
-    const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffc070' });
-    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-    bulb.position.set(x, height - 1.3, z);
-    const cord = new THREE.Mesh(cordGeo, mats.cable);
-    cord.position.set(x, height - 0.6, z);
-    group.add(bulb, cord);
-    for (const r of [0, Math.PI / 2]) {
-      const cage = new THREE.Mesh(cageGeo, mats.iron);
-      cage.position.copy(bulb.position);
-      cage.rotation.y = r;
-      group.add(cage);
-    }
-    const light = new THREE.PointLight('#ffa04d', 22, 11, 1.8);
-    light.position.copy(bulb.position);
-    group.add(light);
-    return { light, bulbMat };
-  });
+  /* Ortada eski tip sarkıt: metal tabla altında yarım küre cam; kazan ağzında ayrı ışık */
+  const bulbGeo = new THREE.SphereGeometry(0.42, 24, 12, 0, Math.PI * 2, half, half);
+  const capGeo = new THREE.CylinderGeometry(0.2, 0.48, 0.18, 24);
+  const rimGeo = new THREE.TorusGeometry(0.45, 0.035, 8, 28).rotateX(half);
+  const cordGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd04a' });
+  const lampY = height - 1.3;
+  for (const [geo, mat, y] of [
+    [bulbGeo, bulbMat, lampY], [capGeo, mats.iron, lampY + 0.09], [rimGeo, mats.copper, lampY], [cordGeo, mats.cable, lampY + 0.7],
+  ] as const) {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = y;
+    group.add(mesh);
+  }
+  const lamp = new THREE.PointLight('#ffc23d', 40, face + 1.5, 1.6);
+  lamp.position.set(0, lampY - 0.45, 0);
+  group.add(lamp);
   const fire = new THREE.PointLight('#ff6a22', 10, 6, 1.8);
   fire.position.set(0, 0.9, bz - 1.6);
   group.add(fire);
-  geometries.push(ledGeo, bulbGeo, cageGeo, cordGeo);
+  geometries.push(ledGeo, bulbGeo, capGeo, rimGeo, cordGeo);
 
   const obstacles: Box[] = [{ x: cx, z: cz + bz, w: 2.5, d: 2.5, y0: 0, y1: 3 }];
 
@@ -170,13 +170,11 @@ export function buildDecor(
   return {
     obstacles,
     update(time: number, dt: number): void {
-      lamps.forEach((l, i) => {
-        // Ara sıra kısa bir cızırtıyla kararır
-        const glitch = Math.sin(time * 0.9 + i * 2.6) > 0.96 ? (Math.sin(time * 55) > 0 ? 0.15 : 0.8) : 1;
-        const k = glitch * (0.93 + Math.sin(time * 13 + i) * 0.07);
-        l.light.intensity = 22 * k;
-        l.bulbMat.color.set('#ffc070').multiplyScalar(0.3 + 0.7 * k);
-      });
+      // Eski ampul: sürekli hafif titrer, ara sıra cızırdayıp kararır
+      const glitch = Math.sin(time * 0.9) * Math.sin(time * 2.3) > 0.7 ? (Math.sin(time * 47) > 0 ? 0.25 : 0.8) : 1;
+      const k = glitch * (0.9 + Math.sin(time * 13) * 0.06 + Math.sin(time * 31) * 0.04);
+      lamp.intensity = 40 * k;
+      bulbMat.color.set('#ffd04a').multiplyScalar(0.35 + 0.65 * k);
       fire.intensity = 9 + Math.sin(time * 7) * 1.5 + Math.sin(time * 17) * 1;
       tick -= dt;
       if (tick > 0) return;
@@ -190,7 +188,7 @@ export function buildDecor(
     dispose(): void {
       geometries.forEach((g) => g.dispose());
       Object.values(mats).forEach((m) => m.dispose());
-      lamps.forEach((l) => l.bulbMat.dispose());
+      bulbMat.dispose();
       ledMat.dispose();
       leds.dispose();
     },

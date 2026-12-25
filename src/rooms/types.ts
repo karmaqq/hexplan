@@ -29,6 +29,10 @@ export type RoomPlayerState = {
   /** Bakış yönü (radyan): ileri = (sin yaw, cos yaw), sağ = (-cos yaw, sin yaw) */
   yaw: number;
   die: () => void;
+  /** Elektrik çarpması: süre (sn) boyunca kilitler, sonunda öldürür (mechanics/electricShock) */
+  electrocute: (time: number) => void;
+  /** Kazan ateşi çıtırtısı 0..1 */
+  fire: (level: number) => void;
   cue: (name: 'step' | 'fail' | 'solve', rate?: number) => void;
   /** Konumlu ses (oda 5): gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
   locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
@@ -55,11 +59,7 @@ export type Box = {
   pit?: number;
 };
 
-/** Oyuncu odadayken genel ışık ve sisin aldığı hal (1 = varsayılan) */
-export type RoomMood = { ambient: number; sun: number; fog: string; fogScale: number };
-
 export type RoomRuntime = {
-  mood?: RoomMood;
   group: THREE.Group;
   obstacles: Box[];
   ladders?: Ladder[];

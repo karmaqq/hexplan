@@ -47,11 +47,24 @@ function build(id: ItemId): THREE.Group {
         for (let i = -2; i <= 2; i++) add(rod(0.008, 0.008, 0.012, 6), steel, [i * 0.074, 0.056, z], [Math.PI / 2, 0, 0]);
       }
       break;
-    case 'fuse':
-      add(rod(0.032, 0.032, 0.11), mat('#d8f4ff', 0, 0.1, 0.2));
-      add(rod(0.006, 0.006, 0.115, 6), mat('#ffb020', 0, 0.3, 2.5), [0, 0, 0.001]);
-      for (const z of [-0.07, 0.07]) add(rod(0.042, 0.042, 0.035), brass, [0, 0, z]);
+    case 'fuse': {
+      const glass = mat('#bfe9ff', 0.1, 0.05, 0.15);
+      Object.assign(glass, { transparent: true, opacity: 0.28, depthWrite: false });
+      add(rod(0.042, 0.042, 0.14, 24), glass);
+      const turns = Array.from({ length: 97 }, (_, i) => {
+        const a = (i / 96) * Math.PI * 16;
+        return new THREE.Vector3(Math.cos(a) * 0.022, Math.sin(a) * 0.022, (i / 96 - 0.5) * 0.11);
+      });
+      const wire = mat('#ff9d2e', 0.6, 0.3, 1.6);
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns), 192, 0.0035, 6), wire);
+      for (const s of [-1, 1]) {
+        add(rod(0.006, 0.006, 0.03, 6), wire, [0.011, 0, s * 0.062]);
+        add(rod(0.05, 0.05, 0.04, 24), brass, [0, 0, s * 0.088]);
+        add(ring(0.047, 0.006), steel, [0, 0, s * 0.07]);
+        add(rod(0.018, 0.018, 0.022), steel, [0, 0, s * 0.117]);
+      }
       break;
+    }
     case 'seal':
       add(rod(0.085, 0.085, 0.025, 6), brass);
       add(ring(0.058, 0.008), dark, [0, 0, 0.016]);

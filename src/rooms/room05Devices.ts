@@ -200,8 +200,6 @@ export function createHatch(kit: Kit) {
     kit.box(group, hazard, w + 0.3, 0.07, 0.12, 0, 0.035, s * (d / 2 + 0.06));
     kit.box(group, steel, 0.12, 0.08, d, s * (w / 2 + 0.06), 0.04, 0);
   }
-  /* Çıkış basamakları (+z duvarı) */
-  for (let y = -depth + 0.25; y < -0.1; y += 0.3) kit.box(group, steel, 0.6, 0.05, 0.1, -0.45, y, d / 2 - 0.05);
   /* Sigorta yuvası, baralar ve seramik izolatörler */
   kit.box(group, steel, 0.7, 0.08, 0.3, 0, -1.3, 0);
   for (const s of [-1, 1]) {

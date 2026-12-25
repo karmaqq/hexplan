@@ -326,7 +326,7 @@ export class GuiPanel {
     f.add(CONFIG.player, 'headTurnLimit', 0, 1.5, 0.05).name('Kafa dönüş sınırı');
     f.add(CONFIG.player, 'headPitchLimit', 0, 1.2, 0.05).name('Kafa eğme sınırı');
     f.add(CONFIG.player, 'uvBrightness', 0.2, 4, 0.1).name('UV parlaklığı');
-    f.add(CONFIG.player, 'uvRange', 3, 20, 0.5).name('UV menzili');
+    f.add(CONFIG.player, 'uvRange', 1, 6, 0.5).name('UV menzili (m)');
     f.add(CONFIG.player, 'uvAngle', 0.2, 1, 0.01).name('UV açısı');
     f.add(CONFIG.player, 'cameraHeight', 0.5, 4, 0.01).name('Bakış yüksekliği');
     f.add(CONFIG.player, 'cameraSmoothing', 0.02, 1, 0.01).name('Takip sertliği');

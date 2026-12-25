@@ -80,6 +80,7 @@ export class SoundSystem {
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private tone!: { gain: GainNode; filter: BiquadFilterNode };
   private hum!: { gain: GainNode; filter: BiquadFilterNode };
+  private blaze!: { gain: GainNode; filter: BiquadFilterNode };
   private readonly bank = new Map<SoundName, AudioBuffer[]>();
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
@@ -195,6 +196,8 @@ export class SoundSystem {
     this.tone = bed(LOOPS.roomTone(ctx.sampleRate), "lowpass");
     this.hum = bed(LOOPS.uvHum(ctx.sampleRate), "lowpass");
     this.hum.filter.frequency.value = 3000;
+    this.blaze = bed(LOOPS.fire(ctx.sampleRate), "lowpass");
+    this.blaze.filter.frequency.value = 4500;
   }
 
   /** Tizleri baslardan önce sönen yankı: cızırtılı kuyruk bırakmaz */
@@ -363,6 +366,12 @@ export class SoundSystem {
       rate,
       steady: true,
     });
+  }
+
+  /** Kazan ateşi döngüsü; level 0..1 (uzaklığa göre) */
+  fire(level: number): void {
+    if (!this.ready()) return;
+    this.blaze.gain.gain.setTargetAtTime(CONFIG.audio.ambienceVolume * 0.6 * level, this.ctx!.currentTime, 0.4);
   }
 
   /** Kör Frekans (oda 5) nabzı. gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */

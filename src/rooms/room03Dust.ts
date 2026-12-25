@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../core/world';
+import { ZONE, setZone } from '../world/zones';
 import type { RoomModule, RoomRuntime } from './types';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -100,8 +101,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     const motes = Array.from({ length: 90 }, () => ({ d: Math.random(), side: Math.random() - 0.5, h: Math.random() }));
     return [{ geo, motes, cos: Math.cos(angle), sin: Math.sin(angle) }];
   });
-  const calmColor = new THREE.Color(CONFIG.world.background);
-  const sandColor = new THREE.Color('#6e5a3e');
 
   /* ─────────────── Kilitli kapıya giden iz ─────────────── */
   const locked = room.neighbors.indexOf(11); // mühürlü kapı
@@ -129,7 +128,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   let haze = 0;
   let storm = 0;
   let calm = 0;
-  let fogged = false;
   const last = new THREE.Vector3();
   let hasLast = false;
 
@@ -213,16 +211,8 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
 
       // Kum fırtınası: oda boşalsa da sürer, uzaklaştıkça kademeli açılır
       haze = THREE.MathUtils.damp(haze, storm, 2.5, dt);
-      const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(px, pz), apothem * 0.85, apothem + 9);
-      const amount = haze * near;
-      const scene = group.parent as THREE.Scene | null;
-      if (scene?.fog instanceof THREE.FogExp2 && (amount > 0.002 || fogged)) {
-        fogged = amount > 0.002;
-        const shown = fogged ? amount : 0;
-        scene.fog.density = CONFIG.world.fogDensity + shown * shown * 0.27;
-        scene.fog.color.copy(calmColor).lerp(sandColor, shown);
-        (scene.background as THREE.Color).copy(scene.fog.color);
-      }
+      // Sis yalnız odanın içini kaplar; dışarıdan bakınca da oda dumanlı görünür
+      setZone(ZONE.dust, room.center.x, room.center.z, apothem, 1, '#6e5a3e', haze * 0.28);
 
       plumeMat.opacity = haze * 0.4;
       for (const plume of plumes) {

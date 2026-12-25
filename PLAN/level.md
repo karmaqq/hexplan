@@ -48,7 +48,7 @@ Küçük bakım robotu NOVA, 37 altıgen odalı bir tesisin merkezinde uyanır. 
 | Su Çekirdeği | 13 | vana+sal | 29 | evet |
 | Ses Çekirdeği | 26 | kulaklık+mühür | 29 | evet |
 | Işık Çekirdeği | 32 | iki ayna | 29 | evet |
-| Dolap kodu | 1 | UV | 17 | hayır |
+| Dolap kodu | belirlenecek | belirlenecek | 17 | hayır |
 | Sessiz tabanlık | 17 | kod | 24 ve gizlilik | hayır |
 | Çapa | 35 | terminal | hızlı ulaşım | hayır |
 
@@ -57,7 +57,7 @@ Tek kullanımlık her parçanın **tek bir tüketim yeri** vardır; yanlış yer
 ## 5. Altın yol (adım adım)
 **Perde 1 — Öğren (0–6, 16, 19)**
 1. 0: UV feneri al.
-2. 1: kodu oku (isteğe bağlı).
+2. 1: kodu oku (5'teki panel için gerekli).
 3. 2: ritmi çöz, kulaklığı al.
 4. 3: tozda mühür izini gör. 6: sapma kuralını öğren.
 5. 16: odun. 19: halat (1 → 7 → 19).
@@ -131,9 +131,9 @@ flowchart LR
 - **İlk izlenim:** Karartılmış oda, tek pano. Panoda sıradan bir not: "8".
 - **Mekanik:** UV ile beliren yazı. Işık konisi ve yüzeye bakış açısı önemli.
 - **Adımlar:** 1) Feneri yak. 2) Panoyu tara, dört haneli kod belirir. 3) Zeminde sandık simgesine giden UV ok izini gör (8'e panel kapı).
-- **Kazanım:** Dolap kodu (17 için). Kod her kayıtta rastgele üretilir.
+- **Kazanım:** 5'teki şifre panelinin kodu (şimdilik sabit: 4180).
 - **Hata ve sıfırlama:** Yok.
-- **Tasarımcı notu:** Kod isteğe bağlı bir ödül açar; bu odayı atlayan oyuncu kilitlenmez.
+- **Tasarımcı notu:** Kod zorunlu: 5'teki sigorta bu kodsuz alınamaz. 17 için ayrı bir kod sonra belirlenecek.
 
 ### Oda 2 — Dinleyen Duvar
 *Ses bulmacası · Ders: Kendi gürültün bir girdidir*
@@ -174,7 +174,7 @@ flowchart LR
 - **Kapılar:** 0 (açık) · 4 (açık) · 6 (açık) · 14 (panel (E)) · 15 (açık) · 16 (açık)
 - **İlk izlenim:** Boş bir geçit gibi. Kulaklıksız hiçbir şey yok.
 - **Mekanik:** Konumlu ses: yaklaştıkça güçlenir, bakışa göre sağa sola kayar. Kendi adımın sinyali bastırır. Toz titreşimi görsel karşılığıdır.
-- **Adımlar:** 1) Kulaklığı tak (Q), izi dinle, 2 sn kıpırdama. 2) Gizli şalteri kaldır. 3) Gizli vanayı sağa iki tur çevir. 4) Yerden çıkan panele oda 1'in UV şifresini gir. 5) Kapağı E ile aç; bölmeye in, sigortayı al.
+- **Adımlar:** 1) Kulaklığı tak (Q), izi dinle, 2 sn kıpırdama. 2) Gizli şalteri kaldır. 3) Gizli vanayı sağa iki tur çevir. 4) Yerden çıkan panele oda 1'in UV şifresini gir. 5) Kapağı E ile aç; sigortayı kenardan al. Bölmeye düşen 3 sn elektriğe çarpılır ve ölür.
 - **Mekân:** Loş kazan dairesi; borular, kazan, panolar, titreyen ledler.
 - **Kazanım:** Sigorta.
 - **Hata ve sıfırlama:** Darbe veya çıkış ilk noktaya döndürür.
@@ -307,7 +307,7 @@ flowchart LR
 - **Kapılar:** 6 (açık) · 18 (açık) · 35 (açık)
 - **İlk izlenim:** Dört kadranlı dolap, ileride sönük portal halkası (35).
 - **Mekanik:** Kod kilidi.
-- **Adımlar:** 1) 1'deki kodu gir. 2) Tabanlıkları al.
+- **Adımlar:** 1) Dolap kodunu gir (1'deki koddan farklı; kaynağı belirlenecek). 2) Tabanlıkları al.
 - **Kazanım:** Sessiz tabanlık: eğilme 0, yürüme 1 gürültü sayılır (açılıp kapatılabilir).
 - **Hata ve sıfırlama:** Yok.
 - **Tasarımcı notu:** Tabanlık 24'ü kolaylaştırır ama 2'yi bozmamalı; bu yüzden kapatılabilir.
@@ -620,13 +620,13 @@ doors: # [oda, oda, tip, gereken_bayrak]
   - [35, 36, A, null]
 actions: # {oda, gerekenler, kazanılan, zorunlu}
   - {room: 0, needs: [], gives: uv, required: true}
-  - {room: 1, needs: [uv], gives: kod, required: false}
+  - {room: 1, needs: [uv], gives: kod, required: true}
   - {room: 2, needs: [], gives: kulaklik, required: true}
   - {room: 16, needs: [], gives: odun, required: true}
   - {room: 19, needs: [], gives: halat, required: true}
   - {room: 10, needs: [], gives: civi, required: true}
   - {room: 4, needs: [odun, halat, civi], gives: sal, required: true}
-  - {room: 5, needs: [kulaklik], gives: sigorta, required: true}
+  - {room: 5, needs: [kulaklik, kod], gives: sigorta, required: true}
   - {room: 10, needs: [sigorta], gives: guc, required: true}
   - {room: 9, needs: [guc], gives: kasa, required: true}
   - {room: 22, needs: [kasa], gives: muhur, required: true}
@@ -644,7 +644,7 @@ actions: # {oda, gerekenler, kazanılan, zorunlu}
   - {room: 33, needs: [uv], gives: yarim_a, required: false}
   - {room: 34, needs: [yarim_a], gives: kol34, required: false}
   - {room: 35, needs: [kol34], gives: capa, required: false}
-  - {room: 17, needs: [kod], gives: taban, required: false}
+  - {room: 17, needs: [dolap_kodu], gives: taban, required: false}
   - {room: 20, needs: [], gives: kacis20, required: false}
   - {room: 29, needs: [su_cek, ses_cek, isik_cek, disli], gives: cekirdek, required: true}
   - {room: 0, needs: [cekirdek], gives: SON, required: true}

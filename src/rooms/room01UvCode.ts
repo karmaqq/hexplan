@@ -93,7 +93,7 @@ function buildRoom01Uv(
     new THREE.MeshBasicMaterial({
       color: '#030508',
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
       depthWrite: false,
     })
   );
@@ -240,7 +240,7 @@ function buildRoom01Uv(
 
           float spot = dot(rayDir, beamDir);
           float cone = smoothstep(uEdge, mix(uEdge, 1.0, 0.5), spot);
-          float nearMask = 1.0 - smoothstep(uRange * 0.65, uRange, dist);
+          float nearMask = 1.0 - smoothstep(uRange * 0.8, uRange, dist);
           float pulse = 0.92 + 0.08 * sin(uTime * 5.0);
 
           float reveal = cone * nearMask * pulse * uUvActive * 1.7;
@@ -260,9 +260,12 @@ function buildRoom01Uv(
   secretPlane.renderOrder = 2;
   group.add(secretPlane);
 
+  // Zemin halkası sabittir; UV yalnız pano üstündeki ışığı yakar
+  const floorRingMat = trackMat(ledMat.clone());
+  floorRingMat.emissiveIntensity = 0.22;
   const floorRingGeo = trackGeo(new THREE.RingGeometry(1.15, 1.32, 6));
   floorRingGeo.rotateX(-Math.PI / 2);
-  const floorRing = new THREE.Mesh(floorRingGeo, ledMat);
+  const floorRing = new THREE.Mesh(floorRingGeo, floorRingMat);
   floorRing.position.set(0, 0.024, boardZ + 1.4);
   group.add(floorRing);
 
@@ -283,15 +286,14 @@ function buildRoom01Uv(
     update: (dt, uv) => {
       elapsed += dt;
       uvMaterial.uniforms.uTime.value = elapsed;
-      // Yazı ışıkla birlikte belirir, fosfor gibi yavaşça söner
+      // Yazı yalnız ışık üstündeyken okunur
       const level = uvMaterial.uniforms.uUvActive;
-      level.value = THREE.MathUtils.damp(level.value, uv.active ? 1 : 0, uv.active ? 5 : 2, dt);
+      level.value = THREE.MathUtils.damp(level.value, uv.active ? 1 : 0, 12, dt);
       uvMaterial.uniforms.uEdge.value = Math.cos(CONFIG.player.uvAngle);
       uvMaterial.uniforms.uRange.value = CONFIG.player.uvRange;
       uvMaterial.uniforms.uUvOrigin.value.copy(uv.origin);
       uvMaterial.uniforms.uUvDir.value.copy(uv.direction);
       ledMat.emissiveIntensity = uv.active ? 1.1 + Math.sin(elapsed * 6) * 0.15 : 0.22;
-      darkFloorVeilMat.opacity = uv.active ? 0.52 : 0.76;
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());

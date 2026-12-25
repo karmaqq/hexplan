@@ -125,6 +125,14 @@ export class PlayerController {
     if (s.time <= 0 || this.downTime !== null) this.station = null;
   }
 
+  /** Çarpılmışken yürüyemez ve zıplayamaz (mechanics/electricShock) */
+  stunned = false;
+
+  /** Karakter gövdesi (titreme gibi etkiler için) */
+  get body(): THREE.Object3D {
+    return this.model.root;
+  }
+
   /** Nişangâhtan çıkan ışın (kopya) */
   aimRay(): THREE.Ray {
     this.raycaster.setFromCamera(this.aimNdc, this.camera);
@@ -769,7 +777,7 @@ export class PlayerController {
     const item = this.holding;
     if (!item || this.downTime !== null) return null;
     if (item === "uvLamp") return "lamp";
-    return ["wood", "raft", "bag", "rope"].includes(item) ? "carry" : "small";
+    return ["wood", "raft", "bag"].includes(item) ? "carry" : "small";
   }
 
   private updateSound(speed: number): void {
@@ -817,7 +825,7 @@ export class PlayerController {
     );
     const right = this.tmpRight.set(-forward.z, 0, forward.x);
     const move = this.tmpMove.set(0, 0, 0);
-    if (this.downTime === null && !this.station) {
+    if (this.downTime === null && !this.station && !this.stunned) {
       if (this.keys["KeyW"]) move.add(forward);
       if (this.keys["KeyS"]) move.sub(forward);
       if (this.keys["KeyD"]) move.add(right);
@@ -868,7 +876,7 @@ export class PlayerController {
 
   /** Zıplama tuşu: yalnızca niyet kaydedilir; asıl karar tryJump'ta verilir */
   private jump(): void {
-    if (this.station) return;
+    if (this.station || this.stunned) return;
     this.intent.press();
   }
 
@@ -877,6 +885,7 @@ export class PlayerController {
     // Boşluk basılı tutuldukça yere değer değmez yeniden zıplanır
     if (
       this.keys["Space"] &&
+      !this.stunned &&
       this.grounded &&
       !this.climb &&
       this.downTime === null
