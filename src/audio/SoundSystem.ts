@@ -80,6 +80,7 @@ export class SoundSystem {
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private tone!: { gain: GainNode; filter: BiquadFilterNode };
   private hum!: { gain: GainNode; filter: BiquadFilterNode };
+  private rift: { gain: GainNode; filter: BiquadFilterNode }[] = [];
   private blaze!: { gain: GainNode; filter: BiquadFilterNode };
   private readonly bank = new Map<SoundName, AudioBuffer[]>();
   private readonly last = new Map<SoundName, number>();
@@ -212,6 +213,8 @@ export class SoundSystem {
     this.hum.filter.frequency.value = 3000;
     this.blaze = bed(LOOPS.fire(ctx.sampleRate), "lowpass");
     this.blaze.filter.frequency.value = 4500;
+    this.rift = [0, 1, 2, 3].map((stage) => bed(LOOPS.anomaly(ctx.sampleRate, stage), "lowpass"));
+    this.rift.forEach((r) => (r.filter.frequency.value = 5000));
   }
 
   /** Tizleri baslardan önce sönen yankı: cızırtılı kuyruk bırakmaz */
@@ -386,6 +389,15 @@ export class SoundSystem {
   fire(level: number): void {
     if (!this.ready()) return;
     this.blaze.gain.gain.setTargetAtTime(CONFIG.audio.ambienceVolume * 0.6 * level, this.ctx!.currentTime, 0.4);
+  }
+
+  /** Oda 6 sapma uğultusu: yalnız o kademenin döngüsü duyulur */
+  anomaly(stage: number, level: number): void {
+    if (!this.ready()) return;
+    const now = this.ctx!.currentTime;
+    this.rift.forEach((r, i) =>
+      r.gain.gain.setTargetAtTime(i === stage ? CONFIG.audio.ambienceVolume * level * [0.7, 0.5, 0.35, 0.25][i] : 0, now, 0.6),
+    );
   }
 
   /** Kör Frekans (oda 5) nabzı. gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */

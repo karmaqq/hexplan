@@ -38,6 +38,8 @@ const fresh = () => ({
   listenSolved: false,
   /** Oda 6: zaman çapaları kuruldu */
   driftSolved: false,
+  /** Oda 6: çözülen kaideler */
+  driftNodes: [false, false, false],
   /** Oda 5: çalıştırılan düzenek sayısı ve açılan kapak */
   listenStep: 0,
   hatchOpen: false,

@@ -1,88 +1,99 @@
 import * as THREE from 'three';
 import type { RoomState } from '../core/world';
 
-/* Zaman çapaları: levhadaki örneklerden kuralı çıkar, üç sahte tabelanın gerçek odasını kur */
+/* Üç sapma kaidesi. Her biri karşılıklı iki kapının numarasını yönetir; E ile aday çift değişir. */
 
-const PLATES = [6, 18, 3].map((real, i) => ({ sign: [1, 7, 4][i], real }));
-const DIALS = [
-  { sign: 2, options: [2, 3, 1] },
-  { sign: 10, options: [10, 11, 9] },
-  { sign: 19, options: [19, 20, 36] }, // halka başa sarar
-];
+const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]]; // 0 = doğru aday; ilk aday hep yanlış
+export const PURPLE = '#a36bff';
+export const GREEN = '#7dffb0';
 
 export function panel(width: number, height: number) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = Math.round((512 * height) / width);
+  canvas.width = 384;
+  canvas.height = Math.round((384 * height) / width);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const geo = new THREE.PlaneGeometry(width, height);
-  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.raycast = () => {};
-  const draw = (left: string, right: string, color = '#f4f8ff') => {
+  let last = '';
+  const draw = (text: string, color: string) => {
     const g = canvas.getContext('2d');
-    if (!g) return;
+    if (!g || last === text + color) return;
+    last = text + color;
     const { width: w, height: h } = canvas;
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(23,17,31,0.92)';
+    g.fillStyle = color === GREEN ? '#0d2a1e' : '#22103a';
     g.fillRect(0, 0, w, h);
-    g.font = `bold ${Math.round(h * 0.55)}px Segoe UI`;
+    g.strokeStyle = color;
+    g.lineWidth = 8;
+    g.strokeRect(5, 5, w - 10, h - 10);
+    g.font = `bold ${Math.round(h * 0.56)}px Segoe UI`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillStyle = '#a36bff';
-    g.fillText(left, w * 0.27, h / 2);
     g.fillStyle = color;
-    g.fillText(right, w * 0.73, h / 2);
+    g.fillText(text, w / 2, h / 2 + 2);
     map.needsUpdate = true;
   };
-  return { mesh, mat, draw, dispose: () => { geo.dispose(); mat.dispose(); map.dispose(); } };
+  return { mesh, draw, dispose: () => { geo.dispose(); mat.dispose(); map.dispose(); } };
 }
 
-export function createAnchors(room: RoomState, solved: boolean) {
+export function createAnchors(room: RoomState, solved: boolean[]) {
   const group = new THREE.Group();
-  const corner = room.edgeAngles[0] + Math.PI / 6;
-  const stone = new THREE.MeshStandardMaterial({ color: '#2b2438', roughness: 0.7, metalness: 0.3 });
-  const post = new THREE.CylinderGeometry(0.22, 0.38, 1.1, 6);
+  const stone = new THREE.MeshStandardMaterial({ color: '#2b2438', roughness: 0.6, metalness: 0.4, flatShading: true });
+  const post = new THREE.CylinderGeometry(0.22, 0.4, 1.1, 6);
+  const gem = new THREE.OctahedronGeometry(0.17);
   const panels: ReturnType<typeof panel>[] = [];
 
-  PLATES.forEach(({ sign, real }, i) => {
-    const a = corner + (i * 2 * Math.PI) / 3;
-    const plate = panel(2, 1);
-    plate.draw(`${sign}?`, `→ ${real}`);
-    plate.mesh.position.set(Math.cos(a) * 6, 0.03, Math.sin(a) * 6);
-    plate.mesh.rotation.set(-Math.PI / 2, 0, -Math.PI / 2 - a);
-    group.add(plate.mesh);
-    panels.push(plate);
-  });
-
-  const dials = DIALS.map(({ sign, options }, i) => {
-    const a = corner + ((i * 2 + 1) * Math.PI) / 3;
+  const dials = [0, 1, 2].map((i) => {
+    const a = room.edgeAngles[0] + Math.PI / 2 + (i * 2 * Math.PI) / 3;
     const x = Math.cos(a) * 6.2;
     const z = Math.sin(a) * 6.2;
+    // Kaidenin ekseni kendisine dik olan kapı çiftidir
+    const doors = [0, 1, 2, 3, 4, 5].filter((e) => Math.abs(Math.cos(room.edgeAngles[e] - a)) < 0.1);
     const body = new THREE.Mesh(post, stone);
     body.position.set(x, 0.55, z);
-    const screen = panel(1.4, 0.6);
-    screen.mesh.position.set(x, 1.5, z);
+    const core = new THREE.Mesh(gem, new THREE.MeshBasicMaterial({ color: PURPLE }));
+    core.position.set(x, 1.98, z);
+    const screen = panel(1.4, 0.55);
+    screen.mesh.position.set(x, 1.48, z);
     screen.mesh.rotation.y = -Math.PI / 2 - a; // yüzü merkeze
-    group.add(body, screen.mesh);
+    group.add(body, core, screen.mesh);
     panels.push(screen);
     const dial = {
-      x, z, choice: solved ? 2 : 0,
-      correct: () => dial.choice === 2,
-      show: (done: boolean) => screen.draw(`${sign}?`, `${options[dial.choice]}`, done ? '#7dffb0' : '#f4f8ff'),
+      x, z, doors, core,
+      solved: solved[i],
+      choice: 0,
+      /** Kaidenin seçili adayına göre bir kapının numarası */
+      number: (edge: number) => {
+        const shift = dial.solved ? 0 : SHIFTS[i][dial.choice];
+        return ((room.neighbors[edge] ?? 0) + shift + 37) % 37;
+      },
+      next: () => {
+        dial.choice = (dial.choice + 1) % 4;
+        dial.solved = SHIFTS[i][dial.choice] === 0;
+      },
+      show: () => {
+        const color = dial.solved ? GREEN : PURPLE;
+        screen.draw(doors.map((e) => dial.number(e)).join('  ·  '), color);
+        core.material.color.set(color);
+      },
     };
-    dial.show(solved);
+    dial.show();
     return dial;
   });
 
   return {
     group,
     dials,
+    update: (time: number) => dials.forEach(({ core }, i) => {
+      core.rotation.y = time * 1.4 + i;
+      core.position.y = 1.98 + Math.sin(time * 2 + i * 2) * 0.05;
+    }),
     dispose: () => {
       panels.forEach((p) => p.dispose());
-      stone.dispose();
-      post.dispose();
+      dials.forEach((d) => d.core.material.dispose());
+      stone.dispose(); post.dispose(); gem.dispose();
     },
   };
 }

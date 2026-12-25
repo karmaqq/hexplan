@@ -181,15 +181,15 @@ flowchart LR
 - **Tasarımcı notu:** İşitme engeli için toz titreşimi tek başına çözüme yetmeli.
 
 ### Oda 6 — Sapma Halkası
-*Kural öğretimi · Ders: Tabelalar tutarlı biçimde "yalan" söyler*
+*İsteğe bağlı · Ders: Sapma onarılabilir*
 
 - **Kapılar:** 0 (sapma (mor tabela)) · 1 (açık) · 5 (açık) · 16 (açık) · 17 (açık) · 18 (açık)
-- **İlk izlenim:** Mor ışıklı halka, kapılarda soru işaretli numaralar.
-- **Mekanik:** Sapma kuralı: mor tabela, gerçek odanın numarasını değil, aynı halkada saat yönünde bir sonraki numarayı yazar.
-- **Adımlar:** 1) Halkadaki üç zemin levhasında örnek çiftleri gör (yazan → gerçek). 2) Bir mor kapıdan geçip tahminini doğrula.
-- **Kazanım:** Bilgi: 34'te bu kuralla kod okunacak.
-- **Hata ve sıfırlama:** Yok.
-- **Tasarımcı notu:** Kural rastgele değil; öğrenilebilir olmak zorunda. Mor renk başka hiçbir şeyde kullanılmaz.
+- **İlk izlenim:** Tüm oda bozuk: 6 mor tabela yanlış ve belirsiz numara gösterir, her kapıda mor portal var.
+- **Mekanik:** 3 kaide, her biri karşılıklı 2 kapıya bağlı. E ile aday numara çifti değişir. Bozuk kapıdan içeriden geçen, komşu olmayan bir odaya atılır.
+- **Kademeler:** 0 kaide: sapma tüm odada · 1: kaide hizasına çekilir · 2: merkez altıgen · 3: merkezde süzülen altıgen yüzlü mor cep evren küresi (etkileşimi sonra).
+- **Geri bildirim:** Çözülen kaidenin 2 tabelası yeşile döner, portalları kapanır, başarı sesi çalar; uğultu her kademede sakinleşir.
+- **Hata ve sıfırlama:** Merkeze çöken dalga çözülmemiş kaideleri başa sarar.
+- **Tasarımcı notu:** 34'te kullanılacak sapma kuralının (saat yönünde bir sonraki numara) öğretimi için artık burada örnek levha yok; ayrıca ele alınmalı.
 
 ### Oda 7 — Tırmalama Boşluğu
 *Uyarı odası · Ders: Tehlikeyi girmeden önce duy*

@@ -189,7 +189,7 @@ export class RoomBuilder {
     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
     toNeighbor.position.set(0, y, -zOffset);
     toNeighbor.rotation.y = Math.PI;
-    edge.add(toNeighbor);
+    if (roomId !== 6) edge.add(toNeighbor); // oda 6 içi tabelaları modül çizer
 
     const toRoomMat = this.createDoorLabelMaterial(
       String(drift ? driftNumber(roomId) : roomId),
@@ -197,7 +197,7 @@ export class RoomBuilder {
     );
     const toRoom = new THREE.Mesh(geo, toRoomMat);
     toRoom.position.set(0, y, zOffset);
-    edge.add(toRoom);
+    if (neighbor !== 6) edge.add(toRoom);
   }
 
   private measureGrid(): void {

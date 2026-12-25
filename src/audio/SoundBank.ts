@@ -313,6 +313,22 @@ export const RECIPES = {
 export type SoundName = keyof typeof RECIPES;
 
 export const LOOPS = {
+  /* Sapma (oda 6). Tam sayı frekanslar 8 sn'lik döngüde ek yeri vermez; kademe arttıkça sakinleşir */
+  anomaly: (rate: number, stage: number) => {
+    const [low, wobble, shimmer, hiss] = [[41, 7, 0.22, 0.9], [55, 3, 0.14, 0.5], [65, 1, 0.09, 0.25], [98, 0.25, 0.05, 0]][stage];
+    const data = loop(rate, 8, 300).map((v) => v * hiss);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      const w = TAU * t;
+      const swell = 0.65 + 0.35 * Math.sin(w * wobble) * Math.sin(w * 0.375);
+      const drone = Math.sin(w * low + 2 * Math.sin(w * wobble * 0.5) * (stage < 2 ? 1 : 0))
+        + 0.6 * Math.sin(w * (low * 1.5 + 0.5)) + 0.3 * Math.sin(w * low * 3);
+      const glass = Math.sin(w * 622 + 5 * Math.sin(w * 0.25)) * Math.max(0, Math.sin(w * 0.625)) ** 3
+        + Math.sin(w * 933) * Math.max(0, Math.sin(w * 0.875 + 2)) ** 6;
+      data[i] += drone * swell * 0.28 + glass * shimmer;
+    }
+    return data;
+  },
   /* UV balast uğultusu. Frekanslar tam sayı: 2 sn'lik döngü ek yeri vermez */
   uvHum: (rate: number) => {
     const data = new Float32Array(rate * 2);

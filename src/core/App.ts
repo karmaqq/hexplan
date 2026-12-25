@@ -134,6 +134,8 @@ export class App {
       mechanical: (name) => this.sound.mechanical(name),
       die: () => death.die(),
       levitate: (height) => this.player.levitate(height),
+      teleport: (roomId) => this.player.teleportToRoom(roomId),
+      anomaly: (stage, level) => this.sound.anomaly(stage, level),
       push: (x, z) => this.player.push(x, z),
       electrocute: (time) => shock.start(time),
       fire: (level) => this.sound.fire(level),

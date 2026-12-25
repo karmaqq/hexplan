@@ -143,35 +143,97 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
     return hand;
   });
 
-  /* ─────────────── Alanda yükselen zerreler ─────────────── */
-  const motes = new Float32Array(500 * 3);
-  for (let i = 0; i < 500; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * FIELD * 0.85;
-    motes.set([Math.cos(a) * r, Math.random() * (wallHeight - 0.5), Math.sin(a) * r], i * 3);
-  }
+  /* ─────────────── Girdap zerreleri (tamamı GPU'da) ─────────────── */
+  const COUNT = 1600;
+  const seeds = new Float32Array(COUNT * 3);
+  for (let i = 0; i < COUNT * 3; i++) seeds[i] = Math.random();
   const moteGeo = keep(new THREE.BufferGeometry());
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motes, 3));
-  add(new THREE.Points(moteGeo, keep(new THREE.PointsMaterial({
-    color: '#c9a6ff', size: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  }))));
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const moteMat = keep(new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, radius: { value: apothem }, chaos: { value: 1 }, top: { value: wallHeight - 0.5 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float time; uniform float radius; uniform float chaos; uniform float top; varying float vGlow;
+      void main(){
+        float a = position.x * 6.2832 + time * (0.12 + position.z * 0.25);
+        float r = sqrt(position.z) * radius * 0.92 + sin(time * 2.0 + position.y * 40.0) * chaos * 0.25;
+        float y = fract(position.y + time * (0.02 + 0.05 * position.x)) * top;
+        vec4 mv = modelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.0);
+        vGlow = 0.55 + 0.45 * sin(time * 4.0 + position.x * 90.0);
+        gl_PointSize = (18.0 + 40.0 * position.y * position.y) / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vGlow;
+      void main(){
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float a = exp(-d * d * 5.0) * (1.0 - smoothstep(0.8, 1.0, d));
+        gl_FragColor = vec4(mix(vec3(0.5, 0.2, 1.0), vec3(1.0, 0.9, 1.0), a * vGlow), a * vGlow);
+      }`,
+  }));
+  add(new THREE.Points(moteGeo, moteMat)).frustumCulled = false;
 
-  setZone(ZONE.drift, room.center.x, room.center.z, apothem, 0.6, '#160a26', 0.028);
+  /* ─────────────── Cep evren: altıgen yüzlü, süzülen mor küre ─────────────── */
+  const orb = add(new THREE.Group());
+  orb.name = 'drift-pocket'; // ileride etkileşim bağlanacak
+  const hexGeo = keep(new THREE.CircleGeometry(0.1, 6));
+  const shellDots = keep(new THREE.IcosahedronGeometry(1, 3)).attributes.position;
+  const spots = new Map<string, THREE.Vector3>();
+  for (let i = 0; i < shellDots.count; i++) {
+    const v = new THREE.Vector3().fromBufferAttribute(shellDots, i);
+    spots.set(v.toArray().map((n) => n.toFixed(3)).join(), v);
+  }
+  const shells = [1, 0.62].map((size, k) => {
+    const mesh = new THREE.InstancedMesh(hexGeo, glow(k ? 0.45 : 0.75, k ? '#e6d6ff' : PURPLE), spots.size);
+    const d = new THREE.Object3D();
+    [...spots.values()].forEach((v, i) => {
+      d.position.copy(v).multiplyScalar(size);
+      d.lookAt(d.position.clone().multiplyScalar(2));
+      d.scale.setScalar(size * (1.15 + 0.25 * Math.sin(i * 7.3)));
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+    });
+    mesh.raycast = () => {};
+    orb.add(mesh);
+    trash.push(mesh);
+    return mesh;
+  });
+  const heart = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.32, 1)), glow(0.55));
+  heart.raycast = () => {};
+  orb.add(heart);
+
+  setZone(ZONE.drift, room.center.x, room.center.z, apothem, 0.6, '#160a26', 0.057);
 
   let time = 0;
   let surging = false;
+  // Kademeye göre sapma yarıçapı: tüm oda, kaide hizası, merkez hex, yok
+  const RADII = [apothem, 6.2, FIELD, 0.05];
+  let reach = -1;
 
   return {
     group,
     apothem,
-    /** Dalga yoldaysa o anki iç yarıçapı, değilse null. calm: oda onarıldı */
-    update: (dt: number, player: RoomPlayerState, calm: boolean): number | null => {
+    /** Dalga yoldaysa o anki iç yarıçapı, değilse null. stage: çözülen kaide sayısı */
+    update: (dt: number, player: RoomPlayerState, stage: number): number | null => {
       time += dt;
+      const calm = stage === 3;
+      reach = reach < 0 ? RADII[stage] : THREE.MathUtils.damp(reach, RADII[stage], 1.2, dt);
+      const chaos = THREE.MathUtils.clamp((reach - 0.05) / (apothem - 0.05), 0, 1);
       const inside = player.roomId === room.id;
       const dist = Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z);
 
       // Alanın kenarından içeri girdikçe yumuşakça yükselir
-      if (inside) player.levitate(LIFT * THREE.MathUtils.smoothstep(FIELD - dist, 0, 1.2));
+      if (inside && !calm) player.levitate(LIFT * THREE.MathUtils.smoothstep(reach - dist, 0, 1.2));
+      field.mesh.scale.set(reach * 1.1547, 1, reach * 1.1547);
+      field.mesh.visible = !calm;
+      moteMat.uniforms.time.value = time;
+      moteMat.uniforms.radius.value = calm ? 1.6 : reach;
+      moteMat.uniforms.chaos.value = chaos;
+      setZone(ZONE.drift, room.center.x, room.center.z, apothem, 0.6, '#160a26', 0.012 + 0.045 * chaos);
+      orb.visible = calm && reach < 1.5;
+      orb.position.y = 2.3 + Math.sin(time * 0.9) * 0.18;
+      orb.scale.setScalar(THREE.MathUtils.clamp(1.5 - reach, 0.01, 1.1));
+      shells[0].rotation.set(time * 0.13, time * 0.3, 0);
+      shells[1].rotation.set(-time * 0.4, -time * 0.22, time * 0.17);
+      heart.scale.setScalar(1 + 0.15 * Math.sin(time * 2.4));
 
       // Dalga: duvar dibi uyarır, sonra altıgen merkeze çöker
       const t = time % PERIOD;
@@ -191,9 +253,10 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
 
       const hit = p > 0.75 ? Math.sin(((p - 0.75) / 0.25) * Math.PI) : 0;
       field.mat.uniforms.time.value = wave.mat.uniforms.time.value = time;
-      field.mat.uniforms.power.value = 0.75 + hit;
-      crackMat.opacity = 0.45 + 0.2 * Math.sin(time * 1.7) + strength * 0.4;
+      field.mat.uniforms.power.value = 0.55 + chaos * 0.7 + hit;
+      crackMat.opacity = 0.12 + chaos * (0.55 + 0.2 * Math.sin(time * 1.7)) + strength * 0.3;
       rings.forEach((ring, i) => {
+        ring.mesh.scale.setScalar(Math.max(0.3, reach / FIELD));
         ring.mat.opacity = 0.35 + 0.35 * Math.sin(time * 3 - i * 1.4) + hit * 0.4;
       });
 
@@ -202,7 +265,7 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       for (const d of debris) {
         const local = d.seed > 5 ? stutter : time;
         const a = d.a + local * 0.04;
-        const shake = strength * Math.sin(time * 47 + d.seed) * 0.18;
+        const shake = (strength * 0.18 + chaos * chaos * 0.09) * Math.sin(time * 47 + d.seed);
         d.piece.position.set(
           Math.cos(a) * d.r + shake,
           d.y + Math.sin(local * 0.8 + d.seed) * 0.25,
@@ -216,9 +279,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       hands[0].rotation.y = stutter * 0.6;
       hands[1].rotation.y = Math.floor(stutter * 3) * 0.52;
 
-      const rise = dt * (0.5 + hit * 3);
-      for (let i = 1; i < motes.length; i += 3) motes[i] = (motes[i] + rise) % (wallHeight - 0.5);
-      moteGeo.attributes.position.needsUpdate = true;
       return p > 0 ? size / 1.1547 : null;
     },
     dispose: () => trash.forEach((x) => x.dispose()),

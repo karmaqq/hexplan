@@ -48,6 +48,10 @@ export type RoomPlayerState = {
   /** Nişangâh ışını */
   aim: () => THREE.Ray;
   face?: (x: number, z: number) => void;
+  /** Oda merkezine ışınlar (oda 6 portalları) */
+  teleport: (roomId: number) => void;
+  /** Sapma uğultusu: kademe 0..3, level 0..1 */
+  anomaly: (stage: number, level: number) => void;
   mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
 

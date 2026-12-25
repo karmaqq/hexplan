@@ -45,7 +45,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
 - `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: takılı kulaklıkla (`game.headsetOn`) duvar/zemin izleri, iz -> pano -> şalter (E) üç aşaması, delikli zemin (`RoomModule.floor`). Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room05Decor.ts`: kazan dairesi dekoru, led ve lambalar. `rooms/room05Devices.ts`: şalter panosu, zemin kapağı ve sigorta bölmesi.
-- `rooms/room06Drift.ts`: sapma halkası bulmacası ve dalga savurması (`RoomPlayerState.push`). `room06Fx.ts`: süzdüren alan, dalga, enkaz, saat. `room06Anchors.ts`: örnek levhaları ve zaman çapaları. `room06Doors.ts`: kapı eşikleri ve damarlar.
+- `rooms/room06Drift.ts`: sapma bulmacası (3 kaide, `game.driftNodes`), dalga savurması ve portal ışınlaması. `room06Fx.ts`: kademeli sapma alanı, dalga, zerreler, cep evren küresi. `room06Anchors.ts`: kaideler. `room06Doors.ts`: oda içi 6 tabela, mor portallar, damarlar.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 
 **Mekanikler (genel, oda-bağımsız)**
