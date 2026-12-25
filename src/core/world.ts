@@ -35,8 +35,9 @@ export const CONFIG = {
     shadows: true,
   },
   ui: {
-    showHud: true,
     showHelp: true,
+    /** Karakterin başındaki isim etiketi */
+    showPlayerName: true,
     showCrosshair: true,
     /** Nişanın ekrandaki yeri (%), 50-50 orta */
     crosshairX: 50,
@@ -84,6 +85,8 @@ export const CONFIG = {
     /** Karakterin yürüdüğü yöne dönme hızı */
     turnSpeed: 12,
     lookSensitivity: 0.0022,
+    /** Fareyi dikey ters çevirir */
+    invertY: false,
     glowIntensity: 1.4,
     uvColor: '#8f4dff',
     uvRange: 3,
@@ -135,13 +138,47 @@ export const CONFIG = {
     showGridHelper: false,
     showAxes: false,
     showFps: true,
+    /** Sağ altta oda numarası, adı ve kapı sayısı (oyuncu görmez) */
+    showRoomInfo: true,
+    /** Kodda okunmaz; ileride serbest kamera için ayrıldı */
     freeCam: false,
     /** Merkezdeki panodan ışınlanma (yalnızca test için) */
     teleport: true,
+    /** Geliştirici paneli (lil-gui). Yayında false yapılır; ESC menüsü etkilenmez */
+    devPanel: true,
   },
 };
 
 export type AppConfig = typeof CONFIG;
+
+/** Değişince dünyanın yeniden kurulması gereken `CONFIG.world` anahtarları (geometri, renk, pano yeri) */
+export const WORLD_BUILD_KEYS = [
+  'hexRadius',
+  'wallHeight',
+  'wallThickness',
+  'floorThickness',
+  'doorWidth',
+  'doorHeight',
+  'boardDistance',
+  'boardHeightOffset',
+  'showCeiling',
+  'showLabels',
+  'floorColor',
+  'wallColor',
+  'wallTopColor',
+  'doorFrameColor',
+  'activeRoomColor',
+] as const satisfies ReadonlyArray<keyof AppConfig['world']>;
+
+/** Kod tabanındaki varsayılanlar. Kayıtlı ayarlar CONFIG'i ezmeden ÖNCE alınır; sıfırlama buna döner. */
+export const DEFAULT_CONFIG: AppConfig = structuredClone(CONFIG);
+
+/** CONFIG'in tüm değerlerini kod tabanındaki varsayılanlara döndürür (nesne kimlikleri korunur) */
+export function restoreDefaultConfig(): void {
+  for (const section of Object.keys(DEFAULT_CONFIG) as Array<keyof AppConfig>) {
+    Object.assign(CONFIG[section], DEFAULT_CONFIG[section]);
+  }
+}
 
 /* ═════════ rooms ═════════ */
 

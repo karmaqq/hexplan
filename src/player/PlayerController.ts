@@ -40,7 +40,6 @@ const UV_FOCUS = 6;
 const LAMP_PITCH = 0.08;
 /** Etkileşimde eşyaya dönmeye ayrılan süre (sn) */
 const FACE_TIME = 0.45;
-const JUMP_SPEED = 6.4;
 const HARD_LANDING = 9;
 const SOFT_LANDING = 6.5;
 const FALL_TIME = 0.35;
@@ -634,8 +633,9 @@ export class PlayerController {
       ) {
         return;
       }
-      this.yaw -= e.movementX * CONFIG.player.lookSensitivity;
-      this.pitch -= e.movementY * CONFIG.player.lookSensitivity;
+      const { lookSensitivity, invertY } = CONFIG.player;
+      this.yaw -= e.movementX * lookSensitivity;
+      this.pitch -= e.movementY * lookSensitivity * (invertY ? -1 : 1);
       this.clampPitch();
     });
   }
@@ -663,7 +663,12 @@ export class PlayerController {
 
     const targetId = roomAt(hit.uv);
     if (targetId === null) return;
-    const targetRoom = this.world.rooms[targetId];
+    this.teleportToRoom(targetId);
+  }
+
+  /** Odanın merkezine ışınlar (merkezdeki pano ve geliştirici paneli kullanır) */
+  teleportToRoom(roomId: number): void {
+    const targetRoom = this.world.rooms[roomId];
     if (!targetRoom) return;
 
     this.climb = null;
@@ -685,8 +690,14 @@ export class PlayerController {
     this.sound?.roomEnter();
   }
 
-  private releaseKeys(): void {
+  /** Basılı tuşları bırakır (duraklatma, odak kaybı, fare kilidinin çözülmesi) */
+  releaseKeys(): void {
     for (const code in this.keys) this.keys[code] = false;
+  }
+
+  /** Kamerayı bulunduğu yere göre yeniden kurar; duraklatılmışken panel ayarları görünsün diye */
+  refreshView(): void {
+    this.updateCamera(0);
   }
 
   private clampPitch(): void {
@@ -838,7 +849,7 @@ export class PlayerController {
       (this.inWater()
         ? 0.25
         : this.isCrouching()
-          ? 0.5
+          ? CONFIG.player.crouchMultiplier
           : sprint
             ? CONFIG.player.sprintMultiplier
             : 1);
@@ -897,7 +908,7 @@ export class PlayerController {
     if (this.downTime !== null) return;
     const sneak = !!this.keys["KeyC"] || this.crouch > 0.3;
     if (!sneak && this.grounded && this.grabLadder()) return;
-    this.velocityY = sneak ? SNEAK_JUMP_SPEED : JUMP_SPEED;
+    this.velocityY = sneak ? SNEAK_JUMP_SPEED : CONFIG.player.jumpSpeed;
     this.grounded = false;
     this.sneaking = sneak;
     this.leadFoot = this.leadFoot === 0 ? 1 : 0;
@@ -1421,7 +1432,7 @@ export class PlayerController {
   private setBodyVisible(visible: boolean): void {
     this.model.root.visible = visible;
     // Fener açıkken isim etiketi nişanın önünü kapatmasın
-    this.nameSprite.visible = visible && !this.uvEnabled;
+    this.nameSprite.visible = visible && !this.uvEnabled && CONFIG.ui.showPlayerName;
   }
 
   private updateCurrentRoom(): void {

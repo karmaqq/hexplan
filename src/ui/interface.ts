@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { ROOM_DEFS, type WorldState, edgeAllowsPass, CONFIG, axialToWorld } from '../core/world';
+import { ROOM_DEFS, type WorldState, CONFIG } from '../core/world';
 import GUI from 'lil-gui';
 import { resetGame } from '../core/GameState';
 import { type App } from '../core/App';
-import { type RoomBuilder } from '../world/RoomBuilder';
+import { GUI_STORAGE_KEY } from './settings';
 
 /* ═════════ TeleportBoard ═════════ */
 
@@ -144,50 +144,60 @@ export function createBoardTexture(): THREE.CanvasTexture {
 /* ═════════ Hud ═════════ */
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          BİLGİ PANELİ (HUD)                               */
+/*                 SAĞ ALT BİLGİ (geliştirici okuması, tasarımsız)           */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-
+/*  Oyuncu oda adlarını ve oda numaralarını görmez; bu yazı yalnız Debug       */
+/*  ayarlarından açıktır. İki satır: oda numarası · adı · kapı sayısı, FPS.    */
 
 export class Hud {
+  private readonly root: HTMLElement;
   private readonly roomEl: HTMLElement;
-  private readonly metaEl: HTMLElement;
+  private readonly statsEl: HTMLElement;
   private lastRoomId = -1;
-  private readonly camEl = document.getElementById("hud-cam");
-  private lastMode = '';
+  private lastRoomShown: boolean | null = null;
+  private lastStatsShown: boolean | null = null;
 
   constructor() {
-    const roomEl = document.getElementById("hud-room");
-    const metaEl = document.getElementById("hud-meta");
-    if (!roomEl || !metaEl) {
-      throw new Error("HUD elementleri bulunamadı");
+    const root = document.getElementById('dev-info');
+    const roomEl = document.getElementById('dev-room');
+    const statsEl = document.getElementById('dev-stats');
+    if (!root || !roomEl || !statsEl) {
+      throw new Error('Sağ alt bilgi elementleri bulunamadı');
     }
+    this.root = root;
     this.roomEl = roomEl;
-    this.metaEl = metaEl;
+    this.statsEl = statsEl;
   }
 
-  /* ─────────────────── HUD Güncelle ─────────────────── */
-  update(roomId: number, world: WorldState, mode: 'third' | 'first'): void {
-    if (mode !== this.lastMode && this.camEl) {
-      this.lastMode = mode;
-      this.camEl.textContent = `Kamera: ${mode === 'first' ? 'Birinci' : 'Üçüncü'} şahıs (V)`;
+  /** FPS satırının metni (App yarım saniyede bir verir) */
+  setStats(text: string): void {
+    this.statsEl.textContent = text;
+  }
+
+  /** Her kare çağrılır (duraklatılmışken de): odayı yalnız değişince yazar, görünürlüğü ayardan alır */
+  update(roomId: number, world: WorldState): void {
+    const showRoom = CONFIG.debug.showRoomInfo;
+    const showStats = CONFIG.debug.showFps;
+    if (showRoom !== this.lastRoomShown) {
+      this.lastRoomShown = showRoom;
+      this.roomEl.style.display = showRoom ? '' : 'none';
+      this.lastRoomId = -1;
     }
-    if (roomId === this.lastRoomId) {
-      return;
+    if (showStats !== this.lastStatsShown) {
+      this.lastStatsShown = showStats;
+      this.statsEl.style.display = showStats ? '' : 'none';
     }
-    this.lastRoomId = roomId;
+    this.root.style.display = showRoom || showStats ? '' : 'none';
+    if (!showRoom || roomId === this.lastRoomId) return;
     const room = world.rooms[roomId];
-    if (!room) {
-      return;
-    }
-    const openCount = room.edges.filter((m) => edgeAllowsPass(m)).length;
-    this.roomEl.textContent = `Oda ${room.id} • ${room.label}`;
-    this.metaEl.textContent = `${room.note}  |  Rol: ${room.role}  |  Açık geçit: ${openCount}`;
+    if (!room) return;
+    this.lastRoomId = roomId;
+    const doors = room.edges.filter((mode) => mode !== 'closed').length;
+    this.roomEl.textContent = `Oda ${room.id} · ${room.label} · ${doors} kapı`;
   }
 }
 
 /* ═════════ GuiPanel ═════════ */
-
-const STORAGE_KEY = 'hexplan-gui';
 
 type World = typeof CONFIG.world;
 type Player = typeof CONFIG.player;
@@ -204,9 +214,11 @@ export function applyStoredWorldSizes(): void {
     floorThickness: 'Zemin kalınlığı',
     doorWidth: 'Kapı genişliği',
     doorHeight: 'Kapı yüksekliği',
+    boardDistance: 'Pano duvar boşluğu',
+    boardHeightOffset: 'Pano zemin boşluğu',
   } as const;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.folders?.['Dünya']?.controllers;
+    const saved = JSON.parse(localStorage.getItem(GUI_STORAGE_KEY) ?? 'null')?.folders?.['Dünya']?.controllers;
     for (const key of Object.keys(names) as Array<keyof typeof names>) {
       const value = saved?.[names[key]];
       if (typeof value === 'number') CONFIG.world[key] = value;
@@ -216,15 +228,18 @@ export function applyStoredWorldSizes(): void {
   }
 }
 
+/**
+ * Geliştirici paneli: CONFIG'in her ayarı burada düzenlenebilir. Kayıt (lil-gui) klasör ve
+ * kontrol ADIYLA tutulur; var olan ad değişirse eski kayıt o ayar için okunmaz. Aynı klasörde
+ * iki kontrolün adı aynı olamaz (kayıt hata verir).
+ */
 export class GuiPanel {
   private readonly gui: GUI;
   private readonly app: App;
-  private readonly roomBuilder: RoomBuilder;
   private batching = false;
 
-  constructor(app: App, roomBuilder: RoomBuilder) {
+  constructor(app: App) {
     this.app = app;
-    this.roomBuilder = roomBuilder;
     this.gui = new GUI({ title: 'Hexplan Kontrol' }).close();
     this.gui.domElement.style.marginTop = '8px';
     this.gui.domElement.style.maxHeight = 'calc(100vh - 16px)';
@@ -237,19 +252,29 @@ export class GuiPanel {
     this.addCamera();
     this.addCrosshair();
     this.addLights();
+    this.addRender();
     this.addAudio();
     this.addDebug();
     this.addActions();
     this.closeAllFolders();
     this.loadStoredSettings();
+    // Yayında panel gizlenir; ESC menüsü bundan etkilenmez
+    if (!CONFIG.debug.devPanel) this.gui.hide();
   }
 
   private closeAllFolders(): void {
-    this.gui.foldersRecursive().forEach((folder) => folder.close());
+    this.gui.foldersRecursive().forEach((folder: GUI) => folder.close());
+  }
+
+  /** Değerler başka yerden (ESC menüsü, tekerlek, sıfırlama) değiştiyse panelin gösterdiklerini eşitler */
+  syncDisplay(): void {
+    this.syncControllers();
+    this.toggleHelper('axes-helper', CONFIG.debug.showAxes, () => new THREE.AxesHelper(10));
+    this.toggleHelper('grid-helper', CONFIG.debug.showGridHelper, () => new THREE.GridHelper(100, 40, 0x444444, 0x222222));
   }
 
   private syncControllers(): void {
-    this.gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
+    this.gui.controllersRecursive().forEach((controller: { updateDisplay: () => unknown }) => controller.updateDisplay());
   }
 
   private addWorld(): void {
@@ -263,6 +288,8 @@ export class GuiPanel {
     size('floorThickness', 0.05, 1, 0.01, 'Zemin kalınlığı');
     size('doorWidth', 1, 3, 0.1, 'Kapı genişliği');
     size('doorHeight', 1.5, 5, 0.05, 'Kapı yüksekliği');
+    size('boardDistance', 0.3, 2, 0.01, 'Pano duvar boşluğu');
+    size('boardHeightOffset', 0, 1.5, 0.01, 'Pano zemin boşluğu');
     f.add(CONFIG.world, 'showCeiling').name('Tavan göster').onChange(() => this.rebuild());
     f.add(CONFIG.world, 'showLabels').name('Etiket göster').onChange(() => this.rebuild());
   }
@@ -271,7 +298,7 @@ export class GuiPanel {
     const f = this.gui.addFolder('Renkler').close();
     const color = (key: StringKey<World>, name: string): void => {
       f.addColor(CONFIG.world, key).name(name).onFinishChange(() => {
-        this.applyRender();
+        this.app.applyConfig();
         this.rebuild();
       });
     };
@@ -280,7 +307,7 @@ export class GuiPanel {
     color('wallTopColor', 'Duvar üstü');
     color('doorFrameColor', 'Kapı çerçevesi');
     color('activeRoomColor', 'Başlangıç odası');
-    f.addColor(CONFIG.world, 'background').name('Arka plan / sis').onChange(() => this.applyRender());
+    f.addColor(CONFIG.world, 'background').name('Arka plan / sis').onChange(() => this.app.applyConfig());
   }
 
   private addCharacter(): void {
@@ -292,6 +319,7 @@ export class GuiPanel {
     f.addColor(CONFIG.player, 'accentColor').name('Vurgu / atkı').onFinishChange(refresh);
     f.addColor(CONFIG.player, 'visorColor').name('Göz / detay rengi').onFinishChange(refresh);
     f.add(CONFIG.player, 'glowIntensity', 0, 6, 0.1).name('Fener gücü').onChange(refresh);
+    f.add(CONFIG.ui, 'showPlayerName').name('İsim etiketini göster');
   }
 
   private addMovement(): void {
@@ -301,12 +329,15 @@ export class GuiPanel {
     };
     live('speed', 1, 12, 0.1, 'Yürüme hızı');
     live('sprintMultiplier', 1, 3, 0.05, 'Koşu çarpanı');
+    live('crouchMultiplier', 0.1, 1, 0.05, 'Eğilme hız çarpanı');
+    live('jumpSpeed', 2, 12, 0.1, 'Zıplama hızı');
+    live('gravity', 4, 40, 0.5, 'Yerçekimi');
     live('radius', 0.15, 0.8, 0.01, 'Çarpışma yarıçapı');
     f.add(CONFIG.player, 'spawnRoom', 0, this.app.world.rooms.length - 1, 1)
       .name('Başlangıç odası')
       .onFinishChange(() => {
         this.rebuild();
-        this.recenter();
+        this.app.recenterPlayer();
       });
   }
 
@@ -314,7 +345,7 @@ export class GuiPanel {
     const f = this.gui.addFolder('Kamera').close();
     const { player } = this.app;
     f.add(player, 'mode', { 'Üçüncü şahıs': 'third', 'Birinci şahıs': 'first' }).name('Görünüm (V)').listen();
-    f.add(player.camera, 'fov', 35, 110, 1).name('Görüş açısı').onChange(() => player.camera.updateProjectionMatrix());
+    f.add(CONFIG.player, 'fov', 35, 110, 1).name('Görüş açısı').onChange(() => this.app.applyConfig());
     f.add(CONFIG.player, 'cameraDistance', 1.2, 15, 0.1).name('Uzaklık').listen();
     f.add(CONFIG.player, 'cameraMinDistance', 1.2, 5, 0.1).name('En yakın');
     f.add(CONFIG.player, 'cameraMaxDistance', 4, 15, 0.1).name('En uzak');
@@ -328,17 +359,17 @@ export class GuiPanel {
     f.add(CONFIG.player, 'uvBrightness', 0.2, 4, 0.1).name('UV parlaklığı');
     f.add(CONFIG.player, 'uvRange', 1, 6, 0.5).name('UV menzili (m)');
     f.add(CONFIG.player, 'uvAngle', 0.2, 1, 0.01).name('UV açısı');
+    f.addColor(CONFIG.player, 'uvColor').name('UV rengi');
     f.add(CONFIG.player, 'cameraHeight', 0.5, 4, 0.01).name('Bakış yüksekliği');
     f.add(CONFIG.player, 'cameraSmoothing', 0.02, 1, 0.01).name('Takip sertliği');
     f.add(CONFIG.player, 'lookSensitivity', 0.0005, 0.005, 0.0001).name('Fare hassasiyeti');
+    f.add(CONFIG.player, 'invertY').name('Fareyi dikey ters çevir');
     f.add(CONFIG.player, 'lookSmoothing', 0, 60, 1).name('Fare yumuşatma');
     f.add(CONFIG.player, 'freeRoam').name('Serbest gezinme');
     f.add(CONFIG.player, 'followDeadZone', 0, 1.5, 0.05).name('Serbest alan');
     f.add(CONFIG.player, 'followSpeed', 1, 30, 0.5).name('Yetişme hızı');
     f.add(CONFIG.player, 'turnSpeed', 3, 30, 0.5).name('Dönüş hızı');
-    const hud = (): void => this.applyUi();
-    f.add(CONFIG.ui, 'showHud').name('Bilgi paneli').onChange(hud);
-    f.add(CONFIG.ui, 'showHelp').name('Tuş yardımı').onChange(hud);
+    f.add(CONFIG.ui, 'showHelp').name('Tuş yardımı').onChange(() => this.app.applyConfig());
     f.add(CONFIG.ui, 'pickupReach', 1, 4, 0.1).name('Eşya alma mesafesi');
   }
 
@@ -364,7 +395,7 @@ export class GuiPanel {
 
   private addLights(): void {
     const f = this.gui.addFolder('Işık ve sis').close();
-    const apply = (): void => this.applyLights();
+    const apply = (): void => this.app.applyConfig();
     f.add(CONFIG.world, 'ambientIntensity', 0, 3, 0.05).name('Ortam şiddeti').onChange(apply);
     f.addColor(CONFIG.world, 'ambientColor').name('Ortam rengi').onChange(apply);
     f.add(CONFIG.world, 'hemiIntensity', 0, 3, 0.05).name('Gökyüzü şiddeti').onChange(apply);
@@ -372,51 +403,15 @@ export class GuiPanel {
     f.addColor(CONFIG.world, 'hemiGround').name('Yer yansıması').onChange(apply);
     f.add(CONFIG.world, 'sunIntensity', 0, 5, 0.05).name('Güneş şiddeti').onChange(apply);
     f.addColor(CONFIG.world, 'sunColor').name('Güneş rengi').onChange(apply);
-    f.add(CONFIG.world, 'fogDensity', 0, 0.08, 0.0005).name('Sis yoğunluğu').onChange(() => this.applyRender());
+    f.add(CONFIG.world, 'fogDensity', 0, 0.08, 0.0005).name('Sis yoğunluğu').onChange(apply);
   }
 
-  private applyLights(): void {
-    const w = CONFIG.world;
-    this.app.scene.traverse((obj) => {
-      if (obj instanceof THREE.HemisphereLight) {
-        obj.intensity = w.hemiIntensity;
-        obj.color.set(w.hemiSky);
-        obj.groundColor.set(w.hemiGround);
-      } else if (obj.name === 'ambient-light') {
-        const light = obj as THREE.AmbientLight;
-        light.intensity = w.ambientIntensity;
-        light.color.set(w.ambientColor);
-      } else if (obj.name === 'sun-light') {
-        const light = obj as THREE.DirectionalLight;
-        light.intensity = w.sunIntensity;
-        light.color.set(w.sunColor);
-      }
-    });
-  }
-
-  private applyRender(): void {
-    const w = CONFIG.world;
-    this.app.scene.background = new THREE.Color(w.background);
-    if (this.app.scene.fog instanceof THREE.FogExp2) {
-      this.app.scene.fog.color.set(w.background);
-      this.app.scene.fog.density = w.fogDensity;
-    }
-    this.app.camera.updateProjectionMatrix();
-  }
-
-  private applyUi(): void {
-    const hud = document.getElementById('hud');
-    const help = document.getElementById('help');
-    if (hud) hud.style.display = CONFIG.ui.showHud ? '' : 'none';
-    if (help) help.style.display = CONFIG.ui.showHelp ? '' : 'none';
-    this.app.player.applyCrosshair();
-  }
-
-  private applyAll(): void {
-    this.applyLights();
-    this.applyRender();
-    this.applyUi();
-    this.app.player.refreshAppearance();
+  private addRender(): void {
+    const f = this.gui.addFolder('Görüntü').close();
+    const apply = (): void => this.app.applyConfig();
+    f.add(CONFIG.render, 'exposure', 0.2, 3, 0.01).name('Pozlama').onChange(apply);
+    f.add(CONFIG.render, 'pixelRatioCap', 0.5, 3, 0.25).name('Piksel oranı sınırı').onFinishChange(apply);
+    f.add(CONFIG.render, 'shadows').name('Gölgeler').onChange(apply);
   }
 
   private addAudio(): void {
@@ -497,7 +492,15 @@ export class GuiPanel {
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
+    f.add(CONFIG.debug, 'showRoomInfo').name('Oda bilgisi (sağ alt)');
     f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');
+    f.add(CONFIG.debug, 'freeCam').name('Serbest kamera (henüz etkisiz)');
+    // Oda seçerek ışınlanma. onFinishChange yalnız elle seçimde çalışır: kayıtlı panel yüklenirken ışınlamaz
+    const rooms: Record<string, number> = {};
+    for (const room of ROOM_DEFS) rooms[`${room.id} · ${room.label}`] = room.id;
+    f.add({ room: 0 }, 'room', rooms)
+      .name('Odaya ışınlan')
+      .onFinishChange((id: number | string) => this.app.player.teleportToRoom(Number(id)));
     f.add(CONFIG.debug, 'showAxes').name('Eksen göster').onChange((v: boolean) => {
       this.toggleHelper('axes-helper', v, () => new THREE.AxesHelper(10));
     });
@@ -519,11 +522,11 @@ export class GuiPanel {
 
   private addActions(): void {
     const actions = {
-      recenter: () => this.recenter(),
+      recenter: () => this.app.recenterPlayer(),
       rebuild: () => this.rebuild(),
       save: () => {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.gui.save()));
+          localStorage.setItem(GUI_STORAGE_KEY, JSON.stringify(this.gui.save()));
         } catch (error) {
           console.warn('Ayarlar kaydedilemedi', error);
         }
@@ -531,14 +534,8 @@ export class GuiPanel {
       copy: () => {
         void navigator.clipboard.writeText(JSON.stringify(CONFIG, null, 2));
       },
-      reset: () => {
-        try {
-          localStorage.removeItem(STORAGE_KEY);
-        } catch {
-          return;
-        }
-        this.batch(() => this.gui.reset());
-      },
+      // ESC menüsündeki sıfırlamayla aynı yol: kod varsayılanları, kayıtlı ayarlar silinir, ilerleme kalır
+      reset: () => this.app.resetSettings(),
     };
     this.gui.add(actions, 'recenter').name('Oyuncuyu merkeze al');
     this.gui.add(actions, 'rebuild').name('Dünyayı yeniden kur');
@@ -551,7 +548,7 @@ export class GuiPanel {
 
   private loadStoredSettings(): void {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = localStorage.getItem(GUI_STORAGE_KEY);
       if (stored) {
         this.batch(() => this.gui.load(JSON.parse(stored)));
       }
@@ -570,27 +567,13 @@ export class GuiPanel {
     this.closeAllFolders();
     this.syncControllers();
     this.rebuild();
-    this.recenter();
-    this.applyAll();
-  }
-
-  private recenter(): void {
-    const spawn = this.app.world.rooms[CONFIG.player.spawnRoom].center;
-    this.app.player.group.position.set(spawn.x, 0, spawn.z);
+    this.app.recenterPlayer();
+    this.app.applyConfig();
+    this.app.player.refreshAppearance();
   }
 
   private rebuild(): void {
     if (this.batching) return;
-    const { world, player } = this.app;
-    const moved = world.radius !== CONFIG.world.hexRadius;
-    world.radius = CONFIG.world.hexRadius;
-    for (const room of world.rooms) {
-      const p = axialToWorld(room.axial.q, room.axial.r, CONFIG.world.hexRadius);
-      room.center.x = p.x;
-      room.center.z = p.z;
-    }
-    this.roomBuilder.build();
-    player.setCollisionSegments(this.roomBuilder.collisionSegments);
-    if (moved) this.recenter();
+    this.app.rebuildWorld();
   }
 }

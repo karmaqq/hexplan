@@ -1,8 +1,16 @@
 import * as THREE from "three";
-import { CONFIG, buildWorldState, type WorldState } from "./world";
+import {
+  CONFIG,
+  WORLD_BUILD_KEYS,
+  axialToWorld,
+  buildWorldState,
+  type WorldState,
+} from "./world";
 import { RoomBuilder } from "../world/RoomBuilder";
 import { PlayerController } from "../player/PlayerController";
 import { Hud, GuiPanel, applyStoredWorldSizes } from "../ui/interface";
+import { PauseMenu } from "../ui/pauseMenu";
+import { applyStoredSettings, resetAllSettings } from "../ui/settings";
 import { ItemSystem } from "../player/inventory";
 import { PromptView } from "../ui/prompt";
 import { createLockSystem } from "../mechanics/lockSystem";
@@ -23,6 +31,7 @@ export class App {
   readonly player: PlayerController;
   readonly hud: Hud;
   readonly gui: GuiPanel;
+  readonly pause: PauseMenu;
   readonly sound = new SoundSystem();
 
   private readonly items: ItemSystem;
@@ -33,10 +42,13 @@ export class App {
   /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly clock = new THREE.Clock();
   private frameId = 0;
-  private readonly fpsEl = document.createElement("div");
   private fpsFrames = 0;
   private saveTimer = 0;
   private fpsSince = performance.now();
+  /** ESC menüsü açıkken oyun durur; çizim ve geliştirici paneli çalışmaya devam eder */
+  private paused = false;
+  /** Duraklatmada geçen toplam süre: eşya animasyonları oyun saatiyle işler */
+  private pausedTime = 0;
 
   constructor() {
     const container = document.getElementById("app");
@@ -59,11 +71,6 @@ export class App {
     this.renderer.toneMappingExposure = CONFIG.render.exposure;
     container.appendChild(this.renderer.domElement);
 
-    this.fpsEl.style.cssText =
-      "position:fixed;left:8px;bottom:8px;z-index:100;padding:4px 8px;border-radius:4px;" +
-      "background:rgba(0,0,0,.6);color:#fff;font:12px monospace;pointer-events:none";
-    document.body.appendChild(this.fpsEl);
-
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.world.background);
     this.scene.fog = new THREE.FogExp2(
@@ -72,7 +79,7 @@ export class App {
     );
 
     this.camera = new THREE.PerspectiveCamera(
-      68,
+      CONFIG.player.fov,
       window.innerWidth / window.innerHeight,
       0.1,
       140,
@@ -146,9 +153,13 @@ export class App {
     ];
     this.prompts = new PromptView(this.camera);
     this.hud = new Hud();
-    this.gui = new GuiPanel(this, this.roomBuilder);
+    this.gui = new GuiPanel(this);
 
     this.setupLights();
+    // Oyuncunun ESC menüsündeki seçimleri geliştirici paneli kaydının üstüne yazılır
+    applyStoredSettings();
+    this.applyConfig();
+    this.pause = new PauseMenu(this);
     this.bindEvents();
     this.resume();
     this.loop = this.loop.bind(this);
@@ -159,6 +170,119 @@ export class App {
     this.clock.start();
     this.loop();
   }
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /**
+   * Duraklatma: benzetim, oyun saati ve ses durur; çizim sürer. Duraklatırken
+   * oyun bir kez kaydedilir. Basılı tuşlar bırakılır, devam edince takılı kalmaz.
+   */
+  setPaused(on: boolean): void {
+    if (this.paused === on) return;
+    this.paused = on;
+    this.sound.setPaused(on);
+    this.player.releaseKeys();
+    if (on) this.save();
+  }
+
+  /* ─────────────────── Ayarları uygulama ─────────────────── */
+
+  /**
+   * CONFIG'deki görüntü ve arayüz ayarlarını ekrana yansıtır: pozlama, çözünürlük, gölge,
+   * görüş açısı, ışık, sis, tuş yardımı, nişan. Hafiftir (karakter modelini ve dünyayı kurmaz);
+   * ESC menüsü, geliştirici paneli, sıfırlama ve açılış aynı yolu kullanır.
+   */
+  applyConfig(): void {
+    const { render } = CONFIG;
+    this.renderer.toneMappingExposure = render.exposure;
+    const ratio = Math.min(window.devicePixelRatio, render.pixelRatioCap);
+    if (this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    if (this.renderer.shadowMap.enabled !== render.shadows) {
+      this.renderer.shadowMap.enabled = render.shadows;
+      // Gölge kipi değişince malzemeler yeniden derlenmeli
+      this.scene.traverse((obj: THREE.Object3D) => {
+        const material = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(material)) material.forEach((m) => (m.needsUpdate = true));
+        else if (material) material.needsUpdate = true;
+      });
+    }
+    this.camera.fov = CONFIG.player.fov;
+    this.camera.updateProjectionMatrix();
+    this.applyLights();
+    this.applyBackground();
+    const help = document.getElementById("help");
+    if (help) help.style.display = CONFIG.ui.showHelp ? "" : "none";
+    this.player.applyCrosshair();
+  }
+
+  private applyLights(): void {
+    const w = CONFIG.world;
+    this.scene.traverse((obj: THREE.Object3D) => {
+      if (obj instanceof THREE.HemisphereLight) {
+        obj.intensity = w.hemiIntensity;
+        obj.color.set(w.hemiSky);
+        obj.groundColor.set(w.hemiGround);
+      } else if (obj.name === "ambient-light") {
+        const light = obj as THREE.AmbientLight;
+        light.intensity = w.ambientIntensity;
+        light.color.set(w.ambientColor);
+      } else if (obj.name === "sun-light") {
+        const light = obj as THREE.DirectionalLight;
+        light.intensity = w.sunIntensity;
+        light.color.set(w.sunColor);
+      }
+    });
+  }
+
+  private applyBackground(): void {
+    const w = CONFIG.world;
+    this.scene.background = new THREE.Color(w.background);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.set(w.background);
+      this.scene.fog.density = w.fogDensity;
+    }
+  }
+
+  /** Dünyayı CONFIG'deki ölçü ve renklerle yeniden kurar; hex yarıçapı değiştiyse oyuncuyu başlangıca alır */
+  rebuildWorld(): void {
+    const moved = this.world.radius !== CONFIG.world.hexRadius;
+    this.world.radius = CONFIG.world.hexRadius;
+    for (const room of this.world.rooms) {
+      const p = axialToWorld(room.axial.q, room.axial.r, CONFIG.world.hexRadius);
+      room.center.x = p.x;
+      room.center.z = p.z;
+    }
+    this.roomBuilder.build();
+    this.player.setCollisionSegments(this.roomBuilder.collisionSegments);
+    if (moved) this.recenterPlayer();
+  }
+
+  recenterPlayer(): void {
+    const spawn = this.world.rooms[CONFIG.player.spawnRoom].center;
+    this.player.group.position.set(spawn.x, 0, spawn.z);
+  }
+
+  /**
+   * Tüm ayarları kod tabanındaki varsayılanlara döndürür (ESC menüsü ve geliştirici paneli ortak).
+   * Kayıtlı ayarlar silinir; oyun ilerlemesi (kayıt, envanter, kapılar) korunur.
+   */
+  resetSettings(): void {
+    const signature = (): string => JSON.stringify(WORLD_BUILD_KEYS.map((k) => CONFIG.world[k]));
+    const before = signature();
+    resetAllSettings();
+    if (signature() !== before) this.rebuildWorld();
+    this.applyConfig();
+    this.player.refreshAppearance();
+    this.gui.syncDisplay();
+    this.pause.refresh();
+  }
+
+  /* ─────────────────── Kurulum ─────────────────── */
 
   private setupLights(): void {
     const ambient = new THREE.AmbientLight(
@@ -227,20 +351,20 @@ export class App {
   }
 
   private updateFps(): void {
-    this.fpsEl.style.display = CONFIG.debug.showFps ? "" : "none";
     this.fpsFrames++;
     const now = performance.now();
     const elapsed = now - this.fpsSince;
     if (elapsed < 500) return;
     const fps = (this.fpsFrames * 1000) / elapsed;
-    this.fpsEl.textContent = `${Math.round(fps)} FPS  ${(1000 / fps).toFixed(1)} ms  ${this.renderer.info.render.calls} çizim`;
+    this.hud.setStats(
+      `${Math.round(fps)} FPS  ${(1000 / fps).toFixed(1)} ms  ${this.renderer.info.render.calls} çizim`,
+    );
     this.fpsFrames = 0;
     this.fpsSince = now;
   }
 
-  private loop(): void {
-    this.frameId = requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+  /** Bir karelik oyun benzetimi; duraklatılmışken çağrılmaz */
+  private step(dt: number): void {
     const list = this.obstacles;
     list.length = 0;
     for (const b of this.roomBuilder.roomObstacles) list.push(b);
@@ -263,7 +387,7 @@ export class App {
       },
       room,
     );
-    this.items.update(this.clock.elapsedTime);
+    this.items.update(this.clock.elapsedTime - this.pausedTime);
     this.prompts.update(
       [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
@@ -272,13 +396,25 @@ export class App {
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],
     );
-    this.hud.update(this.player.currentRoomId, this.world, this.player.mode);
-    this.renderer.render(this.scene, this.camera);
     this.saveTimer += dt;
     if (this.saveTimer >= 1) {
       this.saveTimer = 0;
       this.save();
     }
+  }
+
+  private loop(): void {
+    this.frameId = requestAnimationFrame(this.loop);
+    const delta = this.clock.getDelta();
+    if (this.paused) {
+      this.pausedTime += delta;
+      // Geliştirici paneli kamerayı oynatırsa duraklatılmışken de görünsün
+      if (CONFIG.debug.devPanel) this.player.refreshView();
+    } else {
+      this.step(Math.min(delta, 0.05));
+    }
+    this.hud.update(this.player.currentRoomId, this.world);
+    this.renderer.render(this.scene, this.camera);
     this.updateFps();
   }
 }

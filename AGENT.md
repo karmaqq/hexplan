@@ -60,12 +60,14 @@ Depo: https://github.com/karmaqq/hexplan
 - `player/character.ts`: prosedürel karakter, animasyon, jestler, kulaklık takma jesti.
 - `player/inventory.ts`: envanter (`ItemSystem`), al ve at, sandık, tezgâhta birleştirme, slot çubuğu (Q, 1-4, F).
 - `items/items.ts`: toplanabilir eşya modelleri; `items/kit.ts` ortak parçalar; `items/uvLamp.ts` UV fener; `items/headset.ts` kulaklık modeli ve tak/çıkar.
-- `ui/interface.ts`: HUD, ayar paneli (lil-gui), ışınlanma panosu dokusu.
+- `ui/interface.ts`: sağ alt bilgi yazısı (`Hud`), geliştirici paneli (`GuiPanel`, lil-gui), ışınlanma panosu dokusu.
+- `ui/settings.ts`: oyuncunun ESC menüsünde göreceği ayarların tek tanımı (`SETTING_GROUPS`) ve oyuncu seçimlerinin kaydı.
+- `ui/pauseMenu.ts`: ESC menüsü ve `installPauseGate` (menü açıkken oyun tuşlarını yutar).
 - `ui/prompt.ts`: "Ad (E)" etkileşim yazısı.
 - `audio/SoundBank.ts`: seslerin sentez tarifleri (ses dosyası yoktur). `audio/SoundSystem.ts`: çalma, karışım, yankı.
 
 **Kök**
-- `index.html`: HUD iskeleti, CSS, tuş yardımı.
+- `index.html`: sağ alt bilgi iskeleti (`#dev-info`), ESC menüsü CSS'i, tuş yardımı.
 - `vite.config.ts`, `tsconfig.json`, `package.json`: derleme ve komutlar.
 - `src-tauri/`: masaüstü kabuğu. `kur.mjs`: ilk kurulum betiği.
 - `PLAN/level.md`: seviye tasarımının hedefi (oda oda; §9 değişmez kurallar, §11 veri). `PLAN/hex.md`: tasarım notları; çelişkide `level.md` geçerlidir. Plandaki bir özelliğin kodda olduğunu varsayma.
@@ -83,7 +85,8 @@ Depo: https://github.com/karmaqq/hexplan
 | Merdiven | `world/ladders.ts`, odanın `ladders` dizisi, `character.ts` (`applyLadder`, `applyLadderTop`) |
 | Animasyon, jest | `character.ts`, `SoundSystem.action` |
 | Ses | `SoundBank.ts`, `SoundSystem.ts`, `CONFIG.audio` |
-| HUD, ayar paneli | `ui/interface.ts`, `index.html`, `core/world.ts` |
+| Geliştirici paneli, sağ alt bilgi | `ui/interface.ts`, `index.html`, `core/world.ts` |
+| ESC menüsü, oyuncu ayarları | `ui/pauseMenu.ts`, `ui/settings.ts`, `core/App.ts` (`setPaused`) |
 | Tuş | `PlayerController`, `inventory`, `mechanics`, `doors`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
 | Ölüm / yeniden doğma | `mechanics/deathSystem.ts` (genel servis), oda içinden `player.die()` çağrısı |
 
@@ -105,4 +108,10 @@ Depo: https://github.com/karmaqq/hexplan
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.
-- `CONFIG` içindeki her değer kullanılmaz (ör. `jumpSpeed`, `crouchMultiplier` yerine koddaki sabitler geçerlidir). Bir ayarı değiştirmeden önce okunduğu yeri ara.
+- `CONFIG` içindeki her değer kodda okunur ve panelde vardır; tek istisna `debug.freeCam` (okunmaz, panelde "etkisiz" yazar) ve `debug.devPanel` (panelin kendisini gizler, bilerek panelde yok). Yeni `CONFIG` anahtarı eklenince `GuiPanel` içine de kontrolünü ekle; yoksa panelden düzenlenemez.
+- Her ayar uygulaması `App.applyConfig()` üzerinden geçer (pozlama, çözünürlük, gölge, görüş açısı, ışık, sis, yardım yazısı, nişan). Yeni bir görüntü ayarı için ayrı uygulama yolu yazma, buraya ekle.
+- Dünya geometrisini değiştiren `CONFIG.world` anahtarları `WORLD_BUILD_KEYS` listesindedir; yeni biri eklenirse buraya da yaz, yoksa sıfırlama dünyayı yeniden kurmaz.
+- Üç ayrı kayıt vardır ve birbirine dokunmaz: oyun ilerlemesi (`hexplan-save`), geliştirici paneli (`hexplan-gui`), oyuncu seçimleri (`hexplan-settings`). Öncelik: kod varsayılanı < panel kaydı < oyuncu seçimi. Ölüm, çıkış, otomatik kayıt ve oyunu sıfırlama ayar kayıtlarını silmez.
+- "Varsayılana dön" (ESC menüsü ve panel) `App.resetSettings()` çağırır: `DEFAULT_CONFIG`'e döner, `hexplan-settings` ve `hexplan-gui` silinir, ilerleme korunur. `DEFAULT_CONFIG` modül yüklenirken alınır; `CONFIG`'i yükleme sırasında elle değiştirme.
+- ESC menüsü oyunu durdurur: `App.setPaused` benzetimi, oyun saatini ve sesi durdurur, çizim sürer. Menü açıkken oyun tuşları `installPauseGate` ile yutulur; `main.ts` içinde `new App()` öncesinde kurulur, sırası bozulmasın. Menüye geliştirici aracı koyma; onlar lil-gui panelindedir.
+- Oda adı, kapı sayısı ve FPS yalnız sağ alttaki düz metindedir ve Debug ayarlarından kapanır. Oyuncuya oda adı, ışınlanma panosu ve etiketleri göstermemek için yayında `debug.showRoomInfo`, `debug.showFps`, `debug.teleport`, `debug.devPanel`, `world.showLabels` kapatılır.

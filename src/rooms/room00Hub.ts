@@ -34,10 +34,10 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const tanX = -dirZ;
   const tanZ = dirX;
   const apothem = radius * Math.cos(Math.PI / 6);
-  const wallDist = apothem - 0.82;
+  const wallDist = apothem - CONFIG.world.boardDistance;
   const boardX = dirX * wallDist;
   const boardZ = dirZ * wallDist;
-  const boardY = BOARD_H / 2 + 0.18;
+  const boardY = BOARD_H / 2 + CONFIG.world.boardHeightOffset;
   const yaw = Math.atan2(-dirX, -dirZ);
 
   const maxSpan = Math.max(3.6, radius * 0.72);

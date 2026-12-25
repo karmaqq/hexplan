@@ -84,6 +84,7 @@ export class SoundSystem {
   private readonly bank = new Map<SoundName, AudioBuffer[]>();
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
+  private paused = false;
   /** Tüm gürültü efektlerinin ortak tamponu (2 sn beyaz gürültü) */
   private noiseBuffer: AudioBuffer | null = null;
 
@@ -100,14 +101,27 @@ export class SoundSystem {
     document.addEventListener("visibilitychange", () => {
       if (!this.ctx) return;
       if (document.hidden) void this.ctx.suspend();
-      else void this.ctx.resume();
+      else if (!this.paused) void this.ctx.resume();
     });
   }
 
   /* ─────────────────── Kurulum ─────────────────── */
   unlock(): void {
     if (!this.ctx) this.createGraph();
-    if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.ctx && this.ctx.state === "suspended" && !this.paused)
+      void this.ctx.resume();
+  }
+
+  /**
+   * Oyun duraklatılınca bağlam askıya alınır: döngü sesleri (rüzgâr, oda tonu, uğultu)
+   * ve yarım kalan efektler susar, devam edince kaldığı yerden sürer.
+   * Duraklatılmışken unlock() ve sekme dönüşü bağlamı yeniden açmaz.
+   */
+  setPaused(on: boolean): void {
+    this.paused = on;
+    if (!this.ctx) return;
+    if (on) void this.ctx.suspend();
+    else if (!document.hidden) void this.ctx.resume();
   }
 
   private createGraph(): void {
