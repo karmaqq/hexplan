@@ -335,6 +335,8 @@ export class ItemSystem {
     if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
       const at = reward.getWorldPosition(new THREE.Vector3());
       this.player.faceTowards(at.x, at.z);
+      this.player.act('reach');
+      this.player.takeLampSound();
       this.add('headset');
       this.render();
       return;
@@ -370,7 +372,7 @@ export class ItemSystem {
     const reward = this.scene.getObjectByName('reward-headset');
     if (reward?.visible && !game.headsetTaken) {
       const at = reward.getWorldPosition(new THREE.Vector3());
-      if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.3), ready: true };
+      if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
     }
     const room = this.player.currentRoomId;
     if (CHEST_ROOMS.includes(room) && this.near(this.at(room, 0, 0, 0), 2.2)) {

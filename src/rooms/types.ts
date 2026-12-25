@@ -1,3 +1,5 @@
+import type { Ladder } from '../player/ladder';
+import type { Prompt } from '../ui/prompt';
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA TİPLERİ                                      */
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -36,13 +38,14 @@ export type Box = {
   d: number;
   y0: number;
   y1: number;
-  noClimb?: boolean;
   rot?: number;
 };
 
 export type RoomRuntime = {
   group: THREE.Group;
   obstacles: Box[];
+  ladders?: Ladder[];
+  prompt?: () => Prompt | null;
   focus: RoomFocusSpec;
   surface?: RoomSurface;
   update?: (dt: number, uv: RoomUvState, player: RoomPlayerState) => void;

@@ -4,16 +4,10 @@ import { type WallSegment } from '../world/RoomBuilder';
 import type { Box, NoiseLevel } from '../rooms/types';
 import { orientedPush, orientedTouches } from '../rooms/boxMath';
 import { roomAt } from '../ui/interface';
+import { findLadder, ladderPath, ladderTime, LADDER_PART, type Ladder, type Point } from './ladder';
 import { CharacterModel, type Gesture } from './character';
 import {
-  findMantleLedge,
-  findHangLedge,
-  climbPath,
   JumpIntent,
-  HANG_DROP,
-  HANG_CLIMB_TIME,
-  MANTLE_TIME,
-  type Point,
 } from './movementRules';
 import { type SoundSystem, type Surface } from '../audio/SoundSystem';
 
@@ -30,6 +24,9 @@ const FOLLOW_SNAP = 4;
 const FOLLOW_MAX_LAG = 1.4;
 /** Kamera yere bundan fazla yaklaşmaz; yukarı bakarken karaktere sokulur */
 const CAMERA_FLOOR = 0.25;
+const CAMERA_CEILING = 0.3;
+/** Çömelik sessiz zıplamanın hızı: yaklaşık yarım metre */
+const SNEAK_JUMP_SPEED = 4;
 const AIM_RANGE = 40;
 const UV_POWER = 4;
 /** 1. şahısta demetin nişanla buluştuğu sabit mesafe (m) */
@@ -110,6 +107,10 @@ export class PlayerController {
   /** Oyunun duyduğu gürültü (sesi kapatmak bunu etkilemez) */
   readonly noise = { level: 0 as NoiseLevel, impact: false, air: false };
   private bang = false;
+  /** Sessiz zıplama havada sürüyor */
+  private sneaking = false;
+  /** Her zıplamada değişen öndeki ayak */
+  private leadFoot: 0 | 1 = 0;
   private aimTick = 0;
   private swimTime = 0;
   /** Eldeki eşya (ItemSystem bildirir) */
@@ -145,10 +146,9 @@ export class PlayerController {
   private readonly pivot = new THREE.Vector3();
   private zoom = 1;
   /** Aktif tırmanma: başlangıç, iniş noktası, üst yüzey, ilerleme (0..1) */
-  private climb: { start: Point; tx: number; tz: number; top: number; t: number; time: number } | null = null;
+  private climb: { start: Point; ladder: Ladder; t: number; dir: number } | null = null;
+  private ladders: readonly Ladder[] = [];
   /** Asılı durum: tutunulan kenar ve gövdenin yatay konumu */
-  private hang: { x: number; z: number; top: number; tx: number; tz: number } | null = null;
-  private hangCooldown = 0;
   private readonly intent = new JumpIntent();
   /** Nişan hedefleri önbelleği: sahne her karede baştan gezilmez */
   private readonly aimTargets: THREE.Object3D[] = [];
@@ -252,8 +252,7 @@ export class PlayerController {
     }
     const pos = this.group.position;
     let target: number | null = null;
-    if (this.climb) target = Math.atan2(this.climb.tx - this.climb.start.x, this.climb.tz - this.climb.start.z);
-    else if (this.hang) target = Math.atan2(this.hang.tx - pos.x, this.hang.tz - pos.z);
+    if (this.climb) target = this.climb.ladder.yaw;
     else if (this.downTime === null) {
       // Yürümek etkileşim dönüşünü iptal eder
       if (this.moveHeading !== null) this.focusTime = 0;
@@ -573,7 +572,6 @@ export class PlayerController {
     if (!targetRoom) return;
 
     this.climb = null;
-    this.hang = null;
     this.group.position.set(targetRoom.center.x, 0, targetRoom.center.z);
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
@@ -607,33 +605,29 @@ export class PlayerController {
     this.moveHeading = null;
     const { x, z } = this.group.position;
     this.intent.step(dt, this.grounded);
-    this.hangCooldown = Math.max(0, this.hangCooldown - dt);
     this.tryJump();
     const climbing = this.updateClimb(dt);
-    const hanging = !climbing && this.updateHang(dt);
-    if (!climbing && !hanging) {
-      this.updateMovement(dt);
-      if (this.hang === null && !this.grounded && this.downTime === null) this.tryGrab();
-    }
+    if (!climbing) this.updateMovement(dt);
     const moved = Math.hypot(
       this.group.position.x - x,
       this.group.position.z - z,
     );
-    const speed = !climbing && !hanging && dt > 0 ? moved / dt : 0;
+    const speed = !climbing && dt > 0 ? moved / dt : 0;
     this.model.footfallOffset = CONFIG.audio.stepOffset;
-    const airborne = !this.grounded && !climbing && !hanging;
+    const airborne = !this.grounded && !climbing;
     this.updateBody(dt);
     this.model.update(dt, {
       speed,
       turnRate: this.turnRate,
       air: airborne ? this.velocityY : null,
+      leadFoot: this.leadFoot,
       crouch: this.crouchPose(),
       down: this.down,
       sprinting: this.isSprinting(),
       ...this.localDirection(),
       hold: this.holdStyle(),
-      climb: this.climb ? this.climb.t : null,
-      hang: hanging ? 1 : 0,
+      ladderTop: this.climbPose().ladderTop,
+      ladder: this.climbPose().ladder,
     });
     this.updateHead(dt);
     const wasSwimming = this.swimTime;
@@ -767,25 +761,19 @@ export class PlayerController {
 
   /** Bekleyen zıplama isteği: asılıyken çekilme, yerdeyken tırmanma ya da zıplama */
   private tryJump(): void {
+    // Boşluk basılı tutuldukça yere değer değmez yeniden zıplanır
+    if (this.keys['Space'] && this.grounded && !this.climb && this.downTime === null) this.intent.press();
     if (!this.intent.pending || this.climb) return;
-    if (this.hang) {
-      this.intent.consume();
-      this.pullUp();
-      return;
-    }
     if (!this.intent.available) return;
     this.intent.consume();
-    if (this.downTime !== null || this.crouch > 0.3) return;
-    const pos = this.group.position;
-    const ledge = this.grounded
-      ? findMantleLedge(pos, this.group.rotation.y, this.obstacles, CONFIG.player.radius)
-      : null;
-    if (ledge) {
-      this.startClimb(pos, ledge.tx, ledge.tz, ledge.top, false);
-      return;
-    }
-    this.velocityY = JUMP_SPEED;
+    if (this.downTime !== null) return;
+    const sneak = !!this.keys['KeyC'] || this.crouch > 0.3;
+    if (!sneak && this.grounded && this.grabLadder()) return;
+    this.velocityY = sneak ? SNEAK_JUMP_SPEED : JUMP_SPEED;
     this.grounded = false;
+    this.sneaking = sneak;
+    this.leadFoot = this.leadFoot === 0 ? 1 : 0;
+    if (sneak) return;
     this.sound?.jump();
     this.bang = true;
     this.model.punch(JUMP_PUNCH);
@@ -793,7 +781,6 @@ export class PlayerController {
 
   private collapse(): void {
     this.climb = null;
-    this.hang = null;
     if (this.downTime === null) this.downTime = 0;
   }
 
@@ -824,10 +811,8 @@ export class PlayerController {
           b.y0 > y + 0.5 &&
           b.y0 < y + this.bodyHeight(false),
       );
-    // Kirişin altına girerken otomatik eğilir: C'ye basmak gerekmez
-    const low = this.lowCeiling(y);
     const want =
-      this.downTime === null && (this.keys['KeyC'] || blocked || low) ? 1 : 0;
+      this.downTime === null && (this.keys['KeyC'] || blocked || this.sneaking) ? 1 : 0;
     this.crouch = THREE.MathUtils.damp(this.crouch, want, 14, dt);
     this.landing = THREE.MathUtils.damp(this.landing, 0, 7, dt);
 
@@ -853,99 +838,74 @@ export class PlayerController {
     }
   }
 
-  /** Havadayken yakın bir kenar ayağın üstündeyse tutunulur */
-  private tryGrab(): void {
-    if (this.hangCooldown > 0) return;
-    const pos = this.group.position;
-    const hit = findHangLedge(pos, this.group.rotation.y, this.obstacles, CONFIG.player.radius);
-    if (!hit) return;
-    this.hang = { x: pos.x, z: pos.z, top: hit.top, tx: hit.tx, tz: hit.tz };
-    this.velocity.set(0, 0, 0);
-    this.velocityY = 0;
-    this.grounded = false;
-    this.sound?.hang();
+  setLadders(ladders: readonly Ladder[]): void {
+    this.ladders = ladders;
   }
 
-  /** Asılı gövde kenara bağlı kalır. S ya da C ile bırakılır. Asılıyken true döner. */
-  private updateHang(dt: number): boolean {
-    const h = this.hang;
-    if (!h) return false;
-    const pos = this.group.position;
-    // Gövde dışarıdan taşındıysa (ölüm, ışınlanma) asılma biter
-    if (Math.hypot(pos.x - h.x, pos.z - h.z) > 0.6) {
-      this.hang = null;
-      return false;
-    }
-    pos.x = h.x;
-    pos.z = h.z;
-    pos.y = THREE.MathUtils.damp(pos.y, h.top - HANG_DROP, 18, dt);
-    this.velocity.set(0, 0, 0);
-    this.velocityY = 0;
-    this.grounded = false;
-    if (this.keys['KeyS'] || this.keys['KeyC']) {
-      this.dropHang();
-      return false;
-    }
+  /** Ayaktaki merdivene Boşluk ile tutunur */
+  private grabLadder(): boolean {
+    const l = findLadder(this.group.position, this.ladders);
+    if (!l) return false;
+    const { x, y, z } = this.group.position;
+    this.mount(l, { x, y, z }, 0);
     return true;
   }
 
-  private dropHang(): void {
-    this.hang = null;
-    this.hangCooldown = 0.45;
-    this.velocityY = -1.2;
-    this.sound?.drop();
-  }
-
-  private pullUp(): void {
-    const h = this.hang;
-    if (!h) return;
-    this.hang = null;
-    this.startClimb(this.group.position, h.tx, h.tz, h.top, true);
-  }
-
-  private startClimb(from: Point, tx: number, tz: number, top: number, fromHang: boolean): void {
-    this.climb = {
-      start: { x: from.x, y: from.y, z: from.z },
-      tx,
-      tz,
-      top,
-      t: 0,
-      time: fromHang ? HANG_CLIMB_TIME : MANTLE_TIME,
-    };
+  private mount(ladder: Ladder, start: Point, t: number): void {
+    this.climb = { start, ladder, t, dir: t === 0 ? 1 : -1 };
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
-    this.grounded = true;
-    if (fromHang) this.sound?.pullUp();
-    else this.sound?.vault();
+    this.sound?.ladder();
   }
 
-  /** Tırmanırken true döner; bu sırada normal hareket ve çarpışma çalışmaz */
+  /** Tepede merdiven ağzındayken S ile inişe geçilir */
+  private mountFromTop(): void {
+    if (!this.keys['KeyS'] || !this.grounded || this.downTime !== null) return;
+    const p = this.group.position;
+    const l = this.ladders.find(
+      (a) => a.active && Math.abs(p.y - a.top) < 0.15 && Math.hypot(p.x - a.exitX, p.z - a.exitZ) < 0.55,
+    );
+    if (l) this.mount(l, { x: l.x, y: 0, z: l.z }, 1);
+  }
+
+  private climbPose(): { ladderTop: number | null; ladder: number | null } {
+    const c = this.climb;
+    if (!c) return { ladderTop: null, ladder: null };
+    return c.t < LADDER_PART
+      ? { ladderTop: null, ladder: c.t / LADDER_PART }
+      : { ladderTop: (c.t - LADDER_PART) / (1 - LADDER_PART), ladder: null };
+  }
+
+  /** Merdivendeyken true döner: W çıkar, S indirir; tuş yoksa asılı bekler */
   private updateClimb(dt: number): boolean {
+    if (!this.climb) this.mountFromTop();
     const c = this.climb;
     if (!c) return false;
-    c.t = Math.min(1, c.t + dt / c.time);
-    const p = climbPath(c.t, c.start, c.top, c.tx, c.tz);
+    if (!c.ladder.active || this.downTime !== null) {
+      this.climb = null;
+      this.grounded = false;
+      return false;
+    }
+    let dir = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0);
+    // Kenarın üstündeki geçişte havada beklenmez: hareket son yönde tamamlanır
+    if (dir === 0 && c.t > LADDER_PART) dir = c.dir;
+    if (dir !== 0) c.dir = dir;
+    const rung = Math.floor(c.t * 7);
+    c.t = THREE.MathUtils.clamp(c.t + (dir * dt) / ladderTime(c.ladder), 0, 1);
+    if (Math.floor(c.t * 7) !== rung) this.sound?.ladder();
+    const p = ladderPath(c.t, c.start, c.ladder);
     this.group.position.set(p.x, p.y, p.z);
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
-    if (c.t >= 1) {
+    this.grounded = true;
+    // Üste varınca ya da dibe inince merdiven bırakılır
+    if (c.t >= 1 && dir > 0) {
       this.climb = null;
-      this.sound?.vaultEnd();
+      this.sound?.ladderEnd();
+    } else if (c.t <= 0 && dir < 0) {
+      this.climb = null;
     }
     return true;
-  }
-
-  /** Ayakta geçilemeyen ama eğilerek geçilebilen engel (kiriş) yakınında mı */
-  private lowCeiling(y: number): boolean {
-    const standing = this.bodyHeight(false);
-    const crouched = this.bodyHeight(true);
-    return this.obstacles.some(
-      (b) =>
-        b.y0 > crouched + 0.02 &&
-        b.y0 < standing &&
-        b.y1 > y + 0.5 &&
-        this.touches(b, CONFIG.player.radius + 0.3),
-    );
   }
 
   private touches(b: Box, radius: number): boolean {
@@ -1048,8 +1008,12 @@ export class PlayerController {
     const impact = -this.velocityY;
     if (!this.grounded) {
       pos.y = ground;
-      this.sound?.land(impact, this.surface(), impact > HARD_LANDING);
-      if (impact >= CONFIG.audio.landMinSpeed) this.bang = true;
+      // Sessiz zıplamanın inişi duyulmaz; yüksekten düşüş yine ses çıkarır
+      if (!this.sneaking || impact > SNEAK_JUMP_SPEED + 1) {
+        this.sound?.land(impact, this.surface(), impact > HARD_LANDING);
+        if (impact >= CONFIG.audio.landMinSpeed) this.bang = true;
+      }
+      this.sneaking = false;
       if (impact > HARD_LANDING) this.collapse();
       else if (impact > SOFT_LANDING) this.landing = 0.9;
     }
@@ -1211,6 +1175,10 @@ export class PlayerController {
     desired.z += Math.sin(this.viewYaw) * CONFIG.player.shoulderOffset;
     desired.y += CONFIG.player.cameraLift;
 
+    // Kamera tavanın üstüne çıkmaz
+    const ceiling = CONFIG.world.wallHeight - CAMERA_CEILING;
+    goal.y = Math.min(goal.y, ceiling);
+    desired.y = Math.min(desired.y, ceiling);
     let free = this.freeFraction(goal, desired);
     const floor = Math.max(this.group.position.y, 0) + CAMERA_FLOOR;
     if (desired.y < floor && goal.y > floor) {
@@ -1236,11 +1204,20 @@ export class PlayerController {
 
     for (let i = 1; i <= steps; i++) {
       point.lerpVectors(from, to, i / steps);
-      if (point.y < top && this.hitsObstacle(point.x, point.z)) {
+      if ((point.y < top && this.hitsObstacle(point.x, point.z)) || this.hitsSolid(point)) {
         return (i - 1) / steps;
       }
     }
     return 1;
+  }
+
+  /** Lento, kapı paneli, kule gibi geniş engeller (ince direkler kamerayı zıplatmasın) */
+  private hitsSolid(p: THREE.Vector3): boolean {
+    return this.obstacles.some((b) => {
+      if (Math.max(b.w, b.d) < 1.2 || p.y < b.y0 - CAMERA_RADIUS || p.y > b.y1 + CAMERA_RADIUS) return false;
+      if (b.rot !== undefined) return orientedTouches(b, p.x, p.z, CAMERA_RADIUS);
+      return Math.abs(p.x - b.x) < b.w / 2 + CAMERA_RADIUS && Math.abs(p.z - b.z) < b.d / 2 + CAMERA_RADIUS;
+    });
   }
 
   private hitsObstacle(x: number, z: number): boolean {

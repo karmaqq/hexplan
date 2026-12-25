@@ -1,3 +1,4 @@
+import type { Ladder } from '../player/ladder';
 import * as THREE from 'three';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode } from '../core/world';
 import { getRoomModule } from '../rooms';
@@ -44,6 +45,8 @@ export class RoomBuilder {
   readonly roomGroups: Map<number, THREE.Group> = new Map();
   readonly collisionSegments: WallSegment[] = [];
   readonly roomObstacles: Box[] = [];
+  readonly roomLadders: Ladder[] = [];
+  private readonly roomPrompts: (() => Prompt | null)[] = [];
 
   private mats!: Materials;
   private readonly geometries = new Map<string, THREE.BufferGeometry>();
@@ -91,7 +94,7 @@ export class RoomBuilder {
   }
 
   doorPrompt(): Prompt | null {
-    return this.doors?.prompt() ?? null;
+    return this.doors?.prompt() ?? this.roomPrompts.map((p) => p()).find(Boolean) ?? null;
   }
 
   private addRoomOverride(room: RoomState): void {
@@ -101,6 +104,8 @@ export class RoomBuilder {
     this.roomGroups3d.push(result.group);
     this.roomDisposers.push(result.dispose);
     this.roomObstacles.push(...result.obstacles);
+    if (result.ladders) this.roomLadders.push(...result.ladders);
+    if (result.prompt) this.roomPrompts.push(result.prompt);
     if (result.update) this.roomUpdaters.push(result.update);
     this.scene.add(result.group);
   }
@@ -214,6 +219,8 @@ export class RoomBuilder {
     this.roomDisposers.length = 0;
     this.roomObstacles.length = 0;
     this.roomUpdaters.length = 0;
+    this.roomPrompts.length = 0;
+    this.roomLadders.length = 0;
     this.doors?.dispose();
     this.doors = null;
     this.geometries.forEach((g) => g.dispose());
@@ -577,7 +584,6 @@ export class RoomBuilder {
       y0: top,
       y1: lintelTop,
       rot,
-      noClimb: true,
     });
     const opening: Opening = {
       cx,

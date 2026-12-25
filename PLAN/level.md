@@ -14,7 +14,7 @@ Küçük bakım robotu NOVA, 37 altıgen odalı bir tesisin merkezinde uyanır. 
 6. **Boş oda bilinçlidir.** Her boş odanın bir duygu ya da ipucu işi vardır.
 
 ## 2. Evrensel kurallar
-- **Hareket:** yürü, koş, eğil, zıpla, tırman, etkileşim (E), at, fener.
+- **Hareket:** yürü, koş, eğil, zıpla, merdiven tırmanma, etkileşim (E), at, fener.
 - **Gürültü:** 0 durma · 1 eğilme · 2 yürüme · 3 koşu · 4 darbe.
 - **Envanter:** UV fener ve kulaklık üstte takılı taşınır, yuva harcamaz. Parçalar için 4 yuva vardır. Sal büyük eşyadır: elde taşınır, sandığa girmez.
 - **Ölüm:** Merkezde (0) doğulur. Taşınan parçalar ve çekirdekler, daha önce gezilmiş, tehlikesiz ve şu an gidilip **dönülebilen** bir odaya (öncelik: sandık odaları) bırakılır; oda numarası bildirilir.
@@ -139,11 +139,11 @@ flowchart LR
 *Ses bulmacası · Ders: Kendi gürültün bir girdidir*
 
 - **Kapılar:** 0 (açık) · 1 (açık) · 3 (açık) · 8 (panel (E)) · 10 (aralıklı lazer)
-- **İlk izlenim:** Tek sağır duvarda dört sütunlu hoparlör dizisi ve kapalı kaide.
-- **Mekanik:** Beş gürültü düzeyi (durma 0, eğilme 1, yürüme 2, koşu 3, darbe 4). Dizi istenen düzeyi sütun yüksekliğiyle gösterir.
-- **Adımlar:** 1) Duvarın örneğini izle. 2) Sırayla eğil, koş, dur, zıpla (her düzeyi 1,2 sn; sessizliği 1,5 sn tut). 3) Kaide yükselir.
+- **İlk izlenim:** Adımlarla dalgalanan ses ölçer zemin, merkezde kaide, parkur kaidede başlar ve kaidenin önünde biter.
+- **Mekanik:** Altı ses düzeyi (durma 0, eğilme 1, yürüme 2, koşu 3, zıplama 4, düşme 5); her birinin kendi dalga rengi var. Parkur boş kaidede E ile yükselir; bitince ya da odadan çıkılınca iner. Kulaklık kaidedeyken başlatılamaz; alındıktan sonra parkur yeniden oynanabilir.
+- **Adımlar:** 1) Tünelden eğilerek geç. 2) Seyrek oklarda yürü. 3) Sık oklarda koş. 4) Bariyerden zıpla. 5) Merdivenle kuleye çık, atla. 6) Kaidenin önünde ayakta, kıpırdamadan bekle. Her adım bitiş dairesinde tamamlanır.
 - **Kazanım:** Kulaklık (takılı gezilir, slot harcamaz).
-- **Hata ve sıfırlama:** Yanlış düzey 2,5 sn sürerse ya da odadan çıkılırsa baştan.
+- **Hata ve sıfırlama:** Yürüme ya da koşu yolunda yanlış düzeyde kalınırsa yalnız o adım sıfırlanır.
 - **Tasarımcı notu:** 2 numaradaki lazerli 10 kapısı erkenden görünür: sonra açılacak bir kestirmenin vaadi.
 
 ### Oda 3 — Toz Arşivi

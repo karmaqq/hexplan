@@ -92,6 +92,7 @@ export class App {
     this.player.setSound(this.sound);
     this.scene.add(this.player.group);
     this.player.setObstacles(this.obstacles);
+    this.player.setLadders(this.roomBuilder.roomLadders);
 
     this.items = new ItemSystem(
       this.scene,

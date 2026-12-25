@@ -115,7 +115,6 @@ function createLampStand(ctx: RoomBuildContext) {
     d: 0.6,
     y0: 0,
     y1: height,
-    noClimb: false,
     rot: LAMP_STAND.turn,
   };
   ctx.obstacles.push(solid);

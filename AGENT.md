@@ -39,7 +39,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/doorMath.ts`, `rooms/boxMath.ts`: kapı zamanlaması, döndürülmüş kutu çarpışması (saf).
 - `rooms/room00Hub.ts`: merkez halka, fener kaidesi, ışınlanma panosu.
 - `rooms/room01UvCode.ts`: UV ile görünen şifre panosu.
-- `rooms/room02Sound.ts`: gürültü seviyesi bulmacası, kulaklık ödülü.
+- `rooms/room02Sound.ts`: yankı pisti (eğil, yürü, koş, zıpla, düş, bekle), dalga zemini, merkez kaide, kulaklık ödülü. Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room03Dust.ts`: toz fırtınası, sessizlikte beliren iz.
 - `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
@@ -50,8 +50,10 @@ Depo: https://github.com/karmaqq/hexplan
 - `mechanics/deathSystem.ts`: ölüm/yeniden doğma servisi. Oda kendi içinde `player.die()` ile tetikler.
 
 **Oyuncu, arayüz, ses**
-- `player/PlayerController.ts`: girdi, hareket, çarpışma, tırmanma ve asılma, kamera, nişan, UV ışığı, gürültü seviyesi.
-- `player/movementRules.ts`: tırmanma, asılma, zıplama tamponu (saf).
+- `player/PlayerController.ts`: girdi, hareket, çarpışma, merdiven, kamera, nişan, UV ışığı, gürültü seviyesi.
+- `player/movementRules.ts`: zıplama tamponu (saf).
+- `world/ladders.ts`: merdiven dünya öğesi (görsel + `Ladder` verisi). Odalar merdiveni `createLadder` ile kurar.
+- `player/ladder.ts`: merdiven tipi, bulma ve tırmanış yolu (saf). Tek tırmanma yolu budur.
 - `player/character.ts`: prosedürel karakter, animasyon, jestler, eldeki fener modeli.
 - `player/items.ts`: eşya modelleri, envanter, al ve at, sandık, tezgâhta birleştirme, slot çubuğu.
 - `ui/interface.ts`: HUD, ayar paneli (lil-gui), ışınlanma panosu dokusu.
@@ -74,6 +76,7 @@ Depo: https://github.com/karmaqq/hexplan
 | Kilit koşulu | `core/level.ts`, `mechanics/lockSystem.ts` (`RULES`) |
 | Eşya | `core/GameState.ts`, `player/items.ts`, `PlayerController.holdStyle` |
 | Hareket, kamera | `PlayerController.ts`, `movementRules.ts`, `CONFIG.player` |
+| Merdiven | `world/ladders.ts`, `player/ladder.ts`, odanın `ladders` dizisi, `character.ts` (`applyLadder`, `applyLadderTop`) |
 | Animasyon, jest | `character.ts`, `SoundSystem.action` |
 | Ses | `SoundBank.ts`, `SoundSystem.ts`, `CONFIG.audio` |
 | HUD, ayar paneli | `ui/interface.ts`, `index.html`, `core/world.ts` |
@@ -84,7 +87,11 @@ Depo: https://github.com/karmaqq/hexplan
 
 - **Tanımlı olmak çalışmak değildir.** Bir mekanik `App.ts` içinde kurulup güncellenmiyorsa etkisizdir. Bir oda `rooms/index.ts` kaydında yoksa o oda boşaltılmış sayılır (geometri kurulmaz); oda dosyası tek başına yetmez.
 - `level.ts` içindeki her kapı bayrağının `mechanics/lockSystem.ts` `RULES` girdisi olmalıdır; yoksa açılışta hata verir.
-- Oda grubu oda merkezine konur (içi yerel koordinat), `obstacles` kutuları ise dünya koordinatındadır. `rot` taşıyan kutuya tırmanılmaz.
+- Oda grubu oda merkezine konur (içi yerel koordinat), `obstacles` kutuları ise dünya koordinatındadır. `rot` taşıyan kutunun `x/z/w/d` değerleri kendi döndürülmüş eksenindedir (`boxMath.ts`).
+- Tırmanma yalnız odanın `ladders` dizisindeki merdivenlerden yapılır (önünde Boşluk, W çıkar, S iner; tepede merdiven ağzında S); kutu kenarına tırmanılmaz, asılınmaz. Kapalı merdivende `active: false` olur.
+- Odanın etkileşim yazısı `RoomRuntime.prompt()` ile verilir.
+- Boşluk basılı tutulunca zıplama yinelenir. Eğikken Boşluk alçak ve sessiz zıplamadır (gürültü ve darbe üretmez).
+- Eğilme yalnız C iledir; tavan altında eğik kalınır.
 - `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`mechanics/deathSystem.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.

@@ -34,9 +34,12 @@ export interface CharacterMotion {
   /** Eldeki eşyanın tutuş biçimi */
   hold?: 'lamp' | 'carry' | 'small' | null;
   /** Tırmanma ilerlemesi (0..1); tırmanmıyorsa null */
-  climb?: number | null;
-  /** Asılma ağırlığı (0 = yok, 1 = tam asılı) */
-  hang?: number;
+  /** Havada öne çekilen ayak */
+  leadFoot?: 0 | 1;
+  /** Merdivenin tepesinden üst yüzeye çıkış 0..1 */
+  ladderTop?: number | null;
+  /** Merdiven ilerlemesi 0..1 */
+  ladder?: number | null;
 }
 
 export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take';
@@ -242,7 +245,6 @@ export class CharacterModel {
   private readonly smoothed = new Map<THREE.Object3D, { x: number; y: number; z: number }>();
   /** Yumuşatılan eklemler; bir kez kurulur, her karede yeniden dizilmez */
   private readonly smoothJointList: THREE.Object3D[];
-  private hangWeight = 0;
   private readonly antenna: THREE.Group;
   /** aimArm için yeniden kullanılan geçici nesneler */
   private readonly tPose = new THREE.Quaternion();
@@ -527,8 +529,14 @@ export class CharacterModel {
     }
 
     this.applyPose(dt, motion);
-    this.applyClimb(motion.climb ?? null);
-    this.applyHang(dt, motion.hang ?? 0);
+    // Sırayla bir sağ bir sol ayak önde zıplar
+    this.legs.forEach((leg, i) => {
+      const lead = i === (motion.leadFoot ?? 0);
+      leg.hip.rotation.x += (lead ? -0.6 : 0.3) * this.airWeight;
+      leg.knee.rotation.x += (lead ? 0.7 : -0.15) * this.airWeight;
+    });
+    this.applyLadderTop(motion.ladderTop ?? null);
+    this.applyLadder(motion.ladder ?? null);
     this.applyActions(dt, motion);
     this.smoothJoints(dt);
     this.core.rotation.y += dt * 1.6;
@@ -596,54 +604,57 @@ export class CharacterModel {
     this.root.position.y = 0.22 * down;
   }
 
-  /* ─────────────────── Tırmanma / Üst Geçme ─────────────────── */
+  /** Merdiven: çapraz el ve ayak sırayla basamak değiştirir */
+  private applyLadder(u: number | null): void {
+    if (u === null) return;
+    const w = THREE.MathUtils.smoothstep(u, 0, 0.12);
+    const wave = Math.sin(u * Math.PI * 6);
+    this.arms.forEach((arm, i) => {
+      const k = 0.5 + 0.5 * wave * (i ? -1 : 1);
+      arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, lerp(-1.9, -2.9, k), w);
+      arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, i ? -0.18 : 0.18, w);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, lerp(-1.3, -0.25, k), w);
+    });
+    this.legs.forEach((leg, i) => {
+      const k = 0.5 - 0.5 * wave * (i ? -1 : 1);
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, lerp(-0.15, -1.25, k), w);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, lerp(0.25, 1.65, k), w);
+    });
+    this.spine.rotation.x = lerp(this.spine.rotation.x, 0.08, w);
+    this.spine.rotation.y = lerp(this.spine.rotation.y, wave * 0.14, w);
+  }
+
+  /* ─────────────────── Merdivenden Üste Çıkış ─────────────────── */
   /** p: 0..1 ilerleme. Kollar öne uzanır, bir diz kalkar, gövde çekilir. */
-  private applyClimb(p: number | null): void {
+  private applyLadderTop(p: number | null): void {
     if (p === null) return;
     const [left, right] = this.arms;
-    const reach =
-      THREE.MathUtils.smoothstep(p, 0, 0.35) *
-      (1 - THREE.MathUtils.smoothstep(p, 0.8, 1));
-    const pull = THREE.MathUtils.smoothstep(p, 0.35, 0.75);
-
-    for (const [arm, side] of [[left, 1], [right, -1]] as const) {
-      arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, lerp(-2.7, -1.0, pull), reach);
-      arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, side * 0.25, reach);
-      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, lerp(-0.2, -1.5, pull), reach);
+    const S = THREE.MathUtils.smoothstep;
+    // Uzan → asılıp çekil → avuçla bastır → doğrul
+    const blend = S(p, 0, 0.18) * (1 - S(p, 0.85, 1));
+    const pull = S(p, 0.2, 0.55);
+    const press = S(p, 0.55, 0.8);
+    const set = (j: THREE.Object3D, axis: 'x' | 'z', v: number): void => {
+      j.rotation[axis] = lerp(j.rotation[axis], v, blend);
+    };
+    for (const [arm, side, lag] of [[left, 1, 0], [right, -1, 0.07]] as const) {
+      const a = S(p, 0.2 + lag, 0.55 + lag);
+      set(arm.shoulder, 'x', lerp(lerp(-2.9, -1.3, a), 0.25, press));
+      set(arm.shoulder, 'z', side * lerp(0.15, 0.4, a));
+      set(arm.elbow, 'x', lerp(lerp(-0.15, -2.0, a), -0.25, press));
     }
-
-    const [up, push] = this.legs;
-    up.hip.rotation.x = lerp(up.hip.rotation.x, -1.25, reach);
-    up.knee.rotation.x = lerp(up.knee.rotation.x, 1.7, reach);
-    push.hip.rotation.x = lerp(push.hip.rotation.x, 0.25, reach);
-    push.knee.rotation.x = lerp(push.knee.rotation.x, 0.2, reach);
-    this.spine.rotation.x = lerp(this.spine.rotation.x, 0.3, reach);
+    const kick = Math.sin(p * Math.PI * 3) * (1 - press) * 0.35;
+    const [lead, trail] = this.legs;
+    set(lead.hip, 'x', lerp(lerp(-0.3 + kick, -1.7, pull), 0, S(p, 0.75, 1)));
+    set(lead.knee, 'x', lerp(lerp(0.5, 2.0, pull), 0, S(p, 0.75, 1)));
+    set(trail.hip, 'x', lerp(0.25 - kick, -0.9, press));
+    set(trail.knee, 'x', lerp(0.4, 1.6, press));
+    set(this.spine, 'x', lerp(lerp(-0.1, 0.25, pull), 0.6, press));
   }
 
   /** Birinci şahıs: kafa (ve anten, göz, maske) gizlenir */
   setHeadVisible(visible: boolean): void {
     this.head.visible = visible;
-  }
-
-  /** Asılma: kollar kenarı kavrar, bacaklar sarkar, kafa kenara bakar */
-  private applyHang(dt: number, want: number): void {
-    this.hangWeight = damp(this.hangWeight, want, 10, dt);
-    const w = this.hangWeight;
-    if (w < 0.001) return;
-    const [left, right] = this.arms;
-    for (const [arm, side] of [[left, 1], [right, -1]] as const) {
-      arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, -2.85, w);
-      arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, side * 0.16, w);
-      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.12, w);
-    }
-    const [a, b] = this.legs;
-    const sway = Math.sin(this.time * 2.2) * 0.06 * w;
-    a.hip.rotation.x = lerp(a.hip.rotation.x, 0.1 + sway, w);
-    a.knee.rotation.x = lerp(a.knee.rotation.x, 0.5, w);
-    b.hip.rotation.x = lerp(b.hip.rotation.x, 0.25 - sway, w);
-    b.knee.rotation.x = lerp(b.knee.rotation.x, 0.35, w);
-    this.spine.rotation.x = lerp(this.spine.rotation.x, -0.12, w);
-    this.head.rotation.x = lerp(this.head.rotation.x, -0.35, w);
   }
 
   /** Zıplamaya hazırlık ve iniş dışında kısa bir çömelme darbesi (yaylı esneme) */

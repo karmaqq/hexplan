@@ -130,7 +130,6 @@ export class DoorSystem {
       y0: 0,
       y1: o.top,
       rot: o.rot,
-      noClimb: true,
     };
     this.panels.push({ o, box, mesh, slide, progress: 0, target: 0, hold: 0 });
     return box;

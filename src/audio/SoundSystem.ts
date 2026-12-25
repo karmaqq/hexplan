@@ -407,29 +407,14 @@ export class SoundSystem {
   }
 
   /* ─────────────────── Tırmanma, Asılma, Mekanik ─────────────────── */
-  /** Kenara tutunma: eldiven tok bir tık verir */
-  hang(): void {
-    this.play("hang", { gain: CONFIG.audio.clothVolume * 1.3 });
-  }
-
-  /** Kenardan bırakma */
-  drop(): void {
-    this.play("drop", { gain: CONFIG.audio.clothVolume });
-  }
-
-  /** Kollarla çekilerek çıkış */
-  pullUp(): void {
-    this.play("pullUp", { gain: 0.6 });
-  }
-
   /** Zıplamadan tırmanmanın başı: eller kenara basar */
-  vault(): void {
-    this.play("vault", { gain: 0.6 });
+  ladder(): void {
+    this.play("ladder", { gain: 0.6 });
   }
 
   /** Tepeye çıkış: ayakların üst yüzeye inişi */
-  vaultEnd(): void {
-    this.play("vaultEnd", { gain: CONFIG.audio.landVolume * 0.6 });
+  ladderEnd(): void {
+    this.play("ladderEnd", { gain: CONFIG.audio.landVolume * 0.6 });
   }
 
   /** Kapı kayması ve oturması */

@@ -215,34 +215,15 @@ export const RECIPES = {
     l.mode(0, 900, 0.008, 1).noise(0, 0.001, 0.004, 'bandpass', 2000, 0.4);
   }),
   /* Tırmanma ve asılma: el, kumaş, nefes, ayağın tepeye basışı */
-  vault: recipe(4, 0.4, 0.5, (l) => {
-    // Eller kenara basar, gövde yukarı itilir: sürtünme ve kısa bir gıcırtı
-    l.noise(0, 0.03, 0.12, 'bandpass', rand(900, 1300), 0.9, 1.2)
-      .noise(0.06, 0.04, 0.14, 'bandpass', rand(500, 700), 0.6)
-      .mode(0.1, rand(150, 180), 0.05, 0.25, 0.2);
+  ladder: recipe(3, 0.3, 0.3, (l) => {
+    // Basamaklara yumuşak, tok vuruşlar
+    [0].forEach((at, i) => l.mode(at, rand(190, 210) + i * 35, 0.05, 0.6, 0.2).mode(at, 90, 0.05, 0.5, 0.2));
   }),
-  vaultEnd: recipe(3, 0.35, 0.6, (l) => {
+  ladderEnd: recipe(3, 0.35, 0.6, (l) => {
     // Ayaklar üst yüzeye iner: kısa gövde tınısı ve kumaş
     l.mode(0, rand(95, 115), 0.04, 0.9, 0.3)
       .noise(0, 0.003, 0.03, 'lowpass', 700, 1.2)
       .noise(0.02, 0.02, 0.05, 'bandpass', rand(600, 800), 0.4);
-  }),
-  hang: recipe(4, 0.3, 0.45, (l) => {
-    // Eldiven kenara tutunur: tok bir tık
-    l.noise(0, 0.001, 0.012, 'bandpass', rand(1800, 2400), 1, 1.5)
-      .mode(0.002, rand(900, 1200), 0.02, 0.22)
-      .noise(0.01, 0.01, 0.05, 'lowpass', 400, 0.8);
-  }),
-  pullUp: recipe(3, 0.5, 0.5, (l) => {
-    // Çekilerek çıkış: efor nefesi ve gövdenin üste oturması
-    l.noise(0, 0.07, 0.12, 'bandpass', rand(600, 800), 0.7, 1.1)
-      .noise(0.1, 0.04, 0.1, 'bandpass', rand(900, 1100), 0.5, 1.3)
-      .mode(0.14, rand(110, 130), 0.06, 0.3, 0.2);
-  }),
-  drop: recipe(3, 0.25, 0.35, (l) => {
-    // Kenardan bırakma: kısa hava sürtünmesi ve yere hafif değiş
-    l.noise(0, 0.004, 0.06, 'bandpass', rand(1200, 1600), 0.5, 1.2)
-      .mode(0.03, rand(120, 140), 0.025, 0.2, 0.2);
   }),
   push: recipe(3, 0.5, 0.45, (l) => {
     // Kapıya yaslanma: düşük sürtünme ve gövdenin gıcırtısı
