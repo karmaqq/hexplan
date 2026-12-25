@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type RoomState, edgeAllowsPass } from '../core/world';
 import type { Box, NoiseLevel, RoomModule, RoomRuntime } from './types';
 import { game } from '../core/GameState';
+import { createItemModel } from '../player/items';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA 2 — DİNLEYEN DUVAR                           */
@@ -166,22 +167,8 @@ function buildRoom02Sound(
   mesh(box(0.7, 0.04, 0.7), lidMat, rig, 0, 0.77, PEDESTAL_Z);
   solid(0, PEDESTAL_Z, 0.9, 0.8);
 
-  const headset = new THREE.Group();
-  const headsetMat = material("#7dffea", 0.3);
-  paint(headsetMat, new THREE.Color("#7dffea"), 0.9);
-  mesh(
-    new THREE.TorusGeometry(0.22, 0.035, 8, 24, Math.PI),
-    headsetMat,
-    headset,
-    0,
-    0,
-    0,
-  );
-  for (const side of [-1, 1]) {
-    const cup = new THREE.CylinderGeometry(0.09, 0.09, 0.08, 16);
-    cup.rotateZ(Math.PI / 2);
-    mesh(cup, headsetMat, headset, side * 0.22, -0.02, 0);
-  }
+  const headset = createItemModel('headset');
+  headset.scale.setScalar(1.6);
   headset.position.set(0, 0.4, PEDESTAL_Z);
   headset.visible = game.soundSolved && !game.headsetTaken;
   headset.name = "reward-headset";
