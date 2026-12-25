@@ -42,8 +42,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1, valve: 2.6, pull: 1 };
 
 interface Leg {
   hip: THREE.Group;
@@ -140,7 +140,9 @@ export class CharacterModel {
     // 'take': uzan, bir an tut, geri çek; diğerleri tek yumuşak dalga
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
-      : Math.sin(Math.PI * t);
+      : this.gesture === 'lever' || this.gesture === 'valve'
+        ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
+        : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
       joint.rotation.x = lerp(joint.rotation.x, x, w);
       joint.rotation.z = lerp(joint.rotation.z, z, w);
@@ -173,6 +175,43 @@ export class CharacterModel {
         this.spine.rotation.y += (back ? -0.5 : 0.35) * w;
         break;
       }
+      case 'lever': {
+        // Eller alttan kolu kavrar ve yukarı kaldırır
+        const up = THREE.MathUtils.smoothstep(t, 0.3, 0.7);
+        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
+          set(arm.shoulder, lerp(-0.8, -2.2, up), s * 0.05);
+          set(arm.elbow, lerp(-0.5, -0.25, up));
+        }
+        this.spine.rotation.x += lerp(0.3, -0.08, up) * w;
+        break;
+      }
+      case 'valve': {
+        // İki el çarkla birlikte iki tur döner
+        const a = THREE.MathUtils.smoothstep(t, 0.08, 0.92) * Math.PI * 4;
+        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
+          set(arm.shoulder, -1.35 + Math.sin(a) * s * 0.35, s * 0.1 + Math.cos(a) * 0.22);
+          set(arm.elbow, -0.45);
+        }
+        this.spine.rotation.z += Math.sin(a) * 0.14 * w;
+        this.spine.rotation.x += 0.15 * w;
+        break;
+      }
+      case 'pull':
+        set(left.shoulder, -0.9, 0.1);
+        set(right.shoulder, -0.9, -0.1);
+        set(left.elbow, -0.15);
+        set(right.elbow, -0.15);
+        this.spine.rotation.x += 0.85 * w;
+        break;
+      case 'don':
+      case 'doff':
+        // İki el kulakların yanına kalkar
+        set(left.shoulder, -2.1, 0.45);
+        set(right.shoulder, -2.1, -0.45);
+        set(left.elbow, -1.9, -0.2);
+        set(right.elbow, -1.9, 0.2);
+        this.head.rotation.x += 0.18 * w;
+        break;
       case 'press':
         set(right.shoulder, -1.35);
         set(right.elbow, -0.25);
@@ -200,6 +239,11 @@ export class CharacterModel {
         this.spine.rotation.x -= 0.18 * w;
         break;
     }
+  }
+
+  /** Kulaklığın takıldığı kafa */
+  get headAnchor(): THREE.Group {
+    return this.head;
   }
 
   /** Sağ elin bağlı olduğu dirsek */
@@ -836,34 +880,4 @@ export class CharacterModel {
     this.geometries.add(geometry);
     return mesh;
   }
-}
-
-/* ═════════ handLamp ═════════ */
-
-/* Elde tutulan UV fener. Ekseni bellidir: merceği +Z yönüne bakar. */
-
-let lamp: THREE.Group | null = null;
-
-/** Tek örnek: her kuşanışta yeni geometri üretilmez */
-export function createHandLamp(): THREE.Group {
-  if (lamp) return lamp;
-  lamp = new THREE.Group();
-  lamp.name = 'hand-lamp';
-  const metal = new THREE.MeshStandardMaterial({ color: '#232a36', metalness: 0.7, roughness: 0.35 });
-  const lens = new THREE.MeshStandardMaterial({
-    color: '#b98cff',
-    emissive: new THREE.Color('#8f4dff'),
-    emissiveIntensity: 1.8,
-  });
-  const part = (r0: number, r1: number, length: number, z: number, mat: THREE.Material): void => {
-    const geo = new THREE.CylinderGeometry(r0, r1, length, 20).rotateX(Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.z = z;
-    mesh.castShadow = true;
-    lamp!.add(mesh);
-  };
-  part(0.032, 0.032, 0.18, 0.01, metal); // sap
-  part(0.052, 0.036, 0.05, 0.12, metal); // başlık
-  part(0.042, 0.042, 0.006, 0.146, lens); // mercek
-  return lamp;
 }

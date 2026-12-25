@@ -18,6 +18,8 @@ export type Prompt = {
   at: THREE.Vector3;
   /** E şu an işe yarar mı: değilse tuş solgun görünür */
   ready: boolean;
+  /** E tuşu yeşil çizilir */
+  go?: boolean;
   needs?: Requirement[];
 };
 
@@ -55,13 +57,13 @@ export class PromptView {
     this.root.style.left = `${x}%`;
     this.root.style.top = `${y}%`;
 
-    const key = JSON.stringify([best.title, best.ready, best.needs]);
+    const key = JSON.stringify([best.title, best.ready, best.go, best.needs]);
     if (key === this.shown) return;
     this.shown = key;
     this.render(best);
   }
 
-  private render({ title, ready, needs = [] }: Prompt): void {
+  private render({ title, ready, go, needs = [] }: Prompt): void {
     const span = (className: string, text: string): HTMLSpanElement => {
       const el = document.createElement('span');
       el.className = className;
@@ -69,7 +71,7 @@ export class PromptView {
       return el;
     };
     const head = document.createElement('div');
-    head.append(`${title} (`, span(ready ? 'key' : 'key off', 'E'), ')');
+    head.append(`${title} (`, span(ready ? (go ? 'key go' : 'key') : 'key off', 'E'), ')');
     const rows = needs.map((r) => {
       const count = r.need === undefined ? '' : ` ${r.have ?? 0}/${r.need}`;
       const row = document.createElement('div');

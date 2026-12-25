@@ -1,4 +1,4 @@
-import type { Ladder } from '../player/ladder';
+import type { Ladder } from '../world/ladders';
 import type { Prompt } from '../ui/prompt';
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA TİPLERİ                                      */
@@ -19,6 +19,8 @@ export type RoomUvState = {
 /** 0 sessiz, 1 eğilerek, 2 yürüme, 3 koşu, 4 darbe */
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
+export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal';
+
 export type RoomPlayerState = {
   roomId: number;
   noise: NoiseLevel;
@@ -31,6 +33,12 @@ export type RoomPlayerState = {
   /** Konumlu ses (oda 5): gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
   locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
   act: (name: Gesture) => void;
+  /** Oda düzeneği sesleri; pan -1..1 */
+  device: (name: DeviceSound, gain: number, pan?: number) => void;
+  /** Karakteri düzeneğin başına yanaştırır */
+  station: (x: number, z: number, faceX: number, faceZ: number, time: number) => void;
+  /** Nişangâh ışını */
+  aim: () => THREE.Ray;
   face?: (x: number, z: number) => void;
   mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
@@ -43,9 +51,15 @@ export type Box = {
   y0: number;
   y1: number;
   rot?: number;
+  /** Sıfırdan büyükse bu dikdörtgen bir boşluktur; değer derinliği */
+  pit?: number;
 };
 
+/** Oyuncu odadayken genel ışık ve sisin aldığı hal (1 = varsayılan) */
+export type RoomMood = { ambient: number; sun: number; fog: string; fogScale: number };
+
 export type RoomRuntime = {
+  mood?: RoomMood;
   group: THREE.Group;
   obstacles: Box[];
   ladders?: Ladder[];
@@ -61,4 +75,6 @@ export type RoomFactory = (room: RoomState, radius: number, wallHeight: number) 
 export type RoomModule = {
   id: number;
   build: RoomFactory;
+  /** Zemine özel renk ve (oda merkezine göre) dikdörtgen boşluk */
+  floor?: { color: string; hole: { x: number; z: number; w: number; d: number } };
 };

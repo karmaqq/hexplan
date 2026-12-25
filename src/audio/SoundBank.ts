@@ -195,6 +195,56 @@ export const RECIPES = {
       .mode(0.16, 110, 0.1, 0.5, 0.4);
   }),
   /* UV fener düğmesi: basış ve yerine oturma, iki ayrı tık */
+  /* Kulaklık: kafa bandı gerilir, yastıklar kulağa oturur */
+  headsetOn: recipe(1, 0.8, 0.5, (l) => {
+    l.noise(0, 0.12, 0.1, 'bandpass', 900, 0.35, 1.2)
+      .noise(0.5, 0.004, 0.03, 'lowpass', 500, 1).mode(0.5, 130, 0.08, 0.8, 0.3)
+      .mode(0.58, 880, 0.08, 0.12).mode(0.66, 1320, 0.1, 0.1);
+  }),
+  headsetOff: recipe(1, 0.6, 0.45, (l) => {
+    l.mode(0, 1100, 0.05, 0.12).mode(0.07, 740, 0.07, 0.1)
+      .noise(0.12, 0.004, 0.025, 'lowpass', 700, 0.9).noise(0.18, 0.1, 0.12, 'bandpass', 1400, 0.35, 1);
+  }),
+  /* Şalter: ağır kol mandalı aşar, kontak çarpar */
+  lever: recipe(2, 0.7, 0.6, (l) => {
+    l.noise(0, 0.02, 0.06, 'bandpass', 1500, 0.4, 3).noise(0.2, 0.001, 0.02, 'bandpass', 900, 1, 1.5)
+      .mode(0.2, 90, 0.16, 1, 0.5).mode(0.22, 610, 0.1, 0.2).mode(0.3, 55, 0.2, 0.4);
+  }),
+  panel: recipe(1, 0.6, 0.4, (l) => {
+    l.noise(0, 0.001, 0.01, 'bandpass', 2200, 1, 2).noise(0.04, 0.15, 0.12, 'bandpass', 700, 0.5, 4)
+      .mode(0.36, 240, 0.09, 0.4, 0.3);
+  }),
+  /* Kapak: sürgüler çekilir, menteşeler gıcırdar, kanatlar oturur */
+  hatch: recipe(1, 2.2, 0.65, (l) => {
+    l.mode(0, 120, 0.1, 1, 0.6).mode(0.18, 105, 0.1, 1, 0.6)
+      .noise(0.5, 0.3, 0.4, 'bandpass', 420, 0.5, 6).noise(1.55, 0.002, 0.08, 'lowpass', 400, 1)
+      .mode(1.55, 62, 0.25, 1, 0.3);
+  }),
+  /* Vana: mandal tıkırtıları, pas gıcırtısı, sonda buhar */
+  valve: recipe(1, 3.1, 0.55, (l) => {
+    for (let i = 0; i < 16; i++) l.noise(0.15 + i * 0.145, 0.001, 0.012, 'bandpass', 1900, 0.8, 4).mode(0.15 + i * 0.145, 190, 0.03, 0.25);
+    for (const at of [0.2, 0.8, 1.45, 2.05]) l.noise(at, 0.15, 0.12, 'bandpass', rand(750, 1100), 0.7, 14);
+    l.noise(2.45, 0.05, 0.22, 'highpass', 2400, 0.35).mode(2.45, 70, 0.15, 0.8, 0.4);
+  }),
+  key: recipe(3, 0.14, 0.4, (l) => {
+    l.noise(0, 0.001, 0.004, 'bandpass', 2400, 0.6, 2).mode(0, rand(960, 1000), 0.035, 0.6);
+  }),
+  correct: recipe(1, 0.9, 0.45, (l) => {
+    l.mode(0, 660, 0.09, 0.6).mode(0.12, 880, 0.1, 0.6).mode(0.24, 1320, 0.22, 0.6);
+  }),
+  wrong: recipe(1, 0.7, 0.45, (l) => {
+    for (const at of [0, 0.22]) l.mode(at, 150, 0.09, 0.8).mode(at, 157, 0.09, 0.8).mode(at, 455, 0.05, 0.2);
+  }),
+  /* Gizli bölme: sac paneller ayrılır, düzenek öne sürülür */
+  reveal: recipe(1, 1.6, 0.55, (l) => {
+    l.noise(0, 0.001, 0.02, 'lowpass', 900, 1).mode(0, 140, 0.08, 0.8, 0.4)
+      .noise(0.1, 0.25, 0.25, 'bandpass', 520, 0.6, 5).noise(0.7, 0.2, 0.2, 'highpass', 2600, 0.15)
+      .mode(1.15, 85, 0.16, 1, 0.4);
+  }),
+  spark: recipe(4, 0.25, 0.35, (l) => {
+    l.noise(0, 0.001, 0.008, 'highpass', 3000, 1).noise(rand(0.03, 0.07), 0.001, 0.012, 'highpass', 2500, 0.7)
+      .noise(rand(0.09, 0.15), 0.001, 0.02, 'bandpass', 4200, 0.5, 2);
+  }),
   lampOn: recipe(2, 0.16, 0.45, (l) => {
     l.noise(0, 0.001, 0.004, 'bandpass', rand(2600, 3200), 1, 2).mode(0, 1400, 0.006, 0.25)
       .noise(0.035, 0.001, 0.006, 'bandpass', rand(1700, 2100), 0.8, 2).mode(0.04, 2100, 0.03, 0.08);

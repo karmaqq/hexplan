@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../core/world';
 import type { Box, RoomModule, RoomRuntime } from './types';
 
+/** UV ile okunan şifre; oda 5 kontrol paneli de bunu ister */
+export const UV_CODE = '4180';
+
 function createInfoCanvasTexture(hintText: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -155,7 +158,7 @@ function buildRoom01Uv(
   group.add(ledBar);
 
   const infoTex = createInfoCanvasTexture('SANDIK A → 8');
-  const uvCodeTex = createUvCodeTexture('4 - 1 - 8 - 0');
+  const uvCodeTex = createUvCodeTexture(UV_CODE.split('').join(' - '));
   textures.push(infoTex, uvCodeTex);
 
   const infoMat = trackMat(

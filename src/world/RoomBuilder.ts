@@ -1,4 +1,4 @@
-import type { Ladder } from "../player/ladder";
+import type { Ladder } from "../world/ladders";
 import * as THREE from "three";
 import {
   CONFIG,
@@ -10,6 +10,7 @@ import {
   type EdgeMode,
 } from "../core/world";
 import { getRoomModule } from "../rooms";
+import type { RoomMood } from "../rooms/types";
 import type {
   Box,
   RoomPlayerState,
@@ -106,6 +107,12 @@ export class RoomBuilder {
     this.doors?.update(dt, player);
   }
 
+  private readonly moods = new Map<number, RoomMood>();
+
+  mood(roomId: number): RoomMood | null {
+    return this.moods.get(roomId) ?? null;
+  }
+
   doorPrompt(): Prompt | null {
     return (
       this.doors?.prompt() ??
@@ -119,6 +126,7 @@ export class RoomBuilder {
     if (!mod) return;
     const result = mod.build(room, this.radius, CONFIG.world.wallHeight);
     this.roomGroups3d.push(result.group);
+    if (result.mood) this.moods.set(room.id, result.mood);
     this.roomDisposers.push(result.dispose);
     this.roomObstacles.push(...result.obstacles);
     if (result.ladders) this.roomLadders.push(...result.ladders);
@@ -319,6 +327,28 @@ export class RoomBuilder {
         return new THREE.ShapeGeometry(shape, 48).rotateX(-Math.PI / 2);
       });
       this.add(group, holed, base).name = `floor-${room.id}`;
+      return;
+    }
+
+    // Oda modülü boşluk istiyorsa: özel renkli, delikli zemin
+    const custom = getRoomModule(room.id)?.floor;
+    if (custom) {
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 6; i++) {
+        const a = this.gridAngle + STEP / 2 + i * STEP;
+        const x = Math.cos(a) * this.radius;
+        const y = -Math.sin(a) * this.radius;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      const { x, z, w, d } = custom.hole;
+      shape.holes.push(new THREE.Path([
+        new THREE.Vector2(x - w / 2, -z - d / 2), new THREE.Vector2(x - w / 2, -z + d / 2),
+        new THREE.Vector2(x + w / 2, -z + d / 2), new THREE.Vector2(x + w / 2, -z - d / 2),
+      ]));
+      const geo = this.geometry(`floor-${room.id}`, () => new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2));
+      const mat = new THREE.MeshStandardMaterial({ color: custom.color, metalness: 0.35, roughness: 0.75 });
+      this.add(group, geo, mat).name = `floor-${room.id}`;
       return;
     }
 

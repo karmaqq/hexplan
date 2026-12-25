@@ -3,7 +3,7 @@ import type { RoomState } from '../core/world';
 import type { Box, RoomModule, RoomRuntime } from './types';
 import { game } from '../core/GameState';
 import { createLadder } from '../world/ladders';
-import { createItemModel } from '../player/items';
+import { createItemModel } from '../items/items';
 
 /* ODA 2 — YANKI PİSTİ
    Kaidede E: parkur yükselir; bitince ya da odadan çıkınca iner. Her adım zeminde dalga yayar;

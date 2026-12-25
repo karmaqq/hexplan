@@ -37,6 +37,8 @@ interface PlayOptions {
   pan?: number;
   /** Arayüz sesleri yankısız ve perdesi sabit çalar */
   ui?: boolean;
+  /** Kulaklık boğukluğundan etkilenmez */
+  clean?: boolean;
   /** Perde rastgeleliği uygulanmaz (notalı sesler) */
   steady?: boolean;
 }
@@ -68,6 +70,11 @@ export class SoundSystem {
   private sfx!: GainNode;
   private ui!: GainNode;
   private reverb!: ConvolverNode;
+  /** Kulaklık boğukluğu: ana sesin geçtiği süzgeçler */
+  private muffle!: BiquadFilterNode;
+  private bass!: BiquadFilterNode;
+  /** Kulaklığın kendi sinyali: boğulmadan çalar */
+  private clean!: GainNode;
   private reverbSend!: GainNode;
   private reverbLength = 0;
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
@@ -122,6 +129,19 @@ export class SoundSystem {
       CONFIG.audio.enabled ? CONFIG.audio.masterVolume : 0,
       limiter,
     );
+    this.bass = ctx.createBiquadFilter();
+    this.bass.type = "lowshelf";
+    this.bass.frequency.value = 220;
+    this.bass.gain.value = 0;
+    this.bass.connect(limiter);
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = "lowpass";
+    this.muffle.frequency.value = 20000;
+    this.muffle.Q.value = 0.6;
+    this.muffle.connect(this.bass);
+    this.master.disconnect();
+    this.master.connect(this.muffle);
+    this.clean = gain(this.master.gain.value, limiter);
     // Yumuşatma: efekt kanalı 6 kHz üstünü süzer; tiz hışırtı ve çatlama azalır
     const tame = ctx.createBiquadFilter();
     tame.type = "lowpass";
@@ -211,6 +231,7 @@ export class SoundSystem {
     if (Math.abs(a.reverbLength - this.reverbLength) > 0.01)
       this.buildImpulse();
     set(this.master.gain, a.enabled ? a.masterVolume : 0, 0.02);
+    set(this.clean.gain, a.enabled ? a.masterVolume : 0, 0.02);
     set(this.sfx.gain, a.sfxVolume, 0.05);
     set(this.ui.gain, a.uiVolume, 0.05);
 
@@ -346,12 +367,30 @@ export class SoundSystem {
 
   /** Kör Frekans (oda 5) nabzı. gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
   beacon(gain: number, pan: number, rate = 1): void {
-    this.play("beacon", { gain, pan, rate, steady: true });
+    this.play("beacon", { gain, pan, rate, steady: true, clean: true });
   }
 
   /** Kaynak yeni noktaya sıçrar */
   beaconFlee(pan: number, gain = 0.8): void {
-    this.play("beaconFlee", { gain, pan, steady: true });
+    this.play("beaconFlee", { gain, pan, steady: true, clean: true });
+  }
+
+  /** Kulaklığı takma / çıkarma sesi */
+  headset(on: boolean): void {
+    this.play(on ? "headsetOn" : "headsetOff", { gain: 0.8, steady: true, clean: true });
+  }
+
+  /** Normal ses ile kulaklığın boğuk, baslı sesi arasında yumuşak geçiş */
+  setMuffled(on: boolean): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.muffle.frequency.setTargetAtTime(on ? 900 : 20000, now, on ? 0.14 : 0.09);
+    this.bass.gain.setTargetAtTime(on ? 8 : 0, now, 0.14);
+  }
+
+  /** Oda düzeneği sesleri (şalter, pano, kapak, kıvılcım) */
+  device(name: "lever" | "panel" | "hatch" | "spark" | "valve" | "key" | "correct" | "wrong" | "reveal", gain: number, pan = 0): void {
+    this.play(name, { gain, pan });
   }
 
   lamp(on: boolean): void {
@@ -367,7 +406,7 @@ export class SoundSystem {
 
   /* ─────────────────── Etkileşim Sesleri (kodla üretilir) ─────────────────── */
   /** Kısa, tek seferlik efektler. Sinüs ve süzgeçli gürültüden oluşur. */
-  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take"): void {
+  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take" | "don" | "doff" | "lever" | "valve" | "pull"): void {
     if (!CONFIG.audio.enabled || !this.ready() || !this.noiseBuffer) return;
     if (name === "push") {
       this.play("push", { gain: 0.6 });
@@ -444,7 +483,7 @@ export class SoundSystem {
 
   private play(
     name: SoundName,
-    { gain, rate = 1, pan = 0, ui = false, steady = false }: PlayOptions,
+    { gain, rate = 1, pan = 0, ui = false, steady = false, clean = false }: PlayOptions,
   ): void {
     if (!CONFIG.audio.enabled || !this.ready() || gain <= 0.001) return;
     const ctx = this.ctx!;
@@ -466,7 +505,7 @@ export class SoundSystem {
     source
       .connect(level)
       .connect(panner)
-      .connect(ui ? this.ui : this.sfx);
+      .connect(clean ? this.clean : ui ? this.ui : this.sfx);
     source.onended = () => panner.disconnect();
     source.start();
   }

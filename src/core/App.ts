@@ -3,13 +3,14 @@ import { CONFIG, buildWorldState, type WorldState } from "./world";
 import { RoomBuilder } from "../world/RoomBuilder";
 import { PlayerController } from "../player/PlayerController";
 import { Hud, GuiPanel, applyStoredWorldSizes } from "../ui/interface";
-import { ItemSystem } from "../player/items";
+import { ItemSystem } from "../player/inventory";
 import { PromptView } from "../ui/prompt";
 import { createLockSystem } from "../mechanics/lockSystem";
 import { createDeathSystem } from "../mechanics/deathSystem";
 import type { Mechanic } from "../mechanics/types";
 import { SoundSystem } from "../audio/SoundSystem";
 import type { Box, RoomPlayerState } from "../rooms/types";
+import type { RoomMood } from "../rooms/types";
 import { game, saveGame } from "./GameState";
 
 export class App {
@@ -117,6 +118,9 @@ export class App {
       locate: (name, gain, pan, rate) =>
         name === "pulse" ? this.sound.beacon(gain, pan, rate) : this.sound.beaconFlee(pan, gain),
       act: (name) => this.player.act(name),
+      device: (name, gain, pan) => this.sound.device(name, gain, pan),
+      station: (x, z, faceX, faceZ, time) => this.player.useStation(x, z, faceX, faceZ, time),
+      aim: () => this.player.aimRay(),
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
       die: () => death.die(),
@@ -149,6 +153,35 @@ export class App {
     cancelAnimationFrame(this.frameId);
     this.clock.start();
     this.loop();
+  }
+
+  private moodK = 0;
+  private mood: RoomMood | null = null;
+
+  /** Odanın havası: ışıklar ve sis oyuncu girince yumuşakça değişir, çıkınca geri döner */
+  private applyMood(dt: number): void {
+    const next = this.roomBuilder.mood(this.player.currentRoomId);
+    if (next) this.mood = next;
+    const mood = this.mood;
+    if (!mood) return;
+    this.moodK = THREE.MathUtils.damp(this.moodK, next ? 1 : 0, 2.5, dt);
+    if (!next && this.moodK < 0.005) {
+      this.moodK = 0;
+      this.mood = null;
+    }
+    const scale = (name: string, base: number, to: number): void => {
+      const light = this.scene.getObjectByName(name) as THREE.Light | undefined;
+      if (light) light.intensity = base * THREE.MathUtils.lerp(1, to, this.moodK);
+    };
+    const w = CONFIG.world;
+    scale("ambient-light", w.ambientIntensity, mood.ambient);
+    scale("hemi-light", w.hemiIntensity, mood.ambient);
+    scale("sun-light", w.sunIntensity, mood.sun);
+    scale("fill-light", 0.35, mood.sun);
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.set(w.background).lerp(new THREE.Color(mood.fog), this.moodK);
+    (this.scene.background as THREE.Color).copy(fog.color);
+    fog.density = w.fogDensity * THREE.MathUtils.lerp(1, mood.fogScale, this.moodK);
   }
 
   private setupLights(): void {
@@ -255,6 +288,7 @@ export class App {
       room,
     );
     this.items.update(this.clock.elapsedTime);
+    this.applyMood(dt);
     this.prompts.update(
       [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,

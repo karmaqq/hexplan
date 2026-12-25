@@ -11,7 +11,7 @@ import {
   LADDER_PART,
   type Ladder,
   type Point,
-} from "./ladder";
+} from "../world/ladders";
 import { CharacterModel, type Gesture } from "./character";
 import { JumpIntent } from "./movementRules";
 import { type SoundSystem, type Surface } from "../audio/SoundSystem";
@@ -93,6 +93,42 @@ export class PlayerController {
   /** Kolun fener duruşundaki ağırlığı (0 indirilmiş, 1 kalkık) */
   get lampRaise(): number {
     return this.armWeight;
+  }
+
+  get headAnchor(): THREE.Group {
+    return this.model.headAnchor;
+  }
+
+  headsetSound(on: boolean): void {
+    this.sound?.headset(on);
+  }
+
+  headsetMuffle(on: boolean): void {
+    this.sound?.setMuffled(on);
+  }
+
+  /** Düzenek başında: karakter yerine yanaşır, yüzünü döner, süre boyunca yürümez */
+  private station: { x: number; z: number; faceX: number; faceZ: number; time: number } | null = null;
+
+  useStation(x: number, z: number, faceX: number, faceZ: number, time: number): void {
+    this.station = { x, z, faceX, faceZ, time };
+  }
+
+  private updateStation(dt: number): void {
+    const s = this.station;
+    if (!s) return;
+    const pos = this.group.position;
+    pos.x = THREE.MathUtils.damp(pos.x, s.x, 10, dt);
+    pos.z = THREE.MathUtils.damp(pos.z, s.z, 10, dt);
+    this.faceTowards(s.faceX, s.faceZ);
+    s.time -= dt;
+    if (s.time <= 0 || this.downTime !== null) this.station = null;
+  }
+
+  /** Nişangâhtan çıkan ışın (kopya) */
+  aimRay(): THREE.Ray {
+    this.raycaster.setFromCamera(this.aimNdc, this.camera);
+    return this.raycaster.ray.clone();
   }
 
   takeLampSound(): void {
@@ -663,6 +699,7 @@ export class PlayerController {
     this.tryJump();
     const climbing = this.updateClimb(dt);
     if (!climbing) this.updateMovement(dt);
+    this.updateStation(dt);
     const moved = Math.hypot(
       this.group.position.x - x,
       this.group.position.z - z,
@@ -780,7 +817,7 @@ export class PlayerController {
     );
     const right = this.tmpRight.set(-forward.z, 0, forward.x);
     const move = this.tmpMove.set(0, 0, 0);
-    if (this.downTime === null) {
+    if (this.downTime === null && !this.station) {
       if (this.keys["KeyW"]) move.add(forward);
       if (this.keys["KeyS"]) move.sub(forward);
       if (this.keys["KeyD"]) move.add(right);
@@ -831,6 +868,7 @@ export class PlayerController {
 
   /** Zıplama tuşu: yalnızca niyet kaydedilir; asıl karar tryJump'ta verilir */
   private jump(): void {
+    if (this.station) return;
     this.intent.press();
   }
 
@@ -1072,6 +1110,10 @@ export class PlayerController {
     pos.y += this.velocityY * dt;
 
     let ground = pool ? -POOL_DEPTH : 0;
+    // Açık zemin boşluğu: gövdenin merkezi içindeyse taban aşağıdadır
+    for (const b of this.obstacles) {
+      if (b.pit && Math.abs(pos.x - b.x) < b.w / 2 && Math.abs(pos.z - b.z) < b.d / 2) ground = -b.pit;
+    }
     for (const b of this.obstacles) {
       if (!this.touches(b, CONFIG.player.radius * 0.7)) continue;
       if (b.y1 <= before + 0.05) ground = Math.max(ground, b.y1);

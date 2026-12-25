@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { CONFIG } from "../core/world";
 import { DOORS, type DoorType } from "../core/level";
 import { game } from "../core/GameState";
-import { NAMES, type ItemId } from "../player/items";
+import { NAMES, type ItemId } from "../player/inventory";
 import { type Box } from "../rooms/types";
 import { type Prompt, type Requirement } from "../ui/prompt";
 import type { Mechanic, MechanicContext } from "./types";

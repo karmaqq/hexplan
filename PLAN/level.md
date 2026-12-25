@@ -174,7 +174,8 @@ flowchart LR
 - **Kapılar:** 0 (açık) · 4 (açık) · 6 (açık) · 14 (panel (E)) · 15 (açık) · 16 (açık)
 - **İlk izlenim:** Boş bir geçit gibi. Kulaklıksız hiçbir şey yok.
 - **Mekanik:** Konumlu ses: yaklaştıkça güçlenir, bakışa göre sağa sola kayar. Kendi adımın sinyali bastırır. Toz titreşimi görsel karşılığıdır.
-- **Adımlar:** 1) Kulaklıkla gir. 2) Eğilerek yaklaş, durup dinle. 3) Kaynağın üstünde 2 sn kıpırdama. 4) Kaynak kaçar; üç noktayı bul. 5) Kapak açılır.
+- **Adımlar:** 1) Kulaklığı tak (Q), izi dinle, 2 sn kıpırdama. 2) Gizli şalteri kaldır. 3) Gizli vanayı sağa iki tur çevir. 4) Yerden çıkan panele oda 1'in UV şifresini gir. 5) Kapağı E ile aç; bölmeye in, sigortayı al.
+- **Mekân:** Loş kazan dairesi; borular, kazan, panolar, titreyen ledler.
 - **Kazanım:** Sigorta.
 - **Hata ve sıfırlama:** Darbe veya çıkış ilk noktaya döndürür.
 - **Tasarımcı notu:** İşitme engeli için toz titreşimi tek başına çözüme yetmeli.

@@ -5,7 +5,7 @@
 import type * as THREE from "three";
 import type { WorldState } from "../core/world";
 import type { PlayerController } from "../player/PlayerController";
-import type { ItemSystem } from "../player/items";
+import type { ItemSystem } from "../player/inventory";
 import type { Prompt } from "../ui/prompt";
 import type { Box } from "../rooms/types";
 

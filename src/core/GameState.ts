@@ -29,12 +29,16 @@ const fresh = () => ({
   counts: { wood: 0, nails: 0, rope: 0 },
   crafted: false,
   headsetTaken: false,
+  headsetOn: false,
   /** Takılı aletler yuva harcamaz */
   hasUv: false,
   lampOut: false,
   soundSolved: false,
   /** Oda 5: üç kaynak bulundu, zemin kapağı açık */
   listenSolved: false,
+  /** Oda 5: çalıştırılan düzenek sayısı ve açılan kapak */
+  listenStep: 0,
+  hatchOpen: false,
   digits: [0, 0, 0, 0],
   codeSolved: false,
   openLocks: [] as string[],

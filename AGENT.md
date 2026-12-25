@@ -8,7 +8,7 @@ Depo: https://github.com/karmaqq/hexplan
 **Bağlamı koru**
 - Başlangıçta yalnız bu dosyayı oku. Projeyi "tanımak için" dosya açma, hepsini asla tek seferde okuma.
 - Görevi aşağıdaki haritada bul, yalnız ilgili dosyaları aç. Gerektikçe genişlet.
-- Büyük dosyada (`PlayerController`, `character`, `items`, `RoomBuilder`, `mechanics`, `interface`, `level.md`) önce sembolü ara, sonra ilgili aralığı oku.
+- Büyük dosyada (`PlayerController`, `character`, `inventory`, `RoomBuilder`, `mechanics`, `interface`, `level.md`) önce sembolü ara, sonra ilgili aralığı oku.
 - Okuma: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, lock dosyaları kapsam dışıdır.
 
 **Asla tahmin etme**
@@ -42,7 +42,8 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room02Sound.ts`: yankı pisti (eğil, yürü, koş, zıpla, düş, bekle), dalga zemini, merkez kaide, kulaklık ödülü. Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room03Dust.ts`: toz fırtınası, sessizlikte beliren iz.
 - `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
-- `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: konumlu nabız (`RoomPlayerState.locate`, `yaw`), titreyen toz, üç kaynak noktası, zemin kapağı ve sigorta. Yerleşim dosya başındaki `LAYOUT`'ta.
+- `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: takılı kulaklıkla (`game.headsetOn`) duvar/zemin izleri, iz -> pano -> şalter (E) üç aşaması, oda havası (`RoomRuntime.mood`), delikli zemin (`RoomModule.floor`). Yerleşim dosya başındaki `LAYOUT`'ta.
+- `rooms/room05Decor.ts`: kazan dairesi dekoru, led ve lambalar. `rooms/room05Devices.ts`: şalter panosu, zemin kapağı ve sigorta bölmesi.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 
 **Mekanikler (genel, oda-bağımsız)**
@@ -53,10 +54,10 @@ Depo: https://github.com/karmaqq/hexplan
 **Oyuncu, arayüz, ses**
 - `player/PlayerController.ts`: girdi, hareket, çarpışma, merdiven, kamera, nişan, UV ışığı, gürültü seviyesi.
 - `player/movementRules.ts`: zıplama tamponu (saf).
-- `world/ladders.ts`: merdiven dünya öğesi (görsel + `Ladder` verisi). Odalar merdiveni `createLadder` ile kurar.
-- `player/ladder.ts`: merdiven tipi, bulma ve tırmanış yolu (saf). Tek tırmanma yolu budur.
-- `player/character.ts`: prosedürel karakter, animasyon, jestler, eldeki fener modeli.
-- `player/items.ts`: eşya modelleri, envanter, al ve at, sandık, tezgâhta birleştirme, slot çubuğu.
+- `world/ladders.ts`: merdivenin tamamı (tip, bulma, tırmanış yolu, görsel). Odalar `createLadder` ile kurar.
+- `player/character.ts`: prosedürel karakter, animasyon, jestler, kulaklık takma jesti.
+- `player/inventory.ts`: envanter (`ItemSystem`), al ve at, sandık, tezgâhta birleştirme, slot çubuğu (Q, 1-4, F).
+- `items/items.ts`: toplanabilir eşya modelleri; `items/kit.ts` ortak parçalar; `items/uvLamp.ts` UV fener; `items/headset.ts` kulaklık modeli ve tak/çıkar.
 - `ui/interface.ts`: HUD, ayar paneli (lil-gui), ışınlanma panosu dokusu.
 - `ui/prompt.ts`: "Ad (E)" etkileşim yazısı.
 - `audio/SoundBank.ts`: seslerin sentez tarifleri (ses dosyası yoktur). `audio/SoundSystem.ts`: çalma, karışım, yankı.
@@ -75,13 +76,13 @@ Depo: https://github.com/karmaqq/hexplan
 | Oda silme | `rooms/index.ts` kaydını kaldır (dosya kalabilir/istenirse silinebilir). |
 | Kapı, bağlantı | `core/level.ts`, `core/world.ts` (`EDGE_MODES`), `level.md` §9 ve §11 |
 | Kilit koşulu | `core/level.ts`, `mechanics/lockSystem.ts` (`RULES`) |
-| Eşya | `core/GameState.ts`, `player/items.ts`, `PlayerController.holdStyle` |
+| Eşya | `core/GameState.ts`, `items/*`, `player/inventory.ts`, `PlayerController.holdStyle` |
 | Hareket, kamera | `PlayerController.ts`, `movementRules.ts`, `CONFIG.player` |
-| Merdiven | `world/ladders.ts`, `player/ladder.ts`, odanın `ladders` dizisi, `character.ts` (`applyLadder`, `applyLadderTop`) |
+| Merdiven | `world/ladders.ts`, odanın `ladders` dizisi, `character.ts` (`applyLadder`, `applyLadderTop`) |
 | Animasyon, jest | `character.ts`, `SoundSystem.action` |
 | Ses | `SoundBank.ts`, `SoundSystem.ts`, `CONFIG.audio` |
 | HUD, ayar paneli | `ui/interface.ts`, `index.html`, `core/world.ts` |
-| Tuş | `PlayerController`, `items`, `mechanics`, `doors`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
+| Tuş | `PlayerController`, `inventory`, `mechanics`, `doors`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
 | Ölüm / yeniden doğma | `mechanics/deathSystem.ts` (genel servis), oda içinden `player.die()` çağrısı |
 
 ## 4. Sessizce bozulan bağlantılar
@@ -91,13 +92,14 @@ Depo: https://github.com/karmaqq/hexplan
 - Oda grubu oda merkezine konur (içi yerel koordinat), `obstacles` kutuları ise dünya koordinatındadır. `rot` taşıyan kutunun `x/z/w/d` değerleri kendi döndürülmüş eksenindedir (`boxMath.ts`).
 - Tırmanma yalnız odanın `ladders` dizisindeki merdivenlerden yapılır (önünde Boşluk, W çıkar, S iner; tepede merdiven ağzında S); kutu kenarına tırmanılmaz, asılınmaz. Kapalı merdivende `active: false` olur.
 - Odanın etkileşim yazısı `RoomRuntime.prompt()` ile verilir.
+- `Box.pit` > 0 zeminde boşluktur (zemin deliği `RoomModule.floor` ile). Düzenek başında `RoomPlayerState.station` + `act` birlikte kullanılır. `game.selected === -1` eller boş demektir.
 - Boşluk basılı tutulunca zıplama yinelenir. Eğikken Boşluk alçak ve sessiz zıplamadır (gürültü ve darbe üretmez).
 - Eğilme yalnız C iledir; tavan altında eğik kalınır.
 - `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`mechanics/deathSystem.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.
-- Sahne nesnesi adları sözleşmedir: `reward-headset` (room02, items), `teleport-board` (hub, PlayerController).
-- Oda 5'teki sigorta `SPAWNS`'tan gelir ama `items.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
+- Sahne nesnesi adları sözleşmedir: `reward-headset` (room02, inventory), `teleport-board` (hub, PlayerController).
+- Oda 5'teki sigorta `SPAWNS`'tan gelir ama `inventory.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.
