@@ -36,6 +36,8 @@ const fresh = () => ({
   soundSolved: false,
   /** Oda 5: üç kaynak bulundu, zemin kapağı açık */
   listenSolved: false,
+  /** Oda 6: zaman çapaları kuruldu */
+  driftSolved: false,
   /** Oda 5: çalıştırılan düzenek sayısı ve açılan kapak */
   listenStep: 0,
   hatchOpen: false,

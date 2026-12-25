@@ -28,6 +28,8 @@ export interface CharacterMotion {
   crouch?: number;
   /** 0 = ayakta, 1 = yere serilmiş */
   down?: number;
+  /** Süzülme yüksekliği (m) */
+  hover?: number;
   /** Hareketin gövdeye göre yönü: ileri (-1 geri) ve yan (+1 sol) */
   forward?: number;
   strafe?: number;
@@ -590,7 +592,7 @@ export class CharacterModel {
   }
 
   /* ─────────────────── Zıplama, Çömelme, Yığılma ─────────────────── */
-  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0 }: CharacterMotion): void {
+  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0 }: CharacterMotion): void {
     // Havaya geçiş ve yükselme/düşme pozu kademeli karışır
     this.airWeight = damp(this.airWeight, air === null ? 0 : 1, 14, dt);
     if (air !== null) {
@@ -646,6 +648,24 @@ export class CharacterModel {
     // Ayakların çevresinde öne devrilir
     this.root.rotation.x = (Math.PI / 2) * down;
     this.root.position.y = 0.22 * down;
+
+    // Süzülme: bacaklar sarkar, kollar dengede açılır, gövde hafifçe geriye yatar
+    const f = Math.min(1, hover / 0.6) * (1 - down);
+    const sway = Math.sin(this.time * 1.8);
+    this.legs.forEach((leg, i) => {
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, (i ? 0.28 : -0.22) + sway * 0.08, f);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, i ? 0.95 : 0.4, f);
+      leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, 0.45, f);
+    });
+    this.arms.forEach((arm, i) => {
+      const s = arm.shoulder.rotation;
+      s.x = lerp(s.x, -0.25, f);
+      s.z = lerp(s.z, (i ? -1 : 1) * (1.05 + sway * 0.12), f);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.4, f);
+    });
+    this.spine.rotation.x = lerp(this.spine.rotation.x, -0.14, f);
+    this.head.rotation.x = lerp(this.head.rotation.x, -0.2, f);
+    this.root.position.y += (hover + Math.sin(this.time * 2.3) * 0.09 * f) * (1 - down);
   }
 
   /** Merdiven: çapraz el ve ayak sırayla basamak değiştirir */

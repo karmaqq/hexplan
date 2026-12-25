@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 
-export const ZONE = { dust: 0, boiler: 1 } as const;
-const COUNT = 2;
+export const ZONE = { dust: 0, boiler: 1, drift: 2 } as const;
+const COUNT = 3;
 
 /* Diziler bütün malzemelerce referansla paylaşılır; değiştirmek yeterlidir */
 const area = new Float32Array(COUNT * 4); // x, z, iç yarıçap, ışık çarpanı

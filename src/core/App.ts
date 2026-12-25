@@ -133,6 +133,8 @@ export class App {
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
       die: () => death.die(),
+      levitate: (height) => this.player.levitate(height),
+      push: (x, z) => this.player.push(x, z),
       electrocute: (time) => shock.start(time),
       fire: (level) => this.sound.fire(level),
     };

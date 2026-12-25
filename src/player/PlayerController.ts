@@ -169,6 +169,18 @@ export class PlayerController {
   onDeath: (() => void) | null = null;
 
   /** Karakter hareketi ve sesi birlikte oynatılır */
+  private hover = 0;
+  private hoverTarget = 0;
+
+  push(x: number, z: number): void {
+    this.velocity.x += x;
+    this.velocity.z += z;
+  }
+
+  levitate(height: number): void {
+    this.hoverTarget = height;
+  }
+
   act(name: Gesture): void {
     this.model.play(name);
     this.sound?.action(name);
@@ -727,7 +739,10 @@ export class PlayerController {
     this.model.footfallOffset = CONFIG.audio.stepOffset;
     const airborne = !this.grounded && !climbing;
     this.updateBody(dt);
+    this.hover = THREE.MathUtils.damp(this.hover, this.hoverTarget, 2.5, dt);
+    this.hoverTarget = 0;
     this.model.update(dt, {
+      hover: this.hover,
       speed,
       turnRate: this.turnRate,
       air: airborne ? this.velocityY : null,
@@ -798,7 +813,7 @@ export class PlayerController {
       : Math.max(0, -this.velocityY);
 
     const foot = this.model.footfall;
-    if (foot !== null && this.downTime === null) {
+    if (foot !== null && this.downTime === null && this.hover < 0.2) {
       const gait = this.isCrouching()
         ? "crouch"
         : this.isSprinting()
@@ -814,7 +829,7 @@ export class PlayerController {
 
   private updateNoise(speed: number): void {
     let level: NoiseLevel = 0;
-    if (this.grounded && speed > 0.3) {
+    if (this.grounded && this.hover < 0.2 && speed > 0.3) {
       level = this.isCrouching()
         ? 1
         : speed > CONFIG.player.speed * 1.2
@@ -1307,6 +1322,7 @@ export class PlayerController {
     goal.y +=
       CONFIG.player.cameraHeight *
       (1 - 0.3 * this.crouchPose() - 0.7 * this.down);
+    goal.y += this.hover;
     this.followPivot(goal, dt);
 
     // 1. şahısta fare birebir; 3. şahısta çok hafif yumuşatılır

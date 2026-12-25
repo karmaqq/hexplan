@@ -29,6 +29,10 @@ export type RoomPlayerState = {
   /** Bakış yönü (radyan): ileri = (sin yaw, cos yaw), sağ = (-cos yaw, sin yaw) */
   yaw: number;
   die: () => void;
+  /** Süzülme yüksekliği (m); her karede yeniden istenir, yalnız görseldir */
+  levitate: (height: number) => void;
+  /** Anlık yatay savurma (birim/sn) */
+  push: (x: number, z: number) => void;
   /** Elektrik çarpması: süre (sn) boyunca kilitler, sonunda öldürür (mechanics/electricShock) */
   electrocute: (time: number) => void;
   /** Kazan ateşi çıtırtısı 0..1 */
