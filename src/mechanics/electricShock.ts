@@ -1,7 +1,3 @@
-/* Elektrik çarpması mekaniği: oyuncuyu kilitler, gövdeyi titretip akım çizer, süre bitince öldürür.
-   Işık ve çizgiler açılıştan beri sahnededir ve gizlenmez: ışık sayısı değişirse Three.js
-   bütün shader'ları yeniden derler ve oyun takılır. */
-
 import * as THREE from 'three';
 import { CONFIG } from '../core/world';
 import type { PlayerController } from '../player/PlayerController';

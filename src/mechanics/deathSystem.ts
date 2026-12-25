@@ -1,15 +1,8 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ÖLÜM MEKANİĞİ                                    */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Genel ölüm servisi. Odayı bilmez; sadece öldürme/yeniden doğma uygular.    */
-/*  Bir oda ölümü tetiklemek isterse RoomPlayerState.die() kullanır.           */
-
 import { game, visit } from '../core/GameState';
 import { reachable } from '../core/level';
 import type { Box } from '../rooms/types';
 import type { Mechanic, MechanicContext } from './types';
 
-/** Eşyaların bırakılmayacağı odalar */
 const EXCLUDED = [0, 9, 10, 13, 20, 24, 25, 26];
 
 export type DeathSystem = Mechanic & {

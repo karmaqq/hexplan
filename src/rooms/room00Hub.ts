@@ -44,7 +44,6 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const boardW = Math.min(BOARD_W, maxSpan);
   const boardH = boardW * (BOARD_H / BOARD_W);
 
-  // Sanal pano: arkalığı ve çarpışması yok, içinden geçilebilir
   const texture = createBoardTexture();
   const geo = new THREE.PlaneGeometry(boardW, boardH);
   const mat = new THREE.MeshBasicMaterial({
@@ -67,7 +66,6 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
 
   const theme = finalizeTheme(ctx, "floor");
   theme.update = (dt, _uv, player) => {
-    // Geliştirici aracı: Debug ayarı kapalıyken oyuncu panoyu görmez
     board.visible = CONFIG.debug.teleport;
     stand.update(dt, player);
   };
@@ -81,11 +79,9 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
 
 export const room00: RoomModule = { id: 0, build: buildHubRoom };
 
-/** Fener alındıktan sonra kaidenin inmeye başlaması (sn) */
 const SINK_DELAY = 0.85;
 const SINK_TIME = 1.4;
 
-/** Fener kaidesi: fener alınınca zemine iner ve iz bırakmadan kaybolur */
 function createLampStand(ctx: RoomBuildContext) {
   const { height } = LAMP_STAND;
   const { x, z } = lampStandOffset(ctx.radius);
@@ -144,7 +140,6 @@ function createLampStand(ctx: RoomBuildContext) {
 
   const taken = () => !game.pickups.some((p) => p.item === "uvLamp");
   const end = SINK_DELAY + SINK_TIME;
-  // Kayıtta fener zaten alınmışsa kaide kapalı başlar (animasyon ve ses yok)
   let time = taken() ? end : 0;
 
   const pose = (): void => {
@@ -152,7 +147,6 @@ function createLampStand(ctx: RoomBuildContext) {
     column.position.y = -(height + 0.05) * sink;
     root.visible = sink < 1;
     const top = height * (1 - sink);
-    // Neredeyse indiğinde engel tamamen kalkar
     solid.y0 = top > 0.08 ? 0 : -2;
     solid.y1 = top > 0.08 ? top : -1;
   };

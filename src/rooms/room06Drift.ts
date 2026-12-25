@@ -6,19 +6,12 @@ import { createAnchors } from './room06Anchors';
 import { createDoorLinks } from './room06Doors';
 import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA 6 — SAPMA HALKASI                            */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  İsteğe bağlı bulmaca. Üç kaide, ikişer kapının numarasını düzeltir.       */
-/*  Bozuk kapıdaki mor portal yanlış odaya atar. Her kaidede sapma daralır.   */
-/*  Dalga yerdeki oyuncuyu savurur ve çözülmemiş kaideleri başa sarar.        */
-
 const REACH = 1.6;
 const PUSH = 14;
 
 function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const fx = createDriftFx(room, radius, wallHeight);
-  if (game.driftSolved) game.driftNodes = [true, true, true]; // eski kayıt
+  if (game.driftSolved) game.driftNodes = [true, true, true];
   const anchors = createAnchors(room, game.driftNodes);
   const doors = createDoorLinks(room, fx.apothem, anchors.dials);
   fx.group.add(anchors.group, doors.group);
@@ -94,7 +87,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
         return Math.abs(x * Math.cos(a) + z * Math.sin(a));
       }));
       if (wave > reach) return;
-      struck = true; // cephe oyuncunun üstünden geçti
+      struck = true;
       const dist = Math.hypot(x, z);
       if (dist < FIELD || state.position.y > 0.35) return;
       state.push((-x / dist) * PUSH, (-z / dist) * PUSH);

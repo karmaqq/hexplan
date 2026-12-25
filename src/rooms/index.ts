@@ -1,9 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA KAYDI                                        */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Yeni oda: rooms/ altında dosya aç, RoomModule export et, buraya ekle.       */
-/*  Silinecek oda: sadece bu listeden çıkar; başka sisteme dokunma.            */
-
 import type { RoomModule } from './types';
 import { room00 } from './room00Hub';
 import { room01 } from './room01UvCode';

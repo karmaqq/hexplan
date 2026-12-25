@@ -3,16 +3,10 @@ import { ROOM_FOCUS, type RoomState } from '../core/world';
 import { ZONE, setZone } from '../world/zones';
 import type { RoomPlayerState } from './types';
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA 6 — GÖRSEL ETKİLER                           */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Kırılmış zaman-mekân: merkezde süzdüren enerji alanı, duvarlardan içeri    */
-/*  çöken dalga, takılan saat, asılı kalmış enkaz ve üç örnek levhası.         */
-
-export const FIELD = 3.4; // enerji alanı yarıçapı
-const LIFT = 1.25; // süzülme yüksekliği
-const PERIOD = 7; // dalga aralığı (sn)
-const TRAVEL = 2.8; // dalganın merkeze varışı (sn)
+export const FIELD = 3.4;
+const LIFT = 1.25;
+const PERIOD = 7;
+const TRAVEL = 2.8;
 const PURPLE = '#a36bff';
 
 export function createDriftFx(room: RoomState, radius: number, wallHeight: number) {
@@ -24,7 +18,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
   const trash: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => (trash.push(x), x);
 
-  /** Efektler nişan ışınını kesmez */
   const add = <T extends THREE.Object3D>(o: T) => {
     o.raycast = () => {};
     group.add(o);
@@ -35,7 +28,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
     blending: THREE.AdditiveBlending,
   }));
 
-  /* ─────────────── Enerji perdesi (alan ve dalga aynı gölgelendirici) ─────────────── */
   const veil = (height: number) => {
     const mat = keep(new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 }, power: { value: 0 } },
@@ -76,7 +68,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
   const front = hexLine(0.95, 1, 0.035, 0);
   const rim = hexLine((apothem - 0.45) * 1.1547, (apothem - 0.3) * 1.1547, 0.025, 0.15);
 
-  /* ─────────────── Kırıklar: zeminde merkezden, duvarlarda köşelerden ─────────────── */
   const segments: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
   const segment = (a: THREE.Vector3, b: THREE.Vector3, width: number) => {
@@ -111,7 +102,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
   segments.forEach((m, i) => cracks.setMatrixAt(i, m));
   trash.push(cracks);
 
-  /* ─────────────── Asılı kalmış enkaz: taş parçaları ve kopuk kapı kasaları ─────────────── */
   const stone = keep(new THREE.MeshStandardMaterial({ color: '#2b2438', roughness: 0.85, flatShading: true }));
   const edge = keep(new THREE.LineBasicMaterial({ color: PURPLE }));
   const rock = keep(new THREE.TetrahedronGeometry(0.42));
@@ -128,7 +118,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
     return { piece, a, r, y: 3 + Math.random() * (wallHeight - 3.8), seed: Math.random() * 10 };
   });
 
-  /* ─────────────── Bozuk saat: halkalar ve geriye takılan akrep/yelkovan ─────────────── */
   const clock = add(new THREE.Group());
   clock.position.y = wallHeight - 1.1;
   const gears = [1.1, 1.6, 2.1].map((r, i) => {
@@ -143,7 +132,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
     return hand;
   });
 
-  /* ─────────────── Girdap zerreleri (tamamı GPU'da) ─────────────── */
   const COUNT = 1600;
   const seeds = new Float32Array(COUNT * 3);
   for (let i = 0; i < COUNT * 3; i++) seeds[i] = Math.random();
@@ -171,9 +159,8 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
   }));
   add(new THREE.Points(moteGeo, moteMat)).frustumCulled = false;
 
-  /* ─────────────── Cep evren: altıgen yüzlü, süzülen mor küre ─────────────── */
   const orb = add(new THREE.Group());
-  orb.name = 'drift-pocket'; // ileride etkileşim bağlanacak
+  orb.name = 'drift-pocket';
   const hexGeo = keep(new THREE.CircleGeometry(0.1, 6));
   const shellDots = keep(new THREE.IcosahedronGeometry(1, 3)).attributes.position;
   const spots = new Map<string, THREE.Vector3>();
@@ -204,14 +191,12 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
 
   let time = 0;
   let surging = false;
-  // Kademeye göre sapma yarıçapı: tüm oda, kaide hizası, merkez hex, yok
   const RADII = [apothem, 6.2, FIELD, 0.05];
   let reach = -1;
 
   return {
     group,
     apothem,
-    /** Dalga yoldaysa o anki iç yarıçapı, değilse null. stage: çözülen kaide sayısı */
     update: (dt: number, player: RoomPlayerState, stage: number): number | null => {
       time += dt;
       const calm = stage === 3;
@@ -220,7 +205,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       const inside = player.roomId === room.id;
       const dist = Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z);
 
-      // Alanın kenarından içeri girdikçe yumuşakça yükselir
       if (inside && !calm) player.levitate(LIFT * THREE.MathUtils.smoothstep(reach - dist, 0, 1.2));
       field.mesh.scale.set(reach * 1.1547, 1, reach * 1.1547);
       field.mesh.visible = !calm;
@@ -235,7 +219,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       shells[1].rotation.set(-time * 0.4, -time * 0.22, time * 0.17);
       heart.scale.setScalar(1 + 0.15 * Math.sin(time * 2.4));
 
-      // Dalga: duvar dibi uyarır, sonra altıgen merkeze çöker
       const t = time % PERIOD;
       const start = PERIOD - TRAVEL;
       const p = calm ? 0 : Math.max(0, (t - start) / TRAVEL);
@@ -260,7 +243,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
         ring.mat.opacity = 0.35 + 0.35 * Math.sin(time * 3 - i * 1.4) + hit * 0.4;
       });
 
-      // Zaman takılır: parçalar kesik kesik ilerler, ara sıra geri sarar
       const stutter = calm ? time : Math.floor(time * 8) / 8 - (time % 5 > 4.4 ? (time % 5 - 4.4) * 3 : 0);
       for (const d of debris) {
         const local = d.seed > 5 ? stutter : time;

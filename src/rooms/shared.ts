@@ -1,7 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA ORTAK YARDIMCILARI                           */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-
 import * as THREE from 'three';
 import { ROOM_FOCUS, type RoomState } from '../core/world';
 import type { Box, RoomRuntime, RoomSurface } from './types';

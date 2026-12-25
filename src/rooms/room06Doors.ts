@@ -3,8 +3,6 @@ import { CONFIG, type RoomState } from '../core/world';
 import { reachable } from '../core/level';
 import { GREEN, PURPLE, panel, type createAnchors } from './room06Anchors';
 
-/* Oda içi 6 tabela, bozuk kapılardaki mor portallar ve kaideden kapıya uzanan damarlar */
-
 type Dial = ReturnType<typeof createAnchors>['dials'][number];
 
 export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[]) {
@@ -33,7 +31,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
 
   const links = dials.flatMap((dial) => dial.doors.map((edge) => {
     const angle = room.edgeAngles[edge];
-    const door = new THREE.Group(); // yerel +x kapıya bakar
+    const door = new THREE.Group();
     door.rotation.y = -angle;
     group.add(door);
 
@@ -59,7 +57,6 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   }));
   group.traverse((o) => { o.raycast = () => {}; });
 
-  // Yanlış hedefler: kilitsiz ulaşılan, komşu olmayan ve havuzsuz odalar
   const wrong = [...reachable(room.id, [])].filter(
     (id) => ![room.id, 0, 13, 23, ...room.neighbors].includes(id),
   );
@@ -77,7 +74,6 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         mat.opacity = dial.solved ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);
       });
     },
-    /** Oyuncu bozuk bir portaldan içeriden dışarı geçtiyse gideceği oda (x,z oda merkezine göre) */
     crossed: (x: number, z: number, inside: boolean): number | null => {
       let target: number | null = null;
       for (const link of links) {
@@ -87,7 +83,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         if (!link.dial.solved && side < width / 2 && link.before < edge && along >= edge) {
           target = wrong[Math.floor(Math.random() * wrong.length)] ?? null;
         }
-        link.before = inside ? along : Infinity; // dışarıdan giriş tetiklemez
+        link.before = inside ? along : Infinity;
       }
       return target;
     },

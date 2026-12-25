@@ -1,5 +1,3 @@
-/* Kulaklık: eşya modeli ve kafaya takıp çıkarma. */
-
 import * as THREE from 'three';
 import { createKit } from './kit';
 import { game } from '../core/GameState';
@@ -17,10 +15,8 @@ export function buildHeadset(): THREE.Group {
   return g;
 }
 
-/** Takma ya da çıkarma süresi (sn); character.ts 'don' / 'doff' jestiyle aynı */
 const WEAR_TIME = 0.75;
 
-/** Q ile tak / çıkar. game.headsetOn yalnız kulaklık kulaklara oturunca true olur. */
 export class HeadsetWear {
   private wanted = false;
   private t = 0;
@@ -30,7 +26,7 @@ export class HeadsetWear {
     private readonly camera: THREE.Camera,
     private readonly player: PlayerController,
   ) {
-    game.headsetOn = false; // oyun kulaklık çıkarılmış başlar
+    game.headsetOn = false;
   }
 
   toggle(): void {
@@ -47,7 +43,6 @@ export class HeadsetWear {
       game.headsetOn = on;
       this.player.headsetMuffle(on);
     }
-    // 1. şahısta kafa gizlidir: yalnız hareket sırasında gözün önünden geçer
     const shown = this.t > 0 && (!first || this.t < 1);
     if (!shown) {
       this.model.removeFromParent();

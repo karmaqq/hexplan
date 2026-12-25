@@ -1,17 +1,9 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                             SES BANKASI                                    */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Açılışta her sesin birkaç farklı örneği hesaplanıp belleğe alınır.        */
-/*  Oyun sırasında yalnızca hazır örnek çalınır: ucuz ve her adımda farklı.   */
-
 const TAU = Math.PI * 2;
 
-/** min..max arası rastgele */
 const rand = (min: number, max: number): number => min + Math.random() * (max - min);
 
 type Filter = 'lowpass' | 'highpass' | 'bandpass';
 
-/** Tek bir sesin üzerine katman katman yazıldığı tuval */
 class Layer {
   readonly data: Float32Array;
 
@@ -19,7 +11,6 @@ class Layer {
     this.data = new Float32Array(Math.ceil(rate * seconds));
   }
 
-  /** Süzülmüş gürültü: sürtünme, kumaş, hava. Zarf: yumuşak giriş, üstel sönüm */
   noise(at: number, attack: number, decay: number, type: Filter, freq: number, gain: number, q = 0.7): this {
     const w = (TAU * Math.min(freq, this.rate * 0.45)) / this.rate;
     const alpha = Math.sin(w) / (2 * q);
@@ -42,7 +33,6 @@ class Layer {
     return this;
   }
 
-  /** Sönen titreşim: cismin gövde sesi. drop > 0 ise perde hızla alçalır */
   mode(at: number, freq: number, decay: number, gain: number, drop = 0): this {
     const start = Math.floor(at * this.rate);
     let phase = 0;
@@ -55,13 +45,11 @@ class Layer {
     return this;
   }
 
-  /** Tepe değerini eşitler, sonunu tıkırtısız kapatır */
   finish(peak: number): Float32Array {
     let max = 0;
     for (const v of this.data) max = Math.max(max, Math.abs(v));
     const scale = max > 0 ? peak / max : 0;
     const fade = Math.min(this.data.length, Math.floor(this.rate * 0.012));
-    // 3 ms giriş yumuşatması: tampon ilk örnekte sıfırdan açılır, tık ve patlama olmaz
     const fadeIn = Math.max(1, Math.floor(this.rate * 0.003));
     for (let i = 0; i < this.data.length; i++) {
       this.data[i] *= scale * Math.min(1, i / fadeIn, (this.data.length - 1 - i) / fade);
@@ -70,7 +58,6 @@ class Layer {
   }
 }
 
-/** Başı sonuna karıştırılmış, ek yeri duyulmayan döngü */
 function loop(rate: number, seconds: number, cutoff: number): Float32Array {
   const length = Math.floor(rate * seconds);
   const overlap = Math.floor(rate * 0.5);
@@ -104,16 +91,13 @@ const recipe = (count: number, seconds: number, peak: number, build: (l: Layer) 
 });
 
 export const RECIPES = {
-  /* Adım = ağırlık katmanı + taban dokusu katmanı. İkisi ayrı ayarlanır */
   stepWeight: recipe(6, 0.16, 0.5, (l) => {
     l.mode(0, rand(68, 82), 0.028, 1, 0.5).noise(0, 0.004, 0.018, 'lowpass', rand(240, 340), 1.6);
   }),
   stepWeightWood: recipe(6, 0.2, 0.5, (l) => {
     l.mode(0, rand(150, 175), 0.035, 1, 0.3).mode(0, rand(290, 340), 0.022, 0.45).noise(0, 0.003, 0.012, 'lowpass', 900, 0.8);
   }),
-  // Önce topuk, hemen ardından daha hafif parmak ucu
   stepGrit: recipe(8, 0.16, 0.13, (l) => {
-    // Yumuşak taban dokusu: düşük bantta, hafif
     l.noise(0, 0.006, rand(0.012, 0.02), 'bandpass', rand(520, 780), 1)
       .noise(rand(0.04, 0.065), 0.01, rand(0.015, 0.024), 'bandpass', rand(700, 1000), 0.35);
   }),
@@ -126,7 +110,7 @@ export const RECIPES = {
       .noise(0.02, 0.07, 0.05, 'bandpass', rand(800, 1000), 0.9);
   }),
   land: recipe(4, 0.4, 0.8, (l) => {
-    const gap = rand(0.012, 0.03); // iki ayak aynı anda değmez
+    const gap = rand(0.012, 0.03);
     l.mode(0, rand(58, 68), 0.075, 1, 0.8)
       .noise(0, 0.003, 0.035, 'lowpass', 500, 2)
       .noise(0, 0.003, 0.012, 'bandpass', 1200, 0.8)
@@ -137,10 +121,8 @@ export const RECIPES = {
     l.mode(0, 52, 0.13, 1, 1.1)
       .noise(0, 0.002, 0.07, 'lowpass', 700, 2.4)
       .noise(0, 0.001, 0.015, 'highpass', 1800, 0.35);
-    // Kemer ve çanta tokaları sarsılır
     for (let i = 0; i < 6; i++) l.mode(rand(0.02, 0.16), rand(900, 2200), 0.012, rand(0.02, 0.07));
   }),
-  // Diz, kalça, omuz sırayla yere değer
   bodyFall: recipe(2, 0.65, 0.75, (l) => {
     [0, 0.1, 0.19].forEach((at, i) => {
       l.mode(at, rand(55, 75), 0.05, 1 - i * 0.2, 0.5).noise(at, 0.004, 0.03, 'lowpass', 500, 1.8 - i * 0.4);
@@ -165,7 +147,6 @@ export const RECIPES = {
     l.mode(0, rand(75, 90), 0.045, 1, 0.3).noise(0, 0.004, 0.025, 'lowpass', 600, 1.6).noise(0.01, 0.03, 0.04, 'bandpass', 900, 0.35);
   }),
   skid: recipe(3, 0.3, 0.2, (l) => {
-    // Kısa, düzensiz taneler gerçek sürtünme hissi verir
     for (let i = 0; i < 9; i++) {
       l.noise(i * 0.022, 0.014, 0.02, 'bandpass', 1100 - i * 60 + rand(-100, 100), (1 - i / 11) * rand(0.5, 0.8), 1.2);
     }
@@ -173,7 +154,6 @@ export const RECIPES = {
   roomShift: recipe(2, 0.9, 0.3, (l) => {
     l.noise(0, 0.3, 0.16, 'lowpass', rand(420, 520), 1);
   }),
-  /* Oda bulmacaları: adım onayı, çözüm, hata */
   chime: recipe(1, 0.9, 0.35, (l) => {
     l.mode(0, 523.25, 0.22, 1).mode(0, 1046.5, 0.1, 0.3).mode(0, 1569.75, 0.05, 0.12);
   }),
@@ -183,7 +163,6 @@ export const RECIPES = {
   fail: recipe(1, 0.5, 0.35, (l) => {
     l.mode(0, 110, 0.14, 1).mode(0, 117, 0.14, 0.8).noise(0, 0.004, 0.05, 'lowpass', 500, 0.5);
   }),
-  /* Kör Frekans: zeminden gelen alçak nabız ve kaynağın sıçrayıp kaçışı */
   beacon: recipe(1, 0.8, 0.55, (l) => {
     l.mode(0, 96, 0.2, 1, 0.15).mode(0, 192, 0.12, 0.3).mode(0, 288, 0.07, 0.1)
       .noise(0, 0.03, 0.2, 'lowpass', 260, 0.3);
@@ -194,8 +173,6 @@ export const RECIPES = {
       .noise(0.16, 0.06, 0.2, 'bandpass', 480, 0.6, 2.5)
       .mode(0.16, 110, 0.1, 0.5, 0.4);
   }),
-  /* UV fener düğmesi: basış ve yerine oturma, iki ayrı tık */
-  /* Kulaklık: kafa bandı gerilir, yastıklar kulağa oturur */
   headsetOn: recipe(1, 0.8, 0.5, (l) => {
     l.noise(0, 0.12, 0.1, 'bandpass', 900, 0.35, 1.2)
       .noise(0.5, 0.004, 0.03, 'lowpass', 500, 1).mode(0.5, 130, 0.08, 0.8, 0.3)
@@ -205,7 +182,6 @@ export const RECIPES = {
     l.mode(0, 1100, 0.05, 0.12).mode(0.07, 740, 0.07, 0.1)
       .noise(0.12, 0.004, 0.025, 'lowpass', 700, 0.9).noise(0.18, 0.1, 0.12, 'bandpass', 1400, 0.35, 1);
   }),
-  /* Şalter: ağır kol mandalı aşar, kontak çarpar */
   lever: recipe(2, 0.7, 0.6, (l) => {
     l.noise(0, 0.02, 0.06, 'bandpass', 1500, 0.4, 3).noise(0.2, 0.001, 0.02, 'bandpass', 900, 1, 1.5)
       .mode(0.2, 90, 0.16, 1, 0.5).mode(0.22, 610, 0.1, 0.2).mode(0.3, 55, 0.2, 0.4);
@@ -214,13 +190,11 @@ export const RECIPES = {
     l.noise(0, 0.001, 0.01, 'bandpass', 2200, 1, 2).noise(0.04, 0.15, 0.12, 'bandpass', 700, 0.5, 4)
       .mode(0.36, 240, 0.09, 0.4, 0.3);
   }),
-  /* Kapak: sürgüler çekilir, menteşeler gıcırdar, kanatlar oturur */
   hatch: recipe(1, 2.2, 0.65, (l) => {
     l.mode(0, 120, 0.1, 1, 0.6).mode(0.18, 105, 0.1, 1, 0.6)
       .noise(0.5, 0.3, 0.4, 'bandpass', 420, 0.5, 6).noise(1.55, 0.002, 0.08, 'lowpass', 400, 1)
       .mode(1.55, 62, 0.25, 1, 0.3);
   }),
-  /* Vana: mandal tıkırtıları, pas gıcırtısı, sonda buhar */
   valve: recipe(1, 3.1, 0.55, (l) => {
     for (let i = 0; i < 16; i++) l.noise(0.15 + i * 0.145, 0.001, 0.012, 'bandpass', 1900, 0.8, 4).mode(0.15 + i * 0.145, 190, 0.03, 0.25);
     for (const at of [0.2, 0.8, 1.45, 2.05]) l.noise(at, 0.15, 0.12, 'bandpass', rand(750, 1100), 0.7, 14);
@@ -235,7 +209,6 @@ export const RECIPES = {
   wrong: recipe(1, 0.7, 0.45, (l) => {
     for (const at of [0, 0.22]) l.mode(at, 150, 0.09, 0.8).mode(at, 157, 0.09, 0.8).mode(at, 455, 0.05, 0.2);
   }),
-  /* Gizli bölme: sac paneller ayrılır, düzenek öne sürülür */
   reveal: recipe(1, 1.6, 0.55, (l) => {
     l.noise(0, 0.001, 0.02, 'lowpass', 900, 1).mode(0, 140, 0.08, 0.8, 0.4)
       .noise(0.1, 0.25, 0.25, 'bandpass', 520, 0.6, 5).noise(0.7, 0.2, 0.2, 'highpass', 2600, 0.15)
@@ -253,7 +226,6 @@ export const RECIPES = {
     l.noise(0, 0.001, 0.005, 'bandpass', rand(1500, 1900), 1, 2).mode(0, 800, 0.008, 0.3)
       .noise(0.03, 0.001, 0.003, 'bandpass', 2600, 0.45, 2);
   }),
-  /* Fener kaideden alınır: mıknatıs yuvası bırakır, metal kısa çınlar */
   lampTake: recipe(2, 0.7, 0.45, (l) => {
     l.noise(0, 0.001, 0.008, 'bandpass', rand(2000, 2500), 1, 2)
       .mode(0.004, rand(170, 190), 0.04, 0.6, 0.4)
@@ -261,7 +233,6 @@ export const RECIPES = {
       .mode(0.05, rand(1870, 1980), 0.09, 0.08)
       .noise(0.08, 0.1, 0.08, 'bandpass', rand(900, 1200), 0.25, 1.2);
   }),
-  /* Kaide: kilit açılır, motor alçalarak iner, dibe oturur */
   standDown: recipe(1, 1.7, 0.55, (l) => {
     l.noise(0, 0.001, 0.008, 'bandpass', 2400, 1.2, 2)
       .mode(0.02, 140, 0.05, 0.7, 0.4)
@@ -275,24 +246,19 @@ export const RECIPES = {
   ui: recipe(1, 0.08, 0.25, (l) => {
     l.mode(0, 900, 0.008, 1).noise(0, 0.001, 0.004, 'bandpass', 2000, 0.4);
   }),
-  /* Tırmanma ve asılma: el, kumaş, nefes, ayağın tepeye basışı */
   ladder: recipe(3, 0.3, 0.3, (l) => {
-    // Basamaklara yumuşak, tok vuruşlar
     [0].forEach((at, i) => l.mode(at, rand(190, 210) + i * 35, 0.05, 0.6, 0.2).mode(at, 90, 0.05, 0.5, 0.2));
   }),
   ladderEnd: recipe(3, 0.35, 0.6, (l) => {
-    // Ayaklar üst yüzeye iner: kısa gövde tınısı ve kumaş
     l.mode(0, rand(95, 115), 0.04, 0.9, 0.3)
       .noise(0, 0.003, 0.03, 'lowpass', 700, 1.2)
       .noise(0.02, 0.02, 0.05, 'bandpass', rand(600, 800), 0.4);
   }),
   push: recipe(3, 0.5, 0.45, (l) => {
-    // Kapıya yaslanma: düşük sürtünme ve gövdenin gıcırtısı
     l.noise(0, 0.12, 0.25, 'bandpass', rand(260, 340), 0.9, 1.4)
       .noise(0.05, 0.1, 0.2, 'bandpass', rand(1400, 1800), 0.12, 2)
       .mode(0.2, rand(70, 85), 0.05, 0.22);
   }),
-  /* Kapı mekaniği: kilit tıkları, servo kayması, ağır oturma */
   doorOpen: recipe(2, 1.0, 0.5, (l) => {
     l.noise(0, 0.001, 0.004, 'bandpass', rand(2200, 2800), 1, 2)
       .mode(0, 1600, 0.006, 0.2)
@@ -313,7 +279,6 @@ export const RECIPES = {
 export type SoundName = keyof typeof RECIPES;
 
 export const LOOPS = {
-  /* Sapma (oda 6). Tam sayı frekanslar 8 sn'lik döngüde ek yeri vermez; kademe arttıkça sakinleşir */
   anomaly: (rate: number, stage: number) => {
     const [low, wobble, shimmer, hiss] = [[41, 7, 0.22, 0.9], [55, 3, 0.14, 0.5], [65, 1, 0.09, 0.25], [98, 0.25, 0.05, 0]][stage];
     const data = loop(rate, 8, 300).map((v) => v * hiss);
@@ -329,7 +294,6 @@ export const LOOPS = {
     }
     return data;
   },
-  /* UV balast uğultusu. Frekanslar tam sayı: 2 sn'lik döngü ek yeri vermez */
   uvHum: (rate: number) => {
     const data = new Float32Array(rate * 2);
     for (let i = 0; i < data.length; i++) {
@@ -340,7 +304,6 @@ export const LOOPS = {
     return data;
   },
   wind: (rate: number) => loop(rate, 4, 900),
-  /* Kazan ateşi: yumuşak uğultu üstünde seyrek, sönen çıtırtılar */
   fire: (rate: number) => {
     const data = loop(rate, 8, 220).map((v) => v * 0.45);
     for (let n = 0; n < 90; n++) {

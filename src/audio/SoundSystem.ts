@@ -1,13 +1,6 @@
 import { CONFIG } from '../core/world';
 import { RECIPES, LOOPS, type SoundName } from './SoundBank';
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                             SES SİSTEMİ                                    */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Çalma ve karışım. Seslerin tarifi SoundBank.ts içindedir.                 */
-/*  Kanallar: efekt (yankılı), ortam, arayüz -> ana ses -> güvenlik limiti    */
-
-
 export type Surface = "floor" | "platform";
 
 export interface RoomAcoustics {
@@ -23,11 +16,8 @@ export interface RoomAcoustics {
 }
 
 export interface AudioMotion {
-  /** Yatay hız (birim/sn) */
   speed: number;
-  /** Düşüş hızı (birim/sn), yerdeyken 0 */
   fallSpeed: number;
-  /** UV fener açık mı */
   uv: boolean;
 }
 
@@ -35,15 +25,11 @@ interface PlayOptions {
   gain: number;
   rate?: number;
   pan?: number;
-  /** Arayüz sesleri yankısız ve perdesi sabit çalar */
   ui?: boolean;
-  /** Kulaklık boğukluğundan etkilenmez */
   clean?: boolean;
-  /** Perde rastgeleliği uygulanmaz (notalı sesler) */
   steady?: boolean;
 }
 
-/** Rol başına yankı miktarı, oda uğultusunun parlaklığı ve şiddeti */
 const ROOMS: Record<
   RoomAcoustics["role"],
   { echo: number; tone: number; level: number }
@@ -57,7 +43,6 @@ const ROOMS: Record<
   empty: { echo: 0.5, tone: 180, level: 0.45 },
 };
 
-/** hex.md'deki özel odalar: 16 yankı odası, 19 açık tavan */
 const ROOM_ECHO: Record<number, number> = { 16: 0.85, 19: 0.02 };
 
 const clamp = (v: number, min = 0, max = 1): number =>
@@ -70,10 +55,8 @@ export class SoundSystem {
   private sfx!: GainNode;
   private ui!: GainNode;
   private reverb!: ConvolverNode;
-  /** Kulaklık boğukluğu: ana sesin geçtiği süzgeçler */
   private muffle!: BiquadFilterNode;
   private bass!: BiquadFilterNode;
-  /** Kulaklığın kendi sinyali: boğulmadan çalar */
   private clean!: GainNode;
   private reverbSend!: GainNode;
   private reverbLength = 0;
@@ -86,11 +69,9 @@ export class SoundSystem {
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
   private paused = false;
-  /** Tüm gürültü efektlerinin ortak tamponu (2 sn beyaz gürültü) */
   private noiseBuffer: AudioBuffer | null = null;
 
   constructor() {
-    // Tarayıcılar sesi ancak kullanıcı etkileşiminden sonra açar
     const unlock = (): void => this.unlock();
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("keydown", unlock, true);
@@ -106,18 +87,12 @@ export class SoundSystem {
     });
   }
 
-  /* ─────────────────── Kurulum ─────────────────── */
   unlock(): void {
     if (!this.ctx) this.createGraph();
     if (this.ctx && this.ctx.state === "suspended" && !this.paused)
       void this.ctx.resume();
   }
 
-  /**
-   * Oyun duraklatılınca bağlam askıya alınır: döngü sesleri (rüzgâr, oda tonu, uğultu)
-   * ve yarım kalan efektler susar, devam edince kaldığı yerden sürer.
-   * Duraklatılmışken unlock() ve sekme dönüşü bağlamı yeniden açmaz.
-   */
   setPaused(on: boolean): void {
     this.paused = on;
     if (!this.ctx) return;
@@ -158,7 +133,6 @@ export class SoundSystem {
     this.master.disconnect();
     this.master.connect(this.muffle);
     this.clean = gain(this.master.gain.value, limiter);
-    // Yumuşatma: efekt kanalı 6 kHz üstünü süzer; tiz hışırtı ve çatlama azalır
     const tame = ctx.createBiquadFilter();
     tame.type = "lowpass";
     tame.frequency.value = 6000;
@@ -173,7 +147,6 @@ export class SoundSystem {
     this.sfx.connect(this.reverbSend);
     this.buildImpulse();
 
-    // Gürültü efektleri bu tek tampondan dilimlenir; her vuruşta yeni dizi üretilmez
     const shared = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const noiseData = shared.getChannelData(0);
     for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
@@ -217,7 +190,6 @@ export class SoundSystem {
     this.rift.forEach((r) => (r.filter.frequency.value = 5000));
   }
 
-  /** Tizleri baslardan önce sönen yankı: cızırtılı kuyruk bırakmaz */
   private buildImpulse(): void {
     const ctx = this.ctx!;
     this.reverbLength = CONFIG.audio.reverbLength;
@@ -236,7 +208,6 @@ export class SoundSystem {
     this.reverb.buffer = impulse;
   }
 
-  /* ─────────────────── Her Karede ─────────────────── */
   update(motion: AudioMotion, room: RoomAcoustics): void {
     const changed = this.room !== null && this.room.id !== room.id;
     this.room = room;
@@ -292,8 +263,6 @@ export class SoundSystem {
     if (changed) this.roomEnter();
   }
 
-  /* ─────────────────── Hareket Sesleri ─────────────────── */
-  /** foot: 0 sol, 1 sağ */
   footstep(
     foot: 0 | 1,
     gait: "walk" | "run" | "crouch",
@@ -312,7 +281,6 @@ export class SoundSystem {
       rate,
     });
     this.play("stepGrit", { gain: v * a.stepTexture, pan, rate });
-    // Koşarken kıyafet de duyulur
     if (gait === "run") this.play("cloth", { gain: 0.25 * a.clothVolume });
   }
 
@@ -320,13 +288,11 @@ export class SoundSystem {
     this.play("jump", { gain: CONFIG.audio.jumpVolume });
   }
 
-  /** impact: yere çarpma hızı (birim/sn); hard: yığılmaya yol açtı mı */
   land(impact: number, surface: Surface, hard: boolean): void {
     const a = CONFIG.audio;
     if (impact < a.landMinSpeed) return;
     const force = clamp((impact - a.landMinSpeed) / 8);
     const gain = a.landVolume * (0.3 + 0.7 * force);
-    // Sert iniş daha pes, yüksek yüzey daha tiz
     const rate = (1.1 - 0.2 * force) * (surface === "platform" ? 1.3 : 1);
     this.play(hard ? "landHard" : "land", { gain, rate });
   }
@@ -353,7 +319,6 @@ export class SoundSystem {
     this.play("head", { gain: CONFIG.audio.bumpVolume });
   }
 
-  /** speed: duvarda kaybedilen hız */
   wallBump(speed: number): void {
     this.play("wall", {
       gain: CONFIG.audio.bumpVolume * clamp(speed / 6, 0.35, 1),
@@ -367,8 +332,6 @@ export class SoundSystem {
     });
   }
 
-  /* ─────────────────── Oda ve Arayüz ─────────────────── */
-  /** Kapıdan geçerken hafif hava hareketi; sapma odasında ağırlaşır */
   roomEnter(): void {
     this.play("roomShift", {
       gain: CONFIG.audio.roomShiftVolume,
@@ -376,7 +339,6 @@ export class SoundSystem {
     });
   }
 
-  /** Oda bulmacalarının geri bildirimi (odadan gelir, yankılıdır) */
   cue(name: "step" | "fail" | "solve", rate = 1): void {
     this.play(name === "step" ? "chime" : name, {
       gain: 0.7,
@@ -385,13 +347,11 @@ export class SoundSystem {
     });
   }
 
-  /** Kazan ateşi döngüsü; level 0..1 (uzaklığa göre) */
   fire(level: number): void {
     if (!this.ready()) return;
     this.blaze.gain.gain.setTargetAtTime(CONFIG.audio.ambienceVolume * 0.6 * level, this.ctx!.currentTime, 0.4);
   }
 
-  /** Oda 6 sapma uğultusu: yalnız o kademenin döngüsü duyulur */
   anomaly(stage: number, level: number): void {
     if (!this.ready()) return;
     const now = this.ctx!.currentTime;
@@ -400,22 +360,18 @@ export class SoundSystem {
     );
   }
 
-  /** Kör Frekans (oda 5) nabzı. gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
   beacon(gain: number, pan: number, rate = 1): void {
     this.play("beacon", { gain, pan, rate, steady: true, clean: true });
   }
 
-  /** Kaynak yeni noktaya sıçrar */
   beaconFlee(pan: number, gain = 0.8): void {
     this.play("beaconFlee", { gain, pan, steady: true, clean: true });
   }
 
-  /** Kulaklığı takma / çıkarma sesi */
   headset(on: boolean): void {
     this.play(on ? "headsetOn" : "headsetOff", { gain: 0.8, steady: true, clean: true });
   }
 
-  /** Normal ses ile kulaklığın boğuk, baslı sesi arasında yumuşak geçiş */
   setMuffled(on: boolean): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -423,7 +379,6 @@ export class SoundSystem {
     this.bass.gain.setTargetAtTime(on ? 8 : 0, now, 0.14);
   }
 
-  /** Oda düzeneği sesleri (şalter, pano, kapak, kıvılcım) */
   device(name: "lever" | "panel" | "hatch" | "spark" | "valve" | "key" | "correct" | "wrong" | "reveal", gain: number, pan = 0): void {
     this.play(name, { gain, pan });
   }
@@ -439,8 +394,6 @@ export class SoundSystem {
     this.play("ui", { gain: 1, rate: first ? 1.15 : 0.9, ui: true });
   }
 
-  /* ─────────────────── Etkileşim Sesleri (kodla üretilir) ─────────────────── */
-  /** Kısa, tek seferlik efektler. Sinüs ve süzgeçli gürültüden oluşur. */
   action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take" | "don" | "doff" | "lever" | "valve" | "pull"): void {
     if (!CONFIG.audio.enabled || !this.ready() || !this.noiseBuffer) return;
     if (name === "push") {
@@ -475,7 +428,6 @@ export class SoundSystem {
       filter.frequency.exponentialRampToValueAtTime(b, now + time);
       source.connect(filter);
       route(filter, gain, now, time);
-      // Tamponun rastgele bir yerinden başlar: her vuruş farklı kulağa gelir
       source.start(now, Math.random() * (shared.duration - time), time);
     };
     switch (name) {
@@ -490,18 +442,14 @@ export class SoundSystem {
     }
   }
 
-  /* ─────────────────── Tırmanma, Asılma, Mekanik ─────────────────── */
-  /** Zıplamadan tırmanmanın başı: eller kenara basar */
   ladder(): void {
     this.play("ladder", { gain: 0.6 });
   }
 
-  /** Tepeye çıkış: ayakların üst yüzeye inişi */
   ladderEnd(): void {
     this.play("ladderEnd", { gain: CONFIG.audio.landVolume * 0.6 });
   }
 
-  /** Kapı kayması ve oturması */
   mechanical(name: "doorOpen" | "doorClose" | "standDown"): void {
     const gain = name === "standDown" ? CONFIG.audio.standVolume : CONFIG.audio.bumpVolume * 0.9;
     this.play(name, { gain, steady: true });
@@ -511,7 +459,6 @@ export class SoundSystem {
     this.play("lampTake", { gain: CONFIG.audio.takeVolume, steady: true });
   }
 
-  /* ─────────────────── Çalma ─────────────────── */
   private ready(): boolean {
     return this.ctx !== null && this.ctx.state === "running";
   }
@@ -523,7 +470,6 @@ export class SoundSystem {
     if (!CONFIG.audio.enabled || !this.ready() || gain <= 0.001) return;
     const ctx = this.ctx!;
     const variants = this.bank.get(name)!;
-    // Aynı örnek art arda çalınmaz
     let index = Math.floor(Math.random() * variants.length);
     if (variants.length > 1 && index === this.last.get(name))
       index = (index + 1) % variants.length;

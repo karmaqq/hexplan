@@ -1,24 +1,16 @@
-/* Etkileşim uyarısı: menzile girilen nesnenin üstünde "Ad (E)" ve varsa gerekenler.
-   Her sistem prompt() ile adayını verir; en yakını çizilir. */
-
 import * as THREE from 'three';
 
 export type Requirement = {
   label: string;
-  /** Sayı verilirse "Sigorta 0/1" gibi yazılır */
   have?: number;
   need?: number;
-  /** Karşılandı mı: yeşil / kırmızı */
   met: boolean;
 };
 
 export type Prompt = {
   title: string;
-  /** Yazının asılacağı dünya noktası */
   at: THREE.Vector3;
-  /** E şu an işe yarar mı: değilse tuş solgun görünür */
   ready: boolean;
-  /** E tuşu yeşil çizilir */
   go?: boolean;
   needs?: Requirement[];
 };
@@ -50,7 +42,6 @@ export class PromptView {
     }
     const x = (this.point.x + 1) * 50;
     const y = (1 - this.point.y) * 50;
-    // Dünya noktasına sabitlenir; ekran dışına taşınca gizlenir (kenara yapışmaz)
     const onScreen = best !== null && this.point.z > -1 && this.point.z < 1 && x >= 2 && x <= 98 && y >= 2 && y <= 98;
     this.root.style.display = onScreen ? 'block' : 'none';
     if (!onScreen || !best) return;

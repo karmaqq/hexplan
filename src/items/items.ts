@@ -1,5 +1,3 @@
-/* Eşya modelleri. Toplanabilir eşyalar burada; UV fener ve kulaklık kendi dosyalarında. */
-
 import * as THREE from 'three';
 import { createKit } from './kit';
 import { buildUvLamp } from './uvLamp';
@@ -8,7 +6,6 @@ import type { ItemId } from '../core/GameState';
 
 const cache = new Map<ItemId, THREE.Group>();
 
-/** Her çağrı kopya döndürür; geometri ve malzemeler paylaşılır. +Z ileri. */
 export function createItemModel(id: ItemId): THREE.Group {
   let base = cache.get(id);
   if (!base) cache.set(id, (base = build(id)));

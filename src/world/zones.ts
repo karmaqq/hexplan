@@ -1,15 +1,10 @@
-/* Odaya özel hava: karartma ve sis yalnız o odanın altıgeni içinde etkilidir, oyuncunun
-   nerede durduğuna bakmaz. Three.js'in sis shader parçası genişletilir; bu yüzden ilk malzeme
-   derlenmeden önce içe aktarılmalıdır. fog: false malzemeler etkilenmez. */
-
 import * as THREE from 'three';
 
 export const ZONE = { dust: 0, boiler: 1, drift: 2 } as const;
 const COUNT = 3;
 
-/* Diziler bütün malzemelerce referansla paylaşılır; değiştirmek yeterlidir */
-const area = new Float32Array(COUNT * 4); // x, z, iç yarıçap, ışık çarpanı
-const haze = new Float32Array(COUNT * 4); // sis rengi (sRGB), yoğunluk
+const area = new Float32Array(COUNT * 4);
+const haze = new Float32Array(COUNT * 4);
 
 export function setZone(
   slot: number, x: number, z: number, apothem: number, light: number, color: string, density: number,
@@ -42,7 +37,6 @@ chunk.fog_pars_fragment += `
   uniform vec4 zoneArea[${COUNT}];
   uniform vec4 zoneHaze[${COUNT}];
 #endif`;
-/* Sis miktarı, göz ile nokta arasındaki çizginin odanın içinde kalan uzunluğundan bulunur */
 chunk.fog_fragment += `
 #ifdef USE_FOG
   for (int i = 0; i < ${COUNT}; i++) {

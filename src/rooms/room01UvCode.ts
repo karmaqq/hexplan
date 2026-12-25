@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../core/world';
 import type { Box, RoomModule, RoomRuntime } from './types';
 
-/** UV ile okunan şifre; oda 5 kontrol paneli de bunu ister */
 export const UV_CODE = '4180';
 
 function createInfoCanvasTexture(hintText: string): THREE.CanvasTexture {
@@ -260,7 +259,6 @@ function buildRoom01Uv(
   secretPlane.renderOrder = 2;
   group.add(secretPlane);
 
-  // Zemin halkası sabittir; UV yalnız pano üstündeki ışığı yakar
   const floorRingMat = trackMat(ledMat.clone());
   floorRingMat.emissiveIntensity = 0.22;
   const floorRingGeo = trackGeo(new THREE.RingGeometry(1.15, 1.32, 6));
@@ -286,7 +284,6 @@ function buildRoom01Uv(
     update: (dt, uv) => {
       elapsed += dt;
       uvMaterial.uniforms.uTime.value = elapsed;
-      // Yazı yalnız ışık üstündeyken okunur
       const level = uvMaterial.uniforms.uUvActive;
       level.value = THREE.MathUtils.damp(level.value, uv.active ? 1 : 0, 12, dt);
       uvMaterial.uniforms.uEdge.value = Math.cos(CONFIG.player.uvAngle);

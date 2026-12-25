@@ -14,32 +14,18 @@ import {
   panelOffset,
 } from "../rooms/doorMath";
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                         KAPI SİSTEMİ (oda kenarları)                        */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Her açık kenar için: lento (her açıklıkta) + türüne göre panel ya da lazer.  */
-/*  Kapılar kenar grubunun yerel koordinatlarında kurulur: x = teğet,           */
-/*  z = normal. Çarpışma kutuları dünya koordinatında tutulur (rot ile).        */
-/*  E: panel kapıyı açar. Lazer: açıkken dokunan oyuncu ölür (merkeze döner).   */
-
 const FRAME_W = 0.12;
 const PANEL_THICKNESS = 0.16;
 const LASER_THICKNESS = 0.06;
 const BODY_CONTACT = 0.05;
 
 export type Opening = {
-  /** Açıklığın dünya merkezi (duvarın orta noktası) */
   cx: number;
   cz: number;
-  /** Y ekseni dönüşü: yerel x = teğet, yerel z = normal */
   rot: number;
-  /** Açıklık genişliği (çerçeve dahil) */
   width: number;
-  /** Açıklığın üst kenarı (lentonun alt kenarı) */
   top: number;
-  /** Kapı parçalarının bağlı olduğu kenar grubu */
   parent: THREE.Object3D;
-  /** Lazerin kendi zaman kayması */
   phase: number;
 };
 
@@ -92,7 +78,6 @@ export class DoorSystem {
     return best;
   }
 
-  /** Kapalı kayar kapının yazısı; açılırken gösterilmez */
   prompt(): Prompt | null {
     const panel = this.nearestPanel();
     if (!panel || panel.target === 1) return null;
@@ -107,7 +92,6 @@ export class DoorSystem {
     window.addEventListener("keydown", this.onKey);
   }
 
-  /** Panel kapı: çarpışma kutusunu döndürür; RoomBuilder listeye ekler. */
   addPanel(o: Opening): Box {
     const inner = o.width - FRAME_W * 2;
     const slide = o.width;
@@ -139,7 +123,6 @@ export class DoorSystem {
     return box;
   }
 
-  /** Lazer geçidi: üç ışın, zamanlı açılıp kapanır. Açıklıkta duran ışınla temas öldürür. */
   addLaser(o: Opening): void {
     const inner = o.width - FRAME_W * 2;
     const mat = new THREE.MeshStandardMaterial({
@@ -156,7 +139,6 @@ export class DoorSystem {
       beam.position.set(0, h, 0);
       o.parent.add(beam);
     }
-    // Çerçevede iki yayıcı sütun
     const postGeo = new THREE.BoxGeometry(0.08, o.top, 0.1);
     const postMat = new THREE.MeshStandardMaterial({
       color: "#2a2f38",
@@ -210,7 +192,6 @@ export class DoorSystem {
         cos: Math.cos(panel.o.rot),
         sin: Math.sin(panel.o.rot),
       };
-      // Yerel teğet yönü dünyada (cos, −sin)
       panel.box.x = panel.o.cx + cos * off;
       panel.box.z = panel.o.cz - sin * off;
       panel.mesh.position.x = off;
@@ -223,7 +204,6 @@ export class DoorSystem {
       laser.mat.emissiveIntensity = on ? 3 : flicker ? 1.2 : 0.15;
       if (!on) continue;
       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
-      // Gövdenin yüksekliği ile en az bir ışın kesişiyor mu
       const top = p.y + CONFIG.player.height;
       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
       if (hit) {

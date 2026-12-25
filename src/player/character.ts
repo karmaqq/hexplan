@@ -1,15 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-/* ═════════ CharacterModel ═════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                             KARAKTER MODELİ                                */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Tamamen prosedürel, dış dosya gerektirmez.                                */
-/*  Ayaklar y = 0'da, karakterin yüzü +Z yönüne bakar, boyu ~1.85 birim.     */
-
-
 export interface CharacterPalette {
   body: THREE.ColorRepresentation;
   accent: THREE.ColorRepresentation;
@@ -17,30 +8,18 @@ export interface CharacterPalette {
 }
 
 export interface CharacterMotion {
-  /** Gerçek yatay hız (birim/sn), çarpışma sonrası ölçülen */
   speed: number;
-  /** Dönüş hızı (rad/sn), + = sola */
   turnRate: number;
   sprinting: boolean;
-  /** Havadaysa dikey hız, yerdeyse null */
   air?: number | null;
-  /** 0 = dik, 1 = tam çömelmiş */
   crouch?: number;
-  /** 0 = ayakta, 1 = yere serilmiş */
   down?: number;
-  /** Süzülme yüksekliği (m) */
   hover?: number;
-  /** Hareketin gövdeye göre yönü: ileri (-1 geri) ve yan (+1 sol) */
   forward?: number;
   strafe?: number;
-  /** Eldeki eşyanın tutuş biçimi */
   hold?: 'lamp' | 'carry' | 'small' | null;
-  /** Tırmanma ilerlemesi (0..1); tırmanmıyorsa null */
-  /** Havada öne çekilen ayak */
   leadFoot?: 0 | 1;
-  /** Merdivenin tepesinden üst yüzeye çıkış 0..1 */
   ladderTop?: number | null;
-  /** Merdiven ilerlemesi 0..1 */
   ladder?: number | null;
 }
 
@@ -75,7 +54,6 @@ export class CharacterModel {
   private aimYaw = 0;
   private aimPitch = 0;
 
-  /** update() sonrasında çağrılır: kafayı bakış yönüne çevirir */
   aimHead(yaw: number, pitch: number, dt: number): void {
     this.aimYaw = THREE.MathUtils.damp(this.aimYaw, yaw, 14, dt);
     this.aimPitch = THREE.MathUtils.damp(this.aimPitch, pitch, 14, dt);
@@ -83,10 +61,6 @@ export class CharacterModel {
     this.head.rotation.x -= this.aimPitch;
   }
 
-  /**
-   * update() ve aimHead() sonrasında çağrılır. Fener duruşu: dirsek kapalı (V),
-   * el yüzün sağ önünde. weight 0 = normal kol, 1 = tam duruş.
-   */
   aimArm(_target: THREE.Vector3, pitch: number, weight: number): void {
     if (weight < 0.001) return;
     const { shoulder, elbow } = this.arms[1];
@@ -94,7 +68,6 @@ export class CharacterModel {
     this.tPose.setFromEuler(this.tEuler.set(-0.7 - up * 0.6, 0, -0.22));
     shoulder.quaternion.slerp(this.tPose, weight);
     shoulder.updateWorldMatrix(true, false);
-    // Ön kol yukarı, hafif ileri ve yüze doğru
     const dir = this.tDir.set(0.08, 0.95, 0.28 - up * 0.25).normalize();
     dir.applyQuaternion(this.root.getWorldQuaternion(this.tRoot));
     dir.applyQuaternion(shoulder.getWorldQuaternion(this.tShoulder).invert());
@@ -111,7 +84,6 @@ export class CharacterModel {
     this.gestureTime = 0;
   }
 
-  /** Taşıma duruşu ve tek seferlik hareketler */
   private applyActions(dt: number, motion: CharacterMotion): void {
     const [left, right] = this.arms;
     if (motion.hold === 'carry') {
@@ -124,7 +96,6 @@ export class CharacterModel {
       right.elbow.rotation.set(-1.25, 0, 0);
     }
 
-    // Uzun süre boş durunca gerinir
     this.idle = motion.speed < 0.1 && !motion.hold && !this.gesture ? this.idle + dt : 0;
     if (this.idle > 9) {
       this.idle = 0;
@@ -139,7 +110,6 @@ export class CharacterModel {
       this.gesture = null;
       return;
     }
-    // 'take': uzan, bir an tut, geri çek; diğerleri tek yumuşak dalga
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
       : this.gesture === 'lever' || this.gesture === 'valve'
@@ -156,7 +126,6 @@ export class CharacterModel {
         this.spine.rotation.x += 0.45 * w;
         break;
       case 'take':
-        // Yalnız sağ el kaideye uzanır, gövde ve baş hafifçe eşlik eder
         set(right.shoulder, -1.05, -0.1);
         set(right.elbow, -0.35);
         this.spine.rotation.x += 0.2 * w;
@@ -178,7 +147,6 @@ export class CharacterModel {
         break;
       }
       case 'lever': {
-        // Eller alttan kolu kavrar ve yukarı kaldırır
         const up = THREE.MathUtils.smoothstep(t, 0.3, 0.7);
         for (const [arm, s] of [[left, 1], [right, -1]] as const) {
           set(arm.shoulder, lerp(-0.8, -2.2, up), s * 0.05);
@@ -188,7 +156,6 @@ export class CharacterModel {
         break;
       }
       case 'valve': {
-        // İki el çarkla birlikte iki tur döner
         const a = THREE.MathUtils.smoothstep(t, 0.08, 0.92) * Math.PI * 4;
         for (const [arm, s] of [[left, 1], [right, -1]] as const) {
           set(arm.shoulder, -1.35 + Math.sin(a) * s * 0.35, s * 0.1 + Math.cos(a) * 0.22);
@@ -207,7 +174,6 @@ export class CharacterModel {
         break;
       case 'don':
       case 'doff':
-        // İki el kulakların yanına kalkar
         set(left.shoulder, -2.1, 0.45);
         set(right.shoulder, -2.1, -0.45);
         set(left.elbow, -1.9, -0.2);
@@ -228,7 +194,6 @@ export class CharacterModel {
         set(right.elbow, -0.4);
         break;
       case 'push':
-        // Kapıya iki elle yaslanıp itmek: kollar düz öne, gövde hafifçe öne eğilir
         set(left.shoulder, -1.5, 0.2);
         set(right.shoulder, -1.5, -0.2);
         set(left.elbow, -0.05);
@@ -243,12 +208,10 @@ export class CharacterModel {
     }
   }
 
-  /** Kulaklığın takıldığı kafa */
   get headAnchor(): THREE.Group {
     return this.head;
   }
 
-  /** Sağ elin bağlı olduğu dirsek */
   get handAnchor(): THREE.Group {
     return this.arms[1].elbow;
   }
@@ -263,9 +226,7 @@ export class CharacterModel {
   private readonly arms: [Arm, Arm];
   private readonly scarf: THREE.BufferGeometry;
 
-  /** Bu karede yere basan ayak (0 sol, 1 sağ); basma yoksa null */
   footfall: 0 | 1 | null = null;
-  /** Adım sesini animasyona göre kaydırır (adım oranı) */
   footfallOffset = 0;
   private lastStep = -1;
 
@@ -280,19 +241,15 @@ export class CharacterModel {
   private blinkTimer = 2.5;
   private airWeight = 0;
   private rise = 0;
-  /** Koşarak zıplarken önde giden bacak */
   private lead = 0;
   private fallSpeed = 0;
   private squash = 0;
   private squashSpeed = 0;
   private lastSpeed = 0;
   private accelLean = 0;
-  /** Eklemlerin bir önceki karedeki açıları */
   private readonly smoothed = new Map<THREE.Object3D, { x: number; y: number; z: number }>();
-  /** Yumuşatılan eklemler; bir kez kurulur, her karede yeniden dizilmez */
   private readonly smoothJointList: THREE.Object3D[];
   private readonly antenna: THREE.Group;
-  /** aimArm için yeniden kullanılan geçici nesneler */
   private readonly tPose = new THREE.Quaternion();
   private readonly tEuler = new THREE.Euler();
   private readonly tRoot = new THREE.Quaternion();
@@ -304,7 +261,6 @@ export class CharacterModel {
   constructor(palette: CharacterPalette) {
     this.root.name = 'character';
 
-    /* ─────────────── Malzemeler ─────────────── */
     const shell = this.material({ color: palette.body, roughness: 0.38, metalness: 0.15 });
     const suit = this.material({ color: '#414c66', roughness: 0.75, metalness: 0.1 });
     const joint = this.material({ color: '#2a3245', roughness: 0.5, metalness: 0.4 });
@@ -330,14 +286,12 @@ export class CharacterModel {
       roughness: 0.3,
     });
 
-    /* ─────────────── İskelet ─────────────── */
     this.root.add(this.hips);
     this.hips.position.y = ANKLE_HEIGHT + THIGH + SHIN + HIP_DROP;
     this.hips.add(this.spine);
     this.spine.position.y = 0.04;
     this.spine.add(this.chest);
 
-    /* ─────────────── Kalça ve Kemer ─────────────── */
     this.mesh(new RoundedBoxGeometry(0.31, 0.15, 0.21, 4, 0.065), suit, this.hips);
     const belt = this.mesh(new THREE.CylinderGeometry(0.158, 0.158, 0.05, 32), trim, this.hips);
     belt.position.y = 0.065;
@@ -345,7 +299,6 @@ export class CharacterModel {
     const buckle = this.mesh(new RoundedBoxGeometry(0.07, 0.045, 0.03, 2, 0.012), glow, this.hips);
     buckle.position.set(0, 0.065, 0.118);
 
-    /* ─────────────── Gövde ─────────────── */
     const torsoProfile = [
       [0.001, 0], [0.135, 0], [0.15, 0.08], [0.2, 0.23], [0.232, 0.33],
       [0.215, 0.41], [0.13, 0.475], [0.001, 0.49],
@@ -354,7 +307,6 @@ export class CharacterModel {
     torso.position.y = 0.02;
     torso.scale.z = 0.74;
 
-    // Göğüs ve sırt zırhı: gövde yüzeyini takip eden kısmi kabuklar
     const plateProfile = [
       [0.19, 0.17], [0.218, 0.23], [0.246, 0.33], [0.23, 0.41], [0.16, 0.47],
     ].map(([r, y]) => new THREE.Vector2(r, y));
@@ -374,13 +326,11 @@ export class CharacterModel {
       plate.scale.z = 0.76;
     }
 
-    // Göğüs çekirdeği
     const coreRing = this.mesh(new THREE.TorusGeometry(0.058, 0.014, 10, 32), joint, this.chest);
     coreRing.position.set(0, 0.33, 0.186);
     this.core = this.mesh(new THREE.OctahedronGeometry(0.043, 0), glow, this.chest);
     this.core.position.set(0, 0.33, 0.19);
 
-    /* ─────────────── Sırt Çantası ─────────────── */
     const pack = this.mesh(new RoundedBoxGeometry(0.25, 0.26, 0.11, 4, 0.045), shell, this.chest);
     pack.position.set(0, 0.23, -0.185);
     for (const x of [-0.062, 0.062]) {
@@ -388,7 +338,6 @@ export class CharacterModel {
       strip.position.set(x, 0.22, -0.242);
     }
 
-    /* ─────────────── Boyun ve Atkı ─────────────── */
     const neck = this.mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 20), joint, this.chest);
     neck.position.y = 0.52;
     const collar = this.mesh(new THREE.TorusGeometry(0.108, 0.043, 12, 32), cloth, this.chest);
@@ -400,7 +349,6 @@ export class CharacterModel {
     scarfMesh.position.set(-0.11, 0.495, -0.11);
     scarfMesh.frustumCulled = false;
 
-    /* ─────────────── Kafa ─────────────── */
     this.chest.add(this.head);
     this.head.position.y = 0.55;
 
@@ -412,7 +360,6 @@ export class CharacterModel {
     const R = 0.245;
     this.mesh(new THREE.SphereGeometry(R, 40, 32), shell, skull);
 
-    // Vizör: kask yüzeyine oturan küre dilimi (+Z yönü phi = PI/2)
     this.mesh(
       new THREE.SphereGeometry(R + 0.006, 40, 20, Math.PI / 2 - 1.1, 2.2, 1.12, 0.93),
       glass,
@@ -430,17 +377,14 @@ export class CharacterModel {
       this.eyes.push(eye);
     }
 
-    // Tepe şeridi
     const crest = this.mesh(new THREE.TorusGeometry(R + 0.002, 0.018, 8, 48, 2.4), trim, skull);
     crest.rotation.set(0, Math.PI / 2, 0.25);
 
-    // Ense ışığı: oyun kamerası karakteri çoğunlukla arkadan görür
     const napeRadius = Math.sqrt(R * R - 0.075 * 0.075) + 0.002;
     const nape = this.mesh(new THREE.TorusGeometry(napeRadius, 0.013, 8, 32, 1.2), glow, skull);
     nape.position.y = -0.075;
     nape.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - 0.6);
 
-    // Kulaklıklar
     for (const side of [-1, 1]) {
       const ear = this.mesh(new THREE.CylinderGeometry(0.082, 0.09, 0.055, 24), joint, skull);
       ear.position.set(side * (R + 0.008), -0.01, 0);
@@ -450,7 +394,6 @@ export class CharacterModel {
       ring.rotation.y = Math.PI / 2;
     }
 
-    // Anten (tek tarafta, geriye yatık)
     const antenna = new THREE.Group();
     antenna.position.set(-(R + 0.012), 0.04, -0.01);
     antenna.rotation.set(-0.5, 0, 0.12);
@@ -461,8 +404,6 @@ export class CharacterModel {
     const tip = this.mesh(new THREE.SphereGeometry(0.028, 14, 12), glow, antenna);
     tip.position.y = 0.23;
 
-    /* ─────────────── Kollar ve Bacaklar ─────────────── */
-    // +X karakterin solu
     this.arms = [this.createArm(1, shell, suit, joint, trim), this.createArm(-1, shell, suit, joint, trim)];
     this.legs = [this.createLeg(1, shell, suit, joint, trim), this.createLeg(-1, shell, suit, joint, trim)];
     this.smoothJointList = [
@@ -475,8 +416,6 @@ export class CharacterModel {
     this.update(0, { speed: 0, turnRate: 0, sprinting: false });
   }
 
-  /* ─────────────────── Güncelle ─────────────────── */
-  /** Suda çırpınma; time = 0 iken duruşu sıfırlar. update() sonrasında çağrılır. */
   struggle(time: number): void {
     this.root.rotation.z = time > 0 ? Math.sin(time * 7) * 0.3 : 0;
     if (time <= 0) return;
@@ -492,7 +431,6 @@ export class CharacterModel {
     this.time += dt;
     const moving = motion.speed > 0.15;
     const airborne = motion.air != null;
-    // Havada yürüyüş döngüsü durur, kalkıştaki koşu/yürüyüş hali korunur
     if (!airborne) {
       this.move = damp(this.move, moving ? 1 : 0, 10, dt);
       this.run = damp(this.run, moving && motion.sprinting ? 1 : 0, 7, dt);
@@ -501,14 +439,12 @@ export class CharacterModel {
     const { run, time } = this;
     const move = this.move * (1 - this.airWeight);
 
-    // Adım sıklığı gerçek hıza bağlı: duvara dayanınca yerinde yürümez
     if (moving && !airborne) {
       const stride = lerp(2.6, 3.8, run);
       const cadence = THREE.MathUtils.clamp(motion.speed / stride, 1.1, 2.7);
       this.phase += dt * Math.PI * 2 * cadence;
     }
 
-    // Yürürken topuk vuruşu çeyrek döngüde, koşarken kalçanın indiği anda
     this.footfall = null;
     const contact = lerp(Math.PI / 2, Math.PI * 0.9, run) + this.footfallOffset * Math.PI;
     const step = Math.floor((this.phase - contact) / Math.PI);
@@ -517,16 +453,14 @@ export class CharacterModel {
       if (moving && !airborne) this.footfall = step % 2 === 0 ? 0 : 1;
     }
 
-    /* Bacaklar */
     const forward = motion.forward ?? 1;
     const strafe = motion.strafe ?? 0;
     const side = Math.abs(strafe);
-    const ahead = Math.max(0, 1 - side); // yan adımda ileri salınım azalır
+    const ahead = Math.max(0, 1 - side);
     let reach = 0;
     this.legs.forEach((leg, i) => {
       const p = this.phase + i * Math.PI;
       const hip = -Math.sin(p) * lerp(0.55, 0.85, run) * move * ahead * Math.sign(forward || 1);
-      // Yan adım: bacaklar açılıp kapanır, birbirini geçmez
       const out = i === 0 ? 1 : -1;
       leg.hip.rotation.z = out * (0.17 + 0.17 * Math.sin(p) * Math.sign(strafe || 1)) * side * move;
       leg.ankle.rotation.z = -leg.hip.rotation.z;
@@ -537,34 +471,27 @@ export class CharacterModel {
       reach = Math.max(reach, THIGH * Math.cos(hip) + SHIN * Math.cos(hip + knee));
     });
 
-    // Kalça yüksekliği basan bacaktan hesaplanır: ayak yerden kopmaz
     const flight = Math.abs(Math.sin(this.phase)) * 0.07 * run * move;
     this.hips.position.y = ANKLE_HEIGHT + HIP_DROP + reach + flight;
     this.hips.rotation.y = -Math.sin(this.phase) * 0.08 * move * ahead;
 
-    /* Gövde */
     this.bank = damp(this.bank, THREE.MathUtils.clamp(-motion.turnRate * 0.035, -0.16, 0.16) * move, 8, dt);
     const lean = lerp(0.06, 0.27, run) * move * forward;
     this.spine.rotation.set(lean, Math.sin(this.phase) * 0.17 * move * ahead, this.bank - strafe * 0.09 * move);
     const breath = Math.sin(time * 2) * (1 - move);
     this.chest.position.y = breath * 0.006;
 
-    /* Kollar: bacaklarla ters fazda */
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? 1 : -1;
       const armPhase = -Math.sin(this.phase + i * Math.PI + Math.PI);
-      // İki kol aynı genlikte sallanır; faz bacaklara ters (karşı kol öne)
       const swing = armPhase * lerp(0.55, 0.95, run) * move;
-      // set(): aimArm'ın bıraktığı y/z açıları her karede sıfırlanır
       arm.shoulder.rotation.set(swing, 0, side * (0.14 + 0.02 * breath + 0.06 * run));
       arm.elbow.rotation.set(-(0.18 + lerp(0.2, 1.25, run) * move + Math.max(0, -swing) * 0.35), 0, 0);
     });
 
-    /* Kafa: gövde eğimini dengeler, dururken etrafa bakınır */
     const look = Math.sin(time * 0.55) * Math.sin(time * 0.23) * 0.45 * (1 - move);
     this.head.rotation.set(-lean * 0.7, look - this.spine.rotation.y * 0.8, -this.bank * 0.5);
 
-    /* Göz kırpma */
     this.blinkTimer -= dt;
     if (this.blinkTimer < -0.13) {
       this.blinkTimer = 2 + Math.random() * 3.5;
@@ -575,7 +502,6 @@ export class CharacterModel {
     }
 
     this.applyPose(dt, motion);
-    // Sırayla bir sağ bir sol ayak önde zıplar
     this.legs.forEach((leg, i) => {
       const lead = i === (motion.leadFoot ?? 0);
       leg.hip.rotation.x += (lead ? -0.6 : 0.3) * this.airWeight;
@@ -586,39 +512,32 @@ export class CharacterModel {
     this.applyActions(dt, motion);
     this.smoothJoints(dt);
     this.core.rotation.y += dt * 1.6;
-    // Anten koşarken daha hızlı sallanır: hiperaktif duruş
     this.antenna.rotation.z = 0.12 + Math.sin(this.time * (2.2 + 2.5 * this.run)) * (0.025 + 0.04 * this.run);
     this.updateScarf();
   }
 
-  /* ─────────────────── Zıplama, Çömelme, Yığılma ─────────────────── */
   private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0 }: CharacterMotion): void {
-    // Havaya geçiş ve yükselme/düşme pozu kademeli karışır
     this.airWeight = damp(this.airWeight, air === null ? 0 : 1, 14, dt);
     if (air !== null) {
       this.rise = damp(this.rise, THREE.MathUtils.clamp(air / 4, -1, 1), 10, dt);
       this.fallSpeed = Math.max(0, -air);
     } else if (this.fallSpeed > 0) {
-      this.squashSpeed += Math.min(this.fallSpeed, 9) * 0.9; // iniş darbesi
+      this.squashSpeed += Math.min(this.fallSpeed, 9) * 0.9;
       this.fallSpeed = 0;
     }
-    // Yaylı esneme: iner, hafif geri teper, oturur
     this.squashSpeed += (-170 * this.squash - 17 * this.squashSpeed) * dt;
     this.squash = THREE.MathUtils.clamp(this.squash + this.squashSpeed * dt, -0.1, 0.6);
 
-    // Hızlanırken öne, frenlerken geriye yaslanır
     const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
     this.lastSpeed = speed;
     this.accelLean = damp(this.accelLean, THREE.MathUtils.clamp(accel * 0.012, -0.18, 0.18), 7, dt);
 
     const w = this.airWeight;
-    const up = (this.rise + 1) / 2; // 0 = düşüyor, 1 = yükseliyor
+    const up = (this.rise + 1) / 2;
     const bend = Math.max(0, this.squash);
     this.legs.forEach((leg, i) => {
       let hip = lerp(leg.hip.rotation.x, -1.2 + leg.hip.rotation.x * 0.4, crouch);
       let knee = lerp(leg.knee.rotation.x, 2.0, crouch);
-      // Havada bacaklar hafif asimetrik: heykel gibi durmaz
-      // Yürürken dizler toplanır, koşarken uzun adım açılır
       const front = i === this.lead;
       const airHip = lerp(lerp(-0.3, -0.85, up) + i * 0.2, front ? -1.15 : 0.55, this.run);
       const airKnee = lerp(lerp(0.55, 1.45, up) - i * 0.2, front ? 0.7 : lerp(0.6, 1.3, up), this.run);
@@ -631,7 +550,6 @@ export class CharacterModel {
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? 1 : -1;
       const s = arm.shoulder.rotation;
-      // Koşarken kollar bacaklara ters açılır
       const airX = lerp(lerp(-0.7, -1.7, up), i === this.lead ? 0.8 : -1.5, this.run);
       s.x = lerp(s.x, airX, w) + bend * 0.5;
       s.z = lerp(s.z, side * lerp(lerp(1.15, 0.35, up), 0.3, this.run), w);
@@ -645,11 +563,9 @@ export class CharacterModel {
     this.hips.position.y -= 0.32 * crouch;
     this.spine.rotation.x += 0.8 * crouch;
     this.head.rotation.x -= 0.5 * crouch;
-    // Ayakların çevresinde öne devrilir
     this.root.rotation.x = (Math.PI / 2) * down;
     this.root.position.y = 0.22 * down;
 
-    // Süzülme: bacaklar sarkar, kollar dengede açılır, gövde hafifçe geriye yatar
     const f = Math.min(1, hover / 0.6) * (1 - down);
     const sway = Math.sin(this.time * 1.8);
     this.legs.forEach((leg, i) => {
@@ -668,7 +584,6 @@ export class CharacterModel {
     this.root.position.y += (hover + Math.sin(this.time * 2.3) * 0.09 * f) * (1 - down);
   }
 
-  /** Merdiven: çapraz el ve ayak sırayla basamak değiştirir */
   private applyLadder(u: number | null): void {
     if (u === null) return;
     const w = THREE.MathUtils.smoothstep(u, 0, 0.12);
@@ -688,13 +603,10 @@ export class CharacterModel {
     this.spine.rotation.y = lerp(this.spine.rotation.y, wave * 0.14, w);
   }
 
-  /* ─────────────────── Merdivenden Üste Çıkış ─────────────────── */
-  /** p: 0..1 ilerleme. Kollar öne uzanır, bir diz kalkar, gövde çekilir. */
   private applyLadderTop(p: number | null): void {
     if (p === null) return;
     const [left, right] = this.arms;
     const S = THREE.MathUtils.smoothstep;
-    // Uzan → asılıp çekil → avuçla bastır → doğrul
     const blend = S(p, 0, 0.18) * (1 - S(p, 0.85, 1));
     const pull = S(p, 0.2, 0.55);
     const press = S(p, 0.55, 0.8);
@@ -716,18 +628,14 @@ export class CharacterModel {
     set(this.spine, 'x', lerp(lerp(-0.1, 0.25, pull), 0.6, press));
   }
 
-  /** Birinci şahıs: kafa (ve anten, göz, maske) gizlenir */
   setHeadVisible(visible: boolean): void {
     this.head.visible = visible;
   }
 
-  /** Zıplamaya hazırlık ve iniş dışında kısa bir çömelme darbesi (yaylı esneme) */
   punch(strength: number): void {
     this.squashSpeed += strength;
   }
 
-  /* ─────────────────── Eklem Yumuşatma ─────────────────── */
-  /** Poz değişimlerindeki ani sıçramaları siler */
   private smoothJoints(dt: number): void {
     const k = 1 - Math.exp(-28 * dt);
     for (const joint of this.smoothJointList) {
@@ -744,13 +652,11 @@ export class CharacterModel {
     }
   }
 
-  /* ─────────────────── Kaynakları Bırak ─────────────────── */
   dispose(): void {
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
   }
 
-  /* ─────────────────── Kol Oluştur ─────────────────── */
   private createArm(
     side: 1 | -1,
     shell: THREE.Material,
@@ -790,7 +696,6 @@ export class CharacterModel {
     return { shoulder, elbow };
   }
 
-  /* ─────────────────── Bacak Oluştur ─────────────────── */
   private createLeg(
     side: 1 | -1,
     shell: THREE.Material,
@@ -829,7 +734,6 @@ export class CharacterModel {
     return { hip, knee, ankle };
   }
 
-  /* ─────────────────── Atkı ─────────────────── */
   private createScarfGeometry(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array((SCARF_SEGMENTS + 1) * 4 * 3);
@@ -852,7 +756,6 @@ export class CharacterModel {
     const position = this.scarf.getAttribute('position') as THREE.BufferAttribute;
     const step = SCARF_LENGTH / SCARF_SEGMENTS;
     const thick = 0.011;
-    // Dikeyden açı: dururken sarkar, koşunca arkaya savrulur
     const base = lerp(0.72, lerp(1.05, 1.38, this.run), this.move);
     let x = 0;
     let y = 0;
@@ -862,10 +765,8 @@ export class CharacterModel {
       const wave = Math.sin(this.time * (3 + 7 * this.move) - t * 6) * t;
       const half = lerp(0.048, 0.07, t);
 
-      // Sırt çantasını geçtikten sonra yerçekimiyle aşağı döner
       const droop = Math.max(0, t - 0.45) * 1.1 * (1 - this.move);
       const angle = base - droop + wave * (0.07 + 0.22 * this.move);
-      // Hareket ederken kumaş kendi ekseninde hafif burulur
       const twist = Math.sin(this.time * 4 - t * 4) * t * 0.7 * this.move + 0.2 * t;
 
       const wx = Math.cos(twist) * half;
@@ -885,7 +786,6 @@ export class CharacterModel {
     this.scarf.computeVertexNormals();
   }
 
-  /* ─────────────────── Yardımcılar ─────────────────── */
   private material(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial(params);
     this.materials.add(mat);

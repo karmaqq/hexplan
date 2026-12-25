@@ -1,7 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          MEKANİK TİPLERİ                                  */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-
 import type * as THREE from "three";
 import type { WorldState } from "../core/world";
 import type { PlayerController } from "../player/PlayerController";

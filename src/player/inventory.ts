@@ -11,20 +11,12 @@ import { type Prompt } from '../ui/prompt';
 
 export type { ItemId };
 
-/* ═════════ ItemSystem (envanter) ═════════ */
-
-/* E al / koy / birleştir, G at, 1-4 slot seç, F fener (çıkar ve yak / söndür ve kaldır),
-   Q kulaklık (tak / çıkar). */
-
 export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag'];
-/** Sandık odaları (8, 12, 14, 18) kurulunca buraya yazılır */
 const CHEST_ROOMS: number[] = [];
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
-/** Kaidenin üstünde süzülen fenerin yüksekliği */
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
-/** Uyarı yazılarında görünen adlar */
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
   raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta',
@@ -33,7 +25,6 @@ export const NAMES: Record<ItemId, string> = {
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
 type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; time: number; arc: number; done: () => void };
 
-/** Slot resimleri: her modelin bir kez çekilen küçük görüntüsü */
 function renderIcons(): Map<ItemId, string> {
   const icons = new Map<ItemId, string>();
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -69,7 +60,6 @@ export class ItemSystem {
   private readonly counts: Record<Material, number> = game.counts;
   private placed: THREE.Object3D[] = [];
   private craftTime = -1;
-  /** Kaideden fener alma animasyonu */
   private taking: { model: THREE.Object3D; from: THREE.Vector3; turn: THREE.Quaternion; t: number; clicked: boolean } | null = null;
   private last = 0;
   private readonly headset: HeadsetWear;
@@ -84,7 +74,7 @@ export class ItemSystem {
     private readonly world: WorldState,
   ) {
     scene.add(camera);
-    game.lampOut = false; // oyun eller boş başlar
+    game.lampOut = false;
     for (const s of game.pickups) this.show(s);
     this.restoreBench();
     this.headset = new HeadsetWear(createItemModel('headset'), camera, player);
@@ -102,11 +92,9 @@ export class ItemSystem {
       } else if (e.code === 'KeyQ') {
         if (!this.busy) this.headset.toggle();
       } else if (e.code.startsWith('Digit') && n >= 0 && n < this.slots.length) {
-        // Eldeki eşyanın tuşuna yeniden basmak eli boşaltır (-1)
         game.selected = game.selected === n && !game.lampOut ? -1 : n;
         game.lampOut = false;
       } else if (e.code === 'KeyE' || e.code === 'KeyG' || e.code === 'KeyH') {
-        // Başka bir iş yapılırken fener kaldırılır; G bu basışta eşya atmaz
         const lit = game.lampOut;
         if (lit) this.lampToggle();
         if (e.code === 'KeyE') this.interact();
@@ -116,18 +104,15 @@ export class ItemSystem {
     });
   }
 
-  /** Fener indirildiğinde eller boş kalır */
   private lampToggle(): void {
     game.lampOut = !game.lampOut;
     game.selected = -1;
   }
 
-  /** Eşya havadayken durum tutarsızdır; kayıt bekler */
   get busy(): boolean {
     return this.tweens.length > 0 || this.craftTime >= 0 || this.taking !== null;
   }
 
-  /** Kayıttan: tezgâha konmuş ama henüz birleşmemiş parçalar */
   private restoreBench(): void {
     if (game.crafted) return;
     for (const item of Object.keys(RECIPE) as Material[]) {
@@ -167,7 +152,6 @@ export class ItemSystem {
     return count > 0;
   }
 
-  /** Kayda giren yeni bir yer eşyası */
   private place(s: Spawn): void {
     game.pickups.push(s);
     this.show(s);
@@ -205,7 +189,6 @@ export class ItemSystem {
     return Math.hypot(p.x - v.x, p.z - v.z) < reach;
   }
 
-  /** Modeli kavisli bir yolla taşır */
   private fly(model: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, done: () => void, time = 0.45, arc = 0.8): void {
     model.position.copy(from);
     this.scene.add(model);
@@ -213,7 +196,7 @@ export class ItemSystem {
   }
 
   private interact(): void {
-    if (this.busy) return; // animasyon bitmeden yeni işlem yok
+    if (this.busy) return;
     const found = this.nearestPickup();
     if (found) {
       if (found.item !== 'uvLamp' && !this.slots.includes(null)) return;
@@ -221,7 +204,7 @@ export class ItemSystem {
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
       if (found.item === 'uvLamp') {
-        game.hasUv = true; // yuvası hemen görünür
+        game.hasUv = true;
         this.render();
         this.taking = { model: found.model, from: found.model.position.clone(), turn: found.model.quaternion.clone(), t: 0, clicked: false };
         this.player.act('take');
@@ -250,7 +233,6 @@ export class ItemSystem {
     else if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
   }
 
-  /** E'ye basılınca alınacak eşya: menzildekilerin en yakını */
   private nearestPickup(): Pickup | undefined {
     const me = this.player.group.position;
     const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
@@ -259,7 +241,6 @@ export class ItemSystem {
       .sort((a, b) => gap(a) - gap(b))[0];
   }
 
-  /** E ile yapılacak işin yazısı; sıra interact() ile aynıdır */
   prompt(): Prompt | null {
     if (this.busy) return null;
     const above = (v: THREE.Vector3, lift: number) => v.clone().setY(v.y + lift);
@@ -300,7 +281,7 @@ export class ItemSystem {
     this.player.faceTowards(center.x, center.z);
     this.player.act('give');
     const item = this.slots[game.selected];
-    if (item === 'raft') return; // büyük eşya sandığa girmez
+    if (item === 'raft') return;
     const inside = this.at(room, 0, 0.55, 0);
     if (item) {
       if (this.chest.length >= 8) return;
@@ -338,7 +319,6 @@ export class ItemSystem {
     }
     const wants = (id: ItemId | null): id is Material =>
       !!id && id in RECIPE && this.counts[id as Material] < RECIPE[id as Material];
-    // Seçili eşya uymuyorsa uyan ilk slot kullanılır
     const slot = wants(this.slots[game.selected]) ? game.selected : this.slots.findIndex((s) => wants(s));
     const item = this.slots[slot] as Material | undefined;
     if (!item) return;
@@ -364,8 +344,7 @@ export class ItemSystem {
     const yaw = this.player.group.rotation.y;
     const p = this.player.group.position;
     const off = new THREE.Vector2(p.x + Math.sin(yaw) * 2.4 - c.x, p.z + Math.cos(yaw) * 2.4 - c.z);
-    off.clampLength(0, this.world.radius * 0.75); // duvarın dışına düşmesin
-    // Havuz odasında suya ya da boş kenara düşen eşya alınamaz: en yakın taşa konur
+    off.clampLength(0, this.world.radius * 0.75);
     if (POOL_ROOMS.includes(room)) {
       const stones = poolStones(this.world.rooms[room]);
       const best = stones.reduce((a, b) => (off.distanceToSquared(a) <= off.distanceToSquared(b) ? a : b));
@@ -416,10 +395,6 @@ export class ItemSystem {
     );
   }
 
-  /**
-   * Fener kaideden: el uzanır, süzülen fener hafifçe yükselip doğrulur,
-   * ele gelir, elle birlikte geri çekilip bele takılır.
-   */
   private animateTake(dt: number): void {
     const take = this.taking;
     if (!take) return;
@@ -433,7 +408,6 @@ export class ItemSystem {
       this.player.takeLampSound();
     }
 
-    // Elin o anki yeri; 1. şahısta gövde görünmediği için kameraya göre
     let hand: THREE.Vector3;
     if (this.player.mode === 'first') {
       this.camera.updateMatrixWorld();
@@ -469,7 +443,6 @@ export class ItemSystem {
       }
     }
     if (this.craftTime < 0) return;
-    // Parçalar havalanır, dönerek ortada birleşir, sal tezgâha iner
     this.craftTime += dt;
     const mid = this.at(BENCH.room, BENCH.x, 1.5, BENCH.z);
     const pull = THREE.MathUtils.smoothstep(this.craftTime, 0.3, 2.2);
@@ -499,16 +472,12 @@ export class ItemSystem {
       this.render();
     }
     for (const p of this.pickups) {
-      // Eşyalar süzülüp döner; fener kaidesinin üstünde
       const onStand = p.item === 'uvLamp';
       const y = (onStand ? LAMP_FLOAT_Y : (p.y ?? 0.7)) + Math.sin(time * 2) * 0.06;
-      // Fenerin yeri kayıttan değil kaideden gelir (eski kayıtlar da uyar)
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
-      // Oda 5'teki sigorta, dinleme bulmacası çözülene kadar kapağın altında kalır
       const sealed = p.item === 'fuse' && p.room === 5 && !game.hatchOpen;
-      // Sigorta zeminin altındaki bölmede süzülür
       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
     }
@@ -526,14 +495,12 @@ export class ItemSystem {
       this.panel.replaceChildren(...(open ? Array.from({ length: 8 }, (_, i) => this.cell(open![i] ?? null, '', !!open![i])) : []));
     }
 
-    const selected = this.slots[game.selected] ?? null; // -1: eller boş
+    const selected = this.slots[game.selected] ?? null;
     this.player.holding = game.lampOut ? 'uvLamp' : selected;
     this.player.uvEnabled = game.lampOut && this.player.lampReady;
-    // Kaldırırken fener kol inene kadar elde kalır
     const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
     const heldKey = `${item}:${first}`;
-    // Görünüm ayarı karakteri yeniden kurarsa eldeki eşya tekrar takılır
     const parent: THREE.Object3D = first ? this.camera : this.player.handAnchor;
     if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) {
       this.poseFirstPersonLamp(item, first);
@@ -555,7 +522,6 @@ export class ItemSystem {
     this.poseFirstPersonLamp(item, first);
   }
 
-  /** 1. şahısta fener ekranın altından kalkar, kaldırılırken aşağı iner */
   private poseFirstPersonLamp(item: ItemId | null, first: boolean): void {
     if (!first || item !== 'uvLamp' || !this.held) return;
     this.held.position.y = -0.24 - (1 - this.player.lampRaise) * 0.4;

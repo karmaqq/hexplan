@@ -8,51 +8,27 @@ import { UV_CODE } from './room01UvCode';
 import type { RoomState } from '../core/world';
 import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA 5 — KÖR FREKANS                              */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Kazan dairesi. Kulaklık takılı değilken (Q) iz duyulmaz ve görünmez.       */
-/*  İz bulunur (2 sn kıpırdamadan) -> gizli düzenek ortaya çıkar -> E:          */
-/*  1) duvarda şalter, 2) duvarda vana, 3) yerden yükselen şifre paneli         */
-/*  (oda 1'in UV şifresi; nişangâhla tıkla ya da klavyeden yaz).                */
-/*  Üçü bitince kapağın kilidi açılır; kapağı oyuncu E ile açar. İlerleme       */
-/*  kalıcıdır. Açık bölmeye düşen elektriğe çarpılır ve ölür; sigorta kenardan alınır. */
-
-/* ═══ YERLEŞİM ═══ İnce ayar buradan yapılır.
-   Oda merkezine göre; x ve z metre cinsindendir. */
 const LAYOUT = {
-  /** İzler (sırayla). Duvar: açı (derece) ve duvar boyunca kayma. Zemin: açı ve yarıçap oranı */
   izler: [
     { tur: 'salter', aci: 60, kayma: -3.5 },
     { tur: 'vana', aci: 240, kayma: 3.5 },
     { tur: 'panel', aci: 160, uzak: 0.45 },
   ],
-  /** Zemin kapağı: sigortanın durduğu yer. core/GameState.ts içindeki SPAWNS ile aynı olmalı */
   kapak: { x: 0, z: -3 },
 };
 
-/** İzin duvar üstündeki yüksekliği ve önünde durulan noktanın duvardan payı */
 const PANEL_Y = 1.35;
 const STAND_OFF = 0.9;
-/** Düzeneğe erişim */
 const USE_REACH = 1.5;
-/** Bu mesafeden uzakta nabız yalnız çok zayıf duyulur (m) */
 const HEAR = 14;
-/** Kaynağın üstü sayılan yarıçap (m) */
 const LOCK_RADIUS = 1.1;
-/** Kaynağın üstünde kıpırdamadan geçirilecek süre (sn) */
 const DWELL = 2;
-/** Bunun altındaki hız "kıpırdamıyor" sayılır (birim/sn) */
 const STILL_SPEED = 0.4;
-/** Kaynağın bir sonraki noktaya sıçrama süresi (sn) */
 const FLEE_TIME = 0.9;
-/** Bölmede elektriğe çarpılma süresi (sn) */
 const SHOCK_TIME = 3;
-/** Toz bulutundaki parça sayısı ve yarıçapı (m) */
 const MOTES = 360;
 const CLOUD_RADIUS = 1.5;
 
-/** Yürüyüş gürültüsü nabzı ne kadar bastırır: dururken net, eğilerek zayıf, yürürken ve koşarken boğuk */
 function masking(still: boolean, noise: number): number {
   if (still) return 1;
   if (noise <= 1) return 0.45;
@@ -70,7 +46,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const track = <T extends THREE.Material>(m: T): T => (materials.push(m), m);
   const face = (radius * Math.sqrt(3)) / 2 - CONFIG.world.wallThickness / 2;
   const hatchAt = LAYOUT.kapak;
-  // Kazan dairesi her yerden loş ve isli görünür
   setZone(ZONE.boiler, room.center.x, room.center.z, (radius * Math.sqrt(3)) / 2, 0.62, '#1b100c', 0.03);
 
   const hidden = LAYOUT.izler.flatMap((iz) => (iz.kayma === undefined ? [] : [[iz.aci, iz.kayma] as const]));
@@ -82,7 +57,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const hatch = createHatch(kit);
   hatch.group.position.set(hatchAt.x, 0, hatchAt.z);
   group.add(hatch.group);
-  // Açık bölme: taban aşağıda, içerideyken dört yandan duvar
   const pitBox = { x: hx, z: hz, w: PIT.w, d: PIT.d, y0: -PIT.depth - 1, y1: -PIT.depth, pit: 0 };
   obstacles.push(pitBox);
   const pitWalls = [
@@ -92,7 +66,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     { x: hx, z: hz + PIT.d / 2 + 0.3, w: PIT.w, d: 0.6 },
   ].map((b) => ({ ...b, y0: -PIT.depth, y1: -0.05 }));
   obstacles.push(...pitWalls);
-  /* ─────────────── İzler ve düzenekler ─────────────── */
   const breaker = createBreaker(kit);
   const valve = createValve(kit);
   const panel = createConsole(kit);
@@ -125,7 +98,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     post.rotation.y = Math.atan2(stand.x - at.x, stand.y - at.y);
     post.add(panel.group);
     group.add(post);
-    // Panel yerden çıkmadan önce zeminde iz bırakmayan iki kapak
     const lidMat = kit.std('#2a211e', 0.35, 0.75);
     for (const s of [-1, 1]) {
       const mesh = kit.box(group, lidMat, 0.5, 0.012, 0.6, at.x, 0.007, at.y);
@@ -138,7 +110,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     return { floor: true, anchor, stand, at };
   });
 
-  /* Klavyeyle giriş kutusu */
   const entry = document.createElement('div');
   entry.className = 'hud-card';
   entry.style.cssText = 'position:absolute;left:50%;top:18%;transform:translateX(-50%);display:none;text-align:center;padding:10px 18px;';
@@ -152,7 +123,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   entry.append(title, field);
   document.getElementById('app')?.append(entry);
 
-  /* ─────────────── Titreyen toz: kaynağın görsel karşılığı ─────────────── */
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const dctx = dot.getContext('2d');
@@ -189,7 +159,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   cloud.visible = false;
   marker.add(cloud);
 
-  /** Kilit yarıçapını gösteren ince halka ve süre dolarken dolan daire */
   const ringGeo = new THREE.RingGeometry(0.62, 0.68, 48);
   const fillGeo = new THREE.CircleGeometry(0.65, 40);
   geometries.push(ringGeo, fillGeo);
@@ -201,21 +170,20 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   fill.position.z = 0.025;
   marker.add(ring, fill);
 
-  /* ─────────────── Durum ─────────────── */
   const COUNT = sources.length;
   let elapsed = 0;
-  let located = false; // sıradaki iz bulundu, düzenek kullanılmayı bekliyor
+  let located = false;
   let dwell = 0;
   let fleeT = 1;
   let nextPing = 0;
   let fade = 0;
-  let instant = true; // ilk karede kayıttaki hal animasyonsuz kurulur
+  let instant = true;
   let hasLast = false;
   let inside = false;
   let player: RoomPlayerState | null = null;
   let code = '';
   let verdict: 'entry' | 'ok' | 'bad' = 'entry';
-  let wait = 0; // karar ekranda kalırken ya da kapak açılırken geçen süre
+  let wait = 0;
   let opening = -1;
   const last = new THREE.Vector2();
   const here = new THREE.Vector2();
@@ -250,7 +218,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     player.device(verdict === 'ok' ? 'correct' : 'wrong', 0.9);
   };
 
-  /** Şalter ve vana: karakter yanaşır, iş bitince düzenek sayılır */
   let working = -1;
   const use = (i: number) => {
     if (!player) return;
@@ -267,7 +234,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     if ((e.target as HTMLInputElement).type === 'text' && e.target !== field) return;
     const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
     if (typing() && (digit !== undefined || e.code === 'Backspace')) {
-      // Şifre yazılırken rakamlar slot seçmez
       e.stopImmediatePropagation();
       e.preventDefault();
       if (!e.repeat) press(digit ?? '⌫');
@@ -326,7 +292,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const pz = state.position.z - room.center.z;
       here.set(px, pz);
       let speed = hasLast ? Math.hypot(px - last.x, pz - last.y) / Math.max(dt, 0.001) : 0;
-      if (speed > 20) speed = 0; // ışınlanma
+      if (speed > 20) speed = 0;
       last.set(px, pz);
       hasLast = true;
 
@@ -370,7 +336,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       else dwell = Math.max(0, dwell - dt * 2);
       const dwellK = dwell / DWELL;
 
-      // Bakış yönünün sağı: (-cos yaw, sin yaw). Tam üstündeyken kayma kalmaz
       const side = dist > 0.001 ? (-Math.cos(state.yaw) * dx + Math.sin(state.yaw) * dz) / dist : 0;
       const pan = side * THREE.MathUtils.smoothstep(dist, 0.3, 2);
 
@@ -391,7 +356,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
           if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, 0.9 + 0.35 * close + 0.45 * dwellK);
         }
       }
-      /* İz: yüzeye yapışık titreşen toz; sıçrarken yay çizer */
       const k = THREE.MathUtils.smootherstep(fleeT, 0, 1);
       const arc = Math.sin(Math.PI * fleeT);
       const from = sources[Math.max(0, Math.min(step, COUNT - 1) - 1)].anchor;
@@ -422,7 +386,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         fillMat.opacity = ringShown * 0.4;
       }
 
-      /* Gizli bölmeler, yerden çıkan panel, kapak */
       niches.forEach((niche, i) => niche.update(dt, i < step || (located && i === step), instant));
       breaker.update(dt, step > 0 || working === 0, instant);
       valve.update(dt, step > 1 || working === 1, instant);
@@ -434,7 +397,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const gap = THREE.MathUtils.clamp((post.position.y + 2) * 2, 0, 1);
       for (const lid of lids) {
         const shift = lid.s * (0.25 + gap * 0.5);
-        lid.mesh.visible = post.visible; // panel gizliyken zeminde iz kalmaz
+        lid.mesh.visible = post.visible;
         lid.mesh.position.x = sources[2].at.x + Math.cos(post.rotation.y) * shift;
         lid.mesh.position.z = sources[2].at.y - Math.sin(post.rotation.y) * shift;
       }
@@ -448,7 +411,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       }
       pitBox.pit = game.hatchOpen ? PIT.depth : 0;
 
-      // Bölmeye düşen çarpılır ve ölür
       if (inside && game.hatchOpen && state.position.y < 0.2 - PIT.depth) state.electrocute(SHOCK_TIME);
       const boiler = decor.obstacles[0];
       const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);

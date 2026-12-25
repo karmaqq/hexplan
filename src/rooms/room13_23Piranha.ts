@@ -2,16 +2,12 @@ import * as THREE from 'three';
 import { CONFIG, type RoomState, POOL_DEPTH, poolRadius, edgeAllowsPass } from '../core/world';
 import type { Box, RoomModule, RoomRuntime } from './types';
 
-/* ODA 13 ve 23: pirana havuzu. Basamak taşlarından atla; suya değen ölür.
-   Kapıların kenar boşlukları korkulukla ayrılır: birinden diğerine yalnız taşlardan geçilir. */
-
 const STONE = 1.8;
 const STONE_H = 0.3;
-const GAP_STEP = 2.9; // taş merkezleri arası
-const RAIL_H = 1.6; // zıplayarak aşılamaz
-const RAIL_REACH = 3; // korkuluk suyun içine bu kadar uzanır
+const GAP_STEP = 2.9;
+const RAIL_H = 1.6;
+const RAIL_REACH = 3;
 
-/** Taş merkezleri (odaya göre): ortadan açık her kapıya doğru birer kol */
 export function poolStones(room: RoomState): THREE.Vector2[] {
   const pool = poolRadius(CONFIG.world.hexRadius);
   const count = Math.floor((pool - STONE / 2) / GAP_STEP);
@@ -43,13 +39,11 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   rim.position.y = 0.05;
   group.add(water, rim);
 
-  // Çukur: iç duvar ve dip
   const wallGeo = new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true).translate(0, -POOL_DEPTH / 2, 0);
   const bottomGeo = new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
   const pitMat = new THREE.MeshStandardMaterial({ color: '#0b2a31', roughness: 1, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(wallGeo, pitMat), new THREE.Mesh(bottomGeo, pitMat));
 
-  // Sıçrayan su damlaları
   const drops = Array.from({ length: 80 }, () => new THREE.Vector3());
   const splashGeo = new THREE.BufferGeometry().setFromPoints(drops);
   const splashMat = new THREE.PointsMaterial({ color: '#d8f6ff', size: 0.11, transparent: true, depthWrite: false });
@@ -67,7 +61,6 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     obstacles.push({ x: room.center.x + x, z: room.center.z + z, w: STONE, d: STONE, y0: -POOL_DEPTH, y1: STONE_H });
   }
 
-  // Altı köşede korkuluk: suyun içinden köşe sütununa
   const from = pool - RAIL_REACH;
   const length = radius - from;
   const railGeo = new THREE.BoxGeometry(length, 0.08, 0.08);
@@ -104,7 +97,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   });
 
   let time = 0;
-  let struggle = 0; // suda geçen süre
+  let struggle = 0;
   const calm = new THREE.Color('#14606e');
   const bloody = new THREE.Color('#6e1f22');
   const goal = new THREE.Vector3();
@@ -126,7 +119,6 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       fish.forEach((s, i) => {
         s.a += s.v * dt * (inside ? 2.4 : 1);
         if (inWater) {
-          // Üzerine çullan: oyuncunun çevresinde daralan, hızlı bir sürü
           const a = i * 2.4 + time * (6 + (i % 5));
           const r = 0.25 + Math.abs(Math.sin(time * 9 + i)) * Math.max(0.15, 1.3 - struggle * 0.6);
           goal.set(px + Math.cos(a) * r, py + 0.3 + (i % 7) * 0.2 + Math.sin(time * 11 + i) * 0.15, pz + Math.sin(a) * r);

@@ -1,6 +1,3 @@
-/* level.md §11: kapıların ve bayrakların tek kaynağı. Three.js içermez. */
-
-/** A açık, P panel, L aralıklı lazer, S sapma, T tek yön (ilkten ikinciye), K kilitli */
 export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 
 const TABLE = `
@@ -21,7 +18,6 @@ export const DOORS: Door[] = TABLE.trim().split(/\s+/).map((s) => {
   return { a: Number(m[1]), b: Number(m[2]), type: m[3] as DoorType, flag: m[4] };
 });
 
-/** Sapma kuralı: mor tabela aynı halkada saat yönünde bir sonraki numarayı yazar */
 export function driftNumber(id: number): number {
   for (const [first, last] of [[1, 6], [7, 18], [19, 36]]) {
     if (id >= first && id <= last) return id === last ? first : id + 1;
@@ -29,7 +25,6 @@ export function driftNumber(id: number): number {
   return id;
 }
 
-/** Açık bayraklarla `from` odasından yürünerek ulaşılan odalar */
 export function reachable(from: number, flags: readonly string[]): Set<number> {
   const seen = new Set([from]);
   for (const id of seen) {
@@ -42,21 +37,13 @@ export function reachable(from: number, flags: readonly string[]): Set<number> {
   return seen;
 }
 
-/**
- * Merkez odadaki UV fener kaidesi: doğuş halkasının (0.16–0.22) panoya bakan
- * düz kenarının tam ortasında durur. Oda yarıçapı değişse de yerinde kalır.
- */
 export const LAMP_STAND = {
-  /** Merkezden uzaklık (oda yarıçapının oranı): halka şeridinin orta çizgisi */
   ring: 0.19 * Math.cos(Math.PI / 6),
-  /** Oda merkezi etrafındaki yön: panoya doğru */
   angle: Math.PI / 6,
   height: 0.9,
-  /** Kendi ekseninde dönüş: kenarları halkanın kenarına paralel */
   turn: Math.PI / 3,
 };
 
-/** Kaidenin oda merkezine göre konumu */
 export function lampStandOffset(radius: number): { x: number; z: number } {
   const d = radius * LAMP_STAND.ring;
   return { x: Math.cos(LAMP_STAND.angle) * d, z: Math.sin(LAMP_STAND.angle) * d };

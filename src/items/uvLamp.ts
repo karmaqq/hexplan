@@ -1,5 +1,3 @@
-/* UV fener: slotta, kaidede ve elde aynı model; merceği +Z yönüne bakar. */
-
 import * as THREE from 'three';
 import { createKit } from './kit';
 

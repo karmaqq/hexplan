@@ -39,15 +39,12 @@ export class App {
   private readonly prompts: PromptView;
   private readonly obstacles: Box[] = [];
   private readonly roomState: RoomPlayerState;
-  /** Her karede yeniden doldurulan tek engel dizisi (yeni dizi üretilmez) */
   private readonly clock = new THREE.Clock();
   private frameId = 0;
   private fpsFrames = 0;
   private saveTimer = 0;
   private fpsSince = performance.now();
-  /** ESC menüsü açıkken oyun durur; çizim ve geliştirici paneli çalışmaya devam eder */
   private paused = false;
-  /** Duraklatmada geçen toplam süre: eşya animasyonları oyun saatiyle işler */
   private pausedTime = 0;
 
   constructor() {
@@ -86,7 +83,6 @@ export class App {
     );
     this.camera.position.set(0, 10, 10);
 
-    // Kayıtlı oda ölçüleri, nesneler yerleştirilmeden ÖNCE uygulanmalı
     applyStoredWorldSizes();
     this.world = buildWorldState();
     this.roomBuilder = new RoomBuilder(this.scene, this.world);
@@ -160,7 +156,6 @@ export class App {
     this.gui = new GuiPanel(this);
 
     this.setupLights();
-    // Oyuncunun ESC menüsündeki seçimleri geliştirici paneli kaydının üstüne yazılır
     applyStoredSettings();
     this.applyConfig();
     this.pause = new PauseMenu(this);
@@ -179,10 +174,6 @@ export class App {
     return this.paused;
   }
 
-  /**
-   * Duraklatma: benzetim, oyun saati ve ses durur; çizim sürer. Duraklatırken
-   * oyun bir kez kaydedilir. Basılı tuşlar bırakılır, devam edince takılı kalmaz.
-   */
   setPaused(on: boolean): void {
     if (this.paused === on) return;
     this.paused = on;
@@ -191,13 +182,6 @@ export class App {
     if (on) this.save();
   }
 
-  /* ─────────────────── Ayarları uygulama ─────────────────── */
-
-  /**
-   * CONFIG'deki görüntü ve arayüz ayarlarını ekrana yansıtır: pozlama, çözünürlük, gölge,
-   * görüş açısı, ışık, sis, tuş yardımı, nişan. Hafiftir (karakter modelini ve dünyayı kurmaz);
-   * ESC menüsü, geliştirici paneli, sıfırlama ve açılış aynı yolu kullanır.
-   */
   applyConfig(): void {
     const { render } = CONFIG;
     this.renderer.toneMappingExposure = render.exposure;
@@ -208,7 +192,6 @@ export class App {
     }
     if (this.renderer.shadowMap.enabled !== render.shadows) {
       this.renderer.shadowMap.enabled = render.shadows;
-      // Gölge kipi değişince malzemeler yeniden derlenmeli
       this.scene.traverse((obj: THREE.Object3D) => {
         const material = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(material)) material.forEach((m) => (m.needsUpdate = true));
@@ -252,7 +235,6 @@ export class App {
     }
   }
 
-  /** Dünyayı CONFIG'deki ölçü ve renklerle yeniden kurar; hex yarıçapı değiştiyse oyuncuyu başlangıca alır */
   rebuildWorld(): void {
     const moved = this.world.radius !== CONFIG.world.hexRadius;
     this.world.radius = CONFIG.world.hexRadius;
@@ -271,10 +253,6 @@ export class App {
     this.player.group.position.set(spawn.x, 0, spawn.z);
   }
 
-  /**
-   * Tüm ayarları kod tabanındaki varsayılanlara döndürür (ESC menüsü ve geliştirici paneli ortak).
-   * Kayıtlı ayarlar silinir; oyun ilerlemesi (kayıt, envanter, kapılar) korunur.
-   */
   resetSettings(): void {
     const signature = (): string => JSON.stringify(WORLD_BUILD_KEYS.map((k) => CONFIG.world[k]));
     const before = signature();
@@ -285,8 +263,6 @@ export class App {
     this.gui.syncDisplay();
     this.pause.refresh();
   }
-
-  /* ─────────────────── Kurulum ─────────────────── */
 
   private setupLights(): void {
     const ambient = new THREE.AmbientLight(
@@ -339,12 +315,7 @@ export class App {
     });
   }
 
-  /**
-   * Yüklemede oyuncu merkezde doğar. Kapanda ya da imha odasında sayfayı
-   * yenilemek kaçış olmasın diye bu durum ölüm sayılır.
-   */
   private resume(): void {
-    /* Tehlike odaları modülü eklendiğinde buraya bağlanır */
     game.room = this.player.currentRoomId;
   }
 
@@ -367,7 +338,6 @@ export class App {
     this.fpsSince = now;
   }
 
-  /** Bir karelik oyun benzetimi; duraklatılmışken çağrılmaz */
   private step(dt: number): void {
     const list = this.obstacles;
     list.length = 0;
@@ -412,7 +382,6 @@ export class App {
     const delta = this.clock.getDelta();
     if (this.paused) {
       this.pausedTime += delta;
-      // Geliştirici paneli kamerayı oynatırsa duraklatılmışken de görünsün
       if (CONFIG.debug.devPanel) this.player.refreshView();
     } else {
       this.step(Math.min(delta, 0.05));

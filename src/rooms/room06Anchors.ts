@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import type { RoomState } from '../core/world';
 
-/* Üç sapma kaidesi. Her biri karşılıklı iki kapının numarasını yönetir; E ile aday çift değişir. */
-
-const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]]; // 0 = doğru aday; ilk aday hep yanlış
+const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
 export const PURPLE = '#a36bff';
 export const GREEN = '#7dffb0';
 
@@ -49,7 +47,6 @@ export function createAnchors(room: RoomState, solved: boolean[]) {
     const a = room.edgeAngles[0] + Math.PI / 2 + (i * 2 * Math.PI) / 3;
     const x = Math.cos(a) * 6.2;
     const z = Math.sin(a) * 6.2;
-    // Kaidenin ekseni kendisine dik olan kapı çiftidir
     const doors = [0, 1, 2, 3, 4, 5].filter((e) => Math.abs(Math.cos(room.edgeAngles[e] - a)) < 0.1);
     const body = new THREE.Mesh(post, stone);
     body.position.set(x, 0.55, z);
@@ -57,14 +54,13 @@ export function createAnchors(room: RoomState, solved: boolean[]) {
     core.position.set(x, 1.98, z);
     const screen = panel(1.4, 0.55);
     screen.mesh.position.set(x, 1.48, z);
-    screen.mesh.rotation.y = -Math.PI / 2 - a; // yüzü merkeze
+    screen.mesh.rotation.y = -Math.PI / 2 - a;
     group.add(body, core, screen.mesh);
     panels.push(screen);
     const dial = {
       x, z, doors, core,
       solved: solved[i],
       choice: 0,
-      /** Kaidenin seçili adayına göre bir kapının numarası */
       number: (edge: number) => {
         const shift = dial.solved ? 0 : SHIFTS[i][dial.choice];
         return ((room.neighbors[edge] ?? 0) + shift + 37) % 37;

@@ -2,38 +2,71 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "$(globe) Tarayıcı",
+      "label": "$(globe) Önizle",
       "type": "shell",
-      "command": "npm run dev",
+      "command": "node -e 0 ${command:workbench.action.debug.start}",
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "close": true, "showReuseMessage": false }
+    },
+    {
+      "label": "$(link-external) Tarayıcı",
+      "type": "shell",
+      "command": "node araclar.mjs tarayici",
       "problemMatcher": []
     },
     {
       "label": "$(play) Oyna",
       "type": "shell",
-      "command": "npm run oyna",
+      "command": "node araclar.mjs oyna",
       "problemMatcher": [],
-      "group": {
-        "kind": "build",
-        "isDefault": true
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "$(package) Exe",
+      "type": "shell",
+      "command": "node araclar.mjs exe",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(desktop-download) Kurulum",
+      "type": "shell",
+      "command": "node araclar.mjs kurulum",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(comment) Yorum",
+      "type": "shell",
+      "command": "node araclar.mjs yorum",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(file-zip) Zip",
+      "type": "shell",
+      "command": "node araclar.mjs zip",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(tools) Araçlar",
+      "type": "shell",
+      "command": "node araclar.mjs menu",
+      "problemMatcher": []
+    },
+    {
+      "label": "$(server) Sunucu",
+      "type": "shell",
+      "command": "node araclar.mjs sunucu",
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": {
+        "owner": "hexplan",
+        "pattern": { "regexp": "^__asla_eslesmez__$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Sunucu başlıyor",
+          "endsPattern": "Önizleme hazır"
+        }
       }
-    },
-    {
-      "label": "$(tools) Exe",
-      "type": "shell",
-      "command": "npm run exe",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(package) Kurulum",
-      "type": "shell",
-      "command": "npm run kurulum",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(cloud-upload) Yayınla",
-      "type": "shell",
-      "command": "npm run deploy",
-      "problemMatcher": []
     }
   ]
 }

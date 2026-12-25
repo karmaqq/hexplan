@@ -1,9 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          KİLİT MEKANİĞİ                                   */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Kapı kilitleri: bayraklı kapılarda E ile açılır. T tek yönlü kapı da       */
-/*  aynı sistemde yönetilir. Kurallar burada tek tablodadır.                   */
-
 import * as THREE from "three";
 import { CONFIG } from "../core/world";
 import { DOORS, type DoorType } from "../core/level";
@@ -200,8 +194,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   };
 }
 
-/* ─────────────────── Kilit Engel Görselleri ─────────────────── */
-
 function createBarrier(kind: Kind): THREE.Group {
   const group = new THREE.Group();
   const width = CONFIG.world.doorWidth - 0.2;
@@ -234,8 +226,6 @@ function createBarrier(kind: Kind): THREE.Group {
   }
   return group;
 }
-
-/* ─────────────────── Sal Hendeği ─────────────────── */
 
 function createMoat(scene: THREE.Scene): {
   moat: THREE.Group;

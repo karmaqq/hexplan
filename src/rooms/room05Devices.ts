@@ -1,5 +1,3 @@
-/* Oda 5 düzenekleri: şalter panoları ve altında sigorta bölmesi olan zemin kapağı. */
-
 import * as THREE from 'three';
 
 const damp = THREE.MathUtils.damp;
@@ -27,7 +25,6 @@ export type Kit = ReturnType<typeof createKitTracker>;
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 
-/** Duvardaki gizli bölme: sac iki yana kayar, düzenek duvarın içinden öne sürülür. Yerel +z odaya bakar. */
 export function createNiche(kit: Kit, device: THREE.Group) {
   const group = new THREE.Group();
   const plate = kit.std('#2b2422', 0.45, 0.7);
@@ -38,7 +35,6 @@ export function createNiche(kit: Kit, device: THREE.Group) {
   const halves = [-1, 1].map((s) => {
     const half = new THREE.Group();
     half.position.set(s * 0.325, 0, 0.035);
-    // Yerden 0.1 - 3.0 arası; grup 1.35 yüksekliğe konur
     kit.box(half, plate, 0.65, 2.9, 0.06, 0, 0.2, 0);
     kit.box(half, hazard, 0.65, 0.09, 0.08, 0, -1.23, 0);
     group.add(half);
@@ -83,7 +79,6 @@ export function createBreaker(kit: Kit) {
     group,
     update(dt: number, raised: boolean, instant: boolean): void {
       t = instant ? +raised : clamp01(t + (raised ? dt : -dt));
-      // Ellerle aynı anda: zorlanır, sonra mandalı aşıp oturur
       const k = step(t, 0.3, 0.55) * 0.2 + step(t, 0.55, 0.7) * 0.8;
       pivot.rotation.x = THREE.MathUtils.lerp(2.35, 0.55, k);
       lamp.color.set(k > 0.9 ? '#46ff9a' : '#ff4a3a');
@@ -108,7 +103,6 @@ export function createValve(kit: Kit) {
   let t = 0;
   return {
     group,
-    /** Sağa (saat yönünde) iki tur; süre karakterin jestiyle aynı */
     update(dt: number, turned: boolean, instant: boolean): void {
       t = instant ? +turned : clamp01(t + (turned ? dt / 2.6 : -dt));
       wheel.rotation.z = -step(t, 0.08, 0.92) * Math.PI * 4;
@@ -117,7 +111,6 @@ export function createValve(kit: Kit) {
   };
 }
 
-/** Şifre paneli: ekran ve nişangâhla tıklanan tuşlar. Yerel +z kullanıcıya bakar. */
 export function createConsole(kit: Kit) {
   const group = new THREE.Group();
   const body = kit.std('#3d4446', 0.7, 0.45);
@@ -191,16 +184,13 @@ export function createHatch(kit: Kit) {
   const brass = kit.std('#c69738', 0.85, 0.3);
   const { w, d, depth } = PIT;
 
-  /* Bölme: taban ve dört duvar */
   kit.box(group, wall, w, 0.05, d, 0, -depth, 0);
   for (const s of [-1, 1]) {
     kit.box(group, wall, 0.05, depth, d, s * (w / 2 + 0.025), -depth / 2, 0);
     kit.box(group, wall, w, depth, 0.05, 0, -depth / 2, s * (d / 2 + 0.025));
-    // Ağız çerçevesi
     kit.box(group, hazard, w + 0.3, 0.07, 0.12, 0, 0.035, s * (d / 2 + 0.06));
     kit.box(group, steel, 0.12, 0.08, d, s * (w / 2 + 0.06), 0.04, 0);
   }
-  /* Sigorta yuvası, baralar ve seramik izolatörler */
   kit.box(group, steel, 0.7, 0.08, 0.3, 0, -1.3, 0);
   for (const s of [-1, 1]) {
     kit.box(group, brass, 0.06, 0.22, 0.14, s * 0.14, -1.08, 0);
@@ -210,7 +200,6 @@ export function createHatch(kit: Kit) {
   const strip = kit.flat('#36e6c8');
   kit.box(group, strip, w - 0.3, 0.03, 0.02, 0, -0.35, d / 2 - 0.01);
 
-  /* Kablolar; biri kopuk ve kıvılcım saçar */
   const cable = (color: string, pts: [number, number, number][]) => {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
     group.add(new THREE.Mesh(kit.geometry(new THREE.TubeGeometry(curve, 24, 0.028, 6)), kit.std(color, 0.1, 0.7)));
@@ -221,7 +210,6 @@ export function createHatch(kit: Kit) {
   const tip = new THREE.Vector3(0.45, -0.8, 0.35);
   cable('#b07a1e', [[0.88, -0.25, 0.55], [0.68, -0.75, 0.5], [tip.x, tip.y, tip.z]]);
 
-  /* Kanatlar: dış kenardan menteşeli, iki yana açılır */
   const doors = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
     hinge.position.set(side * (w / 2), 0.09, 0);
@@ -237,7 +225,6 @@ export function createHatch(kit: Kit) {
     return { hinge, side };
   });
 
-  /* Kilit sürgüleri ve üç kilit lambası */
   const bolts = [-1, 1].map((s) => ({ mesh: kit.box(group, brass, 0.3, 0.08, 0.14, 0, 0.16, s * 0.5), s }));
   const lamps = [-0.35, 0, 0.35].map((x) => {
     const mat = kit.flat('#ff4a3a');
@@ -245,7 +232,6 @@ export function createHatch(kit: Kit) {
     return mat;
   });
 
-  /* Kıvılcımlar: tek Points */
   const N = 40;
   const pos = new Float32Array(N * 3);
   const vel = new Float32Array(N * 3);
@@ -268,9 +254,7 @@ export function createHatch(kit: Kit) {
   let wait = 1;
   return {
     group,
-    /** true döndüğü karede kıvılcım patlamıştır (ses için) */
     update(dt: number, found: number, opened: boolean, instant = false): boolean {
-      // 0-0.5 sn sürgüler, 0.5-1.7 sn kanatlar
       t = instant ? (opened ? 2 : 0) : THREE.MathUtils.clamp(t + (opened ? dt : -dt), 0, 2);
       const pull = step(t, 0, 0.5);
       const swing = step(t, 0.55, 1.7);

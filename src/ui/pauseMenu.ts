@@ -1,15 +1,3 @@
-/* ESC menüsü: oyunu durdurur, oyuncuya yalnız küçük kişisel ayarlar sunar.
-   Geliştirici aracı içermez (oda adı, ışınlanma, FPS yoktur); onlar lil-gui panelindedir.
-
-   Çalışma biçimi
-   - ESC (fare kilidi açıksa tarayıcı kilidi çözer, `pointerlockchange` menüyü açar; kilit yoksa
-     keydown açar) menüyü açar ve oyunu durdurur; tekrar ESC ya da "Devam et" kapatır.
-   - Menü açıkken oyun tuşları (hareket, E, F, Q, M …) oyuna ulaşmaz: `installPauseGate`
-     her dinleyiciden ÖNCE kurulmalı (main.ts).
-   - Seçimler anında CONFIG'e yazılır, ekrana yansır ve kendi anahtarında saklanır (settings.ts).
-   - "Varsayılana dön" yalnız ayarları kod tabanındaki değerlere döndürür; oyun ilerlemesine,
-     ölüm / kayıt / çıkış işlemlerine dokunmaz ve bu işlemler de ayarları silmez. */
-
 import type { App } from '../core/App';
 import {
   SETTING_GROUPS,
@@ -22,15 +10,9 @@ import {
 
 let current: PauseMenu | null = null;
 
-/** Aynı ESC basışının hem keydown hem pointerlockchange üretmesi durumunda menü iki kez değişmesin (ms) */
 const ESC_GUARD = 300;
 const DEFAULT_NOTE = 'Ayarların otomatik kaydedilir. İlerlemen silinmez.';
 
-/**
- * ESC'yi menüye bağlar ve menü açıkken oyun tuşlarını yutar. Yakalama aşamasında ve
- * oyunun tüm dinleyicilerinden önce kurulmalı: `new App()` öncesinde çağrılır.
- * keyup serbest kalır; menü açıkken bırakılan tuş oyunda takılı kalmaz.
- */
 export function installPauseGate(): void {
   window.addEventListener(
     'keydown',
@@ -44,7 +26,6 @@ export function installPauseGate(): void {
         return;
       }
       if (!menu.isOpen) return;
-      // Geliştirici paneli menünün üstünde çalışır; yazı ve sayı kutuları tuşlarını almalı
       if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
       menu.handleKey(e);
       e.stopImmediatePropagation();
@@ -71,7 +52,6 @@ export class PauseMenu {
   private resetArmed = false;
   private resetTimer = 0;
   private noteTimer = 0;
-  /** Fare kilidinin en son çözüldüğü an */
   lockExitAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly app: App) {
@@ -80,7 +60,6 @@ export class PauseMenu {
     document.body.append(this.root);
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) return;
-      // ESC, odak kaybı ya da tarayıcı fare kilidini çözdü: menüyü aç
       this.lockExitAt = performance.now();
       this.show();
     });
@@ -106,7 +85,6 @@ export class PauseMenu {
     this.disarmReset();
     this.root.classList.remove('open');
     this.app.setPaused(false);
-    // Kilit başarısız olursa oyun yine sürer; tuvale tıklamak kilidi yeniden alır
     void Promise.resolve(this.app.renderer.domElement.requestPointerLock()).catch(() => undefined);
   }
 
@@ -115,12 +93,10 @@ export class PauseMenu {
     else this.show();
   }
 
-  /** Değerler dışarıdan değiştiyse (geliştirici paneli, tekerlek, sıfırlama) satırları eşitler */
   refresh(): void {
     for (const paint of this.refreshers) paint();
   }
 
-  /** Menü açıkken Tab odağı menüde tutar, sol / sağ ok sekmeleri gezdirir */
   handleKey(e: KeyboardEvent): void {
     const target = e.target instanceof HTMLElement ? e.target : null;
     if (e.code === 'Tab') {
@@ -148,8 +124,6 @@ export class PauseMenu {
       e.preventDefault();
     }
   }
-
-  /* ─────────────────── Kurulum ─────────────────── */
 
   private build(): void {
     const root = this.root;
@@ -203,7 +177,6 @@ export class PauseMenu {
     }
   }
 
-  /** İlk tıkta onay ister, 4 sn içinde ikinci tıkta sıfırlar */
   private askReset(): void {
     if (!this.resetArmed) {
       this.resetArmed = true;
@@ -234,7 +207,6 @@ export class PauseMenu {
     }, 3000);
   }
 
-  /** Bir ayarı CONFIG'e yazar ve ekrana yansıtır; `save` ise oyuncu seçimi olarak saklar */
   private commit(def: SettingDef, value: number | boolean | string, save: boolean): void {
     setSetting(def.path, value);
     this.app.applyConfig();
@@ -301,7 +273,6 @@ export class PauseMenu {
       return;
     }
 
-    // Seçmeli ve renk: aynı düğme grubu; seçili olan aria-checked taşır
     const options =
       def.type === 'choice'
         ? def.options.map((o) => ({ value: o.value, text: o.label, color: '' }))

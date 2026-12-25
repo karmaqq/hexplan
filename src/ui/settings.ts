@@ -1,15 +1,3 @@
-/* Oyuncunun ESC menüsünde değiştirebildiği ayarlar: tek tanım, tek kayıt.
-   Değerler CONFIG'de yaşar (geliştirici paneliyle aynı kaynak); burada yalnız
-   hangilerinin menüde görüneceği ve oyuncu seçimlerinin saklanması vardır.
-
-   Kayıt kuralları:
-   - Oyuncu seçimleri kendi anahtarında durur ('hexplan-settings'); oyun kaydına
-     ('hexplan-save') bağlı değildir. Ölüm, çıkış, otomatik kayıt ve oyunu baştan
-     başlatma bu anahtara dokunmaz.
-   - Yalnız varsayılandan farklı seçimler saklanır; kod tabanındaki varsayılanı
-     sonradan değiştirmek, dokunmamış oyuncuya da ulaşır.
-   - Öncelik: kod varsayılanı < geliştirici paneli kaydı < oyuncu seçimi. */
-
 import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig } from '../core/world';
 
 export const GUI_STORAGE_KEY = 'hexplan-gui';
@@ -18,7 +6,6 @@ export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
 type Sections = Pick<AppConfig, 'audio' | 'ui' | 'player' | 'render'>;
 type Value = number | boolean | string;
 
-/** "audio.masterVolume" gibi; yanlış yazılan anahtar derlemede hata verir */
 export type SettingPath = {
   [S in keyof Sections]: `${S}.${Extract<keyof Sections[S], string>}`;
 }[keyof Sections];
@@ -31,7 +18,6 @@ export type SettingDef =
       min: number;
       max: number;
       step: number;
-      /** Ekranda gösterilen değer = gerçek değer × scale */
       scale?: number;
       digits?: number;
       unit?: string;
@@ -155,7 +141,6 @@ export function formatSetting(def: Extract<SettingDef, { type: 'slider' }>, valu
   return `${(value * (def.scale ?? 1)).toFixed(def.digits ?? 0)}${def.unit ?? ''}`;
 }
 
-/** Kayıttan gelen değer menünün sunabileceği bir değer mi (bozuk ya da elle düzenlenmiş kayda karşı) */
 function accepts(def: SettingDef, value: unknown): value is Value {
   switch (def.type) {
     case 'slider':
@@ -189,7 +174,6 @@ function writeStore(values: Record<string, unknown>): void {
   }
 }
 
-/** Menüden değişen tek ayarı saklar; varsayılana dönmüşse kaydını siler */
 export function persistSetting(path: SettingPath): void {
   const values = readStore();
   const current = getSetting(path);
@@ -198,7 +182,6 @@ export function persistSetting(path: SettingPath): void {
   writeStore(values);
 }
 
-/** Açılışta oyuncunun kayıtlı seçimlerini CONFIG'e yazar; tanımsız ya da geçersiz girdiler atlanır */
 export function applyStoredSettings(): void {
   for (const [path, value] of Object.entries(readStore())) {
     const def = DEFS.get(path);
@@ -208,10 +191,6 @@ export function applyStoredSettings(): void {
   }
 }
 
-/**
- * Tüm ayarları kod tabanındaki varsayılanlara döndürür; oyuncu seçimlerini ve geliştirici paneli
- * kaydını siler. Oyun ilerlemesine (kayıt, envanter, açılan kapılar) dokunmaz.
- */
 export function resetAllSettings(): void {
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY);

@@ -36,7 +36,6 @@
         outline: none;
         cursor: crosshair;
       }
-      /* Buğulu saydam cam */
       .hud-card {
         position: absolute;
         background: var(--panel);
@@ -47,7 +46,6 @@
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
       }
-      /* Etkileşim uyarısı (ui/prompt.ts) */
       .prompt {
         display: none;
         transform: translate(-50%, -100%);
@@ -64,7 +62,6 @@
       .prompt .key.off { color: rgba(255, 255, 255, 0.38); }
       .prompt .met { color: #5dff9a; }
       .prompt .unmet { color: #ff6b6b; }
-      /* Sağ alt: oda numarası, adı, kapı sayısı ve FPS. Tasarımsız düz metin; Debug ayarından açılır */
       #dev-info {
         position: absolute;
         right: 14px;
@@ -150,11 +147,9 @@
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
       }
 
-      /* ESC menüsü (ui/pauseMenu.ts): opak grafit panel, sarı vurgu; HUD camından farklı olarak saydam değildir */
       .pause {
         position: fixed;
         inset: 0;
-        /* lil-gui (1001) menünün üstünde kalır: geliştirici durmuş oyunda da ayar yapabilir */
         z-index: 900;
         display: none;
         align-items: center;

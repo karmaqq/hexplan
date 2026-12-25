@@ -5,8 +5,6 @@ import { resetGame } from '../core/GameState';
 import { type App } from '../core/App';
 import { GUI_STORAGE_KEY } from './settings';
 
-/* ═════════ TeleportBoard ═════════ */
-
 export const BOARD_NAME = 'teleport-board';
 export const BOARD_W = 7.2;
 export const BOARD_H = 3.6;
@@ -141,14 +139,6 @@ export function createBoardTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-/* ═════════ Hud ═════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                 SAĞ ALT BİLGİ (geliştirici okuması, tasarımsız)           */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Oyuncu oda adlarını ve oda numaralarını görmez; bu yazı yalnız Debug       */
-/*  ayarlarından açıktır. İki satır: oda numarası · adı · kapı sayısı, FPS.    */
-
 export class Hud {
   private readonly root: HTMLElement;
   private readonly roomEl: HTMLElement;
@@ -169,12 +159,10 @@ export class Hud {
     this.statsEl = statsEl;
   }
 
-  /** FPS satırının metni (App yarım saniyede bir verir) */
   setStats(text: string): void {
     this.statsEl.textContent = text;
   }
 
-  /** Her kare çağrılır (duraklatılmışken de): odayı yalnız değişince yazar, görünürlüğü ayardan alır */
   update(roomId: number, world: WorldState): void {
     const showRoom = CONFIG.debug.showRoomInfo;
     const showStats = CONFIG.debug.showFps;
@@ -197,15 +185,12 @@ export class Hud {
   }
 }
 
-/* ═════════ GuiPanel ═════════ */
-
 type World = typeof CONFIG.world;
 type Player = typeof CONFIG.player;
 type Audio = typeof CONFIG.audio;
 type NumberKey<T> = { [K in keyof T]: T[K] extends number ? K : never }[keyof T] & string;
 type StringKey<T> = { [K in keyof T]: T[K] extends string ? K : never }[keyof T] & string;
 
-/** Kayıtlı "Dünya" ölçülerini dünya kurulmadan önce CONFIG'e yazar. */
 export function applyStoredWorldSizes(): void {
   const names = {
     hexRadius: 'Hex yarıçapı',
@@ -228,11 +213,6 @@ export function applyStoredWorldSizes(): void {
   }
 }
 
-/**
- * Geliştirici paneli: CONFIG'in her ayarı burada düzenlenebilir. Kayıt (lil-gui) klasör ve
- * kontrol ADIYLA tutulur; var olan ad değişirse eski kayıt o ayar için okunmaz. Aynı klasörde
- * iki kontrolün adı aynı olamaz (kayıt hata verir).
- */
 export class GuiPanel {
   private readonly gui: GUI;
   private readonly app: App;
@@ -258,7 +238,6 @@ export class GuiPanel {
     this.addActions();
     this.closeAllFolders();
     this.loadStoredSettings();
-    // Yayında panel gizlenir; ESC menüsü bundan etkilenmez
     if (!CONFIG.debug.devPanel) this.gui.hide();
   }
 
@@ -266,7 +245,6 @@ export class GuiPanel {
     this.gui.foldersRecursive().forEach((folder: GUI) => folder.close());
   }
 
-  /** Değerler başka yerden (ESC menüsü, tekerlek, sıfırlama) değiştiyse panelin gösterdiklerini eşitler */
   syncDisplay(): void {
     this.syncControllers();
     this.toggleHelper('axes-helper', CONFIG.debug.showAxes, () => new THREE.AxesHelper(10));
@@ -375,7 +353,6 @@ export class GuiPanel {
 
   private addCrosshair(): void {
     const f = this.gui.addFolder('Nişan').close();
-    // Nişan normalde yalnız fare kilitliyken görünür; ayar yaparken de gösterilir
     const preview = (open: boolean): void => {
       const el = document.getElementById('crosshair');
       if (el) el.style.opacity = open || document.pointerLockElement ? '1' : '0';
@@ -495,7 +472,6 @@ export class GuiPanel {
     f.add(CONFIG.debug, 'showRoomInfo').name('Oda bilgisi (sağ alt)');
     f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');
     f.add(CONFIG.debug, 'freeCam').name('Serbest kamera (henüz etkisiz)');
-    // Oda seçerek ışınlanma. onFinishChange yalnız elle seçimde çalışır: kayıtlı panel yüklenirken ışınlamaz
     const rooms: Record<string, number> = {};
     for (const room of ROOM_DEFS) rooms[`${room.id} · ${room.label}`] = room.id;
     f.add({ room: 0 }, 'room', rooms)
@@ -534,7 +510,6 @@ export class GuiPanel {
       copy: () => {
         void navigator.clipboard.writeText(JSON.stringify(CONFIG, null, 2));
       },
-      // ESC menüsündeki sıfırlamayla aynı yol: kod varsayılanları, kayıtlı ayarlar silinir, ilerleme kalır
       reset: () => this.app.resetSettings(),
     };
     this.gui.add(actions, 'recenter').name('Oyuncuyu merkeze al');

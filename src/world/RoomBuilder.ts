@@ -106,7 +106,6 @@ export class RoomBuilder {
     this.doors?.update(dt, player);
   }
 
-
   doorPrompt(): Prompt | null {
     return (
       this.doors?.prompt() ??
@@ -189,7 +188,7 @@ export class RoomBuilder {
     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
     toNeighbor.position.set(0, y, -zOffset);
     toNeighbor.rotation.y = Math.PI;
-    if (roomId !== 6) edge.add(toNeighbor); // oda 6 içi tabelaları modül çizer
+    if (roomId !== 6) edge.add(toNeighbor);
 
     const toRoomMat = this.createDoorLabelMaterial(
       String(drift ? driftNumber(roomId) : roomId),
@@ -303,7 +302,6 @@ export class RoomBuilder {
     const isSpawn = room.id === CONFIG.player.spawnRoom;
     const base = room.id % 3 === 0 ? this.mats.floorAlt : this.mats.floor;
 
-    // Havuz odaları: ortası oyuk zemin, iç halka yok
     if (POOL_ROOMS.includes(room.id)) {
       const holed = this.geometry("holedFloor", () => {
         const shape = new THREE.Shape();
@@ -323,7 +321,6 @@ export class RoomBuilder {
       return;
     }
 
-    // Oda modülü boşluk istiyorsa: özel renkli, delikli zemin
     const custom = getRoomModule(room.id)?.floor;
     if (custom) {
       const shape = new THREE.Shape();
@@ -601,10 +598,6 @@ export class RoomBuilder {
     }
   }
 
-  /**
-   * Açıklığın gövdeye çarpan kısmı: lento (baş yüksekliğinde engel) ve
-   * türe göre panel ya da lazer. Lento olmadan oyuncu zıplayınca içinden geçerdi.
-   */
   private addOpeningBody(
     room: RoomState,
     angle: number,
@@ -614,7 +607,6 @@ export class RoomBuilder {
   ): void {
     const cx = room.center.x + Math.cos(angle) * apothem;
     const cz = room.center.z + Math.sin(angle) * apothem;
-    // Yerel x = teğet, yerel z = normal: edge.rotation.y ile aynı dönüş
     const rot = Math.PI / 2 - angle;
     const width = this.doorWidth();
     const top = this.doorTop();

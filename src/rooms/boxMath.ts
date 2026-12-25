@@ -1,11 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                     DÖNDÜRÜLMÜŞ KUTU MATEMATİĞİ (saf)                       */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Altıgen odaların kenarları eksenle hizalı değildir. Bu yüzden engel        */
-/*  kutusu isteğe bağlı rot (Y ekseni etrafında dönüş) taşıyabilir.            */
-/*  Yerel eksenler: x = teğet (kenar boyunca), z = normal (kenara dik).        */
-/*  Dünya -> yerel: lx = dx·cos − dz·sin, lz = dx·sin + dz·cos                 */
-
 export type Oriented = {
   x: number;
   z: number;
@@ -14,7 +6,6 @@ export type Oriented = {
   rot?: number;
 };
 
-/** Noktanın kutunun yerel koordinatlarındaki yeri */
 export function toLocal(b: Oriented, x: number, z: number): { lx: number; lz: number } {
   const rot = b.rot ?? 0;
   const c = Math.cos(rot);
@@ -24,7 +15,6 @@ export function toLocal(b: Oriented, x: number, z: number): { lx: number; lz: nu
   return { lx: dx * c - dz * s, lz: dx * s + dz * c };
 }
 
-/** Yarıçaplı daire (gövde) kutuya değiyor mu */
 export function orientedTouches(b: Oriented, x: number, z: number, radius: number): boolean {
   const { lx, lz } = toLocal(b, x, z);
   const dx = Math.max(Math.abs(lx) - b.w / 2, 0);
@@ -32,10 +22,6 @@ export function orientedTouches(b: Oriented, x: number, z: number, radius: numbe
   return dx * dx + dz * dz < radius * radius;
 }
 
-/**
- * Dairenin kutudan dışarı itilmesi gereken dünya vektörü.
- * Örtüşme yoksa null. Merkez kutunun içindeyse en yakın kenardan çıkarılır.
- */
 export function orientedPush(
   b: Oriented,
   x: number,
@@ -61,7 +47,6 @@ export function orientedPush(
     px = ex * k;
     pz = ez * k;
   } else {
-    // Merkez içeride: en kısa eksende dışarı
     if (hx - Math.abs(lx) < hz - Math.abs(lz)) {
       px = (Math.sign(lx) || 1) * (hx + radius) - lx;
       pz = 0;
@@ -70,6 +55,5 @@ export function orientedPush(
       pz = (Math.sign(lz) || 1) * (hz + radius) - lz;
     }
   }
-  // Yerelden dünyaya: x̂ = (c, −s), ẑ = (s, c)
   return { x: px * c + pz * s, z: -px * s + pz * c };
 }

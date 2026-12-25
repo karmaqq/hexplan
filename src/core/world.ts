@@ -1,7 +1,5 @@
 import { DOORS, type DoorType } from './level';
 
-/* ═════════ Config ═════════ */
-
 export const CONFIG = {
   world: {
     hexRadius: 12,
@@ -36,16 +34,13 @@ export const CONFIG = {
   },
   ui: {
     showHelp: true,
-    /** Karakterin başındaki isim etiketi */
     showPlayerName: true,
     showCrosshair: true,
-    /** Nişanın ekrandaki yeri (%), 50-50 orta */
     crosshairX: 50,
     crosshairY: 50,
     crosshairSize: 10,
     crosshairColor: '#ffffff',
     crosshairStyle: 'halka',
-    /** Eşyayı E ile alma mesafesi; uyarı yazısı da bu mesafede görünür (m) */
     pickupReach: 1.8,
   },
   player: {
@@ -59,33 +54,22 @@ export const CONFIG = {
     fov: 68,
     cameraHeight: 1.58,
     cameraDistance: 3.4,
-    /** Fare tekeriyle yaklaşma / uzaklaşma sınırları */
     cameraMinDistance: 2,
     cameraMaxDistance: 9,
     cameraZoomStep: 0.6,
-    /** Kameranın sağa kayması (omuz üstü) */
     shoulderOffset: 0.65,
-    /** Kameranın bakış noktasından yüksekliği */
     cameraLift: 0.25,
-    /** 3. şahıs yukarı / aşağı bakış sınırı (radyan) */
     pitchUp: 1.25,
     pitchDown: 1.2,
-    /** Kafa bu açıya (radyan) kadar döner, sonra gövde gelir */
     headTurnLimit: 1.0,
     headPitchLimit: 0.6,
     cameraSmoothing: 0.16,
-    /** 3. şahıs: karakter küçük bir alanda kamerayı oynatmadan gezinir */
     freeRoam: true,
-    /** Kameranın kıpırdamadığı alanın yarıçapı */
     followDeadZone: 0.5,
-    /** Alanın dışında kameranın yetişme hızı */
     followSpeed: 6,
-    /** 3. şahıs fare yumuşatması (büyük = daha keskin, 0 = kapalı) */
     lookSmoothing: 30,
-    /** Karakterin yürüdüğü yöne dönme hızı */
     turnSpeed: 12,
     lookSensitivity: 0.0022,
-    /** Fareyi dikey ters çevirir */
     invertY: false,
     glowIntensity: 1.4,
     uvColor: '#8f4dff',
@@ -138,20 +122,15 @@ export const CONFIG = {
     showGridHelper: false,
     showAxes: false,
     showFps: true,
-    /** Sağ altta oda numarası, adı ve kapı sayısı (oyuncu görmez) */
     showRoomInfo: true,
-    /** Kodda okunmaz; ileride serbest kamera için ayrıldı */
     freeCam: false,
-    /** Merkezdeki panodan ışınlanma (yalnızca test için) */
     teleport: true,
-    /** Geliştirici paneli (lil-gui). Yayında false yapılır; ESC menüsü etkilenmez */
     devPanel: true,
   },
 };
 
 export type AppConfig = typeof CONFIG;
 
-/** Değişince dünyanın yeniden kurulması gereken `CONFIG.world` anahtarları (geometri, renk, pano yeri) */
 export const WORLD_BUILD_KEYS = [
   'hexRadius',
   'wallHeight',
@@ -170,19 +149,14 @@ export const WORLD_BUILD_KEYS = [
   'activeRoomColor',
 ] as const satisfies ReadonlyArray<keyof AppConfig['world']>;
 
-/** Kod tabanındaki varsayılanlar. Kayıtlı ayarlar CONFIG'i ezmeden ÖNCE alınır; sıfırlama buna döner. */
 export const DEFAULT_CONFIG: AppConfig = structuredClone(CONFIG);
 
-/** CONFIG'in tüm değerlerini kod tabanındaki varsayılanlara döndürür (nesne kimlikleri korunur) */
 export function restoreDefaultConfig(): void {
   for (const section of Object.keys(DEFAULT_CONFIG) as Array<keyof AppConfig>) {
     Object.assign(CONFIG[section], DEFAULT_CONFIG[section]);
   }
 }
 
-/* ═════════ rooms ═════════ */
-
-/** closed: duvar · two-way/one-way/drift: açık geçit · panel: E ile kayan kapı · laser: zamanlı lazer geçidi · locked: kilit */
 export type EdgeMode = 'closed' | 'two-way' | 'one-way' | 'locked' | 'drift' | 'panel' | 'laser';
 
 export type RoomDef = {
@@ -231,8 +205,6 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 35, label: 'Geri Çağırma Halkası', role: 'drift', note: 'Sıçrama eşiği' },
   { id: 36, label: 'Son Boşluk', role: 'empty', note: 'Son boşluk' },
 ];
-
-/* ═════════ hexGrid ═════════ */
 
 export type Axial = { q: number; r: number };
 
@@ -298,7 +270,7 @@ const EDGE_KEY = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-
 
 const EDGE_MODES: Record<DoorType, EdgeMode> = {
   A: 'two-way', P: 'panel', L: 'laser', S: 'drift', T: 'one-way',
-  K: 'two-way', // kilit engelini LockSystem koyar
+  K: 'two-way',
 };
 
 const EDGE_TABLE: Record<string, EdgeMode> = Object.fromEntries(
@@ -321,8 +293,6 @@ export function createAllEdges(neighbors: Array<Array<number | null>>): EdgeMode
 
   return edges;
 }
-
-/* ═════════ WorldState ═════════ */
 
 export type RoomState = RoomDef & {
   axial: Axial;
@@ -357,8 +327,6 @@ export function buildWorldState(): WorldState {
 
   return { rooms, coordIndex, radius };
 }
-
-/* ═════════ RoomFocus ═════════ */
 
 export type RoomDecisionKey =
   | 'spawn_route'
@@ -432,15 +400,10 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
   36: { roomId: 36, focalLabel: 'Son Boşluk', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
 };
 
-/* ═════════ pool ═════════ */
-
-/* Pirana havuzlarının ortak ölçüleri (zemin, oyuncu fiziği ve oda dekoru kullanır) */
-
 export const POOL_ROOMS = [13];
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 
-/** (x, z) bir havuzun üstündeyse merkezini ve yarıçapını döndürür */
 export function poolAt(x: number, z: number, world: WorldState): { x: number; z: number; r: number } | null {
   const r = poolRadius(world.radius);
   for (const id of POOL_ROOMS) {

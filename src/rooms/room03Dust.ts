@@ -3,16 +3,7 @@ import { CONFIG, type RoomState } from '../core/world';
 import { ZONE, setZone } from '../world/zones';
 import type { RoomModule, RoomRuntime } from './types';
 
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*                          ODA 3 — TOZ ODASI                              */
-/* ═══════════════════════════════════════════════════════════════════════════ */
-/*  Bulmaca ve ödül yok; Oda 2'den sonra nefes alma yeri. Yazı yoktur.         */
-/*  Yerdeki toz yürüdükçe kalkar ve görüşü kapatır. Sessiz durulursa zeminde kilitli kapıya (11)         */
-/*  giden soluk bir iz belirir. Gürültü tozu kaldırır, izi siler.              */
-
-
 const TRAIL_STEPS = 9;
-/** İz bu kadar saniye sessizlikten sonra belirmeye başlar */
 const REVEAL_START = 3;
 const REVEAL_END = 7;
 
@@ -25,7 +16,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   const materials: THREE.Material[] = [];
   const apothem = (radius * Math.sqrt(3)) / 2;
 
-  /* ─────────────── Toz: yerde yatar, yalnızca oyuncu kaldırır ─────────────── */
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const dctx = dot.getContext('2d');
@@ -40,7 +30,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
 
   const normals = room.edgeAngles.map((a) => [Math.cos(a), Math.sin(a)] as const);
   const limit = apothem - CONFIG.world.wallThickness / 2 - 0.05;
-  /** Noktayı altıgenin içinde tutar */
   const keepInside = (p: Float32Array, k: number) => {
     for (const [nx, nz] of normals) {
       const over = p[k] * nx + p[k + 2] * nz - limit;
@@ -51,16 +40,14 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     }
   };
 
-  /** rest: yerdeyken görünürlük, air: havadayken görünürlük */
   const makeCloud = (count: number, size: number, rest: number, air: number, maxH: number) => {
     const pos = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
     const color = new Float32Array(count * 4);
-    const act = new Float32Array(count); // 0 yerde, 1 tamamen havada
+    const act = new Float32Array(count);
     const seed = new Float32Array(count);
     const top = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      // Köşeler dahil tüm altıgene eşit dağılım
       let x = 0;
       let z = 0;
       do {
@@ -84,13 +71,11 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     return { count, pos, vel, color, act, seed, top, geo, rest, air };
   };
   const clouds = [makeCloud(9000, 0.08, 0.55, 0.9, 3.4), makeCloud(1400, 1.7, 0, 0.3, 3)];
-  /* Açık kapılardan dışarı taşan toz */
   const plumeMat = new THREE.PointsMaterial({
     color: '#b89a6c', size: 1.5, map: dotTex, transparent: true, opacity: 0, depthWrite: false,
   });
   materials.push(plumeMat);
   const plumes = room.edgeAngles.flatMap((angle, i) => {
-    // 11 kapısı kilitli, oradan toz çıkmaz
     if (room.edges[i] === 'closed' || room.neighbors[i] === 11 || room.neighbors[i] === null) return [];
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(90 * 3), 3));
@@ -102,8 +87,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     return [{ geo, motes, cos: Math.cos(angle), sin: Math.sin(angle) }];
   });
 
-  /* ─────────────── Kilitli kapıya giden iz ─────────────── */
-  const locked = room.neighbors.indexOf(11); // mühürlü kapı
+  const locked = room.neighbors.indexOf(11);
   const trail: THREE.MeshBasicMaterial[] = [];
   if (locked >= 0) {
     const angle = room.edgeAngles[locked];
@@ -147,28 +131,25 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
       elapsed += dt;
       const inside = player.roomId === room.id;
 
-      // Oyuncunun yerel konumu ve hızı
       const px = player.position.x - room.center.x;
       const py = player.position.y;
       const pz = player.position.z - room.center.z;
       let vx = hasLast ? (px - last.x) / Math.max(dt, 0.001) : 0;
       let vz = hasLast ? (pz - last.z) / Math.max(dt, 0.001) : 0;
-      if (Math.hypot(vx, vz) > 20) vx = vz = 0; // ışınlanma
+      if (Math.hypot(vx, vz) > 20) vx = vz = 0;
       last.set(px, py, pz);
       hasLast = true;
       const speed = Math.hypot(vx, vz);
 
-      // Hareket şiddeti: eğilerek az, koşarak çok
       const crouch = player.noise === 1;
       let move = inside ? Math.min(1.4, speed / 4.4) * (crouch ? 0.35 : 1) : 0;
       if (inside && player.impact) move = 2.5;
       const moving = move > 0.05;
       calm = moving ? 0 : calm + dt;
-      const settling = calm > 0.4; // toz yalnızca durunca çökmeye başlar
+      const settling = calm > 0.4;
       if (moving) storm = Math.min(crouch ? Math.max(storm, 0.4) : 1, storm + move * dt * 0.3);
       else if (settling) storm = Math.max(0, storm - dt * (inside ? 0.11 : 0.06));
 
-      // Fırtına büyüdükçe kalkan alan yumuşakça tüm odaya yayılır
       const spread = 1.6 + storm * storm * radius * 1.4;
       const drag = Math.exp(-1.6 * dt);
       for (const cloud of clouds) {
@@ -192,12 +173,11 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
           const a = act[i];
           if (a <= 0 && color[i * 4 + 3] === cloud.rest) continue;
 
-          // Rüzgâr: katman katman dönen akış
           const wind = a * (0.6 + storm * 3.2);
           const y = pos[k + 1];
           vel[k] = vel[k] * drag + Math.sin(pos[k + 2] * 0.55 + y * 1.3 + elapsed * 0.9 + seed[i]) * wind * dt;
           vel[k + 2] = vel[k + 2] * drag + Math.cos(pos[k] * 0.55 - y * 1.1 - elapsed * 0.7 + seed[i]) * wind * dt;
-          const grounded = Math.min(1, y * 3); // yere değen toz kaymaz
+          const grounded = Math.min(1, y * 3);
           pos[k] += vel[k] * dt * grounded + vel[k] * dt * a * 0.2;
           pos[k + 2] += vel[k + 2] * dt * grounded + vel[k + 2] * dt * a * 0.2;
           keepInside(pos, k);
@@ -209,16 +189,13 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
         cloud.geo.attributes.color.needsUpdate = true;
       }
 
-      // Kum fırtınası: oda boşalsa da sürer, uzaklaştıkça kademeli açılır
       haze = THREE.MathUtils.damp(haze, storm, 2.5, dt);
-      // Sis yalnız odanın içini kaplar; dışarıdan bakınca da oda dumanlı görünür
       setZone(ZONE.dust, room.center.x, room.center.z, apothem, 1, '#6e5a3e', haze * 0.28);
 
       plumeMat.opacity = haze * 0.4;
       for (const plume of plumes) {
         const attr = plume.geo.attributes.position as THREE.BufferAttribute;
         plume.motes.forEach((m, i) => {
-          // Kapıdan çıkar, uzaklaştıkça genişler
           const flow = (m.d + elapsed * 0.08) % 1;
           const out = apothem - 0.5 + flow * 4.5 * haze;
           const side = m.side * (CONFIG.world.doorWidth * 0.8 + flow * 3);
@@ -232,7 +209,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
         attr.needsUpdate = true;
       }
 
-      // İz: sessiz durunca ve toz yatışınca
       if (!inside || player.impact) still = 0;
       else if (player.noise === 0 && speed < 0.4) still = Math.min(REVEAL_END, still + dt);
       else still = Math.max(0, still - dt * 4);
