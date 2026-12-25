@@ -33,6 +33,8 @@ const fresh = () => ({
   hasUv: false,
   lampOut: false,
   soundSolved: false,
+  /** Oda 5: üç kaynak bulundu, zemin kapağı açık */
+  listenSolved: false,
   digits: [0, 0, 0, 0],
   codeSolved: false,
   openLocks: [] as string[],

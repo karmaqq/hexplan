@@ -42,6 +42,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room02Sound.ts`: yankı pisti (eğil, yürü, koş, zıpla, düş, bekle), dalga zemini, merkez kaide, kulaklık ödülü. Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room03Dust.ts`: toz fırtınası, sessizlikte beliren iz.
 - `rooms/room04Workshop.ts`: atölye ve tezgâh görselleri.
+- `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: konumlu nabız (`RoomPlayerState.locate`, `yaw`), titreyen toz, üç kaynak noktası, zemin kapağı ve sigorta. Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 
 **Mekanikler (genel, oda-bağımsız)**
@@ -96,6 +97,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`mechanics/deathSystem.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.
 - Sahne nesnesi adları sözleşmedir: `reward-headset` (room02, items), `teleport-board` (hub, PlayerController).
+- Oda 5'teki sigorta `SPAWNS`'tan gelir ama `items.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.

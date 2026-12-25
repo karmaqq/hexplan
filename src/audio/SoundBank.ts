@@ -183,6 +183,17 @@ export const RECIPES = {
   fail: recipe(1, 0.5, 0.35, (l) => {
     l.mode(0, 110, 0.14, 1).mode(0, 117, 0.14, 0.8).noise(0, 0.004, 0.05, 'lowpass', 500, 0.5);
   }),
+  /* Kör Frekans: zeminden gelen alçak nabız ve kaynağın sıçrayıp kaçışı */
+  beacon: recipe(1, 0.8, 0.55, (l) => {
+    l.mode(0, 96, 0.2, 1, 0.15).mode(0, 192, 0.12, 0.3).mode(0, 288, 0.07, 0.1)
+      .noise(0, 0.03, 0.2, 'lowpass', 260, 0.3);
+  }),
+  beaconFlee: recipe(1, 0.9, 0.5, (l) => {
+    l.noise(0, 0.04, 0.12, 'bandpass', 1800, 0.6, 2.5)
+      .noise(0.07, 0.05, 0.16, 'bandpass', 950, 0.6, 2.5)
+      .noise(0.16, 0.06, 0.2, 'bandpass', 480, 0.6, 2.5)
+      .mode(0.16, 110, 0.1, 0.5, 0.4);
+  }),
   /* UV fener düğmesi: basış ve yerine oturma, iki ayrı tık */
   lampOn: recipe(2, 0.16, 0.45, (l) => {
     l.noise(0, 0.001, 0.004, 'bandpass', rand(2600, 3200), 1, 2).mode(0, 1400, 0.006, 0.25)

@@ -112,7 +112,10 @@ export class App {
       noise: 0,
       impact: false,
       position: this.player.group.position,
+      yaw: this.player.yaw,
       cue: (name, rate) => this.sound.cue(name, rate),
+      locate: (name, gain, pan, rate) =>
+        name === "pulse" ? this.sound.beacon(gain, pan, rate) : this.sound.beaconFlee(pan, gain),
       act: (name) => this.player.act(name),
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
@@ -241,6 +244,7 @@ export class App {
     room.roomId = this.player.currentRoomId;
     room.noise = this.player.noise.level;
     room.impact = this.player.noise.impact;
+    room.yaw = this.player.yaw;
     this.roomBuilder.update(
       dt,
       {
@@ -252,11 +256,7 @@ export class App {
     );
     this.items.update(this.clock.elapsedTime);
     this.prompts.update(
-      [
-        this.items.prompt(),
-        ...this.mechanics.map((m) => m.prompt?.() ?? null),
-        this.roomBuilder.doorPrompt(),
-      ],
+      [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(

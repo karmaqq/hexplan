@@ -344,6 +344,16 @@ export class SoundSystem {
     });
   }
 
+  /** Kör Frekans (oda 5) nabzı. gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
+  beacon(gain: number, pan: number, rate = 1): void {
+    this.play("beacon", { gain, pan, rate, steady: true });
+  }
+
+  /** Kaynak yeni noktaya sıçrar */
+  beaconFlee(pan: number, gain = 0.8): void {
+    this.play("beaconFlee", { gain, pan, steady: true });
+  }
+
   lamp(on: boolean): void {
     this.play(on ? "lampOn" : "lampOff", {
       gain: CONFIG.audio.uvClickVolume,

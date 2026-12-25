@@ -1,14 +1,14 @@
-import type { Ladder } from "../player/ladder";
-import type { Prompt } from "../ui/prompt";
+import type { Ladder } from '../player/ladder';
+import type { Prompt } from '../ui/prompt';
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*                          ODA TİPLERİ                                      */
 /* ═══════════════════════════════════════════════════════════════════════════ */
 
-import type * as THREE from "three";
-import type { Gesture } from "../player/character";
-import type { RoomFocusSpec, RoomState } from "../core/world";
+import type * as THREE from 'three';
+import type { Gesture } from '../player/character';
+import type { RoomFocusSpec, RoomState } from '../core/world';
 
-export type RoomSurface = "floor" | "water" | "wood" | "metal";
+export type RoomSurface = 'floor' | 'water' | 'wood' | 'metal';
 
 export type RoomUvState = {
   active: boolean;
@@ -24,11 +24,15 @@ export type RoomPlayerState = {
   noise: NoiseLevel;
   impact: boolean;
   position: THREE.Vector3;
+  /** Bakış yönü (radyan): ileri = (sin yaw, cos yaw), sağ = (-cos yaw, sin yaw) */
+  yaw: number;
   die: () => void;
-  cue: (name: "step" | "fail" | "solve", rate?: number) => void;
+  cue: (name: 'step' | 'fail' | 'solve', rate?: number) => void;
+  /** Konumlu ses (oda 5): gain 0..1, pan -1 (sol) .. 1 (sağ), rate perde çarpanı */
+  locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
   act: (name: Gesture) => void;
   face?: (x: number, z: number) => void;
-  mechanical: (name: "doorOpen" | "doorClose" | "standDown") => void;
+  mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
 
 export type Box = {
@@ -52,11 +56,7 @@ export type RoomRuntime = {
   dispose: () => void;
 };
 
-export type RoomFactory = (
-  room: RoomState,
-  radius: number,
-  wallHeight: number,
-) => RoomRuntime;
+export type RoomFactory = (room: RoomState, radius: number, wallHeight: number) => RoomRuntime;
 
 export type RoomModule = {
   id: number;
