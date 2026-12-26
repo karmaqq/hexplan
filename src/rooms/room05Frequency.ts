@@ -57,7 +57,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const hatch = createHatch(kit);
   hatch.group.position.set(hatchAt.x, 0, hatchAt.z);
   group.add(hatch.group);
-  const pitBox = { x: hx, z: hz, w: PIT.w, d: PIT.d, y0: -PIT.depth - 1, y1: -PIT.depth, pit: 0 };
+  const pitBox = { x: hx, z: hz, w: PIT.w, d: PIT.d, y0: -PIT.depth - 1, y1: -PIT.depth, pit: PIT.depth };
   obstacles.push(pitBox);
   const pitWalls = [
     { x: hx - PIT.w / 2 - 0.3, z: hz, w: 0.6, d: PIT.d + 1.2 },

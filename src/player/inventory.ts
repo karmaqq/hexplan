@@ -8,6 +8,7 @@ import { CONFIG, POOL_ROOMS } from '../core/world';
 import { poolStones } from '../rooms/room13_23Piranha';
 import { CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../core/level';
 import { setChestOpen } from '../ui/cursor';
+import { type RoomBuilder } from '../world/RoomBuilder';
 import { showNotice } from '../ui/notice';
 import { type Prompt } from '../ui/prompt';
 
@@ -77,6 +78,7 @@ export class ItemSystem {
     private readonly camera: THREE.Camera,
     private readonly player: PlayerController,
     private readonly world: WorldState,
+    private readonly roomBuilder: RoomBuilder,
   ) {
     scene.add(camera);
     game.lampOut = false;
@@ -242,7 +244,7 @@ export class ItemSystem {
       }, 0.3, 0.3);
       return;
     }
-    const reward = this.scene.getObjectByName('reward-headset');
+    const reward = this.named('reward-headset');
     if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
       const at = reward.getWorldPosition(new THREE.Vector3());
       this.player.faceTowards(at.x, at.z);
@@ -282,7 +284,7 @@ export class ItemSystem {
         needs: fits ? undefined : [{ label: 'Envanter dolu', met: false }],
       };
     }
-    const reward = this.scene.getObjectByName('reward-headset');
+    const reward = this.named('reward-headset');
     if (reward?.visible && !game.headsetTaken) {
       const at = reward.getWorldPosition(new THREE.Vector3());
       if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
@@ -439,11 +441,15 @@ export class ItemSystem {
     this.render();
   }
 
+  private named(name: string): THREE.Object3D | null {
+    return this.roomBuilder.named.get(name) ?? this.scene.getObjectByName(name);
+  }
+
   private nearestChest(): { id: number; at: THREE.Vector3 } | null {
     const room = this.player.currentRoomId;
     for (const id of CHEST_ROOMS) {
       if (id !== room) continue;
-      const chest = this.scene.getObjectByName(`chest-${id}`);
+      const chest = this.named(`chest-${id}`);
       if (!chest) return null;
       const at = chest.getWorldPosition(new THREE.Vector3());
       return this.near(at, CHEST_REACH) ? { id, at } : null;
@@ -470,7 +476,7 @@ export class ItemSystem {
 
   private updateChest(dt: number): void {
     for (const id of CHEST_ROOMS) {
-      const chest = this.scene.getObjectByName(`chest-${id}`);
+      const chest = this.named(`chest-${id}`);
       if (!chest) continue;
       chest.userData.open = this.chestId === id;
       this.fillChest(chest, dt);

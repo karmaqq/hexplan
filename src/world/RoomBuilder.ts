@@ -59,6 +59,7 @@ export class RoomBuilder {
   readonly collisionSegments: WallSegment[] = [];
   readonly roomObstacles: Box[] = [];
   readonly roomLadders: Ladder[] = [];
+  readonly named = new Map<string, THREE.Object3D>();
   private readonly roomPrompts: (() => Prompt | null)[] = [];
 
   private mats!: Materials;
@@ -97,6 +98,7 @@ export class RoomBuilder {
       this.scene.add(group);
       this.addRoomOverride(room);
     }
+    this.indexNamed();
   }
 
   update(dt: number, uv: RoomUvState, player: RoomPlayerState): void {
@@ -225,6 +227,13 @@ export class RoomBuilder {
     return (Math.round((angle - this.gridAngle) / STEP) + 6) % 6;
   }
 
+  private indexNamed(): void {
+    this.named.clear();
+    this.scene.traverse((obj) => {
+      if (obj.name) this.named.set(obj.name, obj);
+    });
+  }
+
   private clear(): void {
     for (const group of this.roomGroups.values()) {
       this.scene.remove(group);
@@ -255,6 +264,7 @@ export class RoomBuilder {
     this.labelMats.length = 0;
     this.pillars = [];
     this.roomGroups.clear();
+    this.named.clear();
     this.collisionSegments.length = 0;
   }
 

@@ -1117,8 +1117,10 @@ export class PlayerController {
     const radius = CONFIG.player.radius;
     const height = this.bodyHeight(this.crouch > 0.5);
     for (const b of this.obstacles) {
+      const floorSkip = b.y1 >= 0 ? b.y1 <= pos.y + 0.05 : pos.y >= -0.01;
       if (
-        b.y1 <= pos.y + 0.05 ||
+        b.pit !== undefined ||
+        floorSkip ||
         b.y0 >= pos.y + height ||
         !this.touches(b, radius)
       )
@@ -1469,7 +1471,7 @@ export class PlayerController {
 
   private setBodyVisible(visible: boolean): void {
     this.model.root.visible = visible;
-    this.nameSprite.visible = visible && !this.uvEnabled && CONFIG.ui.showPlayerName;
+    this.nameSprite.visible = visible && CONFIG.ui.showPlayerName;
   }
 
   private updateCurrentRoom(): void {

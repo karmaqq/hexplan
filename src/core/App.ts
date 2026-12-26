@@ -110,6 +110,7 @@ export class App {
       this.camera,
       this.player,
       this.world,
+      this.roomBuilder,
     );
     const death = createDeathSystem({
       scene: this.scene,

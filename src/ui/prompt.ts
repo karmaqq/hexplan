@@ -18,7 +18,8 @@ export type Prompt = {
 export class PromptView {
   private readonly root = document.createElement('div');
   private readonly point = new THREE.Vector3();
-  private shown = '';
+  private shown: Prompt | null = null;
+  private shownNeedKey = '';
 
   constructor(private readonly camera: THREE.Camera) {
     this.root.className = 'hud-card prompt';
@@ -48,9 +49,10 @@ export class PromptView {
     this.root.style.left = `${x}%`;
     this.root.style.top = `${y}%`;
 
-    const key = JSON.stringify([best.title, best.ready, best.go, best.needs]);
-    if (key === this.shown) return;
-    this.shown = key;
+    const needKey = (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
+    if (this.shown === best && this.shownNeedKey === needKey) return;
+    this.shown = best;
+    this.shownNeedKey = needKey;
     this.render(best);
   }
 
