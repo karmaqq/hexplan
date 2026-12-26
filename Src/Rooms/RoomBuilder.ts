@@ -8,7 +8,10 @@ import { room04 } from './Room04';
 import { room05 } from './Room05';
 import { room06 } from './Room06';
 import { room07 } from './Room07';
-import { room13 } from './Room13_23';
+import { room09 } from './Room09';
+import { room10 } from './Room10';
+import { room22 } from './Room22';
+import { room13, room23 } from './Room13_23';
 import { room19 } from './Room19';
 import { room20 } from './Room20';
 import { room31 } from './Room31';
@@ -17,7 +20,7 @@ import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAl
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room13, room19, room20, room31, ...chestRooms];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, room31, ...chestRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
@@ -159,7 +162,7 @@ export class RoomBuilder {
     this.roomObstacles.push(...result.obstacles);
     if (result.ladders) this.roomLadders.push(...result.ladders);
     if (result.prompt) this.roomPrompts.push(result.prompt);
-    if (result.update) this.roomUpdaters.push({ roomId: room.id, run: result.update, always: false });
+    if (result.update) this.roomUpdaters.push({ roomId: room.id, run: result.update, always: !!getRoomModule(room.id)?.always });
     this.scene.add(result.group);
   }
 

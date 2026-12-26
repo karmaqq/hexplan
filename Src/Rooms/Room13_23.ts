@@ -1,14 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState, POOL_DEPTH, poolRadius, edgeAllowsPass } from '../Core/World';
-import type { Box, RoomModule, RoomRuntime } from './RoomKit';
+import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, poolRadius, edgeAllowsPass, quarantine } from '../Core/World';
+import { createRoomKit, createUse, createSurface, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const STONE = 1.8;
 const STONE_H = 0.3;
 const GAP_STEP = 2.9;
 const RAIL_H = 1.6;
 const RAIL_REACH = 3;
+const ARM_W = 1.3;
+const SWITCH_ANGLE = (Math.PI * 2) / 3;
+const VALVE_ANGLE = Math.PI / 3;
+
+const polar = (r: number, deg: number) => new THREE.Vector2(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r);
+
+function bridgePaths(room: RoomState): Array<{ points: THREE.Vector2[]; width: number }> {
+  const reach = poolRadius(CONFIG.world.hexRadius) + 0.4;
+  const center = new THREE.Vector2();
+  const arms = room.edgeAngles
+    .filter((_, k) => room.neighbors[k] !== null && edgeAllowsPass(room.edges[k]))
+    .map((a) => ({ points: [center, new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(reach)], width: ARM_W }));
+  return [...arms, { points: [center, polar(2.8, 90), polar(4.8, 135), polar(reach, 120)], width: 1 }];
+}
 
 export function poolStones(room: RoomState): THREE.Vector2[] {
+  if (room.id === 23) {
+    return bridgePaths(room).flatMap(({ points }) =>
+      points.slice(1).flatMap((to, i) => [0.25, 0.5, 0.75, 1].map((t) => points[i].clone().lerp(to, t))));
+  }
   const pool = poolRadius(CONFIG.world.hexRadius);
   const count = Math.floor((pool - STONE / 2) / GAP_STEP);
   const stones = [new THREE.Vector2(0, 0)];
@@ -89,7 +107,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const bodyGeo = new THREE.SphereGeometry(0.16, 10, 8).scale(0.55, 0.8, 1.6);
   const tailGeo = new THREE.ConeGeometry(0.12, 0.2, 4).rotateX(Math.PI / 2).translate(0, 0, -0.34);
   const fishMat = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.5 });
-  const fish = Array.from({ length: room.id === 23 ? 26 : 16 }, (_, i) => {
+  const fish = Array.from({ length: 16 }, (_, i) => {
     const f = new THREE.Group();
     f.add(new THREE.Mesh(bodyGeo, fishMat), new THREE.Mesh(tailGeo, fishMat));
     group.add(f);
@@ -158,4 +176,91 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   };
 }
 
+function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
+  const kit = createRoomKit(room, radius, 'valve-bridge');
+  const pool = poolRadius(radius);
+  const stone = createSurface(kit, 'stone', '#77706a', 1, 0.95);
+  const steel = createSurface(kit, 'plate', '#4a4038', 1, 0.55, 0.6);
+  const pit = createSurface(kit, 'stone', '#15161c', 6, 1);
+  pit.side = THREE.DoubleSide;
+  kit.add(new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true), pit, 0, -POOL_DEPTH / 2, 0);
+  kit.add(new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2), pit, 0, -POOL_DEPTH, 0);
+  const box = (x: number, z: number, w: number, d: number, y0: number, y1: number, rot: number) =>
+    kit.obstacles.push({ x: room.center.x + x, z: room.center.z + z, w, d, y0, y1, rot });
+
+  let lift = 0.012;
+  bridgePaths(room).forEach(({ points, width }) => {
+    points.slice(1).forEach((to, i) => {
+      const from = points[i];
+      const mid = from.clone().add(to).multiplyScalar(0.5);
+      const length = from.distanceTo(to) + width * 0.6;
+      const rot = -Math.atan2(to.y - from.y, to.x - from.x);
+      const slab = kit.add(new THREE.BoxGeometry(length, 0.3, width), stone, mid.x, (lift += 0.004) - 0.15, mid.y);
+      slab.rotation.y = rot;
+      box(mid.x, mid.y, length, width, -0.3, 0, rot);
+    });
+  });
+
+  const from = pool - 0.1;
+  const length = radius - from;
+  for (const edgeAngle of room.edgeAngles) {
+    const a = edgeAngle + Math.PI / 6;
+    const x = Math.cos(a) * (from + length / 2);
+    const z = Math.sin(a) * (from + length / 2);
+    for (const y of [RAIL_H * 0.5, RAIL_H - 0.04]) kit.add(new THREE.BoxGeometry(length, 0.08, 0.08), steel, x, y, z).rotation.y = -a;
+    for (let r = from; r <= radius; r += 1.2) kit.add(new THREE.BoxGeometry(0.1, RAIL_H, 0.1), steel, Math.cos(a) * r, RAIL_H / 2, Math.sin(a) * r);
+    box(x, z, length, 0.25, -POOL_DEPTH, RAIL_H, -a);
+  }
+
+  const post = (angle: number, r: number) => {
+    const group = new THREE.Group();
+    group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    group.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+    kit.group.add(group);
+    kit.add(new THREE.BoxGeometry(0.7, 1.1, 0.4), steel, 0, 0.55, 0, group);
+    kit.solid(group.position.x, group.position.z, 0.6, 0.6, 1.1);
+    return group;
+  };
+  const switchPost = post(SWITCH_ANGLE, pool + 2);
+  const lever = new THREE.Group();
+  lever.position.set(0, 1.1, 0);
+  switchPost.add(lever);
+  const knob = kit.mat('#f59e0b', 0.5, 0.2);
+  kit.add(new THREE.BoxGeometry(0.1, 0.6, 0.1), knob, 0, 0.3, 0, lever);
+  const valve = post(VALVE_ANGLE, pool + 2);
+  kit.add(new THREE.TorusGeometry(0.16, 0.04, 8, 20), kit.mat('#1c2129'), 0, 0.85, 0.24, valve);
+
+  const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
+    if (quarantine.armed || quarantine.left <= 0) return null;
+    return {
+      title: 'Karantina şalteri',
+      run: () => {
+        quarantine.armed = true;
+        player.act('lever');
+        player.device('lever', 1);
+      },
+    };
+  }, Math.cos(SWITCH_ANGLE) * (pool + 1.8), Math.sin(SWITCH_ANGLE) * (pool + 1.8));
+
+  return {
+    group: kit.group,
+    obstacles: kit.obstacles,
+    surface: 'floor',
+    focus: ROOM_FOCUS[room.id],
+    prompt: use.prompt,
+    update: (_dt, _uv, player) => {
+      use.follow(player);
+      lever.rotation.x = quarantine.armed ? 0.9 : -0.6;
+      knob.emissiveIntensity = quarantine.left > 0 && !quarantine.armed ? 1.4 : 0;
+      const fallen = player.position.y < -1 && Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z) < pool;
+      if (player.roomId === room.id && fallen) player.die();
+    },
+    dispose: () => {
+      use.dispose();
+      kit.dispose();
+    },
+  };
+}
+
 export const room13: RoomModule = { id: 13, build: buildPiranhaPool };
+export const room23: RoomModule = { id: 23, build: buildValveBridge };

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame } from '../Core/World';
+import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords } from '../Core/World';
 import GUI from 'lil-gui';
 import type { App } from '../Core/App';
 import { GUI_STORAGE_KEY } from './Menu';
@@ -214,138 +214,172 @@ export class PromptView {
   }
 }
 
-export const BOARD_NAME = 'teleport-board';
-export const BOARD_W = 7.2;
-export const BOARD_H = 3.6;
+const DOOR_NAMES: Record<DoorType, string> = {
+  A: 'açık', P: 'panel', L: 'lazer', S: 'sapma', T: 'tek yön', K: 'kilit',
+};
 
-const COLS = 6;
-const ROWS = 6;
-const TOP_BAR_H = 148;
-const CELL_W = 210;
-const CELL_H = 112;
-const CANVAS_W = COLS * CELL_W;
-const CANVAS_H = TOP_BAR_H + ROWS * CELL_H;
+export const BOARD_NAME = 'teleport-board';
+export const BOARD_W = 6.4;
+export const BOARD_H = 4.1;
+
+const HEX = 100;
+const HEX_HALF = (HEX * Math.sqrt(3)) / 2;
+const CANVAS_W = 1840;
+const CANVAS_H = 1180;
+const MAP_X = 646;
+const MAP_Y = 590;
+const INFO_X = 1290;
+const INFO_W = 514;
+
+const BOARD_CELLS = buildClockwiseHexCoords().map(({ q, r }, id) => ({
+  id,
+  x: MAP_X + HEX * Math.sqrt(3) * (q + r / 2),
+  y: MAP_Y + HEX * 1.5 * r,
+}));
 
 export function roomAt(uv: THREE.Vector2): number | null {
-  if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1) return null;
   const px = uv.x * CANVAS_W;
   const py = (1 - uv.y) * CANVAS_H;
-  if (py < TOP_BAR_H) {
-    return ROOM_DEFS[0] ? 0 : null;
+  const cell = BOARD_CELLS.find(({ x, y }) => {
+    const dx = Math.abs(px - x);
+    const dy = Math.abs(py - y);
+    return dx <= HEX_HALF && dy <= HEX - dx / Math.sqrt(3);
+  });
+  return cell ? cell.id : null;
+}
+
+function hexPath(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 6 + (i * Math.PI) / 3;
+    ctx.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
   }
-  const row = Math.min(ROWS - 1, Math.max(0, Math.floor((py - TOP_BAR_H) / CELL_H)));
-  const col = Math.min(COLS - 1, Math.max(0, Math.floor(px / CELL_W)));
-  const id = 1 + row * COLS + col;
-  return id < ROOM_DEFS.length ? id : null;
+  ctx.closePath();
 }
 
-function drawFrame(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  accent: string,
-  fill: string,
-): void {
-  ctx.fillStyle = fill;
-  ctx.fillRect(x, y, w, h);
-
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+function wrapLabel(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last && ctx.measureText(`${last} ${word}`).width <= width) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
 }
 
-export function createBoardTexture(): THREE.CanvasTexture {
+function drawBoard(ctx: CanvasRenderingContext2D, built: (id: number) => boolean, hover: number | null): void {
+  const font = (weight: number, size: number) => `${weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+  const text = (value: string, x: number, y: number, color: string, weight: number, size: number, width?: number) => {
+    ctx.fillStyle = color;
+    ctx.font = font(weight, size);
+    ctx.fillText(value, x, y, width);
+  };
+
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.fillStyle = '#0b0f15';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.strokeStyle = '#242d39';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, CANVAS_W - 4, CANVAS_H - 4);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { id, x, y } of BOARD_CELLS) {
+    const on = built(id);
+    hexPath(ctx, x, y, HEX - 4);
+    ctx.fillStyle = on ? '#2dd4bf' : '#1c2430';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = on ? '#2dd4bf' : '#35414f';
+    ctx.stroke();
+
+    text(String(id), x, y - 38, on ? '#04201c' : '#8b96a3', 700, 34);
+    ctx.font = font(600, 23);
+    const lines = wrapLabel(ctx, ROOM_DEFS[id].label, HEX * 1.5);
+    lines.forEach((line, i) => {
+      text(line, x, y + 16 + (i - (lines.length - 1) / 2) * 27, on ? '#04201c' : '#8b96a3', 600, 23, HEX * 1.55);
+    });
+  }
+
+  const here = BOARD_CELLS[0];
+  hexPath(ctx, here.x, here.y, HEX - 14);
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  const picked = hover === null ? undefined : BOARD_CELLS[hover];
+  if (picked) {
+    hexPath(ctx, picked.x, picked.y, HEX - 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 9;
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#141a22';
+  ctx.fillRect(INFO_X, 36, INFO_W, CANVAS_H - 72);
+  ctx.textAlign = 'left';
+  const left = INFO_X + 36;
+  const width = INFO_W - 72;
+  const count = BOARD_CELLS.filter(({ id }) => built(id)).length;
+  text('PETEK HARİTASI', left, 92, '#8b96a3', 700, 28);
+  text(`${count} / ${BOARD_CELLS.length} oda kurulu`, left, 148, '#e6edf3', 700, 46, width);
+
+  [['#2dd4bf', 'Kurulu'], ['#1c2430', 'Boş'], ['#f59e0b', 'Buradasın']].forEach(([color, label], i) => {
+    const y = 222 + i * 52;
+    hexPath(ctx, left + 18, y, 20);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#35414f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text(label, left + 56, y, '#e6edf3', 500, 30);
+  });
+
+  ctx.fillStyle = '#242d39';
+  ctx.fillRect(left, 388, width, 2);
+
+  if (!picked) {
+    text('Bir odaya nişan al,', left, 448, '#8b96a3', 500, 32, width);
+    text('tıklayınca ışınlanırsın.', left, 494, '#8b96a3', 500, 32, width);
+    return;
+  }
+
+  const { id } = picked;
+  const on = built(id);
+  text(String(id), left, 466, '#2dd4bf', 700, 80);
+  text(ROOM_DEFS[id].label, left, 546, '#e6edf3', 700, 44, width);
+  text(on ? 'Kurulu' : 'Boş', left, 604, on ? '#2dd4bf' : '#f59e0b', 700, 32);
+  text('KAPILAR', left, 676, '#8b96a3', 700, 26);
+
+  DOORS.filter((d) => d.a === id || d.b === id).forEach((d, i) => {
+    const other = d.a === id ? d.b : d.a;
+    const kind = d.type === 'T' ? (d.a === id ? 'tek yön çıkış' : 'yalnız geliş') : DOOR_NAMES[d.type];
+    const y = 728 + i * 54;
+    text(String(other), left, y, '#2dd4bf', 700, 32);
+    text(`${ROOM_DEFS[other].label} · ${kind}`, left + 56, y, '#e6edf3', 500, 28, width - 56);
+  });
+}
+
+export function createTeleportBoard(built: (id: number) => boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = CANVAS_W;
   canvas.height = CANVAS_H;
   const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const bg = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
-    bg.addColorStop(0, 'rgba(7, 19, 36, 0.94)');
-    bg.addColorStop(0.5, 'rgba(10, 28, 52, 0.92)');
-    bg.addColorStop(1, 'rgba(6, 15, 30, 0.95)');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    ctx.strokeStyle = 'rgba(126, 231, 255, 0.08)';
-    ctx.lineWidth = 1;
-    for (let y = 0; y < CANVAS_H; y += 16) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(CANVAS_W, y);
-      ctx.stroke();
-    }
-
-    const hub = ROOM_DEFS[0];
-    drawFrame(
-      ctx,
-      10,
-      10,
-      CANVAS_W - 20,
-      TOP_BAR_H - 18,
-      'rgba(146, 234, 255, 0.85)',
-      'rgba(22, 76, 128, 0.62)',
-    );
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f2fbff';
-    ctx.font = '700 58px "Segoe UI", sans-serif';
-    ctx.fillText(hub ? `${hub.id}  ·  MERKEZ` : '0  ·  MERKEZ', CANVAS_W / 2, TOP_BAR_H / 2 + 1);
-
-    for (let id = 1; id < ROOM_DEFS.length; id++) {
-      const idx = id - 1;
-      const col = idx % COLS;
-      const row = Math.floor(idx / COLS);
-      const x = col * CELL_W + 6;
-      const y = TOP_BAR_H + row * CELL_H + 6;
-      const w = CELL_W - 12;
-      const h = CELL_H - 12;
-      const room = ROOM_DEFS[id];
-
-      const isChest = room.role === 'chest';
-      const isDanger = room.role === 'danger';
-      const isSanctuary = room.role === 'sanctuary';
-      const isDrift = room.role === 'drift';
-
-      const accent = isChest
-        ? 'rgba(165, 243, 252, 0.8)'
-        : isDanger
-          ? 'rgba(125, 196, 255, 0.65)'
-          : isSanctuary
-            ? 'rgba(186, 230, 253, 0.72)'
-            : isDrift
-              ? 'rgba(147, 197, 253, 0.72)'
-              : 'rgba(110, 207, 255, 0.45)';
-
-      const fill = isChest
-        ? 'rgba(20, 82, 122, 0.62)'
-        : isDanger
-          ? 'rgba(14, 38, 72, 0.74)'
-          : 'rgba(13, 44, 82, 0.56)';
-
-      drawFrame(ctx, x, y, w, h, accent, fill);
-
-      ctx.fillStyle = '#e6f7ff';
-      ctx.font = '700 34px "Segoe UI", sans-serif';
-      ctx.fillText(String(room.id), x + w / 2, y + 36);
-
-      ctx.fillStyle = 'rgba(214, 240, 255, 0.86)';
-      ctx.font = '500 19px "Segoe UI", sans-serif';
-      ctx.fillText(room.label, x + w / 2, y + 76, w - 18);
-    }
-
-    ctx.strokeStyle = 'rgba(173, 235, 255, 0.75)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, CANVAS_W - 4, CANVAS_H - 4);
-  }
-
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
+  let current: number | null = null;
+  if (ctx) drawBoard(ctx, built, current);
+
+  return {
+    texture,
+    hover(id: number | null): void {
+      if (!ctx || id === current) return;
+      current = id;
+      drawBoard(ctx, built, current);
+      texture.needsUpdate = true;
+    },
+  };
 }
 
 export class Hud {

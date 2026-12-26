@@ -48,7 +48,7 @@ Depo: https://github.com/karmaqq/hexplan
 **Rooms**
 - `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
 - `Rooms/RoomBuilder.ts`: aktif oda kaydı (`MODULES`, oda ekle/sil yalnız burada); zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma.
-- `Room00`: merkez halka, fener kaidesi, ışınlanma panosu.
+- `Room00`: merkez halka, fener kaidesi, ışınlanma panosu (kurulu bilgisi `RoomBuilder` kaydından).
 - `Room01`: UV ile görünen şifre panosu.
 - `Room02`: yankı pisti, dalga zemini, kulaklık ödülü (`LAYOUT`).
 - `Room03`: toz fırtınası, sessizlikte beliren iz.
@@ -57,13 +57,16 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room06`: sapma bulmacası, kaideler, tabelalar, portallar, sapma alanı ve görsel efektler.
 - `Room07`: tırmalama sesi, pençe izleri, bekçinin notu.
 - `Room08_12_14_18`: ortak sandık odası (arayüzü `Player/Inventory.ts`).
-- `Room13_23`: piranha havuzu, basamak taşları (`poolStones`).
+- `Room09`: karantina düğmesi ve geri sayım (`always`: oyuncu uzaktayken de güncellenir).
+- `Room10`: basınç, sigorta yuvası (`game.fuseIn`), güç kolu.
+- `Room13_23`: piranha havuzu ve vana köprüsü (karantina şalteri), basamak taşları (`poolStones`).
 - `Room19`: açık tavanlı teras, gökyüzü ve petek shader'ı.
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
+- `Room22`: mühür arşivi, çekirdek resimleri.
 - `Room31`: zehirli sera.
 
 **UI**
-- `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu dokusu.
+- `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
 
 **Kök**
@@ -101,7 +104,8 @@ Depo: https://github.com/karmaqq/hexplan
 - Tırmanma yalnız odanın `ladders` dizisindeki merdivenlerden yapılır (önünde Boşluk, W çıkar, S iner; tepede merdiven ağzında S); kutu kenarına tırmanılmaz, asılınmaz. Kapalı merdivende `active: false` olur.
 - Odanın etkileşim yazısı `RoomRuntime.prompt()` ile verilir.
 - `RoomModule.openSky` tavanı kaldırır ve dış kenarları korkuluk yapar (yankı listesi: `SoundSystem` `OPEN_SKY`); `unlitCeiling` tavan ışık halkasını kurmaz.
-- Kilit sistemi kuralında `manual` varsa kapı E ile açılmaz; bayrağı oda `game.openLocks`'a yazar.
+- Kilit sistemi kuralında `manual` varsa kapı E ile açılmaz; bayrağı oda `game.openLocks`'a yazar (`manual` metni kapıda ipucu olarak görünür). Karantinanın geçici durumu `World.ts` `quarantine` nesnesidir, kayda girmez.
+- Odadaki E düzenekleri `RoomKit.createUse` ile kurulur.
 - `RoomPlayerState.hold()` envanter dışı nesneyi ele verir; `game.selected = -1` yapılmalıdır. `rest()` oyuncuyu yatırır (kamera göğe bakar).
 - `Box.pit` > 0 zeminde boşluktur (zemin deliği `RoomModule.floor` ile). Düzenek başında `RoomPlayerState.station` + `act` birlikte kullanılır. `game.selected === -1` eller boş demektir.
 - Boşluk basılı tutulunca zıplama yinelenir. Eğikken Boşluk alçak ve sessiz zıplamadır (gürültü ve darbe üretmez).

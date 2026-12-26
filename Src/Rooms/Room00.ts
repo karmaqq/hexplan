@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
 import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './RoomKit';
-import { BOARD_H, BOARD_NAME, BOARD_W, createBoardTexture } from '../UI/Hud';
+import { BOARD_H, BOARD_NAME, BOARD_W, createTeleportBoard, roomAt } from '../UI/Hud';
+import { getRoomModule } from './RoomBuilder';
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
@@ -30,14 +31,15 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const boardW = Math.min(BOARD_W, maxSpan);
   const boardH = boardW * (BOARD_H / BOARD_W);
 
-  const texture = createBoardTexture();
+  const panel = createTeleportBoard((id) => !!getRoomModule(id));
+  const { texture } = panel;
   const geo = new THREE.PlaneGeometry(boardW, boardH);
   const mat = new THREE.MeshBasicMaterial({
     map: texture,
     toneMapped: false,
     fog: false,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.96,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -51,8 +53,16 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   ctx.materials.push(mat);
 
   const theme = finalizeTheme(ctx, "floor");
+  const caster = new THREE.Raycaster();
   theme.update = (dt, _uv, player) => {
     board.visible = CONFIG.debug.teleport;
+    let aimed: number | null = null;
+    if (board.visible && player.roomId === room.id) {
+      caster.ray.copy(player.aim());
+      const hit = caster.intersectObject(board, false)[0];
+      if (hit?.uv && hit.distance <= 14) aimed = roomAt(hit.uv);
+    }
+    panel.hover(aimed);
     stand.update(dt, player);
   };
   const dispose = theme.dispose;

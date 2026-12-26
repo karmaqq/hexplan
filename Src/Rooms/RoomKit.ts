@@ -14,7 +14,7 @@ export type RoomUvState = {
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
-  | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake';
+  | 'alarm' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
@@ -86,6 +86,7 @@ export type RoomModule = {
   floor?: { color: string; hole: { x: number; z: number; w: number; d: number } };
   openSky?: boolean;
   unlitCeiling?: boolean;
+  always?: boolean;
 };
 
 export const PANEL_SLIDE_TIME = 0.6;
@@ -430,6 +431,105 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
     decal,
     dispose: () => trash.forEach((t) => t.dispose()),
   };
+}
+
+export type Use = { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void };
+
+export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z) {
+  const at = new THREE.Vector3(room.center.x + x, 1.7, room.center.z + z);
+  const sign = new THREE.Vector3(room.center.x + deviceX, 1.6, room.center.z + deviceZ);
+  let player: RoomPlayerState | null = null;
+  const current = (): Use | null => {
+    if (!player || player.roomId !== room.id) return null;
+    if (Math.hypot(player.position.x - at.x, player.position.z - at.z) > 2.4) return null;
+    return state(player);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.code !== 'KeyE' || e.repeat || (e.target as HTMLInputElement).type === 'text') return;
+    current()?.run?.();
+  };
+  window.addEventListener('keydown', onKey);
+  return {
+    at,
+    follow(next: RoomPlayerState): void {
+      player = next;
+    },
+    prompt() {
+      const use = current();
+      return use ? { title: use.title, at: sign, ready: !!use.run, needs: use.needs } : null;
+    },
+    dispose: () => window.removeEventListener('keydown', onKey),
+  };
+}
+
+export type SurfaceKind = 'plate' | 'stone' | 'wood' | 'hazard' | 'paper';
+
+type Kit = { keep: <T extends { dispose: () => void }>(item: T) => T };
+
+function paintSurface(ctx: CanvasRenderingContext2D, kind: SurfaceKind, color: string): void {
+  const S = 256;
+  const shade = (a: number, light = false) => (light ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`);
+  const rect = (x: number, y: number, w: number, h: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+  };
+  rect(0, 0, S, S, color);
+  for (let i = 0; i < 2600; i++) rect(Math.random() * S, Math.random() * S, 2, 2, shade(Math.random() * 0.18, i % 3 === 0));
+  if (kind === 'plate') {
+    for (const at of [0, 128]) {
+      rect(at, 0, 3, S, shade(0.45));
+      rect(0, at, S, 3, shade(0.45));
+      rect(at + 3, 0, 2, S, shade(0.14, true));
+      rect(0, at + 3, S, 2, shade(0.14, true));
+    }
+    for (const x of [16, 112, 144, 240]) for (const y of [16, 112, 144, 240]) {
+      rect(x - 4, y - 4, 8, 8, shade(0.4));
+      rect(x - 3, y - 3, 4, 4, shade(0.3, true));
+    }
+  } else if (kind === 'stone') {
+    for (let row = 0; row < 4; row++) {
+      rect(0, row * 64, S, 4, shade(0.45));
+      for (let x = row % 2 ? 40 : 0; x < S; x += 96) rect(x, row * 64, 4, 64, shade(0.45));
+    }
+  } else if (kind === 'wood') {
+    for (let y = 0; y < S; y += 42) rect(0, y, S, 3, shade(0.5));
+    for (let i = 0; i < 140; i++) rect(Math.random() * S, Math.random() * S, 30 + Math.random() * 90, 1.5, shade(0.22, i % 4 === 0));
+  } else if (kind === 'hazard') {
+    ctx.fillStyle = '#d99a1b';
+    for (let x = -S; x < S; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 32, 0);
+      ctx.lineTo(x + 32 + S, S);
+      ctx.lineTo(x + S, S);
+      ctx.fill();
+    }
+  } else {
+    for (let i = 0; i < 40; i++) rect(Math.random() * S, Math.random() * S, Math.random() * 40, Math.random() * 6, shade(0.07));
+  }
+}
+
+export function createSurface(kit: Kit, kind: SurfaceKind, color: string, repeat = 1, roughness = 0.8, metalness = 0.1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) paintSurface(ctx, kind, color);
+  const map = kit.keep(new THREE.CanvasTexture(canvas));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeat, repeat);
+  map.anisotropy = 4;
+  return kit.keep(new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness, metalness }));
+}
+
+export function addFloorPlate(
+  group: THREE.Group, kit: Kit, radius: number, material: THREE.Material,
+): void {
+  const geo = kit.keep(new THREE.CircleGeometry(radius * 0.6, 6, Math.PI / 6).rotateX(-Math.PI / 2));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.y = 0.004;
+  mesh.receiveShadow = true;
+  group.add(mesh);
 }
 
 export function panFrom(yaw: number, dx: number, dz: number): number {

@@ -10,7 +10,7 @@ Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki ka
 - Gürültü: 0 durma, 1 eğilme, 2 yürüme, 3 koşu, 4 darbe.
 - 2 envanter yuvası ve 4 gözlü ortak sandık. Sal sandığa girmez. UV fener, kulaklık ve bot yuva harcamaz.
 - Ölümde 0'da doğulur; taşınan parçalar gezilmiş güvenli bir odaya düşer. Açılan kapılar kalıcıdır.
-- Kapılar: açık; panel (E, kendiliğinden kapanır); lazer (zamanla); tek yön; kilit (bir kez açılınca kalıcı).
+- Kapılar: açık; panel (E, kendiliğinden kapanır); lazer (1,2 sn yanar, 1,8 sn söner; yanmadan 0,4 sn önce titrer; yanarken eşikten geçen ölür, eğilmek ve zıplamak kurtarmaz); tek yön; kilit (bir kez açılınca kalıcı).
 - Sapma tabelası gerçek numaranın bir sonrakini gösterebilir.
 - Ritim: gergin odadan sonra sakin oda. Önce kilidi göster, sonra anahtarı.
 
@@ -91,19 +91,19 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kural:** Dört oda tek yapının kopyasıdır ve 0 yönüne bakar. Yaklaşınca tek ortak sandık açılır (4 göz, 2x2). Tehlike yok.
 - **Kazanım:** Depo
 
-### 9. Karantina (Boş)
+### 9. Karantina (Kurulu)
 - **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 22 (kilit: Karantina (9/23, güç gerekir)), 23 (açık)
-- **Kural:** Düğme 30 sn başlatır; 23 şalterini indirip 22'ye yetiş.
+- **Kural:** Güç varken düğme 20 sn başlatır (ekranda geri sayım). 23 şalterini indirip 22'ye yetiş; süre dolunca 9 ya da 23'teysen ölürsün.
 - **Kazanım:** Kasa kapıları
 
-### 10. Basınç Panosu (Boş)
+### 10. Basınç Panosu (Kurulu)
 - **Kapılar:** 2 (lazer), 3 (açık), 9 (kilit: Güç (10 tarafından, sigorta)), 11 (kilit: Mühür), 24 (kilit: Güç (10 tarafından, sigorta))
-- **Kural:** Durdukça basınç dolar. Sigortayı takıp kolu indir.
+- **Kural:** Hareketsiz kaldıkça basınç dolar (10 sn), yürüyünce boşalır; dolarsa ölüm. Sigortayı tak, sonra kolu indir. 9 ve 24 kapıları yalnız bu kolla açılır.
 - **Kazanım:** Güç, çivi
 
 ### 11. Mühür Eşiği (Boş)
-- **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (tek yön çıkış)
-- **Kural:** 12 sürgüsü buradan açılır. 26'ya iniş dönüşsüz.
+- **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (açık)
+- **Kural:** 12 sürgüsü buradan açılır. 26'ya geçiş açık.
 - **Kazanım:** Kestirme
 
 ### 12. Sandık Odası (Kurulu)
@@ -156,14 +156,14 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kural:** Kol 8'e kestirme açar.
 - **Kazanım:** Kestirme
 
-### 22. Mühür Arşivi (Boş)
+### 22. Mühür Arşivi (Kurulu)
 - **Kapılar:** 9 (kilit: Karantina (9/23, güç gerekir)), 21 (açık), 23 (kilit: Karantina (9/23, güç gerekir))
-- **Kural:** Duvar üç çekirdeğin yerini resimle gösterir.
+- **Kural:** Sakin oda. Duvar üç çekirdeği resimle gösterir; mühür kaidede.
 - **Kazanım:** Mühür
 
-### 23. Vana Köprüsü (Boş)
+### 23. Vana Köprüsü (Kurulu)
 - **Kapılar:** 9 (açık), 22 (kilit: Karantina (9/23, güç gerekir)), 24 (lazer)
-- **Kural:** Vana kolunu tak ve çevir: 13 boşalır. Köprüden düşen ölür.
+- **Kural:** Dar köprüler; düşen ölür. Zikzak koldaki karantina şalteri yalnız sayaç çalışırken işler. Vana yuvası boş (vana henüz yok).
 - **Kazanım:** 13'ün 2. evresi
 
 ### 24. Gürültü Odası (Boş)
@@ -177,7 +177,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kazanım:** Dişli
 
 ### 26. Gölge Odası (Boş)
-- **Kapılar:** 11 (yalnız geliş), 25 (kilit: 26 tarafından)
+- **Kapılar:** 11 (açık), 25 (kilit: 26 tarafından)
 - **Kural:** 8 sn hareketin kaydedilip tekrarlanır. Tahliye kolu zorunlu.
 - **Kazanım:** Ses Çekirdeği
 
@@ -235,7 +235,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 1. Her kapı iki komşu oda arasındadır ve 37 oda ulaşılabilirdir.
 2. İsteğe bağlı odalar yapılmadan oyun bitirilebilir.
 3. Bir eşya, kendi açtığı kapının ya da geçtiği tehlikenin arkasında olamaz (bot 31'den önce).
-4. Dönüşsüz odaların (20, 26) içeriden çıkışı vardır.
+4. Dönüşsüz odanın (20) içeriden çıkışı vardır.
 5. Hiçbir eylem oyunu bitirilemez yapmaz.
 6. Sesle çözülen bulmacanın görsel, renkli ipucunun şekil karşılığı vardır.
 
@@ -244,4 +244,4 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - Vana kolu ve 13'ün boşalması; 5'teki kod girişi.
 - 20'de zincir kalktığı için yeni bir gerilim adımı.
 - 31'de bot ipucu (kapı yanında bot izi) ve 17'de görünür kapalı dolap.
-- Süreler (9, 10, 24, 26, 31) oynanarak ayarlanacak.
+- Süreler (9: 20 sn, 10: 10 sn, 24, 26, 31) oynanarak ayarlanacak.

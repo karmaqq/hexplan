@@ -102,7 +102,7 @@ export function createElectricShock(player: PlayerController, die: () => void, z
   };
 }
 
-const EXCLUDED = [0, 9, 10, 13, 20, 24, 25, 26, 31];
+const EXCLUDED = [0, 9, 10, 13, 20, 23, 24, 25, 26, 31];
 
 export type DeathSystem = Mechanic & {
   die: () => void;

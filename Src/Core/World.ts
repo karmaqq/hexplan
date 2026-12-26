@@ -14,7 +14,7 @@ const TABLE = `
 3-4A 3-10A 3-11K:muhur 3-12A 4-5A 4-13A 4-14A
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17A 6-18A
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
-9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26T 12-27P
+9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26A 12-27P
 13-14A 13-29K:sal 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
 21-22A 22-23K:kasa 23-24L 24-25A 25-26K:ses_cek 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32A 32-33A 33-34L 34-35K:kol34 35-36A`;
@@ -457,7 +457,9 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
   36: { roomId: 36, focalLabel: 'Son Boşluk', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
 };
 
-export const POOL_ROOMS = [13];
+export const POOL_ROOMS = [13, 23];
+export const QUARANTINE_TIME = 20;
+export const quarantine = { left: 0, armed: false };
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 
@@ -513,6 +515,7 @@ const fresh = () => ({
   codeSolved: false,
   openLocks: [] as string[],
   journalRead: false,
+  fuseIn: false,
 });
 
 export type GameState = ReturnType<typeof fresh>;
@@ -533,6 +536,21 @@ function fitStorage(state: GameState): void {
   if (state.selected >= BAG_SIZE) state.selected = 0;
 }
 
+function restoreLost(state: GameState): void {
+  const open = (flag: string) => state.openLocks.includes(flag);
+  const lost = (item: ItemId) => !state.slots.includes(item) && !state.chest.includes(item) && !state.pickups.some((p) => p.item === item);
+  const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
+  if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
+  if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
+  if (lost('seal')) respawn('seal');
+  if (!open('disli') && lost('gear')) respawn('gear');
+  if (!state.crafted) {
+    for (const item of ['wood', 'nails', 'rope'] as const) if (!state.counts[item] && lost(item)) respawn(item);
+  } else if (!open('sal') && lost('raft')) {
+    state.pickups.push({ item: 'raft', room: 4, x: -2.4, z: -1.6, y: 1.2 });
+  }
+}
+
 function load(): GameState {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
@@ -542,6 +560,7 @@ function load(): GameState {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });
       }
       fitStorage(state);
+      restoreLost(state);
       return state;
     }
   } catch (error) {
