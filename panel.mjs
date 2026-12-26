@@ -97,31 +97,211 @@ async function runChecks(tools, records) {
   checks.running = false;
 }
 
+const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' };
+const base = ['-c', 'core.quotepath=false'];
+
+const gitRead = (args) => {
+  const r = spawnSync('git', [...base, ...args], { encoding: 'utf8', timeout: 4000, env, maxBuffer: 8e6 });
+  return r.status === 0 ? r.stdout.trimEnd() : null;
+};
+
+const git = (...args) => new Promise((resolve) => {
+  let out = '';
+  const child = spawn('git', [...base, ...args], { env, windowsHide: true, timeout: 120000 });
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  child.on('error', (e) => resolve({ ok: false, out: String(e) }));
+  child.on('close', (code) => resolve({ ok: code === 0, out: out.trim() }));
+});
+
+async function must(...args) {
+  const r = await git(...args);
+  if (!r.ok) throw new Error(r.out.split('\n').slice(-6).join('\n') || `git ${args[0]} başarısız`);
+  return r.out;
+}
+
+function changes() {
+  const parts = (gitRead(['status', '--porcelain', '-z', '-uall']) || '').split('\0');
+  const stats = new Map();
+  for (const row of (gitRead(['diff', '--numstat', '--no-renames', '-z', 'HEAD']) || '').split('\0')) {
+    const [add, del, file] = row.split('\t');
+    if (file) stats.set(file, { add, del });
+  }
+  const list = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    const code = parts[i].slice(0, 2);
+    const path = parts[i].slice(3);
+    const old = /[RC]/.test(code) ? parts[++i] : null;
+    const kind = /U|AA|DD/.test(code) ? 'C' : code === '??' ? 'A' : code.includes('R') ? 'R' : code.includes('D') ? 'D' : code.includes('A') ? 'A' : 'M';
+    list.push({ path, old, kind, ...stats.get(path) });
+  }
+  return list;
+}
+
+const stashes = () => (gitRead(['stash', 'list', '--format=%gd%x1f%H%x1f%s']) || '').split('\n').filter(Boolean).map((l) => {
+  const [ref, hash, text] = l.split('\x1f');
+  return { ref, hash, text };
+});
+
+const unpushedSet = () => {
+  const r = gitRead(['rev-list', '@{u}..HEAD']);
+  return r === null ? null : new Set(r.split('\n').filter(Boolean));
+};
+
 let gitCache = { at: 0, data: null };
 
 function gitInfo() {
-  if (Date.now() - gitCache.at < 5000) return gitCache.data;
-  const run = (args) => {
-    const r = spawnSync('git', args, { encoding: 'utf8', timeout: 2000 });
-    return r.status === 0 ? r.stdout.trimEnd() : null;
-  };
-  const branch = run(['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (Date.now() - gitCache.at < 2000) return gitCache.data;
   let data = null;
-  if (branch !== null) {
-    const status = run(['status', '--porcelain']) || '';
-    const last = run(['log', '-1', '--format=%s\t%ct']);
-    const [message, stamp] = last ? last.split('\t') : ['', ''];
-    const unpushed = run(['rev-list', '--count', '@{u}..HEAD']);
+  if (gitRead(['rev-parse', '--git-dir']) !== null) {
+    const unpushed = unpushedSet();
+    const behind = gitRead(['rev-list', '--count', 'HEAD..@{u}']);
+    const commits = (gitRead(['log', '-5', '--format=%H%x1f%s%x1f%an%x1f%ct']) || '').split('\n').filter(Boolean).map((l) => {
+      const [hash, message, author, time] = l.split('\x1f');
+      return { hash, message, author, time: time * 1000, pushed: unpushed ? !unpushed.has(hash) : false };
+    });
+    const remote = gitRead(['remote', 'get-url', 'origin']) || '';
+    const web = /(?:@|\/\/(?:[^@/]*@)?)(github\.com|gitlab\.com)[:/](.+?)(?:\.git)?$/.exec(remote);
     data = {
-      branch,
-      files: status ? status.split('\n').map((l) => l.slice(3)) : [],
-      unpushed: unpushed === null ? null : Number(unpushed),
-      lastMessage: message,
-      lastTime: stamp ? Number(stamp) * 1000 : null,
+      branch: gitRead(['branch', '--show-current']) || 'HEAD (kopuk)',
+      branches: (gitRead(['for-each-ref', 'refs/heads', '--format=%(refname:short)']) || '').split('\n').filter(Boolean),
+      files: changes(),
+      unpushed: unpushed ? unpushed.size : null,
+      behind: behind === null ? null : Number(behind),
+      commits,
+      stashes: stashes().slice(0, 5),
+      web: web ? `https://${web[1]}/${web[2]}` : '',
+      lastMessage: commits[0]?.message || '',
+      lastTime: commits[0]?.time || null,
     };
   }
   gitCache = { at: Date.now(), data };
   return data;
+}
+
+async function sync() {
+  if (!gitRead(['remote'])) return 'Uzak depo tanımlı değil, değişiklikler yalnızca yerelde.';
+  const branch = gitRead(['branch', '--show-current']);
+  if (!branch) throw new Error('Bir dala bağlı değilsin, önce dal seç.');
+  if (gitRead(['rev-parse', '--abbrev-ref', '@{u}']) === null) {
+    await must('push', '-u', 'origin', branch);
+    return 'Dal uzak depoya yüklendi.';
+  }
+  const pull = await git('pull', '--rebase', '--autostash');
+  if (!pull.ok) {
+    await git('rebase', '--abort');
+    throw new Error('Eşitleme durdu (çakışma veya bağlantı sorunu). Commitin yerelde duruyor.\n' + pull.out);
+  }
+  if (changes().some((f) => f.kind === 'C')) throw new Error('Eşitlendi ama yerel değişikliklerde çakışma var. Dosyaları düzelt.');
+  await must('push');
+  return 'Eşitlendi.';
+}
+
+async function backup(label, paths = []) {
+  const specs = paths.map((p) => ':(literal)' + p);
+  if (specs.length) await must('reset', '-q', '--', ...specs);
+  await must('stash', 'push', '-u', '-m', `Panel yedeği: ${label}`, ...(specs.length ? ['--', ...specs] : []));
+}
+
+const clean = () => {
+  if (changes().length) throw new Error('Önce değişiklikleri commit et veya "Son commite dön" kullan.');
+};
+
+const validHash = (hash) => {
+  if (!/^[0-9a-f]{40}$/.test(hash || '')) throw new Error('Geçersiz commit');
+  return hash;
+};
+
+const actions = {
+  async commit({ message }) {
+    if (!message?.trim()) throw new Error('Commit mesajı yaz.');
+    const files = changes();
+    if (files.some((f) => f.kind === 'C')) throw new Error('Çakışmalı dosya var, önce düzelt.');
+    if (files.length) {
+      await must('add', '-A');
+      await must('commit', '-m', message.trim());
+    }
+    return 'Commit tamam. ' + (await sync());
+  },
+  sync,
+  async fetch() {
+    await must('fetch', '--all', '--prune');
+    return 'Uzak depo kontrol edildi.';
+  },
+  async discardAll() {
+    if (!changes().length) return 'Zaten son commitle aynı.';
+    await backup('son commite dönüş');
+    return 'Son commite dönüldü. Değişiklikler "Yedekler" listesinde.';
+  },
+  async discardFile({ file }) {
+    const f = changes().find((c) => c.path === file);
+    if (!f) throw new Error('Dosya listede yok.');
+    await backup(f.path, f.old ? [f.old, f.path] : [f.path]);
+    return 'Dosya geri alındı, kopyası "Yedekler" listesinde.';
+  },
+  async restore({ hash }) {
+    const s = stashes().find((x) => x.hash === hash);
+    if (!s) throw new Error('Yedek bulunamadı.');
+    await must('stash', 'pop', s.ref);
+    return 'Yedek geri getirildi.';
+  },
+  async revert({ hash }) {
+    clean();
+    const r = await git('revert', '--no-edit', validHash(hash));
+    if (!r.ok) {
+      await git('revert', '--abort');
+      throw new Error('Bu commit otomatik geri alınamadı.\n' + r.out);
+    }
+    return 'Commit tersine çevrildi. Yüklemek için Eşitle.';
+  },
+  async goto({ hash }) {
+    validHash(hash);
+    if (changes().length) await backup('eski sürüme dönmeden önce');
+    await must('restore', `--source=${hash}`, '--staged', '--worktree', '--', ':/');
+    if (!changes().length) return 'Dosyalar zaten o sürümle aynı.';
+    await must('commit', '-m', `Geri dönüş: ${hash.slice(0, 7)} sürümü`);
+    return 'O sürüme dönüldü (yeni commit olarak). Yüklemek için Eşitle.';
+  },
+  async undoLast({ hash }) {
+    if (gitRead(['rev-parse', 'HEAD']) !== validHash(hash)) throw new Error('Liste eskimiş, tekrar dene.');
+    if (unpushedSet()?.has(hash) === false) throw new Error('Bu commit yüklenmiş. "Tersine çevir" kullan.');
+    await must('reset', '--soft', 'HEAD~1');
+    return 'Commit kaldırıldı, değişiklikler duruyor.';
+  },
+  async branch({ hash, name }) {
+    await must('check-ref-format', '--branch', name || '');
+    await must('switch', '-c', name, validHash(hash));
+    return `${name} dalı açıldı.`;
+  },
+  async switch({ name }) {
+    if (!gitInfo()?.branches.includes(name)) throw new Error('Dal bulunamadı.');
+    await must('switch', name);
+    return `${name} dalına geçildi.`;
+  },
+  async diff({ file, hash }) {
+    if (hash) return must('show', '--stat', '--patch', validHash(hash));
+    const f = changes().find((c) => c.path === file);
+    if (!f) throw new Error('Dosya listede yok.');
+    const text = await must('diff', 'HEAD', '--', ...[f.old, f.path].filter(Boolean).map((p) => ':(literal)' + p));
+    return text || fs.readFileSync(`${gitRead(['rev-parse', '--show-toplevel'])}/${f.path}`, 'utf8');
+  },
+};
+
+let busy = false;
+
+export async function gitAction(body) {
+  if (!Object.hasOwn(actions, body.a)) return { ok: false, text: 'Bilinmeyen işlem' };
+  if (busy) return { ok: false, text: 'Başka bir git işlemi sürüyor.' };
+  busy = true;
+  try {
+    return { ok: true, text: String(await actions[body.a](body)).slice(0, 60000) };
+  } catch (error) {
+    return { ok: false, text: error.message };
+  } finally {
+    busy = false;
+    gitCache.at = 0;
+  }
 }
 
 function hexCoords() {
@@ -292,14 +472,27 @@ h1{font-size:18px;font-weight:600}
 #folders{font-size:12px;color:var(--dim);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 #folders span{margin-right:14px;white-space:nowrap}
 #folders b{color:var(--text);font-weight:600}
-.actions{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.g2{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+.row{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;border-bottom:1px solid var(--line)}
+.row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.scroll{height:220px;overflow:auto;margin-bottom:8px}
+.A{color:var(--good)}.M{color:var(--warn)}.D{color:var(--bad)}.R{color:#60a5fa}.C{color:#e879f9}
+.mini{padding:2px 8px;font-size:11px;border-radius:6px;white-space:nowrap}
+.main{background:var(--accent);color:#04201c;font-weight:600;text-align:center}
+.danger{border-color:var(--bad);color:var(--bad);text-align:center;font-weight:600}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+input,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#msg{width:100%}
+dialog{margin:auto;width:85vw;max-height:80vh;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:16px}
+pre{font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
 button{all:unset;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 button:hover,button:focus-visible{border-color:var(--accent)}
 button b{display:block;font-size:13px}
 button small{color:var(--dim);font-size:11px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:#04201c;padding:7px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none}
 #toast.show{opacity:1}
-@media(max-width:1250px){.g3{grid-template-columns:1fr 1fr}.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.actions{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:1250px){.g3,.g2{grid-template-columns:1fr 1fr}.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.actions{grid-template-columns:repeat(4,1fr)}}
 </style>
 </head>
 <body>
@@ -312,6 +505,14 @@ button small{color:var(--dim);font-size:11px}
 </header>
 <div id="alerts"></div>
 <div class="grid g5" id="top"></div>
+<div class="grid g2" id="git">
+<div class="card"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
+<input id="msg" placeholder="Commit mesajı (Enter: commit ve eşitle)" autocomplete="off">
+<div class="tools"><button class="mini main" data-a="commit">Commit ve eşitle</button><button class="mini" data-a="sync">Eşitle</button><button class="mini" data-a="fetch">Uzağı kontrol et</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
+<div class="card"><div class="label">Son 5 commit</div><div id="commits"></div>
+<div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" class="sub" target="_blank" rel="noopener">Depoyu aç ↗</a></div>
+<div class="label" style="margin-top:12px">Yedekler</div><div id="stashes"></div></div>
+</div>
 <div class="grid g3">
 <div class="card"><div class="label" id="maplabel">Petek haritası</div><div id="map"></div></div>
 <div class="card"><div class="label" id="itemlabel">Eşyalar</div><div id="items"></div><div class="label">Açık işler</div><ul id="todo"></ul></div>
@@ -320,9 +521,10 @@ button small{color:var(--dim);font-size:11px}
 <div class="grid g5" id="bottom"></div>
 <div class="actions" id="actions"></div>
 <div id="toast"></div>
+<dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var ACTIONS=[['tarayici','Tarayıcı','Brave ile aç'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['zip','Zip','Claude paketi'],['menu','Araçlar','menü']];
+var ACTIONS=[['tarayici','Tarayıcı','Brave ile aç'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['zip','Zip','Claude paketi'],['duzelt','Yolfix','importları düzelt'],['sunucu','Sunucu','Vite önizleme'],['hazirla','Hazırla','paket ve ayar'],['menu','Araçlar','menü']];
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function num(n){return Number(n).toLocaleString('tr-TR');}
@@ -338,7 +540,7 @@ if(d.build.state==='bad')a.push(chip('bad','Build başarısız: '+d.build.first)
 d.largest.forEach(function(f){if(f.lines>d.limits.max)a.push(chip('bad',f.name+' '+d.limits.max+' satırı geçti'));});
 d.game.issues.slice(0,4).forEach(function(t){a.push(chip('warn',t));});
 if(d.game.issues.length>4)a.push(chip('warn','+'+(d.game.issues.length-4)+' tutarsızlık daha'));
-if(g&&g.files.length)a.push(chip('warn','Commit bekliyor: '+g.files.slice(0,3).join(', ')+(g.files.length>3?' …':'')));
+if(g&&g.files.length)a.push(chip('warn','Commit bekliyor: '+g.files.slice(0,3).map(function(f){return f.path;}).join(', ')+(g.files.length>3?' …':'')));
 if(g&&g.unpushed)a.push(chip('warn',g.unpushed+' commit push edilmedi'));
 if(d.exe&&d.exe.stale)a.push(chip('warn','Exe son koddan eski'));
 if(d.setup&&d.setup.stale)a.push(chip('warn','Kurulum paketi son koddan eski'));
@@ -355,7 +557,41 @@ out+='<g class="'+(o.built?'built':'')+'"><title>'+o.id+'. '+esc(o.label)+(o.bui
 });
 return '<svg viewBox="-150 -134 300 268">'+out+'</svg>';
 }
+var ASK={discardAll:'Commit edilmemiş tüm değişiklikler kaldırılıp son commite dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',revert:'Bu commitin yaptığını tersine çeviren yeni bir commit oluşturulsun mu?',goto:'Proje dosyaları bu commitin haline getirilsin mi? Geçmiş silinmez.',undoLast:'Son commit kaldırılsın mı? Değişiklikler dosyalarda kalır.'};
+var lastGit='';
+function btn(a,label,attr){return '<button class="mini" data-a="'+a+'" '+(attr||'')+'>'+label+'</button>';}
+function renderGit(g){
+$('git').style.display=g?'':'none';
+if(!g)return;
+var key=JSON.stringify(g);if(key===lastGit)return;lastGit=key;
+$('chlabel').textContent='Son committen beri · '+g.files.length+' dosya'+(g.unpushed?' · ↑'+g.unpushed:'')+(g.behind?' · ↓'+g.behind:'');
+var names={A:'yeni',M:'değişti',D:'silindi',R:'taşındı',C:'çakışma'};
+$('changes').innerHTML=g.files.map(function(f){var p=esc(f.path);return '<div class="row '+f.kind+'"><b style="width:52px">'+names[f.kind]+'</b><span class="grow" data-a="diff" data-file="'+p+'" title="'+p+'">'+p+'</span>'+(f.add?'<span class="ok">+'+f.add+'</span><span class="bad">−'+f.del+'</span>':'')+btn('discardFile','↶','data-file="'+p+'" title="Geri al"')+'</div>';}).join('')||'<div class="muted">Değişiklik yok</div>';
+$('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted">'+ago(c.time)+'</span>'+btn('copy','Kopyala',h)+btn('branch','Dal aç',h)+btn('revert','Tersine çevir',h)+(i?btn('goto','Buraya dön',h):c.pushed?'':btn('undoLast','Commiti kaldır',h))+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
+$('stashes').innerHTML=g.stashes.map(function(s){return '<div class="row"><span class="grow" title="'+esc(s.text)+'">'+esc(s.text)+'</span>'+btn('restore','Geri getir','data-hash="'+s.hash+'"')+'</div>';}).join('')||'<div class="muted">Yedek yok</div>';
+$('branches').innerHTML=g.branches.map(function(b){return '<option'+(b===g.branch?' selected':'')+'>'+esc(b)+'</option>';}).join('');
+$('web').href=g.web;$('web').style.display=g.web?'':'none';
+}
+function show(text){$('out').textContent=text;$('dlg').showModal();}
+function gitRun(body){
+if(ASK[body.a]&&!confirm(ASK[body.a]))return;
+if(body.a!=='diff')toast('Çalışıyor…');
+fetch('/api/git',{method:'POST',headers:{'x-token':TOKEN},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(r){
+if(!r.ok||body.a==='diff')show(r.text);else{toast(r.text);if(body.a==='commit')$('msg').value='';}
+tick();}).catch(function(){toast('İşlem başarısız');});
+}
+document.addEventListener('click',function(e){
+var el=e.target.closest('[data-a]');if(!el)return;
+var b={a:el.dataset.a,file:el.dataset.file,hash:el.dataset.hash};
+if(b.a==='copy'){navigator.clipboard.writeText(b.hash);toast('Commit id kopyalandı');return;}
+if(b.a==='branch'){b.name=prompt('Yeni dal adı');if(!b.name)return;}
+if(b.a==='commit')b.message=$('msg').value;
+gitRun(b);
+});
+$('msg').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)gitRun({a:'commit',message:this.value});});
+$('branches').addEventListener('change',function(){lastGit='';gitRun({a:'switch',name:this.value});});
 function render(d){
+renderGit(d.git);
 $('live').className='dot';
 $('time').textContent=d.name+(d.version?' v'+d.version:'')+' · '+new Date(d.time).toLocaleTimeString('tr-TR');
 $('check').textContent=d.checking?'TypeScript ve build kontrol ediliyor…':'canlı';
@@ -429,6 +665,15 @@ export async function runPanel(tools) {
       if (!tools.commands.includes(key)) return send(400, 'text/plain');
       openTerminal(key);
       return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/git' && req.method === 'POST') {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      let body = {};
+      try {
+        body = JSON.parse(raw) || {};
+      } catch {}
+      return send(200, 'application/json', JSON.stringify(await gitAction(body)));
     }
     return send(404, 'text/plain');
   });

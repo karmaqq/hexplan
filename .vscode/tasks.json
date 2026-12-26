@@ -2,6 +2,20 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "$(dashboard) Panel",
+      "type": "shell",
+      "command": "node araclar.mjs panel",
+      "isBackground": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "$(wand) Yolfix",
+      "type": "shell",
+      "command": "node araclar.mjs yolfix",
+      "problemMatcher": []
+    },
+    {
       "label": "$(globe) Önizle",
       "type": "shell",
       "command": "node araclar.mjs sunucu",
