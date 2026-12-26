@@ -6,20 +6,23 @@ import { HeadsetWear } from '../items/headset';
 import { game, type ItemId, type Spawn } from '../core/GameState';
 import { CONFIG, POOL_ROOMS } from '../core/world';
 import { poolStones } from '../rooms/room13_23Piranha';
-import { LAMP_STAND, lampStandOffset } from '../core/level';
+import { CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../core/level';
+import { cursor, captureCursor, releaseCursor } from '../ui/cursor';
+import { showNotice } from '../ui/notice';
 import { type Prompt } from '../ui/prompt';
 
 export type { ItemId };
 
 export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
-const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone'];
-const CHEST_ROOMS: number[] = [];
+const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots'];
+const CHEST_REACH = 2.4;
+type Slot = { zone: 'bag' | 'chest'; i: number };
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
-  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş',
+  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş', boots: 'Bot',
 };
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
@@ -56,7 +59,8 @@ export class ItemSystem {
   private held: THREE.Group | null = null;
   private heldKey = '';
   private readonly chest = game.chest;
-  private chestViews: THREE.Object3D[] = [];
+  private chestAt: THREE.Vector3 | null = null;
+  private drag: { from: Slot; ghost: HTMLElement; x: number; y: number } | null = null;
   private readonly counts: Record<Material, number> = game.counts;
   private placed: THREE.Object3D[] = [];
   private craftTime = -1;
@@ -80,9 +84,16 @@ export class ItemSystem {
     this.headset = new HeadsetWear(createItemModel('headset'), camera, player);
     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
     this.bar.style.cssText = row + 'bottom:14px';
-    this.panel.style.cssText = row + 'bottom:92px';
+    this.panel.className = 'hud-card';
+    this.panel.style.cssText =
+      'position:absolute;right:6%;top:50%;transform:translateY(-50%);z-index:20;display:none;padding:12px;user-select:none';
+    this.bar.style.zIndex = '20';
+    for (const el of [this.bar, this.panel]) el.addEventListener('pointerdown', (e) => this.grab(e));
+    window.addEventListener('pointermove', (e) => this.moveGhost(e));
+    window.addEventListener('pointerup', (e) => this.drop(e));
+    window.addEventListener('pointercancel', () => this.endDrag());
     document.getElementById('app')?.append(this.bar, this.panel);
-    this.showChest();
+    this.render();
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat || player.mauled) return;
@@ -172,6 +183,7 @@ export class ItemSystem {
   private add(id: ItemId): boolean {
     if (id === 'uvLamp') return (game.hasUv = true);
     if (id === 'headset') return (game.headsetTaken = true);
+    if (id === 'boots') return (game.hasBoots = true);
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = id;
@@ -203,7 +215,10 @@ export class ItemSystem {
     if (this.busy) return;
     const found = this.nearestPickup();
     if (found) {
-      if (found.item !== 'uvLamp' && !this.slots.includes(null)) return;
+      if (!this.fits(found.item)) {
+        this.refuse('Envanter dolu');
+        return;
+      }
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
@@ -232,9 +247,7 @@ export class ItemSystem {
       this.render();
       return;
     }
-    const room = this.player.currentRoomId;
-    if (CHEST_ROOMS.includes(room) && this.near(this.at(room, 0, 0, 0), 2.2)) this.useChest(room);
-    else if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
+    if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
   }
 
   private nearestPickup(): Pickup | undefined {
@@ -250,22 +263,18 @@ export class ItemSystem {
     const above = (v: THREE.Vector3, lift: number) => v.clone().setY(v.y + lift);
     const found = this.nearestPickup();
     if (found) {
-      const fits = found.item === 'uvLamp' || this.slots.includes(null);
+      const fits = this.fits(found.item);
       return {
         title: NAMES[found.item],
         at: above(found.model.position, 0.3),
         ready: fits,
-        needs: fits ? undefined : [{ label: 'Boş yuva', have: 0, need: 1, met: false }],
+        needs: fits ? undefined : [{ label: 'Envanter dolu', met: false }],
       };
     }
     const reward = this.scene.getObjectByName('reward-headset');
     if (reward?.visible && !game.headsetTaken) {
       const at = reward.getWorldPosition(new THREE.Vector3());
       if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
-    }
-    const room = this.player.currentRoomId;
-    if (CHEST_ROOMS.includes(room) && this.near(this.at(room, 0, 0, 0), 2.2)) {
-      return { title: 'Sandık', at: this.at(room, 0, 1.2, 0), ready: true };
     }
     if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
@@ -278,36 +287,6 @@ export class ItemSystem {
         label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
       })),
     };
-  }
-
-  private useChest(room: number): void {
-    const center = this.at(room, 0, 0, 0);
-    this.player.faceTowards(center.x, center.z);
-    this.player.act('give');
-    const item = this.slots[game.selected];
-    if (item === 'raft') return;
-    const inside = this.at(room, 0, 0.55, 0);
-    if (item) {
-      if (this.chest.length >= 8) return;
-      this.slots[game.selected] = null;
-      const model = createItemModel(item);
-      this.fly(model, this.hand(), inside, () => {
-        model.removeFromParent();
-        this.chest.push(item);
-        this.showChest();
-      }, 0.6);
-    } else {
-      const top = this.chest.at(-1);
-      if (!top || !this.slots.includes(null)) return;
-      this.chest.pop();
-      this.showChest();
-      const model = createItemModel(top);
-      this.fly(model, inside, this.hand(), () => {
-        model.removeFromParent();
-        this.add(top);
-        this.render();
-      }, 0.5);
-    }
   }
 
   private useBench(): void {
@@ -362,27 +341,159 @@ export class ItemSystem {
     }, 0.55, 1);
   }
 
-  private showChest(): void {
-    this.chestViews.forEach((v) => v.removeFromParent());
-    this.chestViews = CHEST_ROOMS.flatMap((room) => this.chest.map((id, i) => {
-      const view = createItemModel(id);
-      view.scale.setScalar(0.8);
-      view.position.copy(this.at(room, -0.48 + (i % 4) * 0.32, 0.6, -0.18 + Math.floor(i / 4) * 0.36));
-      this.scene.add(view);
-      return view;
-    }));
+  private fits(id: ItemId): boolean {
+    return id === 'uvLamp' || id === 'boots' || this.slots.includes(null);
+  }
+
+  private refuse(text: string): void {
+    showNotice(text);
+    this.player.refuse();
+  }
+
+  private list(zone: Slot['zone']): Array<ItemId | null> {
+    return zone === 'bag' ? this.slots : this.chest;
+  }
+
+  private slotOf(target: EventTarget | Element | null): Slot | null {
+    const data = target instanceof Element ? target.closest<HTMLElement>('[data-slot]')?.dataset.slot : undefined;
+    if (!data) return null;
+    const [zone, i] = data.split(':');
+    return { zone: zone as Slot['zone'], i: Number(i) };
+  }
+
+  private grab(e: PointerEvent): void {
+    const from = this.slotOf(e.target);
+    const id = from && this.list(from.zone)[from.i];
+    if (!this.chestAt || !from || !id || e.button !== 0) return;
+    e.preventDefault();
+    this.endDrag();
+    const ghost = document.createElement('img');
+    ghost.src = this.icons.get(id) ?? '';
+    ghost.style.cssText = 'position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;z-index:800';
+    document.body.append(ghost);
+    this.drag = { from, ghost, x: e.clientX, y: e.clientY };
+    this.moveGhost(e);
+  }
+
+  private moveGhost(e: PointerEvent): void {
+    if (!this.drag) return;
+    this.drag.ghost.style.left = `${e.clientX}px`;
+    this.drag.ghost.style.top = `${e.clientY}px`;
+  }
+
+  private drop(e: PointerEvent): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.endDrag();
+    let to = this.slotOf(document.elementFromPoint(e.clientX, e.clientY));
+    if (!to) return;
+    if (to.zone === drag.from.zone && to.i === drag.from.i) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) return;
+      const zone = drag.from.zone === 'bag' ? 'chest' : 'bag';
+      const i = this.list(zone).indexOf(null);
+      if (i < 0) {
+        this.refuse(zone === 'bag' ? 'Envanter dolu' : 'Sandık dolu');
+        return;
+      }
+      to = { zone, i };
+    }
+    this.transfer(drag.from, to);
+  }
+
+  private endDrag(): void {
+    this.drag?.ghost.remove();
+    this.drag = null;
+  }
+
+  private transfer(from: Slot, to: Slot): void {
+    if (this.busy || !this.chestAt) return;
+    const a = this.list(from.zone)[from.i];
+    const b = this.list(to.zone)[to.i];
+    if (!a) return;
+    if ((to.zone === 'chest' && a === 'raft') || (from.zone === 'chest' && b === 'raft')) {
+      this.refuse('Sandığa sığmıyor');
+      return;
+    }
+    this.list(from.zone)[from.i] = b;
+    this.list(to.zone)[to.i] = a;
+    if (from.zone !== to.zone) {
+      game.lampOut = false;
+      game.selected = from.zone === 'bag' ? from.i : to.i;
+      this.player.faceTowards(this.chestAt.x, this.chestAt.z);
+      this.player.act(to.zone === 'chest' ? 'give' : 'reach');
+      this.player.sfx(to.zone === 'chest' ? 'itemPut' : 'itemTake');
+    }
     this.render();
   }
 
-  private cell(id: ItemId | null, label: string, active: boolean): HTMLElement {
+  private updateChest(dt: number): void {
+    const room = this.player.currentRoomId;
+    let found: THREE.Vector3 | null = null;
+    for (const id of CHEST_ROOMS) {
+      const chest = this.scene.getObjectByName(`chest-${id}`);
+      if (!chest) continue;
+      const at = chest.getWorldPosition(new THREE.Vector3());
+      const near = id === room && this.near(at, this.chestAt ? CHEST_REACH + 0.3 : CHEST_REACH);
+      chest.userData.open = near;
+      if (near) found = at;
+      this.fillChest(chest, dt);
+    }
+    if (!!found === !!this.chestAt) return;
+    this.chestAt = found;
+    cursor.chest = !!found;
+    this.player.sfx(found ? 'chestOpen' : 'chestClose');
+    if (found) releaseCursor();
+    else {
+      this.endDrag();
+      captureCursor(this.player.domElement);
+    }
+    this.render();
+  }
+
+  private fillChest(chest: THREE.Object3D, dt: number): void {
+    const holder = chest.getObjectByName('chest-items');
+    if (!holder) return;
+    const key = this.chest.join();
+    if (holder.userData.key !== key) {
+      const before: Array<ItemId | null> | undefined = holder.userData.items;
+      holder.userData.key = key;
+      holder.userData.items = [...this.chest];
+      holder.clear();
+      this.chest.forEach((id, i) => {
+        if (!id) return;
+        const model = createItemModel(id);
+        const bounds = new THREE.Box3().setFromObject(model);
+        const size = bounds.getSize(new THREE.Vector3());
+        const scale = Math.min(1.6, 0.55 / size.x, 0.38 / size.z, 0.42 / size.y);
+        model.scale.setScalar(scale);
+        const y = 0.29 - bounds.min.y * scale;
+        model.position.set(i % 2 ? 0.34 : -0.34, y + (before && before[i] !== id ? 0.6 : 0), i < 2 ? -0.23 : 0.23);
+        model.userData.y = y;
+        holder.add(model);
+      });
+    }
+    for (const model of holder.children) {
+      model.position.y = THREE.MathUtils.damp(model.position.y, model.userData.y, 12, dt);
+    }
+  }
+
+  private cell(id: ItemId | null, label: string, active: boolean, slot?: string): HTMLElement {
     const cell = document.createElement('div');
     cell.className = 'hud-card';
     cell.style.cssText = `position:relative;width:64px;height:64px;font-size:10px;padding:2px 5px;${active ? 'border-color:rgba(255,255,255,.85);' : 'opacity:.7;'}`;
     cell.textContent = label;
+    if (slot) {
+      cell.dataset.slot = slot;
+      if (this.chestAt) {
+        cell.style.pointerEvents = 'auto';
+        cell.style.cursor = id ? 'grab' : 'default';
+      }
+    }
     if (id) {
       const img = document.createElement('img');
       img.src = this.icons.get(id) ?? '';
       img.style.cssText = 'position:absolute;inset:4px;width:56px;height:56px';
+      img.draggable = false;
       cell.append(img);
     }
     return cell;
@@ -394,9 +505,19 @@ export class ItemSystem {
     if (game.hasUv) tools.push(this.cell('uvLamp', 'F', game.lampOut));
     if (tools[0]) tools[0].style.marginLeft = '22px';
     this.bar.replaceChildren(
-      ...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut)),
+      ...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, `bag:${i}`)),
       ...tools,
     );
+    this.panel.style.display = this.chestAt ? 'block' : 'none';
+    if (!this.chestAt) this.panel.replaceChildren();
+    if (!this.chestAt) return;
+    const title = document.createElement('div');
+    title.textContent = 'Sandık';
+    title.style.cssText = 'margin-bottom:8px;text-align:center';
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:64px 64px;gap:14px';
+    grid.append(...this.chest.map((id, i) => this.cell(id, '', !!id, `chest:${i}`)));
+    this.panel.replaceChildren(title, grid);
   }
 
   private animateTake(dt: number): void {
@@ -487,23 +608,12 @@ export class ItemSystem {
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
-      const sealed = p.item === 'fuse' && p.room === 5 && !game.hatchOpen;
+      const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
+        || (p.item === 'boots' && !game.openLocks.includes('disli'));
       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
     }
-    const room = this.player.currentRoomId;
-    let open: ItemId[] | null = null;
-    for (const id of CHEST_ROOMS) {
-      const near = id === room && this.near(this.at(id, 0, 0, 0), 2.2);
-      const chest = this.scene.getObjectByName(`chest-${id}`);
-      if (chest) chest.userData.open = near;
-      if (near) open = this.chest;
-    }
-    const key = open ? open.join() + '|' : '';
-    if (this.panel.dataset.key !== key) {
-      this.panel.dataset.key = key;
-      this.panel.replaceChildren(...(open ? Array.from({ length: 8 }, (_, i) => this.cell(open![i] ?? null, '', !!open![i])) : []));
-    }
+    this.updateChest(dt);
 
     const selected = this.slots[game.selected] ?? null;
     this.player.holding = game.lampOut ? 'uvLamp' : selected;

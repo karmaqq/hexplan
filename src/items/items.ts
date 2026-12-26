@@ -80,6 +80,13 @@ function build(id: ItemId): THREE.Group {
     case 'stone':
       add(new THREE.DodecahedronGeometry(0.09), mat('#8b858c', 0.95, 0, 0.08));
       break;
+    case 'boots':
+      for (const x of [-0.08, 0.08]) {
+        add(box(0.11, 0.18, 0.12), dark, [x, 0.07, -0.03]);
+        add(box(0.12, 0.07, 0.24), dark, [x, -0.04, 0.03]);
+        add(box(0.13, 0.025, 0.26), brass, [x, -0.09, 0.03]);
+      }
+      break;
     case 'bag':
       add(box(0.24, 0.27, 0.13), mat('#4f6d7a', 0, 0.95));
       add(box(0.25, 0.09, 0.14), mat('#39505a', 0, 0.95), [0, 0.11, 0]);

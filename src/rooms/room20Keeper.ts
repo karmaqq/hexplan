@@ -3,6 +3,7 @@ import { CONFIG, type RoomState } from '../core/world';
 import { game } from '../core/GameState';
 import { ZONE, setZone } from '../world/zones';
 import { createKeeper } from './keeperCreature';
+import { showNotice } from '../ui/notice';
 import { onWall } from './room05Decor';
 import { createRoomKit, drawClaws, panFrom } from './shared';
 import type { RoomModule, RoomPlayerState, RoomRuntime } from './types';
@@ -17,8 +18,6 @@ const GAP_TOP = 7.2;
 const ATTACK = 3;
 const HEAPS = [{ x: 3.2, z: -2.6 }, { x: -3.8, z: 1.2 }, { x: 4.8, z: 1.4 }, { x: -4.5, z: -3.5 }];
 const HEAP_R = 1.1;
-const PULLS = 3;
-const PULL_TIME = 1.2;
 const ROAM = 9.1;
 const REACH = 1.5;
 const HEARING = [0, 3.5, 15, 30, 30];
@@ -150,32 +149,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   }
 
   const exit = onWall(apothem, DOOR_19, 0);
-  const lockAt = new THREE.Group();
-  lockAt.position.set(exit.x, 0, exit.z);
-  lockAt.rotation.y = exit.rot;
-  group.add(lockAt);
-  const BAR = 2.42;
-  const crossbar = new THREE.Group();
-  crossbar.position.set(-1.05, 0.55, 0.25);
-  lockAt.add(crossbar);
-  add(new THREE.BoxGeometry(BAR, 0.18, 0.12), rust, BAR / 2, 0, 0, crossbar);
-  add(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10), iron, 0, 0, 0, crossbar).rotation.x = Math.PI / 2;
-  const tieGeo = keep(new THREE.TorusGeometry(0.06, 0.017, 6, 10));
-  const tie = Array.from({ length: 34 }, () => add(tieGeo, iron, 0, 0, 0, lockAt));
-  const PULLEY = new THREE.Vector3(2.55, 3.22, 0.45);
-  const end = new THREE.Vector3();
-  let raise = game.openLocks.includes(FLAG) ? 1 : 0;
-  const setBar = (k: number): void => {
-    const a = 0.52 + k * 1.02;
-    crossbar.rotation.z = a;
-    end.set(-1.05 + Math.cos(a) * (BAR - 0.1), 0.55 + Math.sin(a) * (BAR - 0.1), 0.34);
-    tie.forEach((m, i) => {
-      m.position.lerpVectors(end, PULLEY, i / (tie.length - 1));
-      m.rotation.y = i % 2 ? Math.PI / 2 : 0;
-    });
-  };
-  setBar(raise);
-
   const rubble = keep(new THREE.DodecahedronGeometry(0.5));
   const barGeo = keep(new THREE.CylinderGeometry(0.035, 0.035, 5, 6));
   for (const [from, to] of [[-radius + 0.3, WALL_END], [GAP_TOP, radius - 0.3]]) {
@@ -191,31 +164,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   for (const y of [2.3, 3.6]) add(new THREE.BoxGeometry(0.1, 0.1, to - from), rust, 0, y, (from + to) / 2);
   kit.solid(0, (from + to) / 2, 0.7, to - from, 5);
   }
-
-  const chainAt = onWall(face, DOOR_19, 2.7, 0.3);
-  const pulley = new THREE.Group();
-  pulley.position.set(chainAt.x, 0, chainAt.z);
-  pulley.rotation.y = chainAt.rot;
-  group.add(pulley);
-  add(new THREE.BoxGeometry(0.5, 0.12, 0.4), iron, 0, 3.45, -0.1, pulley);
-  const wheel = add(new THREE.TorusGeometry(0.2, 0.05, 8, 20), rust, 0, 3.22, 0.08, pulley);
-  add(new THREE.BoxGeometry(0.34, 0.05, 0.05), rust, 0, 0, 0, wheel);
-  add(new THREE.BoxGeometry(2.4, 0.04, 0.04), iron, -1.2, 3.42, -0.1, pulley);
-  const chain = new THREE.Group();
-  pulley.add(chain);
-  const link = keep(new THREE.TorusGeometry(0.06, 0.017, 6, 10));
-  for (let i = 0; i < 22; i++) {
-    const m = add(link, iron, 0.2, 3.1 - i * 0.092, 0.08, chain);
-    m.rotation.y = i % 2 ? Math.PI / 2 : 0;
-    m.scale.y = 1.25;
-  }
-  add(new THREE.TorusGeometry(0.13, 0.03, 8, 16), mat('#4fd6c8', 0.4, 0.3, 0.6), 0.2, 0.98, 0.08, chain);
-  const lamps = Array.from({ length: PULLS }, (_, i) => {
-    const m = light('#402020');
-    add(new THREE.SphereGeometry(0.055, 10, 8), m, -0.3, 1.5 + i * 0.2, 0.02, pulley);
-    return m;
-  });
-  const stand = onWall(face, DOOR_19, 2.9, 1.15);
 
   const red = new THREE.PointLight('#d0586e', 22, 15, 1.5);
   red.position.set(NEST.x, 3.2, NEST.z - 1.5);
@@ -247,8 +195,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   let lured = false;
   let speed = 0;
   let moved = 0;
-  let pulls = 0;
-  let pulling = 0;
   let flight: { from: THREE.Vector3; to: THREE.Vector3; t: number; time: number } | null = null;
   let breath = 1;
   let crunch = 0;
@@ -290,12 +236,11 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
     mode = 'sleep';
     pos.set(NEST.x, NEST.z);
     goal.copy(pos);
-    speed = focus = pulling = 0;
+    speed = focus = 0;
     sealed = false;
     flight = null;
     flyer.visible = false;
     marker.visible = false;
-    if (!opened()) pulls = 0;
   };
 
   const playerLocal = (): THREE.Vector2 =>
@@ -324,15 +269,8 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   const onKey = (e: KeyboardEvent): void => {
     if (!state || state.roomId !== room.id || e.repeat || mode === 'maul' || e.code !== 'KeyE') return;
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-    if (opened() && near(exit.x, exit.z, 2.2)) return;
-    if (!opened() && pulling <= 0 && near(stand.x, stand.z)) {
-      pulling = PULL_TIME;
-      state.station(room.center.x + stand.x, room.center.z + stand.z, room.center.x + chainAt.x, room.center.z + chainAt.z, PULL_TIME);
-      state.act('pull');
-      sound('chain', chainAt.x, chainAt.z, 1);
-      focus = 0;
-      hear(stand.x, stand.z, 3.0, true);
-    } else if (hasStone() && !flight) {
+    if (near(exit.x, exit.z, 2.2)) return;
+    if (hasStone() && !flight) {
       const aim = aimSpot();
       const me = playerLocal();
       const from = new THREE.Vector3(me.x, state.position.y + 1.4, me.y);
@@ -343,7 +281,12 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       game.slots[game.selected] = null;
     } else if (pile() && !game.slots.includes('stone')) {
       const free = game.slots.indexOf(null);
-      if (free < 0) return;
+      if (free < 0) {
+        state.cue('fail');
+        state.act('deny');
+        showNotice('Envanter dolu');
+        return;
+      }
       game.slots[free] = 'stone';
       game.selected = free;
       game.lampOut = false;
@@ -447,14 +390,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
     },
     prompt: () => {
       if (!state || state.roomId !== room.id || mode === 'maul') return null;
-      if (!opened() && pulling <= 0 && near(stand.x, stand.z)) {
-        return {
-          title: 'Zinciri çek',
-          at: local(chainAt.x, 1.6, chainAt.z),
-          ready: true,
-          needs: [{ label: 'Sürgü', have: pulls, need: PULLS, met: false }],
-        };
-      }
       if (hasStone()) return { title: 'Taşı fırlat', at: local(marker.position.x, 0.5, marker.position.z), ready: true };
       const p = game.slots.includes('stone') ? undefined : pile();
       return p ? { title: 'Taş al', at: local(p.x, 0.7, p.z), ready: true } : null;
@@ -465,10 +400,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       const was = inside;
       inside = player.roomId === room.id;
 
-      lamps.forEach((m, i) => m.color.set(opened() || i < pulls ? '#5dff9a' : '#5a2626'));
-      const lift = (pulls + (pulling > 0 ? 1 - pulling / PULL_TIME : 0)) / PULLS;
-      raise = THREE.MathUtils.damp(raise, opened() ? 1 : lift, 4, dt);
-      setBar(raise);
       keeper.root.visible = inside;
       if (mode === 'maul') return;
       if (!inside) {
@@ -486,7 +417,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       const door = onWall(apothem, DOOR_7, 0);
       if (!sealed && Math.hypot(me.x - door.x, me.y - door.z) > 2.2) {
         sealed = true;
-        sound('slam', door.x, door.z, 1);
       }
 
       let level: number = player.impact ? 4 : player.noise;
@@ -499,23 +429,8 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
           player.device('crunch', 0.8);
         }
       }
-      if (level > 0 && pulling <= 0 && me.distanceTo(pos) < HEARING[level] && (focus <= 0 || level >= 3)) {
+      if (level > 0 && me.distanceTo(pos) < HEARING[level] && (focus <= 0 || level >= 3)) {
         hear(me.x, me.y, SPEED[level], level >= 3);
-      }
-
-      if (pulling > 0) {
-        pulling -= dt;
-        wheel.rotation.z -= dt * 5;
-        chain.position.y = -Math.sin((1 - pulling / PULL_TIME) * Math.PI) * 0.35;
-        if (pulling <= 0) {
-          chain.position.y = 0;
-          pulls++;
-          if (pulls >= PULLS) {
-            game.openLocks.push(FLAG);
-            sound('shutter', exit.x, exit.z, 1);
-            player.cue('solve');
-          }
-        }
       }
 
       marker.visible = hasStone();

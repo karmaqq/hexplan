@@ -1,3 +1,11 @@
+export const BOOTS_SPEED = 1.5;
+export const POISON_ROOM = 31;
+export const POISON_REACH = 0.85;
+
+export const CHEST_ROOMS: readonly number[] = [8, 12, 14, 18];
+export const BAG_SIZE = 2;
+export const CHEST_SIZE = 4;
+
 export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 
 const TABLE = `

@@ -7,6 +7,7 @@ import {
   setSetting,
   type SettingDef,
 } from './settings';
+import { cursor, captureCursor, releaseCursor } from './cursor';
 
 let current: PauseMenu | null = null;
 
@@ -59,7 +60,7 @@ export class PauseMenu {
     this.build();
     document.body.append(this.root);
     document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement) return;
+      if (document.pointerLockElement || cursor.chest) return;
       this.lockExitAt = performance.now();
       this.show();
     });
@@ -75,7 +76,7 @@ export class PauseMenu {
     this.refresh();
     this.root.classList.add('open');
     this.app.setPaused(true);
-    if (document.pointerLockElement) document.exitPointerLock();
+    releaseCursor();
     this.resumeButton.focus({ preventScroll: true });
   }
 
@@ -85,7 +86,7 @@ export class PauseMenu {
     this.disarmReset();
     this.root.classList.remove('open');
     this.app.setPaused(false);
-    void Promise.resolve(this.app.renderer.domElement.requestPointerLock()).catch(() => undefined);
+    if (!cursor.chest) captureCursor(this.app.renderer.domElement);
   }
 
   toggle(): void {

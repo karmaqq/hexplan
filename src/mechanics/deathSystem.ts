@@ -4,7 +4,7 @@ import { reachable } from '../core/level';
 import type { Box, Maul } from '../rooms/types';
 import type { Mechanic, MechanicContext } from './types';
 
-const EXCLUDED = [0, 9, 10, 13, 20, 24, 25, 26];
+const EXCLUDED = [0, 9, 10, 13, 20, 24, 25, 26, 31];
 
 export type DeathSystem = Mechanic & {
   die: () => void;

@@ -144,6 +144,7 @@ export class App {
     this.player.onDeath = () => death.die();
     this.mechanics = [
       createLockSystem({
+        slam: () => this.sound.device("slam", 1),
         scene: this.scene,
         world: this.world,
         player: this.player,

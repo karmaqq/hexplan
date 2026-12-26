@@ -11,6 +11,7 @@ export type MechanicContext = {
   player: PlayerController;
   items: ItemSystem;
   cue: (name: "step" | "fail" | "solve", rate?: number) => void;
+  slam?: () => void;
 };
 
 export type Mechanic = {

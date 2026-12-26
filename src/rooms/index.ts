@@ -10,8 +10,10 @@ import { room07 } from './room07Scratch';
 import { room13 } from './room13_23Piranha';
 import { room19 } from './room19Sky';
 import { room20 } from './room20Keeper';
+import { room31 } from './room31Poison';
+import { chestRooms } from './roomChest';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room13, room19, room20];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room13, room19, room20, room31, ...chestRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),

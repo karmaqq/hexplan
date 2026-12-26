@@ -15,7 +15,6 @@ type Rule = {
   from?: number[];
   keep?: boolean;
   needs?: string;
-  manual?: string;
 };
 
 type Door = {
@@ -44,7 +43,7 @@ const RULES: Record<string, Rule> = {
   disli: { kind: "gear", item: "gear", from: [29] },
   kol21: { kind: "side", from: [21] },
   kol11: { kind: "side", from: [11] },
-  kacis20: { kind: "hatch", from: [20], manual: "Zinciri çek" },
+  kacis20: { kind: "hatch", from: [20] },
   teras19: { kind: "side", from: [19] },
   ses_cek: { kind: "side", from: [26] },
   kol28: { kind: "side", from: [28] },
@@ -119,19 +118,16 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     if (room !== d.a && !(d.style === "terrace" && d.open)) {
       return d.style === "entry" || (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
     }
-    const locked =
-      (d.style === "terrace" && !d.open && !game.openLocks.includes("kacis20")) ||
-      (d.style === "exit" && !d.open);
+    const locked = d.style === "terrace" && !d.open && !game.openLocks.includes("kacis20");
     return [d, locked ? "locked" : d.pulled ? "open" : "shut"];
   }
 
   function requirements({ rule }: Door): Requirement[] {
-    const { item, from, needs, manual } = rule;
+    const { item, from, needs } = rule;
     const list: Requirement[] = [];
     if (from && !from.includes(ctx.player.currentRoomId)) {
       list.push({ label: "Diğer taraftan açılır", met: false });
     }
-    if (manual && from?.includes(ctx.player.currentRoomId)) list.push({ label: manual, met: false });
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (item) {
       const have = ctx.items.has(item) ? 1 : 0;
@@ -146,7 +142,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const [d, state] = near;
       if (state === "shut") {
         ctx.player.faceTowards(d.group.position.x, d.group.position.z);
-        if (d.flag === "teras19" && !d.open) {
+        if (d.flag && !d.open) {
           game.openLocks.push(d.flag);
           d.open = true;
         }
@@ -219,7 +215,9 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
             const left = Math.hypot(px - x, pz - z) > 4.5 || (room !== d.a && room !== d.b);
             if (passed || left) d.pulled = false;
           }
-          d.swing = d.dungeon.update(dt, !!d.pulled);
+          const before = d.swing ?? 0;
+          d.swing = d.dungeon.update(dt, !!d.pulled, d.from === d.b ? 1 : -1);
+          if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
         } else if (!d.flag) {
           const { x: px, z: pz } = ctx.player.group.position;
           d.sealed =

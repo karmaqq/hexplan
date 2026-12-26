@@ -1,3 +1,6 @@
+import { cursor } from '../ui/cursor';
+import { BOOTS_SPEED } from '../core/level';
+import { game } from '../core/GameState';
 import type { RestSpot } from "../rooms/types";
 import * as THREE from "three";
 import { CONFIG, type WorldState, POOL_DEPTH, poolAt } from "../core/world";
@@ -203,6 +206,15 @@ export class PlayerController {
   aimRay(): THREE.Ray {
     this.raycaster.setFromCamera(this.aimNdc, this.camera);
     return this.raycaster.ray.clone();
+  }
+
+  refuse(): void {
+    this.sound?.cue("fail");
+    this.act("deny");
+  }
+
+  sfx(name: "chestOpen" | "chestClose" | "itemPut" | "itemTake"): void {
+    this.sound?.device(name, 1);
   }
 
   takeLampSound(): void {
@@ -645,6 +657,7 @@ export class PlayerController {
     window.addEventListener("blur", () => this.releaseKeys());
 
     this.domElement.addEventListener("click", () => {
+      if (cursor.chest) return;
       if (!this.pointerLocked) {
         this.domElement.requestPointerLock();
         return;
@@ -654,7 +667,7 @@ export class PlayerController {
 
     document.addEventListener("pointerlockchange", () => {
       this.pointerLocked = document.pointerLockElement === this.domElement;
-      if (!this.pointerLocked) {
+      if (!this.pointerLocked && !cursor.chest) {
         this.releaseKeys();
       }
       const crosshair = document.getElementById("crosshair");
@@ -911,7 +924,7 @@ export class PlayerController {
         : this.isCrouching()
           ? CONFIG.player.crouchMultiplier
           : sprint
-            ? CONFIG.player.sprintMultiplier
+            ? CONFIG.player.sprintMultiplier * (game.hasBoots ? BOOTS_SPEED : 1)
             : 1);
 
     move.normalize().multiplyScalar(speed);

@@ -72,17 +72,19 @@ export function createDungeonDoor(style: DoorStyle) {
 
   let slid = 0;
   let swing = 0;
+  let way = -1;
   return {
     group,
-    update(dt: number, open: boolean): number {
-      if (open) {
-        slid = Math.min(1, slid + dt * 2.2);
-        if (slid >= 1) swing = Math.min(1, swing + dt * 1.3);
+    update(dt: number, open: boolean, dir: number): number {
+      if (swing === 0) way = dir;
+      if (open && way === dir) {
+        slid = style === 'entry' ? Math.min(1, slid + dt * 2.2) : 1;
+        if (slid >= 1) swing = Math.min(1, swing + dt * (style === 'exit' ? 2.6 : 1.3));
       } else {
         swing = Math.max(0, swing - dt * 4);
         if (swing <= 0) slid = Math.max(0, slid - dt * 5);
       }
-      hinge.rotation.y = -swing * swing * (3 - 2 * swing) * 1.75;
+      hinge.rotation.y = way * swing * swing * (3 - 2 * swing) * 1.75;
       bolt.position.x = -slid * 0.3;
       return swing;
     },

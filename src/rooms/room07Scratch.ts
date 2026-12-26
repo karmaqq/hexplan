@@ -64,6 +64,20 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   paper.rotation.y = noteAt.rot;
   const book = onWall(face, DOOR_20, -2.2, 0.7);
 
+  const hint = decal(0.68, 0.17, (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(16,18,24,0.92)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f4f1e8';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Notu Oku (E)', w / 2, h / 2);
+  });
+  const hintAt = onWall(face, DOOR_20, -2.2, 0.04);
+  hint.position.set(hintAt.x, 1.07, hintAt.z);
+  hint.rotation.y = hintAt.rot;
+  hint.visible = false;
+
   const sheet = document.createElement('div');
   sheet.className = 'hud-card';
   sheet.style.cssText = 'top:16%;left:50%;transform:translateX(-50%);width:min(420px,88vw);padding:14px 20px;line-height:1.6;display:none;pointer-events:none';
@@ -137,10 +151,6 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles: kit.obstacles,
-    prompt: () =>
-      nearBook() && sheet.style.display === 'none'
-        ? { title: 'Notu oku', at: new THREE.Vector3(room.center.x + book.x, 1.1, room.center.z + book.z), ready: true }
-        : null,
     surface: 'floor',
     focus: {
       roomId: room.id,
@@ -154,6 +164,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       reader = player;
       if (sheet.style.display !== 'none' && !nearBook()) sheet.style.display = 'none';
       time += dt;
+      hint.visible = nearBook() && sheet.style.display === 'none';
       const inside = player.roomId === room.id;
 
       wait -= dt;

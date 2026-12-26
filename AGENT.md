@@ -47,9 +47,12 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room05Decor.ts`: kazan dairesi dekoru, led ve lambalar. `rooms/room05Devices.ts`: şalter panosu, zemin kapağı ve sigorta bölmesi.
 - `rooms/room06Drift.ts`: sapma bulmacası (3 kaide, `game.driftNodes`), dalga savurması ve portal ışınlaması. `room06Fx.ts`: kademeli sapma alanı, dalga, zerreler, cep evren küresi. `room06Anchors.ts`: kaideler. `room06Doors.ts`: oda içi 6 tabela, mor portallar, damarlar.
 - `rooms/room07Scratch.ts`: tırmalama sesi, toz, pençe izleri, kazınmış kural, bekçinin notu.
+- `rooms/roomChest.ts`: 8/12/14/18 ortak sandık odası; sandık arayüzü ve sürükle bırak `inventory.ts`.
+- `ui/cursor.ts`: imleç kilidi; `ui/notice.ts`: kısa uyarı.
+- `rooms/room31Poison.ts`: zehirli sera; botsuz geçilemez (sabitler `core/level.ts`).
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 - `rooms/room19Sky.ts`: açık tavanlı teras (ateş, yatak, teleskop, manzara). `room19Dome.ts`: gökyüzü ve dev petek shader'ı.
-- `rooms/room20Keeper.ts`: kör bekçi yapay zekâsı, envanter taşı (E), enkaz duvarı, zincir (`kacis20`), yakalama. `keeperCreature.ts`: yaratık modeli ve animasyonu.
+- `rooms/room20Keeper.ts`: kör bekçi yapay zekâsı, envanter taşı (E), enkaz duvarı, yakalama. `keeperCreature.ts`: yaratık modeli ve animasyonu.
 
 **Mekanikler (genel, oda-bağımsız)**
 - `mechanics/types.ts`: mekanik sözleşmesi ve bağlamı.
@@ -75,7 +78,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `index.html`: sağ alt bilgi iskeleti (`#dev-info`), ESC menüsü CSS'i, tuş yardımı.
 - `vite.config.ts`, `tsconfig.json`, `package.json`: derleme ve komutlar.
 - `src-tauri/`: masaüstü kabuğu. `kur.mjs`: ilk kurulum betiği.
-- `PLAN/level.md`: seviye tasarımının hedefi (oda oda; §9 değişmez kurallar, §11 veri). `PLAN/hex.md`: tasarım notları; çelişkide `level.md` geçerlidir. Plandaki bir özelliğin kodda olduğunu varsayma.
+- `level.md`: tek tasarım belgesi (kurallar, eşyalar, rota, odalar). "Boş" odadaki ve "yok" işaretli özellikler kodda değildir.
 
 ## 3. Görevden dosyaya
 
@@ -83,7 +86,7 @@ Depo: https://github.com/karmaqq/hexplan
 |---|---|
 | Oda ekleme | `rooms/roomXX*.ts` (RoomModule export) + `rooms/index.ts` kaydı. `ROOM_DEFS`/`ROOM_FOCUS` oda verisi içindir; kurulum modülden gelir. |
 | Oda silme | `rooms/index.ts` kaydını kaldır (dosya kalabilir/istenirse silinebilir). |
-| Kapı, bağlantı | `core/level.ts`, `core/world.ts` (`EDGE_MODES`), `level.md` §9 ve §11 |
+| Kapı, bağlantı | `core/level.ts`, `core/world.ts` (`EDGE_MODES`), `level.md` |
 | Kilit koşulu | `core/level.ts`, `mechanics/lockSystem.ts` (`RULES`) |
 | Eşya | `core/GameState.ts`, `items/*`, `player/inventory.ts`, `PlayerController.holdStyle` |
 | Hareket, kamera | `PlayerController.ts`, `movementRules.ts`, `CONFIG.player` |
