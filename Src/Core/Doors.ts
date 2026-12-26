@@ -1,0 +1,644 @@
+import * as THREE from 'three';
+import { type WorldState, CONFIG, DOORS, type DoorType, game } from './World';
+import type { PlayerController } from '../Player/PlayerController';
+import { type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
+import type { Prompt, Requirement } from '../UI/Hud';
+import { type Box, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomKit';
+
+export type MechanicContext = {
+  scene: THREE.Scene;
+  world: WorldState;
+  player: PlayerController;
+  items: ItemSystem;
+  cue: (name: "step" | "fail" | "solve", rate?: number) => void;
+  slam?: () => void;
+};
+
+export type Mechanic = {
+  update?: (dt: number) => Box[];
+  prompt?: () => Prompt | null;
+  dispose?: () => void;
+};
+
+const FRAME_W = 0.12;
+const PANEL_THICKNESS = 0.16;
+const LASER_THICKNESS = 0.06;
+const BODY_CONTACT = 0.05;
+
+export type Opening = {
+  cx: number;
+  cz: number;
+  rot: number;
+  width: number;
+  top: number;
+  parent: THREE.Object3D;
+  phase: number;
+};
+
+type Panel = {
+  o: Opening;
+  box: Box;
+  mesh: THREE.Mesh;
+  slide: number;
+  progress: number;
+  target: 0 | 1;
+  hold: number;
+};
+
+type Laser = {
+  o: Opening;
+  zone: Box;
+  mat: THREE.MeshStandardMaterial;
+};
+
+export class DoorSystem {
+  private readonly panels: Panel[] = [];
+  private readonly lasers: Laser[] = [];
+  private readonly disposables: Array<{ dispose: () => void }> = [];
+  private player: RoomPlayerState | null = null;
+  private clock = 0;
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (e.code !== "KeyE" || e.repeat || !this.player) return;
+    if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+    const best = this.nearestPanel();
+    if (!best || best.target === 1) return;
+    best.target = 1;
+    best.hold = PANEL_HOLD;
+    this.player.face?.(best.o.cx, best.o.cz);
+    this.player.act("push");
+    this.player.mechanical("doorOpen");
+  };
+
+  private nearestPanel(): Panel | null {
+    if (!this.player) return null;
+    const p = this.player.position;
+    let best: Panel | null = null;
+    let bestDist = PANEL_REACH;
+    for (const panel of this.panels) {
+      const d = Math.hypot(p.x - panel.o.cx, p.z - panel.o.cz);
+      if (d <= bestDist) {
+        best = panel;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  prompt(): Prompt | null {
+    const panel = this.nearestPanel();
+    if (!panel || panel.target === 1) return null;
+    return {
+      title: "Kapı",
+      at: new THREE.Vector3(panel.o.cx, 1.7, panel.o.cz),
+      ready: true,
+    };
+  }
+
+  constructor() {
+    window.addEventListener("keydown", this.onKey);
+  }
+
+  addPanel(o: Opening): Box {
+    const inner = o.width - FRAME_W * 2;
+    const slide = o.width;
+    const geo = new THREE.BoxGeometry(inner, o.top, PANEL_THICKNESS);
+    const mat = new THREE.MeshStandardMaterial({
+      color: "#b8c6d6",
+      roughness: 0.4,
+      metalness: 0.45,
+      emissive: new THREE.Color("#1d3550"),
+      emissiveIntensity: 0.3,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, o.top / 2, 0);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    o.parent.add(mesh);
+    this.disposables.push(geo, mat);
+
+    const box: Box = {
+      x: o.cx,
+      z: o.cz,
+      w: inner,
+      d: PANEL_THICKNESS,
+      y0: 0,
+      y1: o.top,
+      rot: o.rot,
+    };
+    this.panels.push({ o, box, mesh, slide, progress: 0, target: 0, hold: 0 });
+    return box;
+  }
+
+  addLaser(o: Opening): void {
+    const inner = o.width - FRAME_W * 2;
+    const mat = new THREE.MeshStandardMaterial({
+      color: "#ff2d2d",
+      emissive: new THREE.Color("#ff2d2d"),
+      emissiveIntensity: 0.15,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const beamGeo = new THREE.BoxGeometry(inner, 0.03, 0.03);
+    this.disposables.push(beamGeo, mat);
+    for (const h of LASER_HEIGHTS) {
+      const beam = new THREE.Mesh(beamGeo, mat);
+      beam.position.set(0, h, 0);
+      o.parent.add(beam);
+    }
+    const postGeo = new THREE.BoxGeometry(0.08, o.top, 0.1);
+    const postMat = new THREE.MeshStandardMaterial({
+      color: "#2a2f38",
+      roughness: 0.6,
+      metalness: 0.4,
+    });
+    this.disposables.push(postGeo, postMat);
+    for (const sign of [-1, 1]) {
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(sign * (inner / 2 + FRAME_W / 2), o.top / 2, 0);
+      o.parent.add(post);
+    }
+    const zone: Box = {
+      x: o.cx,
+      z: o.cz,
+      w: inner,
+      d: LASER_THICKNESS,
+      y0: 0,
+      y1: CONFIG.world.wallHeight,
+      rot: o.rot,
+    };
+    this.lasers.push({ o, zone, mat });
+  }
+
+  update(dt: number, player: RoomPlayerState): void {
+    this.player = player;
+    this.clock += dt;
+    const p = player.position;
+    const radius = CONFIG.player.radius;
+
+    for (const panel of this.panels) {
+      const near = Math.hypot(p.x - panel.o.cx, p.z - panel.o.cz);
+      if (panel.target === 1) {
+        if (near < PANEL_CLEAR) {
+          panel.hold = PANEL_HOLD;
+        } else {
+          panel.hold -= dt;
+          if (panel.hold <= 0) {
+            panel.target = 0;
+            player.mechanical("doorClose");
+          }
+        }
+      }
+      const step = dt / PANEL_SLIDE_TIME;
+      panel.progress =
+        panel.target === 1
+          ? Math.min(1, panel.progress + step)
+          : Math.max(0, panel.progress - step);
+      const off = panelOffset(panel.progress, panel.slide);
+      const { cos, sin } = {
+        cos: Math.cos(panel.o.rot),
+        sin: Math.sin(panel.o.rot),
+      };
+      panel.box.x = panel.o.cx + cos * off;
+      panel.box.z = panel.o.cz - sin * off;
+      panel.mesh.position.x = off;
+    }
+
+    for (const laser of this.lasers) {
+      const on = laserOn(this.clock, laser.o.phase);
+      const warn = laserWarning(this.clock, laser.o.phase);
+      const flicker = warn && Math.floor(this.clock * 12) % 2 === 0;
+      laser.mat.emissiveIntensity = on ? 3 : flicker ? 1.2 : 0.15;
+      if (!on) continue;
+      if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
+      const top = p.y + CONFIG.player.height;
+      const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
+      if (hit) {
+        player.cue("fail");
+        player.die?.();
+        return;
+      }
+    }
+  }
+
+  dispose(): void {
+    window.removeEventListener("keydown", this.onKey);
+    for (const d of this.disposables) d.dispose();
+    this.panels.length = 0;
+    this.lasers.length = 0;
+    this.disposables.length = 0;
+    this.player = null;
+  }
+}
+
+type Kind = "seal" | "gear" | "raft" | "side" | "hatch";
+type Rule = {
+  kind: Kind;
+  item?: ItemId;
+  from?: number[];
+  keep?: boolean;
+  needs?: string;
+};
+
+type Door = {
+  a: number;
+  b: number;
+  flag?: string;
+  type: DoorType;
+  rule: Rule;
+  group: THREE.Group;
+  open: boolean;
+  sealed?: boolean;
+  moat?: THREE.Group;
+  bridge?: THREE.Group;
+  from?: number;
+  dungeon?: ReturnType<typeof createDungeonDoor>;
+  style?: DoorStyle;
+  pulled?: boolean;
+  swing?: number;
+};
+
+const RULES: Record<string, Rule> = {
+  muhur: { kind: "seal", item: "seal", keep: true },
+  guc: { kind: "side", item: "fuse", from: [10] },
+  kasa: { kind: "side", from: [9, 23], needs: "guc" },
+  sal: { kind: "raft", item: "raft", from: [13] },
+  disli: { kind: "gear", item: "gear", from: [29] },
+  kol21: { kind: "side", from: [21] },
+  kol11: { kind: "side", from: [11] },
+  kacis20: { kind: "hatch", from: [20] },
+  teras19: { kind: "side", from: [19] },
+  ses_cek: { kind: "side", from: [26] },
+  kol28: { kind: "side", from: [28] },
+  kol34: { kind: "side", from: [34] },
+};
+
+const ONE_WAY: Rule = { kind: "side" };
+
+const COLORS: Record<Kind, string> = {
+  seal: "#ff8a80",
+  gear: "#c69738",
+  raft: "#1f8fb3",
+  side: "#8b95a5",
+  hatch: "#5b5f68",
+};
+
+export function createLockSystem(ctx: MechanicContext): Mechanic {
+  const doors: Door[] = DOORS.filter((d) => d.flag || d.type === "T").map(
+    (d) => {
+      const rule = d.flag ? RULES[d.flag] : ONE_WAY;
+      if (d.flag && !RULES[d.flag])
+        throw new Error("Kapı kuralı eksik: " + d.flag);
+      const flip = !!rule.from && !rule.from.includes(d.a);
+      const style: DoorStyle | undefined =
+        d.flag === "teras19" ? "terrace" : d.flag === "kacis20" ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
+      const dungeon = style ? createDungeonDoor(style) : undefined;
+      const group = dungeon?.group ?? createBarrier(rule.kind);
+      ctx.scene.add(group);
+      return {
+        a: flip ? d.b : d.a,
+        b: flip ? d.a : d.b,
+        flag: d.flag,
+        type: d.type,
+        rule,
+        group,
+        dungeon,
+        style,
+        open: !!d.flag && game.openLocks.includes(d.flag),
+        ...(rule.kind === "raft" ? createMoat(ctx.scene) : {}),
+      };
+    },
+  );
+
+  let last = performance.now();
+
+  const onKey = (e: KeyboardEvent): void => {
+    if ((e.target as HTMLInputElement).type === "text") return;
+    if (e.code === "KeyE" && !e.repeat) tryOpen();
+  };
+  window.addEventListener("keydown", onKey);
+
+  function lockedNearby(): Door | undefined {
+    const p = ctx.player.group.position;
+    return doors.find(
+      (d) =>
+        d.flag &&
+        !d.dungeon &&
+        !d.open &&
+        Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
+          (d.rule.kind === "raft" ? 3.4 : 2.2),
+    );
+  }
+
+  function hinged(): [Door, "shut" | "open" | "locked" | "wrong"] | undefined {
+    const p = ctx.player.group.position;
+    const room = ctx.player.currentRoomId;
+    const d = doors.find(
+      (o) => o.dungeon && (room === o.a || room === o.b) &&
+        Math.hypot(p.x - o.group.position.x, p.z - o.group.position.z) < 2.2,
+    );
+    if (!d) return;
+    if (room !== d.a && !(d.style === "terrace" && d.open)) {
+      return d.style === "entry" || (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
+    }
+    return [d, d.pulled ? "open" : "shut"];
+  }
+
+  function requirements({ rule }: Door): Requirement[] {
+    const { item, from, needs } = rule;
+    const list: Requirement[] = [];
+    if (from && !from.includes(ctx.player.currentRoomId)) {
+      list.push({ label: "Diğer taraftan açılır", met: false });
+    }
+    if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
+    if (item) {
+      const have = ctx.items.has(item) ? 1 : 0;
+      list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
+    }
+    return list;
+  }
+
+  function tryOpen(): void {
+    const near = hinged();
+    if (near) {
+      const [d, state] = near;
+      if (state === "shut") {
+        ctx.player.faceTowards(d.group.position.x, d.group.position.z);
+        if (d.flag && !d.open) {
+          game.openLocks.push(d.flag);
+          d.open = true;
+        }
+        d.pulled = true;
+        d.from = ctx.player.currentRoomId;
+        ctx.player.act("push");
+      }
+      return;
+    }
+    const door = lockedNearby();
+    if (!door) return;
+    ctx.player.faceTowards(door.group.position.x, door.group.position.z);
+    if (!requirements(door).every((r) => r.met)) {
+      ctx.cue("fail");
+      return;
+    }
+    const { item, keep } = door.rule;
+    if (item && !keep) ctx.items.consume(item);
+    game.openLocks.push(door.flag!);
+    for (const d of doors) if (d.flag === door.flag) d.open = true;
+    ctx.cue("solve");
+  }
+
+  return {
+    prompt(): Prompt | null {
+      const near = hinged();
+      if (near) {
+        const [d, state] = near;
+        if (state === "open") return null;
+        const { x, z } = d.group.position;
+        const at = new THREE.Vector3(x, 1.7, z);
+        if (state === "wrong") {
+          const label = d.style === "exit" ? "Buradan giremezsin" : "Diğer taraftan açılır";
+          return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
+        }
+        const title = state === "shut" ? "Aç" : "Kilitli";
+        return { title, at, ready: state === "shut" };
+      }
+      const door = lockedNearby();
+      if (!door) return null;
+      const needs = requirements(door);
+      const { x, z } = door.group.position;
+      return {
+        title: door.rule.kind === "raft" ? "Su Geçidi" : "Kapı",
+        at: new THREE.Vector3(x, 1.7, z),
+        ready: needs.every((r) => r.met),
+        needs,
+      };
+    },
+    update(): Box[] {
+      const boxes: Box[] = [];
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      for (const d of doors) {
+        if (d.flag && !d.open && game.openLocks.includes(d.flag)) d.open = true;
+        const a = ctx.world.rooms[d.a].center;
+        const b = ctx.world.rooms[d.b].center;
+        const x = (a.x + b.x) / 2;
+        const z = (a.z + b.z) / 2;
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+        d.group.position.set(x, 0, z);
+        d.group.rotation.y = yaw;
+        if (d.dungeon) {
+          const { x: px, z: pz } = ctx.player.group.position;
+          const room = ctx.player.currentRoomId;
+          const side = (px - x) * Math.sin(yaw) + (pz - z) * Math.cos(yaw);
+          if (d.pulled) {
+            const passed = room !== d.from && Math.abs(side) > 2.2;
+            const left = Math.hypot(px - x, pz - z) > 4.5 || (room !== d.a && room !== d.b);
+            if (passed || left) d.pulled = false;
+          }
+          const before = d.swing ?? 0;
+          d.swing = d.dungeon.update(dt, !!d.pulled, d.from === d.b ? 1 : -1);
+          if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
+        } else if (!d.flag) {
+          const { x: px, z: pz } = ctx.player.group.position;
+          d.sealed =
+            ctx.player.currentRoomId === d.b &&
+            (d.sealed || Math.hypot(px - x, pz - z) > 1);
+        }
+        const shut = d.dungeon ? (d.swing ?? 0) < 0.7 : d.flag ? !d.open : !!d.sealed;
+        d.group.visible = !!d.dungeon || shut;
+        if (d.moat && d.bridge) {
+          d.moat.position.copy(d.group.position);
+          d.moat.rotation.y = yaw;
+          d.bridge.visible = d.open;
+        }
+        if (!shut) continue;
+        if (d.rule.kind === "raft") {
+          for (let i = -3; i <= 3; i++) {
+            for (let j = 0; j < 5; j++) {
+              const t = i * 0.45;
+              const lz = -0.35 - j * 0.45;
+              boxes.push({
+                x: x + Math.cos(yaw) * t + Math.sin(yaw) * lz,
+                z: z - Math.sin(yaw) * t + Math.cos(yaw) * lz,
+                w: 0.5,
+                d: 0.5,
+                y0: 0,
+                y1: CONFIG.world.wallHeight,
+              });
+            }
+          }
+          continue;
+        }
+        for (let i = -2; i <= 2; i++) {
+          const t = (i * CONFIG.world.doorWidth) / 5;
+          boxes.push({
+            x: x + Math.cos(yaw) * t,
+            z: z - Math.sin(yaw) * t,
+            w: 0.4,
+            d: 0.4,
+            y0: 0,
+            y1: CONFIG.world.wallHeight,
+          });
+        }
+      }
+      return boxes;
+    },
+    dispose(): void {
+      window.removeEventListener("keydown", onKey);
+      for (const d of doors) ctx.scene.remove(d.group);
+    },
+  };
+}
+
+function createBarrier(kind: Kind): THREE.Group {
+  const group = new THREE.Group();
+  const width = CONFIG.world.doorWidth - 0.2;
+  const height = CONFIG.world.doorHeight - 0.15;
+  const mat = new THREE.MeshStandardMaterial({
+    color: COLORS[kind],
+    emissive: new THREE.Color(COLORS[kind]),
+    emissiveIntensity: 0.35,
+  });
+  const bar = (w: number, h: number, d: number, x: number, y: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, 0);
+    group.add(mesh);
+  };
+  if (kind === "side") {
+    for (let x = -width / 2; x <= width / 2; x += width / 6)
+      bar(0.07, height, 0.07, x, height / 2);
+  } else if (kind !== "raft" && kind !== "hatch") {
+    bar(width, height, 0.12, 0, height / 2);
+    const emblem = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.05, 8, kind === "gear" ? 8 : 6),
+      new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
+    );
+    emblem.position.set(0, 1.3, 0);
+    for (const z of [-0.08, 0.08]) {
+      const face = emblem.clone();
+      face.position.z = z;
+      group.add(face);
+    }
+  }
+  return group;
+}
+
+function createMoat(scene: THREE.Scene): {
+  moat: THREE.Group;
+  bridge: THREE.Group;
+} {
+  const moat = new THREE.Group();
+  const water = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.03, 2.2),
+    new THREE.MeshStandardMaterial({
+      color: COLORS.raft,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.85,
+    }),
+  );
+  water.position.set(0, 0.02, -1.25);
+  const bridge = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({
+    color: "#8a6240",
+    roughness: 0.9,
+  });
+  for (let i = -2; i <= 2; i++) {
+    const log = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.4), wood);
+    log.position.set(i * 0.3, 0.06, -1.25);
+    bridge.add(log);
+  }
+  moat.add(water, bridge);
+  scene.add(moat);
+  return { moat, bridge };
+}
+
+export type DoorStyle = 'entry' | 'exit' | 'terrace';
+
+export function createDungeonDoor(style: DoorStyle) {
+  const width = CONFIG.world.doorWidth - 0.04;
+  const height = CONFIG.world.doorHeight;
+  const wood = new THREE.MeshStandardMaterial({ color: style === 'terrace' ? '#9a6b42' : '#4a3226', roughness: 0.95 });
+  const dark = new THREE.MeshStandardMaterial({ color: style === 'terrace' ? '#83592f' : '#35251d', roughness: 0.95 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#3b3e45', roughness: 0.5, metalness: 0.75 });
+  const group = new THREE.Group();
+  const hinge = new THREE.Group();
+  hinge.position.x = -width / 2;
+  group.add(hinge);
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, parent: THREE.Object3D) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const plank = width / 6;
+  for (let i = 0; i < 6; i++) box(plank - 0.012, height, 0.12, plank * (i + 0.5), height / 2, 0, i % 2 ? wood : dark, hinge);
+  const stud = new THREE.SphereGeometry(0.032, 8, 6);
+  for (const y of [0.35, 1.2, 2.05]) {
+    for (const z of [-0.075, 0.075]) {
+      box(width - 0.06, 0.12, 0.03, width / 2, y, z, iron, hinge);
+      for (let i = 0; i < 7; i++) {
+        const s = new THREE.Mesh(stud, iron);
+        s.position.set(0.14 + i * ((width - 0.28) / 6), y, z * 1.3);
+        hinge.add(s);
+      }
+    }
+  }
+  const bolt = new THREE.Group();
+  hinge.add(bolt);
+  if (style === 'entry') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 320;
+    const ctx = canvas.getContext('2d');
+    if (ctx) drawClaws(4)(ctx, canvas.width, canvas.height);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const claws = new THREE.Mesh(
+      new THREE.PlaneGeometry(width - 0.2, 2),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    );
+    claws.position.set(width / 2, 1.15, -0.11);
+    claws.rotation.y = Math.PI;
+    hinge.add(claws);
+    box(0.62, 0.1, 0.08, width - 0.25, 1.05, -0.15, iron, bolt);
+    box(0.06, 0.22, 0.06, width - 0.45, 0.98, -0.2, iron, bolt);
+    box(0.08, 0.2, 0.1, width - 0.3, 1.05, -0.13, iron, hinge);
+    box(0.08, 0.2, 0.1, width / 2 + 0.12, 1.05, -0.13, iron, group);
+  } else if (style === 'terrace') {
+    const brass = new THREE.MeshStandardMaterial({ color: '#d2a95c', roughness: 0.3, metalness: 0.85 });
+    const glass = new THREE.MeshBasicMaterial({ color: '#ffcf85' });
+    for (const z of [-0.08, 0.08]) {
+      for (const [r, t, x, y, m] of [[0.09, 0.018, width - 0.25, 1.05, brass], [0.25, 0.04, width / 2, 1.65, brass]] as const) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 24), m);
+        ring.position.set(x, y, z);
+        hinge.add(ring);
+      }
+      const pane = new THREE.Mesh(new THREE.CircleGeometry(0.23, 24), glass);
+      pane.position.set(width / 2, 1.65, z);
+      if (z < 0) pane.rotation.y = Math.PI;
+      hinge.add(pane);
+    }
+  }
+
+  let slid = 0;
+  let swing = 0;
+  let way = -1;
+  return {
+    group,
+    update(dt: number, open: boolean, dir: number): number {
+      if (swing === 0) way = dir;
+      if (open && way === dir) {
+        slid = style === 'entry' ? Math.min(1, slid + dt * 2.2) : 1;
+        if (slid >= 1) swing = Math.min(1, swing + dt * (style === 'exit' ? 2.6 : 1.3));
+      } else {
+        swing = Math.max(0, swing - dt * 4);
+        if (swing <= 0) slid = Math.max(0, slid - dt * 5);
+      }
+      hinge.rotation.y = way * swing * swing * (3 - 2 * swing) * 1.75;
+      bolt.position.x = -slid * 0.3;
+      return swing;
+    },
+  };
+}
