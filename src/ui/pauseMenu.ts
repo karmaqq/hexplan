@@ -7,11 +7,12 @@ import {
   setSetting,
   type SettingDef,
 } from './settings';
-import { cursor, captureCursor, releaseCursor } from './cursor';
+import { cursorExitAge, initCursor, setMenuOpen } from './cursor';
+import { CharacterPreview, CrosshairPreview, NameBar } from './preview';
 
 let current: PauseMenu | null = null;
 
-const ESC_GUARD = 300;
+const ESC_ECHO = 300;
 const DEFAULT_NOTE = 'Ayarların otomatik kaydedilir. İlerlemen silinmez.';
 
 export function installPauseGate(): void {
@@ -23,7 +24,7 @@ export function installPauseGate(): void {
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat && performance.now() - menu.lockExitAt > ESC_GUARD) menu.toggle();
+        if (!e.repeat && cursorExitAge() > ESC_ECHO) menu.toggle();
         return;
       }
       if (!menu.isOpen) return;
@@ -53,17 +54,16 @@ export class PauseMenu {
   private resetArmed = false;
   private resetTimer = 0;
   private noteTimer = 0;
-  lockExitAt = Number.NEGATIVE_INFINITY;
+  private readonly nameBar = new NameBar();
+  private readonly character = new CharacterPreview();
+  private readonly crosshair = new CrosshairPreview();
+  private activeTab = '';
 
   constructor(private readonly app: App) {
     current = this;
     this.build();
     document.body.append(this.root);
-    document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement || cursor.chest) return;
-      this.lockExitAt = performance.now();
-      this.show();
-    });
+    initCursor(app.renderer.domElement, () => this.show());
   }
 
   get isOpen(): boolean {
@@ -76,7 +76,8 @@ export class PauseMenu {
     this.refresh();
     this.root.classList.add('open');
     this.app.setPaused(true);
-    releaseCursor();
+    setMenuOpen(true);
+    this.syncPreviews();
     this.resumeButton.focus({ preventScroll: true });
   }
 
@@ -86,7 +87,8 @@ export class PauseMenu {
     this.disarmReset();
     this.root.classList.remove('open');
     this.app.setPaused(false);
-    if (!cursor.chest) captureCursor(this.app.renderer.domElement);
+    this.syncPreviews();
+    setMenuOpen(false);
   }
 
   toggle(): void {
@@ -149,7 +151,23 @@ export class PauseMenu {
       tab.addEventListener('click', () => this.select(group.id));
       const page = el('div', 'pause-page');
       page.setAttribute('role', 'tabpanel');
-      for (const def of group.items) this.addRow(page, def);
+      if (group.id === 'arayuz') {
+        const previews = el('div', 'pause-previews');
+        const frame = el('div', 'pv');
+        frame.append(this.nameBar.root, this.character.root, this.crosshair.root);
+        previews.append(frame);
+        const rows = el('div', 'pause-rows');
+        for (const def of group.items) this.addRow(rows, def);
+        page.classList.add('split');
+        page.append(previews, rows);
+        this.refreshers.push(() => {
+          this.nameBar.refresh();
+          this.crosshair.refresh();
+          this.character.refresh();
+        });
+      } else {
+        for (const def of group.items) this.addRow(page, def);
+      }
       nav.append(tab);
       body.append(page);
       this.tabs.push({ id: group.id, tab, page });
@@ -169,13 +187,19 @@ export class PauseMenu {
     root.append(panel);
   }
 
+  private syncPreviews(): void {
+    this.character.setActive(this.opened && this.activeTab === 'arayuz');
+  }
+
   private select(id: string): void {
+    this.activeTab = id;
     for (const t of this.tabs) {
       const on = t.id === id;
       t.tab.setAttribute('aria-selected', String(on));
       t.tab.tabIndex = on ? 0 : -1;
       t.page.classList.toggle('active', on);
     }
+    this.syncPreviews();
   }
 
   private askReset(): void {
@@ -211,6 +235,9 @@ export class PauseMenu {
   private commit(def: SettingDef, value: number | boolean | string, save: boolean): void {
     setSetting(def.path, value);
     this.app.applyConfig();
+    this.nameBar.refresh();
+    this.crosshair.refresh();
+    this.character.refresh();
     if (save) {
       persistSetting(def.path);
       this.app.gui.syncDisplay();
@@ -218,6 +245,7 @@ export class PauseMenu {
   }
 
   private addRow(page: HTMLElement, def: SettingDef): void {
+    if (def.section) page.append(el('div', 'pause-section', def.section));
     const row = el('div', 'pause-row');
     const id = `set-${def.path.replace('.', '-')}`;
     const label = el('label', 'pause-label', def.label);
@@ -251,6 +279,34 @@ export class PauseMenu {
         this.app.gui.syncDisplay();
       });
       control.append(input, value);
+      this.refreshers.push(paint);
+      return;
+    }
+
+    if (def.type === 'text') {
+      const field = def;
+      const input = el('input', 'pause-text');
+      input.type = 'text';
+      input.id = id;
+      input.maxLength = field.max;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      label.htmlFor = id;
+      const paint = (): void => {
+        if (document.activeElement !== input) input.value = String(getSetting(field.path));
+      };
+      const clean = (raw: string): string => raw.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, field.max);
+      input.addEventListener('input', () => {
+        const next = clean(input.value);
+        if (next !== input.value) input.value = next;
+        if (next.trim()) this.commit(field, next.trim(), false);
+      });
+      input.addEventListener('change', () => {
+        input.value = String(getSetting(field.path));
+        persistSetting(field.path);
+        this.app.gui.syncDisplay();
+      });
+      control.append(input);
       this.refreshers.push(paint);
       return;
     }

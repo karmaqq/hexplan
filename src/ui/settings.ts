@@ -10,7 +10,10 @@ export type SettingPath = {
   [S in keyof Sections]: `${S}.${Extract<keyof Sections[S], string>}`;
 }[keyof Sections];
 
-export type SettingDef =
+type Common = { section?: string };
+
+export type SettingDef = Common &
+  (
   | {
       type: 'slider';
       path: SettingPath;
@@ -23,6 +26,7 @@ export type SettingDef =
       unit?: string;
     }
   | { type: 'toggle'; path: SettingPath; label: string }
+  | { type: 'text'; path: SettingPath; label: string; max: number }
   | {
       type: 'choice';
       path: SettingPath;
@@ -34,11 +38,76 @@ export type SettingDef =
       path: SettingPath;
       label: string;
       colors: ReadonlyArray<{ value: string; label: string }>;
-    };
+    }
+  );
 
 export type SettingGroup = { id: string; title: string; items: SettingDef[] };
 
+const BODY_COLORS = [
+  { value: '#f0d7b2', label: 'Krem' },
+  { value: '#e8e8ec', label: 'Beyaz' },
+  { value: '#b8c4d0', label: 'Gümüş' },
+  { value: '#8a8f98', label: 'Gri' },
+  { value: '#3a3f4a', label: 'Antrasit' },
+  { value: '#c9a27e', label: 'Kum' },
+  { value: '#d98c6a', label: 'Bakır' },
+  { value: '#7aa7e0', label: 'Gök mavisi' },
+];
+const ACCENT_COLORS = [
+  { value: '#4fc3ff', label: 'Mavi' },
+  { value: '#ff6b6b', label: 'Kırmızı' },
+  { value: '#ffd83d', label: 'Sarı' },
+  { value: '#5dff9a', label: 'Yeşil' },
+  { value: '#ff9f43', label: 'Turuncu' },
+  { value: '#c9a0ff', label: 'Mor' },
+  { value: '#ff7ac6', label: 'Pembe' },
+  { value: '#ffffff', label: 'Beyaz' },
+];
+const VISOR_COLORS = [
+  { value: '#7dffea', label: 'Turkuaz' },
+  { value: '#ffd83d', label: 'Sarı' },
+  { value: '#ff6b6b', label: 'Kırmızı' },
+  { value: '#5dff9a', label: 'Yeşil' },
+  { value: '#4fc3ff', label: 'Mavi' },
+  { value: '#c9a0ff', label: 'Mor' },
+  { value: '#ff9f43', label: 'Turuncu' },
+  { value: '#ffffff', label: 'Beyaz' },
+];
+const CROSSHAIR_COLORS = [
+  { value: '#ffffff', label: 'Beyaz' },
+  { value: '#ffd83d', label: 'Sarı' },
+  { value: '#5dff9a', label: 'Yeşil' },
+  { value: '#ff6b6b', label: 'Kırmızı' },
+  { value: '#ff9f43', label: 'Turuncu' },
+  { value: '#c9a0ff', label: 'Mor' },
+];
+
 export const SETTING_GROUPS: SettingGroup[] = [
+  {
+    id: 'arayuz',
+    title: 'Arayüz',
+    items: [
+      { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
+      { type: 'swatch', path: 'player.bodyColor', label: 'Gövde', colors: BODY_COLORS },
+      { type: 'swatch', path: 'player.accentColor', label: 'Vurgu / atkı', colors: ACCENT_COLORS },
+      { type: 'swatch', path: 'player.visorColor', label: 'Göz / detay', colors: VISOR_COLORS },
+      { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
+      { type: 'toggle', path: 'ui.showCrosshair', label: 'Nişan', section: 'Nişan' },
+      {
+        type: 'choice',
+        path: 'ui.crosshairStyle',
+        label: 'Nişan şekli',
+        options: [
+          { value: 'halka', label: 'Halka' },
+          { value: 'nokta', label: 'Nokta' },
+          { value: 'artı', label: 'Artı' },
+        ],
+      },
+      { type: 'slider', path: 'ui.crosshairSize', label: 'Nişan boyutu', min: 4, max: 32, step: 1, unit: ' px' },
+      { type: 'swatch', path: 'ui.crosshairColor', label: 'Nişan rengi', colors: CROSSHAIR_COLORS },
+      { type: 'toggle', path: 'ui.showHelp', label: 'Tuş yardımı', section: 'Genel' },
+    ],
+  },
   {
     id: 'ses',
     title: 'Ses',
@@ -78,39 +147,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { type: 'slider', path: 'player.shoulderOffset', label: 'Omuz kayması (sol / sağ)', min: -1, max: 1, step: 0.05, digits: 2 },
     ],
   },
-  {
-    id: 'arayuz',
-    title: 'Arayüz',
-    items: [
-      { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
-      { type: 'toggle', path: 'ui.showHelp', label: 'Tuş yardımı' },
-      { type: 'toggle', path: 'ui.showCrosshair', label: 'Nişan' },
-      {
-        type: 'choice',
-        path: 'ui.crosshairStyle',
-        label: 'Nişan şekli',
-        options: [
-          { value: 'halka', label: 'Halka' },
-          { value: 'nokta', label: 'Nokta' },
-          { value: 'artı', label: 'Artı' },
-        ],
-      },
-      { type: 'slider', path: 'ui.crosshairSize', label: 'Nişan boyutu', min: 4, max: 32, step: 1, unit: ' px' },
-      {
-        type: 'swatch',
-        path: 'ui.crosshairColor',
-        label: 'Nişan rengi',
-        colors: [
-          { value: '#ffffff', label: 'Beyaz' },
-          { value: '#ffd83d', label: 'Sarı' },
-          { value: '#5dff9a', label: 'Yeşil' },
-          { value: '#ff6b6b', label: 'Kırmızı' },
-          { value: '#ff9f43', label: 'Turuncu' },
-          { value: '#c9a0ff', label: 'Mor' },
-        ],
-      },
-    ],
-  },
 ];
 
 const DEFS = new Map<string, SettingDef>(
@@ -147,6 +183,8 @@ function accepts(def: SettingDef, value: unknown): value is Value {
       return typeof value === 'number' && Number.isFinite(value);
     case 'toggle':
       return typeof value === 'boolean';
+    case 'text':
+      return typeof value === 'string' && value.trim().length > 0 && value.length <= def.max;
     case 'choice':
       return def.options.some((o) => o.value === value);
     case 'swatch':

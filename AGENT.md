@@ -48,7 +48,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room06Drift.ts`: sapma bulmacası (3 kaide, `game.driftNodes`), dalga savurması ve portal ışınlaması. `room06Fx.ts`: kademeli sapma alanı, dalga, zerreler, cep evren küresi. `room06Anchors.ts`: kaideler. `room06Doors.ts`: oda içi 6 tabela, mor portallar, damarlar.
 - `rooms/room07Scratch.ts`: tırmalama sesi, toz, pençe izleri, kazınmış kural, bekçinin notu.
 - `rooms/roomChest.ts`: 8/12/14/18 ortak sandık odası; sandık arayüzü ve sürükle bırak `inventory.ts`.
-- `ui/cursor.ts`: imleç kilidi; `ui/notice.ts`: kısa uyarı.
+- `ui/notice.ts`: kısa uyarı.
 - `rooms/room31Poison.ts`: zehirli sera; botsuz geçilemez (sabitler `core/level.ts`).
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
 - `rooms/room19Sky.ts`: açık tavanlı teras (ateş, yatak, teleskop, manzara). `room19Dome.ts`: gökyüzü ve dev petek shader'ı.
@@ -72,6 +72,8 @@ Depo: https://github.com/karmaqq/hexplan
 - `ui/settings.ts`: oyuncunun ESC menüsünde göreceği ayarların tek tanımı (`SETTING_GROUPS`) ve oyuncu seçimlerinin kaydı.
 - `ui/pauseMenu.ts`: ESC menüsü ve `installPauseGate` (menü açıkken oyun tuşlarını yutar).
 - `ui/prompt.ts`: "Ad (E)" etkileşim yazısı.
+- `ui/cursor.ts`: imleç kilidinin ve oyun/sandık/menü kipinin tek sahibi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`). Başka hiçbir dosya `requestPointerLock`/`exitPointerLock` çağırmaz.
+- `ui/crosshair.ts`: nişan şeklinin tek kaynağı (oyun nişanı ve önizleme ikisi de kullanır). `ui/preview.ts`: Arayüz sekmesinin sol sütunu (ad çubuğu, canlı karakter, nişan önizlemesi).
 - `audio/SoundBank.ts`: seslerin sentez tarifleri (ses dosyası yoktur). `audio/SoundSystem.ts`: çalma, karışım, yankı.
 
 **Kök**
@@ -94,7 +96,8 @@ Depo: https://github.com/karmaqq/hexplan
 | Animasyon, jest | `character.ts`, `SoundSystem.action` |
 | Ses | `SoundBank.ts`, `SoundSystem.ts`, `CONFIG.audio` |
 | Geliştirici paneli, sağ alt bilgi | `ui/interface.ts`, `index.html`, `core/world.ts` |
-| ESC menüsü, oyuncu ayarları | `ui/pauseMenu.ts`, `ui/settings.ts`, `core/App.ts` (`setPaused`) |
+| ESC menüsü, oyuncu ayarları | `ui/pauseMenu.ts`, `ui/settings.ts`, `ui/preview.ts`, `core/App.ts` (`setPaused`) |
+| İmleç, ESC, sandık imleci | `ui/cursor.ts` (kip), `ui/pauseMenu.ts` (ESC tuşu), `player/inventory.ts` (sandık E) |
 | Tuş | `PlayerController`, `inventory`, `mechanics`, `doors`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
 | Ölüm / yeniden doğma | `mechanics/deathSystem.ts` (genel servis), oda içinden `player.die()` çağrısı |
 
@@ -124,5 +127,9 @@ Depo: https://github.com/karmaqq/hexplan
 - Dünya geometrisini değiştiren `CONFIG.world` anahtarları `WORLD_BUILD_KEYS` listesindedir; yeni biri eklenirse buraya da yaz, yoksa sıfırlama dünyayı yeniden kurmaz.
 - Üç ayrı kayıt vardır ve birbirine dokunmaz: oyun ilerlemesi (`hexplan-save`), geliştirici paneli (`hexplan-gui`), oyuncu seçimleri (`hexplan-settings`). Öncelik: kod varsayılanı < panel kaydı < oyuncu seçimi. Ölüm, çıkış, otomatik kayıt ve oyunu sıfırlama ayar kayıtlarını silmez.
 - "Varsayılana dön" (ESC menüsü ve panel) `App.resetSettings()` çağırır: `DEFAULT_CONFIG`'e döner, `hexplan-settings` ve `hexplan-gui` silinir, ilerleme korunur. `DEFAULT_CONFIG` modül yüklenirken alınır; `CONFIG`'i yükleme sırasında elle değiştirme.
+- **İmleç kipi üçtür:** oyun (kilitli), sandık (serbest, oyun sürer), menü (serbest, oyun durur). Kilit kaybında menü açılması yalnız pencere odaktayken olur; Alt-Tab oyunu durdurmaz ve menüyü açmaz, kilit sonraki tık/tuşla geri alınır. ESC'nin hem tuş hem kilit olayı olarak gelmesi `cursorExitAge()` ile tek sayılır.
+- Sandık otomatik açılmaz: menzilde "Sandık (E)" yazısı çıkar, E açar ve kapatır, menzilden çıkınca, oda değişince ya da yakalanınca kapanır. Sandık açıkken imleç serbesttir (`setChestOpen`).
+- Geliştirici paneli (lil-gui) yalnız ESC menüsü açıkken görünür (`body.menu-open`).
+- ESC menüsü sabit boyutludur (`.pause-panel` yükseklik kilitli); sayfa uzunsa yalnız içerik kayar. Arayüz sekmesi ilk sekmedir; karakter adı ve renkleri `CONFIG.player` üzerinden `App.applyConfig` ile modeli yeniler.
 - ESC menüsü oyunu durdurur: `App.setPaused` benzetimi, oyun saatini ve sesi durdurur, çizim sürer. Menü açıkken oyun tuşları `installPauseGate` ile yutulur; `main.ts` içinde `new App()` öncesinde kurulur, sırası bozulmasın. Menüye geliştirici aracı koyma; onlar lil-gui panelindedir.
 - Oda adı, kapı sayısı ve FPS yalnız sağ alttaki düz metindedir ve Debug ayarlarından kapanır. Oyuncuya oda adı, ışınlanma panosu ve etiketleri göstermemek için yayında `debug.showRoomInfo`, `debug.showFps`, `debug.teleport`, `debug.devPanel`, `world.showLabels` kapatılır.

@@ -7,7 +7,7 @@ import { game, type ItemId, type Spawn } from '../core/GameState';
 import { CONFIG, POOL_ROOMS } from '../core/world';
 import { poolStones } from '../rooms/room13_23Piranha';
 import { CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../core/level';
-import { cursor, captureCursor, releaseCursor } from '../ui/cursor';
+import { setChestOpen } from '../ui/cursor';
 import { showNotice } from '../ui/notice';
 import { type Prompt } from '../ui/prompt';
 
@@ -60,6 +60,7 @@ export class ItemSystem {
   private heldKey = '';
   private readonly chest = game.chest;
   private chestAt: THREE.Vector3 | null = null;
+  private chestId: number | null = null;
   private drag: { from: Slot; ghost: HTMLElement; x: number; y: number } | null = null;
   private readonly counts: Record<Material, number> = game.counts;
   private placed: THREE.Object3D[] = [];
@@ -213,6 +214,10 @@ export class ItemSystem {
 
   private interact(): void {
     if (this.busy) return;
+    if (this.chestId !== null) {
+      this.closeChest();
+      return;
+    }
     const found = this.nearestPickup();
     if (found) {
       if (!this.fits(found.item)) {
@@ -247,6 +252,12 @@ export class ItemSystem {
       this.render();
       return;
     }
+    const chest = this.nearestChest();
+    if (chest) {
+      this.player.faceTowards(chest.at.x, chest.at.z);
+      this.openChest(chest.id, chest.at);
+      return;
+    }
     if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
   }
 
@@ -276,6 +287,8 @@ export class ItemSystem {
       const at = reward.getWorldPosition(new THREE.Vector3());
       if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
     }
+    const chest = this.nearestChest();
+    if (chest) return { title: this.chestId === null ? 'Sandık' : 'Sandığı kapat', at: above(chest.at, 1.05), ready: true };
     if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
     const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
@@ -426,28 +439,45 @@ export class ItemSystem {
     this.render();
   }
 
-  private updateChest(dt: number): void {
+  private nearestChest(): { id: number; at: THREE.Vector3 } | null {
     const room = this.player.currentRoomId;
-    let found: THREE.Vector3 | null = null;
+    for (const id of CHEST_ROOMS) {
+      if (id !== room) continue;
+      const chest = this.scene.getObjectByName(`chest-${id}`);
+      if (!chest) return null;
+      const at = chest.getWorldPosition(new THREE.Vector3());
+      return this.near(at, CHEST_REACH) ? { id, at } : null;
+    }
+    return null;
+  }
+
+  private openChest(id: number, at: THREE.Vector3): void {
+    this.chestId = id;
+    this.chestAt = at;
+    setChestOpen(true);
+    this.player.sfx('chestOpen');
+    this.render();
+  }
+
+  private closeChest(): void {
+    this.endDrag();
+    this.chestId = null;
+    this.chestAt = null;
+    setChestOpen(false);
+    this.player.sfx('chestClose');
+    this.render();
+  }
+
+  private updateChest(dt: number): void {
     for (const id of CHEST_ROOMS) {
       const chest = this.scene.getObjectByName(`chest-${id}`);
       if (!chest) continue;
-      const at = chest.getWorldPosition(new THREE.Vector3());
-      const near = id === room && this.near(at, this.chestAt ? CHEST_REACH + 0.3 : CHEST_REACH);
-      chest.userData.open = near;
-      if (near) found = at;
+      chest.userData.open = this.chestId === id;
       this.fillChest(chest, dt);
     }
-    if (!!found === !!this.chestAt) return;
-    this.chestAt = found;
-    cursor.chest = !!found;
-    this.player.sfx(found ? 'chestOpen' : 'chestClose');
-    if (found) releaseCursor();
-    else {
-      this.endDrag();
-      captureCursor(this.player.domElement);
-    }
-    this.render();
+    if (this.chestId === null) return;
+    const gone = this.chestId !== this.player.currentRoomId || !this.nearestChest();
+    if (gone || this.player.mauled) this.closeChest();
   }
 
   private fillChest(chest: THREE.Object3D, dt: number): void {

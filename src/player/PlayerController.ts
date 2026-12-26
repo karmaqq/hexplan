@@ -1,4 +1,5 @@
-import { cursor } from '../ui/cursor';
+import { cursorLockAge, cursorMode } from '../ui/cursor';
+import { crosshairShape } from '../ui/crosshair';
 import { BOOTS_SPEED } from '../core/level';
 import { game } from '../core/GameState';
 import type { RestSpot } from "../rooms/types";
@@ -424,24 +425,11 @@ export class PlayerController {
     this.aimNdc.set(cx / 50 - 1, 1 - cy / 50);
     const el = document.getElementById("crosshair");
     if (!el) return;
-    const size = ui.crosshairSize;
-    const color = ui.crosshairColor;
-    const cross = ui.crosshairStyle === "artı";
     Object.assign(el.style, {
       display: ui.showCrosshair ? "" : "none",
       left: `${cx}%`,
       top: `${cy}%`,
-      width: `${size}px`,
-      height: `${size}px`,
-      marginLeft: `${-size / 2}px`,
-      marginTop: `${-size / 2}px`,
-      border: ui.crosshairStyle === "halka" ? `2px solid ${color}` : "none",
-      borderRadius: cross ? "0" : "50%",
-      background: cross
-        ? `linear-gradient(${color},${color}) center/2px 100% no-repeat, linear-gradient(${color},${color}) center/100% 2px no-repeat`
-        : ui.crosshairStyle === "nokta"
-          ? color
-          : "none",
+      ...crosshairShape(ui),
     });
   }
 
@@ -657,17 +645,14 @@ export class PlayerController {
     window.addEventListener("blur", () => this.releaseKeys());
 
     this.domElement.addEventListener("click", () => {
-      if (cursor.chest) return;
-      if (!this.pointerLocked) {
-        this.domElement.requestPointerLock();
-        return;
-      }
+      if (cursorMode() !== "play" || !this.pointerLocked) return;
+      if (cursorLockAge() < 250) return;
       this.tryTeleportBoard();
     });
 
     document.addEventListener("pointerlockchange", () => {
       this.pointerLocked = document.pointerLockElement === this.domElement;
-      if (!this.pointerLocked && !cursor.chest) {
+      if (!this.pointerLocked && cursorMode() !== "chest") {
         this.releaseKeys();
       }
       const crosshair = document.getElementById("crosshair");

@@ -22,6 +22,11 @@ import type { Box, RoomPlayerState } from "../rooms/types";
 import "../world/zones";
 import { game, saveGame } from "./GameState";
 
+const appearanceKey = (): string => {
+  const { name, bodyColor, accentColor, visorColor } = CONFIG.player;
+  return [name, bodyColor, accentColor, visorColor].join('|');
+};
+
 export class App {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -45,6 +50,7 @@ export class App {
   private saveTimer = 0;
   private fpsSince = performance.now();
   private paused = false;
+  private look = appearanceKey();
   private pausedTime = 0;
 
   constructor() {
@@ -206,6 +212,11 @@ export class App {
     }
     this.camera.fov = CONFIG.player.fov;
     this.camera.updateProjectionMatrix();
+    const look = appearanceKey();
+    if (look !== this.look) {
+      this.look = look;
+      this.player.refreshAppearance();
+    }
     this.applyLights();
     this.applyBackground();
     const help = document.getElementById("help");
