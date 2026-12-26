@@ -4,6 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 
+const COUNT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.htm', '.md', '.bat', '.cmd', '.ps1', '.sh', '.py', '.rs', '.glsl', '.vert', '.frag', '.wgsl']);
 const WARN_LINES = 800;
 const MAX_LINES = 1000;
 const BUILD_DIR = 'node_modules/.hexplan-panel';
@@ -33,14 +34,27 @@ function inspectFile(tools, file) {
   const hit = fileCache.get(file);
   if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) return hit;
   const text = read(file);
+  const ext = path.extname(file).toLowerCase();
+  const filled = (s) => s.split('\n').filter((l) => l.trim()).length;
+  const lines = text.split('\n').length;
+  const blank = lines - filled(text);
   let comments = 0;
-  try {
-    comments = tools.countComments(text, path.extname(file).toLowerCase());
-  } catch {}
-  const lines = text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
-  const rec = { file: tools.posix(file), name: path.basename(file), mtime: st.mtimeMs, size: st.size, lines, comments };
+  let code = lines - blank;
+  if (tools.codeExt.has(ext)) {
+    try {
+      comments = tools.countComments(text, ext);
+      code = filled(tools.stripComments(text, ext).replace(/[\u0000\u0001]/g, ''));
+    } catch {}
+  }
+  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, comment: lines - blank - code, comments };
   fileCache.set(file, rec);
   return rec;
+}
+
+function projectRecords(tools) {
+  const records = [];
+  tools.walk('.', (f) => COUNT_EXT.has(path.extname(f).toLowerCase()) && records.push(inspectFile(tools, f)));
+  return records;
 }
 
 function sourceRecords(tools) {
@@ -184,6 +198,20 @@ async function sync() {
   if (!gitRead(['remote'])) return 'Uzak depo tanımlı değil, değişiklikler yalnızca yerelde.';
   const branch = gitRead(['branch', '--show-current']);
   if (!branch) throw new Error('Bir dala bağlı değilsin, önce dal seç.');
+  const marker = `refs/panel/amend/${branch}`;
+  const old = gitRead(['rev-parse', '-q', '--verify', marker]);
+  if (old) {
+    if (gitRead(['rev-parse', '@{u}']) === old) {
+      const remote = gitRead(['config', `branch.${branch}.remote`]);
+      const target = gitRead(['config', `branch.${branch}.merge`]);
+      const push = await git('push', `--force-with-lease=${target}:${old}`, remote, `HEAD:${target}`);
+      if (!push.ok) await git('fetch', remote);
+      if (!push.ok) throw new Error('Uzak depo bu arada değişmiş ya da erişilemiyor, hiçbir şeyin üzerine yazılmadı.\n' + push.out);
+      await git('update-ref', '-d', marker);
+      return 'Eşitlendi, uzaktaki son commit güncellendi.';
+    }
+    await git('update-ref', '-d', marker);
+  }
   if (gitRead(['rev-parse', '--abbrev-ref', '@{u}']) === null) {
     await must('push', '-u', 'origin', branch);
     return 'Dal uzak depoya yüklendi.';
@@ -215,20 +243,30 @@ const validHash = (hash) => {
 
 const actions = {
   async commit({ message }) {
-    if (!message?.trim()) throw new Error('Commit mesajı yaz.');
     const files = changes();
+    if (!files.length) throw new Error('Commit edilecek değişiklik yok.');
     if (files.some((f) => f.kind === 'C')) throw new Error('Çakışmalı dosya var, önce düzelt.');
-    if (files.length) {
-      await must('add', '-A');
-      await must('commit', '-m', message.trim());
-    }
-    return 'Commit tamam. ' + (await sync());
+    if (!message?.trim()) throw new Error('Commit mesajı yaz.');
+    await must('add', '-A');
+    await must('commit', '-m', message.trim());
+    return 'Commit tamam.';
+  },
+  async amend({ message }) {
+    const files = changes();
+    const text = message?.trim();
+    if (files.some((f) => f.kind === 'C')) throw new Error('Çakışmalı dosya var, önce düzelt.');
+    if (!files.length && !text) throw new Error('Eklenecek değişiklik ya da yeni mesaj yok.');
+    const head = gitRead(['rev-parse', 'HEAD']);
+    if (!head) throw new Error('Henüz commit yok.');
+    const upstream = gitRead(['rev-parse', '@{u}']);
+    const pushed = upstream !== null && gitRead(['merge-base', '--is-ancestor', head, upstream]) !== null;
+    if (pushed && upstream !== head) throw new Error('Uzak depo senden ileride. Önce Eşitle.');
+    await must('add', '-A');
+    await must('commit', '--amend', ...(text ? ['-m', text] : ['--no-edit']));
+    if (pushed) await must('update-ref', `refs/panel/amend/${gitRead(['branch', '--show-current'])}`, head);
+    return pushed ? 'Son commite eklendi. Uzağa yansıması için Eşitle.' : 'Son commite eklendi.';
   },
   sync,
-  async fetch() {
-    await must('fetch', '--all', '--prune');
-    return 'Uzak depo kontrol edildi.';
-  },
   async discardAll() {
     if (!changes().length) return 'Zaten son commitle aynı.';
     await backup('son commite dönüş');
@@ -246,15 +284,6 @@ const actions = {
     await must('stash', 'pop', s.ref);
     return 'Yedek geri getirildi.';
   },
-  async revert({ hash }) {
-    clean();
-    const r = await git('revert', '--no-edit', validHash(hash));
-    if (!r.ok) {
-      await git('revert', '--abort');
-      throw new Error('Bu commit otomatik geri alınamadı.\n' + r.out);
-    }
-    return 'Commit tersine çevrildi. Yüklemek için Eşitle.';
-  },
   async goto({ hash }) {
     validHash(hash);
     if (changes().length) await backup('eski sürüme dönmeden önce');
@@ -262,17 +291,6 @@ const actions = {
     if (!changes().length) return 'Dosyalar zaten o sürümle aynı.';
     await must('commit', '-m', `Geri dönüş: ${hash.slice(0, 7)} sürümü`);
     return 'O sürüme dönüldü (yeni commit olarak). Yüklemek için Eşitle.';
-  },
-  async undoLast({ hash }) {
-    if (gitRead(['rev-parse', 'HEAD']) !== validHash(hash)) throw new Error('Liste eskimiş, tekrar dene.');
-    if (unpushedSet()?.has(hash) === false) throw new Error('Bu commit yüklenmiş. "Tersine çevir" kullan.');
-    await must('reset', '--soft', 'HEAD~1');
-    return 'Commit kaldırıldı, değişiklikler duruyor.';
-  },
-  async branch({ hash, name }) {
-    await must('check-ref-format', '--branch', name || '');
-    await must('switch', '-c', name, validHash(hash));
-    return `${name} dalı açıldı.`;
   },
   async switch({ name }) {
     if (!gitInfo()?.branches.includes(name)) throw new Error('Dal bulunamadı.');
@@ -341,15 +359,18 @@ function gameInfo() {
 
   const rooms = hexCoords().map(([q, r], id) => ({ id, q, r, label: labels.get(id) || '', built: built.has(id) }));
 
-  const items = [];
-  const table = design.split('## Eşyalar')[1]?.split('\n## ')[0] || '';
-  for (const row of table.split('\n').filter((l) => l.startsWith('|')).slice(2)) {
-    const cells = row.split('|').slice(1, -1).map((c) => c.trim());
-    if (cells.length > 1) items.push({ name: cells[0], done: cells.at(-1) === 'var' });
+  const info = {};
+  for (const block of design.split('\n### ').slice(1)) {
+    const head = /^(\d+)\.\s*(.+?)\s*\((Kurulu|Boş)\)/.exec(block);
+    if (!head) continue;
+    const fields = [...block.split('\n## ')[0].matchAll(/^- \*\*(.+?):\*\* (.*)$/gm)].map((m) => [m[1], m[2]]);
+    info[head[1]] = { name: head[2], state: head[3], fields };
   }
-
-  const todo = (design.split('## Açık işler')[1]?.split('\n## ')[0] || '')
-    .split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
+  const items = (design.split('## Eşyalar')[1]?.split('\n## ')[0] || '')
+    .split('\n').filter((l) => l.startsWith('|')).slice(2)
+    .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()))
+    .filter((c) => c.length > 4)
+    .map(([name, at, need, use, code]) => ({ name, at, need, use, done: code === 'var' }));
 
   const codeDoors = new Set();
   const doorTable = /const TABLE = `([^`]*)`/.exec(world)?.[1] || '';
@@ -370,18 +391,36 @@ function gameInfo() {
     for (const d of docDoors) if (!codeDoors.has(d)) issues.push(`Kapı ${d} Level.md'de var, kodda yok`);
   }
 
-  return { rooms, items, todo, issues, doors: codeDoors.size };
+  return { rooms, info, items, issues, doors: codeDoors.size };
+}
+
+function roomFile(id) {
+  const dir = 'Src/Rooms';
+  if (!fs.existsSync(dir)) return null;
+  const name = fs.readdirSync(dir).find((f) => /^Room(\d+(?:_\d+)*)\.ts$/.exec(f)?.[1].split('_').map(Number).includes(id));
+  return name ? `${dir}/${name}` : null;
+}
+
+function roomFiles() {
+  const out = {};
+  for (let id = 0; id < 37; id++) {
+    const file = roomFile(id);
+    if (file) out[id] = { file, mtime: fileStat(file)?.mtime };
+  }
+  return out;
 }
 
 async function status(tools) {
   const records = sourceRecords(tools);
   runChecks(tools, records).catch(() => (checks.running = false));
 
+  const all = projectRecords(tools);
+  const sum = (key) => all.reduce((total, r) => total + r[key], 0);
   const folders = new Map();
-  for (const r of records) {
+  for (const r of all) {
     const parts = r.file.split('/');
-    const key = parts.length > 2 ? parts[1] : parts[0];
-    folders.set(key, (folders.get(key) || 0) + r.lines);
+    const key = parts.length > 2 ? parts[1] : parts.length > 1 ? parts[0] : 'Kök';
+    folders.set(key, (folders.get(key) || 0) + r.code);
   }
 
   let pkg = {};
@@ -399,17 +438,21 @@ async function status(tools) {
     time: Date.now(),
     name: pkg.name || path.basename(process.cwd()),
     version: pkg.version || '',
-    fileCount: records.length,
-    lineCount: records.reduce((sum, r) => sum + r.lines, 0),
+    fileCount: all.length,
+    lineCount: sum('code'),
+    blankLines: sum('blank'),
+    commentLines: sum('comment'),
+    totalLines: sum('lines'),
     commentCount: records.reduce((sum, r) => sum + r.comments, 0),
     commentFiles: records.filter((r) => r.comments).map((r) => r.name),
-    largest: [...records].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines }) => ({ file, name, lines })),
+    largest: [...all].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines }) => ({ file, name, lines })),
     folders: [...folders].map(([name, lines]) => ({ name, lines })).sort((a, b) => b.lines - a.lines),
     limits: { warn: WARN_LINES, max: MAX_LINES },
     ts: checks.ts,
     build: checks.build,
     checking: checks.running,
     game: gameInfo(),
+    roomFiles: roomFiles(),
     git: gitInfo(),
     server: await tools.probe(),
     serverUrl: tools.devUrl,
@@ -426,101 +469,127 @@ const PANEL_HTML = String.raw`<!doctype html>
 <title>Hexplan Panel</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#0d1117;--card:#161b22;--line:#252c36;--text:#e6edf3;--dim:#8b949e;--accent:#2dd4bf;--warn:#f59e0b;--bad:#f87171;--good:#34d399}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:18px 24px 24px;min-width:780px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-h1{font-size:18px;font-weight:600}
+:root{color-scheme:dark;--bg:#0b0f15;--card:#141a22;--inset:#0e131a;--line:#242d39;--hover:#35414f;--text:#e6edf3;--dim:#8b96a3;--accent:#2dd4bf;--soft:#2dd4bf1c;--ink:#04201c;--warn:#f59e0b;--bad:#f87171;--good:#34d399;--r:14px;--r2:9px}
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--hover) transparent}
+body{background:radial-gradient(1200px 500px at 50% -200px,#13202a,var(--bg)) fixed;color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:16px 20px 20px;min-width:780px}
 .sub{color:var(--dim);font-size:12px}
-.spacer{flex:1}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--good)}
-.dot.off{background:var(--bad)}
+.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--dim)}
+
+button{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;transition:border-color .15s,background .15s,transform .15s,filter .15s}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,#web:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button b{display:block;font-size:13px}button small{display:block;color:var(--dim);font-size:11px}
+input,select{font:inherit;color:var(--text);background:var(--inset);border:1px solid var(--line);border-radius:var(--r2);padding:8px 11px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+
 #alerts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.chip{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;background:var(--card);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip.bad{border-color:var(--bad);color:var(--bad)}
-.chip.warn{border-color:var(--warn);color:var(--warn)}
-.chip.ok{border-color:var(--good);color:var(--good)}
+.chip{border:1px solid var(--line);border-radius:999px;padding:5px 13px;font-size:12px;background:var(--card);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.bad{border-color:#f8717166;background:#f8717114}.chip.warn{border-color:#f59e0b66;background:#f59e0b14}.chip.ok{border-color:#34d39966;background:#34d39914}
+
 .grid{display:grid;gap:12px;margin-bottom:12px}
 .g5{grid-template-columns:repeat(5,minmax(0,1fr))}
-.g3{grid-template-columns:1.15fr 1fr 1.15fr}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px;min-width:0}
-.label{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px}
-.big{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note{color:var(--dim);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ok{color:var(--good)}
-.warn{color:var(--warn)}
-.bad{color:var(--bad)}
-.muted{color:var(--dim)}
-#map svg{display:block;width:100%;max-height:420px}
-#map polygon{fill:#1d242e;stroke:var(--bg);stroke-width:1.5}
-#map .built polygon{fill:var(--accent)}
-#map text{fill:var(--dim);font-size:9px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-#map .built text{fill:#04201c;font-weight:700}
-#map g:hover polygon{stroke:var(--text)}
-#items{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px;margin-bottom:14px}
-#items div:before{content:'○ ';color:var(--dim)}
-#items div{color:var(--dim)}
-#items div.done{color:var(--text)}
-#items div.done:before{content:'● ';color:var(--accent)}
-#todo{padding-left:16px;font-size:12px}
-#todo li{margin:4px 0}
-.bar{display:grid;grid-template-columns:130px 1fr 44px;align-items:center;gap:10px;margin:6px 0;font-size:12px}
+.card{background:linear-gradient(180deg,#171e27,var(--card));border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0;box-shadow:0 6px 18px #0004}
+.label{color:var(--dim);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.9px;margin-bottom:8px}
+.big{font-size:25px;font-weight:700;font-variant-numeric:tabular-nums;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{color:var(--dim);font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#work{display:grid;gap:12px;margin-bottom:12px;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr;grid-template-areas:"commit log hex" "files info hex"}
+.a-commit{grid-area:commit;display:flex;flex-direction:column}.a-log{grid-area:log}.a-files{grid-area:files;display:flex;flex-direction:column}.a-info{grid-area:info}.a-hex{grid-area:hex;display:flex;flex-direction:column}
+#work.nogit{grid-template-areas:"info info hex" "files files hex"}#work.nogit .gitcard{display:none}
+
+.scroll{height:220px;overflow:auto;margin-bottom:8px}
+.a-commit .scroll{flex:1;height:0;min-height:70px;contain:size}
+.row{display:flex;align-items:center;gap:8px;padding:5px 6px;font-size:12px;border-bottom:1px solid var(--line);border-radius:6px}
+.row:hover{background:#ffffff08}
+.row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.row code{font:11px Consolas,monospace;background:var(--inset);border-radius:5px;padding:2px 6px}
+.A{color:var(--good)}.M{color:var(--warn)}.D{color:var(--bad)}.R{color:#60a5fa}.C{color:#e879f9}
+.mini{padding:4px 10px;font-size:11px;border-radius:7px;white-space:nowrap;text-align:center}
+.main{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700}.main:hover{filter:brightness(1.12)}
+.danger{border-color:#f8717199;color:var(--bad);font-weight:600}.danger:hover{border-color:var(--bad);background:#f871711c}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#msg{width:100%}
+.a-commit .tools{display:grid;grid-template-columns:1fr 1fr}
+.a-commit .tools .mini{padding:8px 10px;font-size:12px}
+#web{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--r2);padding:7px 14px;color:var(--text);text-decoration:none;font-weight:600;background:var(--inset)}
+#web:hover{border-color:var(--accent);color:var(--accent)}#web img{width:18px;height:18px;background:#fff;border-radius:50%}
+
+.a-files #files{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.bar{display:grid;grid-template-columns:130px 1fr 44px;align-items:center;gap:10px;margin:5px 0;font-size:12px}
 .bar .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar .track{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-.bar .fill{height:100%;background:var(--accent);border-radius:4px}
+.bar .track{height:7px;background:var(--inset);border-radius:99px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);border-radius:99px}
 .bar .num{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
 #folders{font-size:12px;color:var(--dim);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-#folders span{margin-right:14px;white-space:nowrap}
-#folders b{color:var(--text);font-weight:600}
-.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
-.g2{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
-.row{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;border-bottom:1px solid var(--line)}
-.row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.scroll{height:220px;overflow:auto;margin-bottom:8px}
-.A{color:var(--good)}.M{color:var(--warn)}.D{color:var(--bad)}.R{color:#60a5fa}.C{color:#e879f9}
-.mini{padding:2px 8px;font-size:11px;border-radius:6px;white-space:nowrap}
-.main{background:var(--accent);color:#04201c;font-weight:600;text-align:center}
-.danger{border-color:var(--bad);color:var(--bad);text-align:center;font-weight:600}
-.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-input,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-#msg{width:100%}
-dialog{margin:auto;width:85vw;max-height:80vh;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:16px}
-pre{font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
-button{all:unset;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-button:hover,button:focus-visible{border-color:var(--accent)}
-button b{display:block;font-size:13px}
-button small{color:var(--dim);font-size:11px}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:#04201c;padding:7px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none}
+#folders span{margin-right:14px;white-space:nowrap}#folders b{color:var(--text);font-weight:600}
+
+#bottom{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:12px}
+#bottom .card{display:flex;flex-direction:column;justify-content:center;position:relative}
+#bottom .card:last-child{grid-column:span 2}
+#bottom .ico{position:absolute;top:12px;right:12px;width:34px;height:34px;padding:7px;border-radius:var(--r2);background:var(--soft);color:var(--accent)}
+
+#map svg{display:block;width:100%;max-height:340px}
+#map g{cursor:pointer}
+#map polygon{fill:#1c2430;stroke:var(--bg);stroke-width:1.8;transition:fill .15s}
+#map .built polygon{fill:var(--accent)}
+#map text{fill:var(--dim);font-size:9px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#map .built text{fill:var(--ink);font-weight:700}
+#map g:hover polygon{stroke:var(--text)}
+#map g.sel polygon{stroke:#fff;stroke-width:3}
+
+#room{flex:none;height:340px;overflow:auto;overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:10px;padding-right:8px;font-size:13px}
+#room h2{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;background:var(--card);padding:10px 0;white-space:nowrap;color:var(--accent);font-size:20px}
+#room h2 .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:17px;color:var(--text)}
+#room h3{display:flex;align-items:center;gap:8px;font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);margin:14px 0 6px}
+#room h3:after{content:'';flex:1;height:1px;background:var(--line)}
+.tag{flex:none;font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--dim)}
+.tag.on{color:var(--accent);border-color:var(--accent);background:var(--soft)}
+.doors{display:flex;flex-wrap:wrap;gap:6px}
+.doors span{cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 5px;font-size:12px;background:var(--inset)}
+.doors span:hover{border-color:var(--accent)}
+.doors b{display:inline-block;min-width:22px;text-align:center;margin-right:6px;border-radius:999px;background:var(--accent);color:var(--ink)}
+#room ul{padding-left:18px}#room code{background:var(--inset);padding:1px 5px;border-radius:4px}
+#room blockquote{border-left:3px solid var(--accent);background:var(--inset);padding:9px 12px;border-radius:0 var(--r2) var(--r2) 0;line-height:1.55}
+.doors small{color:var(--dim);margin-left:6px}
+#roomfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding-top:10px;font-size:12px;color:var(--dim)}
+#roomfoot button{color:var(--accent);padding:5px 12px;font-size:12px}
+
+.actions{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px}
+.actions button{display:flex;align-items:center;gap:10px;min-width:0}
+.actions button:hover{transform:translateY(-2px);background:#19242c}
+.actions svg{width:34px;height:34px;padding:7px;flex:none;border-radius:8px;background:var(--soft);color:var(--accent)}
+.actions span{min-width:0}.actions b,.actions small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+dialog{margin:auto;width:85vw;max-height:80vh;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:0 20px 60px #000a}
+dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
+#ask{width:min(460px,90vw)}
+pre{font:12px/1.5 Consolas,monospace;white-space:pre-wrap;margin-top:8px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:var(--ink);font-weight:600;padding:8px 16px;border-radius:var(--r2);font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 8px 24px #0008}
 #toast.show{opacity:1}
-@media(max-width:1250px){.g3,.g2{grid-template-columns:1fr 1fr}.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.actions{grid-template-columns:repeat(4,1fr)}}
+
+@media(max-width:1500px){.actions{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1250px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1100px){#work{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;grid-template-areas:"commit log" "files info" "hex hex"}#work.nogit{grid-template-areas:"files info" "hex hex"}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-<div class="dot off" id="live"></div>
-<h1>Hexplan · Proje Durumu</h1>
-<div class="sub" id="time"></div>
-<div class="spacer"></div>
-<div class="sub" id="check"></div>
-</header>
 <div id="alerts"></div>
 <div class="grid g5" id="top"></div>
-<div class="grid g2" id="git">
-<div class="card"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
-<input id="msg" placeholder="Commit mesajı (Enter: commit ve eşitle)" autocomplete="off">
-<div class="tools"><button class="mini main" data-a="commit">Commit ve eşitle</button><button class="mini" data-a="sync">Eşitle</button><button class="mini" data-a="fetch">Uzağı kontrol et</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
-<div class="card"><div class="label">Son 5 commit</div><div id="commits"></div>
-<div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" class="sub" target="_blank" rel="noopener">Depoyu aç ↗</a></div>
+<div id="work">
+<div class="card gitcard a-commit"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
+<input id="msg" placeholder="Commit mesajı (Enter: commit)" autocomplete="off">
+<div class="tools"><button class="mini main" data-a="commit">Commit</button><button class="mini" data-a="sync">⇅ Eşitle</button><button class="mini" data-a="amend" title="Son commite ekle (amend). Mesaj boşsa eskisi kalır.">＋ Üstüne ekle</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
+<div class="card gitcard a-log"><div class="label">Son 5 commit</div><div id="commits"></div>
+<div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a></div>
 <div class="label" style="margin-top:12px">Yedekler</div><div id="stashes"></div></div>
+<div class="card a-hex"><div class="label" id="maplabel">Petek haritası</div><div id="map"></div><div id="room"></div><div id="roomfoot"></div></div>
+<div class="card a-files"><div class="label">En büyük dosyalar · satır</div><div id="files"></div><div id="folders"></div></div>
+<div class="a-info" id="bottom"></div>
 </div>
-<div class="grid g3">
-<div class="card"><div class="label" id="maplabel">Petek haritası</div><div id="map"></div></div>
-<div class="card"><div class="label" id="itemlabel">Eşyalar</div><div id="items"></div><div class="label">Açık işler</div><ul id="todo"></ul></div>
-<div class="card"><div class="label">En büyük dosyalar · satır</div><div id="files"></div><div id="folders"></div></div>
-</div>
-<div class="grid g5" id="bottom"></div>
 <div class="actions" id="actions"></div>
 <div id="toast"></div>
+<dialog id="ask"><form method="dialog"><pre id="asktext"></pre><div class="tools"><button class="mini" value="no" autofocus>Vazgeç</button><button class="mini danger" value="yes">Evet, onaylıyorum</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
@@ -530,9 +599,11 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp
 function num(n){return Number(n).toLocaleString('tr-TR');}
 function size(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
 function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s<45)return 'az önce';if(s<3600)return Math.round(s/60)+' dk önce';if(s<86400)return Math.round(s/3600)+' sa önce';return Math.round(s/86400)+' gün önce';}
-function card(label,big,note,cls){return '<div class="card"><div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div></div>';}
+function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';}
+var ICONS={tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
+function card(label,big,note,cls,ico){return '<div class="card">'+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div></div>';}
 function chip(cls,text){return '<div class="chip '+cls+'" title="'+esc(text)+'">'+esc(text)+'</div>';}
-function artifact(label,f,empty){if(!f)return card(label,'Yok',empty,'muted');return card(label,f.stale?'Eski':'Güncel',ago(f.mtime)+' · '+size(f.size),f.stale?'warn':'ok');}
+function artifact(label,f,empty,ico){if(!f)return card(label,'Yok',empty,'muted',ico);return card(label,f.stale?'Eski':'Güncel',ago(f.mtime)+' · '+size(f.size),f.stale?'warn':'ok',ico);}
 function alerts(d){
 var a=[],g=d.git;
 if(d.ts.state==='bad')a.push(chip('bad',d.ts.count+' TypeScript hatası: '+d.ts.first));
@@ -553,66 +624,91 @@ var R=24,out='';
 rooms.forEach(function(o){
 var x=R*Math.sqrt(3)*(o.q+o.r/2),y=R*1.5*o.r,pts=[];
 for(var i=0;i<6;i++){var a=Math.PI/6+i*Math.PI/3;pts.push((x+R*Math.cos(a)).toFixed(1)+','+(y+R*Math.sin(a)).toFixed(1));}
-out+='<g class="'+(o.built?'built':'')+'"><title>'+o.id+'. '+esc(o.label)+(o.built?' · kurulu':' · boş')+'</title><polygon points="'+pts.join(' ')+'"/><text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'">'+o.id+'</text></g>';
+out+='<g data-room="'+o.id+'" class="'+(o.built?'built':'')+(o.id===selected?' sel':'')+'"><title>'+o.id+'. '+esc(o.label)+(o.built?' · kurulu':' · boş')+'</title><polygon points="'+pts.join(' ')+'"/><text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'">'+o.id+'</text></g>';
 });
 return '<svg viewBox="-150 -134 300 268">'+out+'</svg>';
 }
-var ASK={discardAll:'Commit edilmemiş tüm değişiklikler kaldırılıp son commite dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',revert:'Bu commitin yaptığını tersine çeviren yeni bir commit oluşturulsun mu?',goto:'Proje dosyaları bu commitin haline getirilsin mi? Geçmiş silinmez.',undoLast:'Son commit kaldırılsın mı? Değişiklikler dosyalarda kalır.'};
+var ASK={amend:'Son commit zaten yüklenmiş. Üstüne eklersen sonraki Eşitle uzak depodaki commiti değiştirir. Devam?',discardAll:'Commit edilmemiş tüm değişiklikler kaldırılıp son commite dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',goto:'Proje bu commitin haline getirilecek. Geçmiş silinmez. Emin misin?'};
 var lastGit='';
 function btn(a,label,attr){return '<button class="mini" data-a="'+a+'" '+(attr||'')+'>'+label+'</button>';}
 function renderGit(g){
-$('git').style.display=g?'':'none';
+$('work').className=g?'':'nogit';
 if(!g)return;
 var key=JSON.stringify(g);if(key===lastGit)return;lastGit=key;
 $('chlabel').textContent='Son committen beri · '+g.files.length+' dosya'+(g.unpushed?' · ↑'+g.unpushed:'')+(g.behind?' · ↓'+g.behind:'');
 var names={A:'yeni',M:'değişti',D:'silindi',R:'taşındı',C:'çakışma'};
 $('changes').innerHTML=g.files.map(function(f){var p=esc(f.path);return '<div class="row '+f.kind+'"><b style="width:52px">'+names[f.kind]+'</b><span class="grow" data-a="diff" data-file="'+p+'" title="'+p+'">'+p+'</span>'+(f.add?'<span class="ok">+'+f.add+'</span><span class="bad">−'+f.del+'</span>':'')+btn('discardFile','↶','data-file="'+p+'" title="Geri al"')+'</div>';}).join('')||'<div class="muted">Değişiklik yok</div>';
-$('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted">'+ago(c.time)+'</span>'+btn('copy','Kopyala',h)+btn('branch','Dal aç',h)+btn('revert','Tersine çevir',h)+(i?btn('goto','Buraya dön',h):c.pushed?'':btn('undoLast','Commiti kaldır',h))+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
+$('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted">'+ago(c.time)+'</span>'+btn('goto','Buraya dön',h)+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
 $('stashes').innerHTML=g.stashes.map(function(s){return '<div class="row"><span class="grow" title="'+esc(s.text)+'">'+esc(s.text)+'</span>'+btn('restore','Geri getir','data-hash="'+s.hash+'"')+'</div>';}).join('')||'<div class="muted">Yedek yok</div>';
 $('branches').innerHTML=g.branches.map(function(b){return '<option'+(b===g.branch?' selected':'')+'>'+esc(b)+'</option>';}).join('');
-$('web').href=g.web;$('web').style.display=g.web?'':'none';
+$('web').href=g.web;$('web').style.display=g.web?'':'none';$('repo').textContent=g.web.split('/').pop();
 }
 function show(text){$('out').textContent=text;$('dlg').showModal();}
 function gitRun(body){
-if(ASK[body.a]&&!confirm(ASK[body.a]))return;
+if(ASK[body.a]&&!body.ok){
+var d=$('ask');$('asktext').textContent=ASK[body.a]+(body.info?'\n\n'+body.info:'');d.returnValue='';
+d.onclose=function(){if(d.returnValue==='yes'){body.ok=true;gitRun(body);}};
+d.showModal();return;}
 if(body.a!=='diff')toast('Çalışıyor…');
 fetch('/api/git',{method:'POST',headers:{'x-token':TOKEN},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(r){
-if(!r.ok||body.a==='diff')show(r.text);else{toast(r.text);if(body.a==='commit')$('msg').value='';}
+if(!r.ok||body.a==='diff')show(r.text);else{toast(r.text);if(body.a==='commit'||body.a==='amend')$('msg').value='';}
 tick();}).catch(function(){toast('İşlem başarısız');});
 }
 document.addEventListener('click',function(e){
 var el=e.target.closest('[data-a]');if(!el)return;
 var b={a:el.dataset.a,file:el.dataset.file,hash:el.dataset.hash};
-if(b.a==='copy'){navigator.clipboard.writeText(b.hash);toast('Commit id kopyalandı');return;}
-if(b.a==='branch'){b.name=prompt('Yeni dal adı');if(!b.name)return;}
-if(b.a==='commit')b.message=$('msg').value;
+if(b.a==='goto')b.info=el.parentNode.querySelector('code').textContent+'  '+el.parentNode.querySelector('.grow').textContent;
+if(b.a==='commit'||b.a==='amend')b.message=$('msg').value;
+if(b.a==='amend'){var head=document.querySelector('#commits .grow');if(!head||head.textContent.indexOf('↑ ')===0)b.ok=true;}
 gitRun(b);
 });
 $('msg').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)gitRun({a:'commit',message:this.value});});
 $('branches').addEventListener('change',function(){lastGit='';gitRun({a:'switch',name:this.value});});
+var selected=0,game=null,files={},lastRoom='';
+function md(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');}
+function has(text){return (String(text).match(/\d+/g)||[]).indexOf(String(selected))>=0;}
+function renderRoom(){
+var f=files[selected];
+$('roomfoot').innerHTML=(f?'<button class="mini" data-open="'+selected+'" title="'+esc(f.file)+'">VS Code’da aç · '+esc(f.file.split('/').pop())+'</button><span title="'+new Date(f.mtime).toLocaleString('tr-TR')+'">Son değiştirme: '+ago(f.mtime)+'</span>':'<span>Bu odanın kod dosyası yok</span>');
+var r=game.info[selected],html='';
+if(!r)html='<div class="muted">Level.md içinde '+selected+'. oda yok</div>';
+else{
+html='<h2>'+selected+'. <span class="name">'+esc(r.name)+'</span><span class="tag'+(r.state==='Kurulu'?' on':'')+'">'+r.state+'</span></h2>';
+r.fields.forEach(function(x){
+html+='<h3>'+esc(x[0])+'</h3>';
+if(x[0]==='Kapılar')html+='<div class="doors">'+x[1].split(/, (?=\d+ \()/).map(function(t){var m=/^(\d+) \((.*)\)$/.exec(t);if(!m)return md(t);var n=game.info[m[1]];return '<span data-room="'+m[1]+'"><b>'+m[1]+'</b>'+esc(n?n.name:'')+'<small>'+esc(m[2])+'</small></span>';}).join('')+'</div>';
+else html+=x[0]==='Kural'?'<blockquote>'+md(x[1])+'</blockquote>':'<div>'+md(x[1])+'</div>';
+});
+var list=game.items.filter(function(i){return has(i.at)||has(i.use);});
+if(list.length)html+='<h3>Eşyalar</h3><ul>'+list.map(function(i){return '<li><b>'+esc(i.name)+'</b> · '+(has(i.at)?'burada bulunur (şart: '+esc(i.need)+')':'burada kullanılır')+(i.done?'':' <span class="tag">kodda yok</span>')+'</li>';}).join('')+'</ul>';
+}
+if(html!==lastRoom){lastRoom=html;$('room').innerHTML=html;$('room').scrollTop=0;}
+}
+document.addEventListener('click',function(e){
+var el=e.target.closest('[data-open]');if(!el)return;
+fetch('/api/ac?oda='+el.dataset.open,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){toast(r.ok?'VS Code’da açıldı':'Açılamadı: code komutu bulunamadı');}).catch(function(){toast('Açılamadı');});
+});
+document.addEventListener('click',function(e){
+var el=e.target.closest('[data-room]');if(!el||!game)return;
+selected=Number(el.getAttribute('data-room'));$('map').innerHTML=hexMap(game.rooms);renderRoom();
+});
 function render(d){
 renderGit(d.git);
-$('live').className='dot';
-$('time').textContent=d.name+(d.version?' v'+d.version:'')+' · '+new Date(d.time).toLocaleTimeString('tr-TR');
-$('check').textContent=d.checking?'TypeScript ve build kontrol ediliyor…':'canlı';
 $('alerts').innerHTML=alerts(d);
-var g=d.game,built=g.rooms.filter(function(r){return r.built;}).length,done=g.items.filter(function(i){return i.done;}).length,git=d.git;
+var g=d.game,built=g.rooms.filter(function(r){return r.built;}).length,git=d.git;
 var ts=d.ts.state==='ok'?['Temiz','0 hata','ok']:d.ts.state==='bad'?[d.ts.count+' hata',d.ts.first,'bad']:['…','kontrol ediliyor','muted'];
 var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.state==='bad'?['Kaldı',d.build.first,'bad']:['…','kontrol ediliyor','muted'];
-$('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'))+card('Kod',num(d.lineCount)+' satır',d.fileCount+' dosya · '+d.commentCount+' yorum');
+$('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'))+card('Kod',num(d.lineCount)+' satır',d.fileCount+' dosya · '+num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · toplam '+num(d.totalLines));
 $('maplabel').textContent='Petek haritası · '+built+' / '+g.rooms.length;
-$('map').innerHTML=hexMap(g.rooms);
-$('itemlabel').textContent='Eşyalar · '+done+' / '+g.items.length;
-$('items').innerHTML=g.items.map(function(i){return '<div class="'+(i.done?'done':'')+'">'+esc(i.name)+'</div>';}).join('');
-$('todo').innerHTML=g.todo.map(function(t){return '<li>'+esc(t)+'</li>';}).join('');
+game=g;files=d.roomFiles;$('map').innerHTML=hexMap(g.rooms);renderRoom();
 $('files').innerHTML=d.largest.map(function(f){var c=f.lines>d.limits.max?'var(--bad)':f.lines>d.limits.warn?'var(--warn)':'var(--accent)';return '<div class="bar"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+Math.min(100,f.lines/d.limits.max*100)+'%;background:'+c+'"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('');
 $('folders').innerHTML=d.folders.map(function(f){return '<span>'+esc(f.name)+' <b>'+num(f.lines)+'</b></span>';}).join('');
-$('bottom').innerHTML=artifact('Exe',d.exe,'henüz derlenmedi')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi')+artifact('Claude zip',d.zip,'henüz üretilmedi')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted')+card('Belge ve kod',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok');
+$('bottom').innerHTML=artifact('Exe',d.exe,'henüz derlenmedi','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','kurulum')+artifact('Claude zip',d.zip,'henüz üretilmedi','zip')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted','sunucu')+card('Belge ve kod',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
 }
 function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
 function run(k){fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){toast(r.ok?'Terminal penceresi açıldı':'Başlatılamadı');}).catch(function(){toast('Başlatılamadı');});}
-$('actions').innerHTML=ACTIONS.map(function(a){return '<button onclick="run(\''+a[0]+'\')"><b>'+a[1]+'</b><small>'+a[2]+'</small></button>';}).join('');
-function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('live').className='dot off';});}
+$('actions').innerHTML=ACTIONS.map(function(a){return '<button onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]])+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
+function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('alerts').innerHTML=chip('bad','Panel bağlantısı koptu');});}
 setInterval(tick,2500);tick();
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
@@ -665,6 +761,12 @@ export async function runPanel(tools) {
       if (!tools.commands.includes(key)) return send(400, 'text/plain');
       openTerminal(key);
       return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/ac' && req.method === 'POST') {
+      const file = roomFile(Number(url.searchParams.get('oda')));
+      if (!file) return send(404, 'text/plain');
+      const result = await shell(`code -g "${file}"`);
+      return send(result.code === 0 ? 204 : 500, 'text/plain');
     }
     if (url.pathname === '/api/git' && req.method === 'POST') {
       let raw = '';

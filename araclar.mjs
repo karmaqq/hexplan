@@ -706,7 +706,7 @@ function findBrowser(names) {
 function openUrl(url, { app = false, browsers = ['brave'] } = {}) {
   const exe = findBrowser(browsers);
   if (exe) {
-    detach(exe, app ? [`--app=${url}`, '--window-size=1120,820'] : [url]);
+    detach(exe, app ? [`--app=${url}`, '--start-maximized'] : [url]);
     return true;
   }
   if (IS_WIN) detach('cmd.exe', ['/c', 'start', '', url]);
@@ -814,7 +814,12 @@ async function panel() {
     const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
     return strip(text, { all: false }).count;
   };
+  const stripComments = (text, ext) => {
+    const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
+    return strip(text, { all: true }).text;
+  };
   await runPanel({
+    stripComments,
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, title, info, countComments,
     codeExt: CODE_EXT,
     devUrl: DEV_URL,
