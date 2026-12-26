@@ -7,6 +7,7 @@ import { CharacterModel } from './Character';
 import type { SoundSystem } from '../Core/SoundSystem';
 
 const MODEL_HEIGHT = 1.85;
+const NAME_LIFT = 0.8;
 const FIRST_PITCH_LIMIT = Math.PI / 2 - 0.12;
 const CAMERA_RADIUS = 0.18;
 const CAMERA_STEP = 0.08;
@@ -664,5 +665,12 @@ export abstract class PlayerCamera {
   protected setBodyVisible(visible: boolean): void {
     this.model.root.visible = visible;
     this.nameSprite.visible = visible && CONFIG.ui.showPlayerName;
+    if (this.nameSprite.visible) this.placeName();
+  }
+
+  protected placeName(): void {
+    const at = this.model.headAnchor.getWorldPosition(this.nameSprite.position);
+    this.group.worldToLocal(at);
+    at.y += NAME_LIFT * this.model.root.scale.y;
   }
 }

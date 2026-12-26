@@ -4,9 +4,10 @@
     {
       "label": "$(globe) Önizle",
       "type": "shell",
-      "command": "node -e 0 ${command:workbench.action.debug.start}",
-      "problemMatcher": [],
-      "presentation": { "reveal": "silent", "close": true, "showReuseMessage": false }
+      "command": "node araclar.mjs sunucu",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "focus": true, "panel": "dedicated" },
+      "problemMatcher": []
     },
     {
       "label": "$(link-external) Tarayıcı",
@@ -50,23 +51,6 @@
       "type": "shell",
       "command": "node araclar.mjs menu",
       "problemMatcher": []
-    },
-    {
-      "label": "$(server) Sunucu",
-      "type": "shell",
-      "command": "node araclar.mjs sunucu",
-      "isBackground": true,
-      "hide": true,
-      "presentation": { "reveal": "silent" },
-      "problemMatcher": {
-        "owner": "hexplan",
-        "pattern": { "regexp": "^__asla_eslesmez__$" },
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": "Sunucu başlıyor",
-          "endsPattern": "Önizleme hazır"
-        }
-      }
     }
   ]
 }
