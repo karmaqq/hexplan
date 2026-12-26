@@ -46,13 +46,17 @@ Depo: https://github.com/karmaqq/hexplan
 - `rooms/room05Frequency.ts`: kulaklıkla dinleme avı: takılı kulaklıkla (`game.headsetOn`) duvar/zemin izleri, iz -> pano -> şalter (E) üç aşaması, delikli zemin (`RoomModule.floor`). Yerleşim dosya başındaki `LAYOUT`'ta.
 - `rooms/room05Decor.ts`: kazan dairesi dekoru, led ve lambalar. `rooms/room05Devices.ts`: şalter panosu, zemin kapağı ve sigorta bölmesi.
 - `rooms/room06Drift.ts`: sapma bulmacası (3 kaide, `game.driftNodes`), dalga savurması ve portal ışınlaması. `room06Fx.ts`: kademeli sapma alanı, dalga, zerreler, cep evren küresi. `room06Anchors.ts`: kaideler. `room06Doors.ts`: oda içi 6 tabela, mor portallar, damarlar.
+- `rooms/room07Scratch.ts`: tırmalama sesi, toz, pençe izleri, kazınmış kural, bekçinin notu.
 - `rooms/room13_23Piranha.ts`: havuz, basamak taşları, korkuluk, balıklar.
+- `rooms/room19Sky.ts`: açık tavanlı teras (ateş, yatak, teleskop, manzara). `room19Dome.ts`: gökyüzü ve dev petek shader'ı.
+- `rooms/room20Keeper.ts`: kör bekçi yapay zekâsı, envanter taşı (E), enkaz duvarı, zincir (`kacis20`), yakalama. `keeperCreature.ts`: yaratık modeli ve animasyonu.
 
 **Mekanikler (genel, oda-bağımsız)**
 - `mechanics/types.ts`: mekanik sözleşmesi ve bağlamı.
 - `mechanics/lockSystem.ts`: kilitli/tek yön kapılar, bayraklı geçişler.
 - `mechanics/electricShock.ts`: elektrik çarpması (kilit, titreme, akım, süre sonunda ölüm); odalar `RoomPlayerState.electrocute()` ile tetikler. Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
-- `mechanics/deathSystem.ts`: ölüm/yeniden doğma servisi. Oda kendi içinde `player.die()` ile tetikler.
+- `mechanics/dungeonDoor.ts`: tek taraftan açılan kanatlı kapılar, 7-20, 20-19, 19-7 (mantığı `lockSystem`).
+- `mechanics/deathSystem.ts`: ölüm/yeniden doğma servisi ve yakalanma sahnesi (`RoomPlayerState.maul`). Oda kendi içinde `player.die()` ile tetikler.
 
 **Oyuncu, arayüz, ses**
 - `player/PlayerController.ts`: girdi, hareket, çarpışma, merdiven, kamera, nişan, UV ışığı, gürültü seviyesi.
@@ -98,6 +102,9 @@ Depo: https://github.com/karmaqq/hexplan
 - Oda grubu oda merkezine konur (içi yerel koordinat), `obstacles` kutuları ise dünya koordinatındadır. `rot` taşıyan kutunun `x/z/w/d` değerleri kendi döndürülmüş eksenindedir (`boxMath.ts`).
 - Tırmanma yalnız odanın `ladders` dizisindeki merdivenlerden yapılır (önünde Boşluk, W çıkar, S iner; tepede merdiven ağzında S); kutu kenarına tırmanılmaz, asılınmaz. Kapalı merdivende `active: false` olur.
 - Odanın etkileşim yazısı `RoomRuntime.prompt()` ile verilir.
+- `RoomModule.openSky` tavanı kaldırır ve dış kenarları korkuluk yapar (yankı listesi: `SoundSystem` `OPEN_SKY`); `unlitCeiling` tavan ışık halkasını kurmaz.
+- `lockSystem` kuralında `manual` varsa kapı E ile açılmaz; bayrağı oda `game.openLocks`'a yazar.
+- `RoomPlayerState.hold()` envanter dışı nesneyi ele verir; `game.selected = -1` yapılmalıdır. `rest()` oyuncuyu yatırır (kamera göğe bakar).
 - `Box.pit` > 0 zeminde boşluktur (zemin deliği `RoomModule.floor` ile). Düzenek başında `RoomPlayerState.station` + `act` birlikte kullanılır. `game.selected === -1` eller boş demektir.
 - Boşluk basılı tutulunca zıplama yinelenir. Eğikken Boşluk alçak ve sessiz zıplamadır (gürültü ve darbe üretmez).
 - Eğilme yalnız C iledir; tavan altında eğik kalınır.

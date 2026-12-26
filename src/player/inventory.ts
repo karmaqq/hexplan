@@ -13,13 +13,13 @@ export type { ItemId };
 
 export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
-const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag'];
+const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone'];
 const CHEST_ROOMS: number[] = [];
 const BENCH = { room: 4, x: -2.4, z: -1.6 };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
-  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta',
+  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş',
 };
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
@@ -85,7 +85,7 @@ export class ItemSystem {
     this.showChest();
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
-      if (e.repeat) return;
+      if (e.repeat || player.mauled) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
       if (e.code === 'KeyF') {
         if (game.hasUv && !this.busy) this.lampToggle();
@@ -145,6 +145,10 @@ export class ItemSystem {
     let count = 0;
     this.slots.forEach((item, i) => {
       if (!item) return;
+      if (item === 'stone') {
+        this.slots[i] = null;
+        return;
+      }
       this.place({ item, room, x: -1.6 + count++ * 0.8, z: 2.6 });
       this.slots[i] = null;
     });
@@ -336,7 +340,7 @@ export class ItemSystem {
 
   private throwItem(): void {
     const item = this.slots[game.selected];
-    if (!item || game.lampOut || this.busy) return;
+    if (!item || item === 'stone' || game.lampOut || this.busy) return;
     this.slots[game.selected] = null;
     this.player.act('throw');
     const room = this.player.currentRoomId;
@@ -467,8 +471,14 @@ export class ItemSystem {
     this.animate(dt);
     this.animateTake(dt);
     this.headset.update(dt, this.player.mode === 'first');
-    if (this.bar.dataset.head !== String(game.headsetOn)) {
-      this.bar.dataset.head = String(game.headsetOn);
+    if (this.player.currentRoomId !== 20) {
+      this.slots.forEach((s, i) => {
+        if (s === 'stone') this.slots[i] = null;
+      });
+    }
+    const barKey = `${game.headsetOn}:${game.selected}:${this.slots.join()}`;
+    if (this.bar.dataset.head !== barKey) {
+      this.bar.dataset.head = barKey;
       this.render();
     }
     for (const p of this.pickups) {

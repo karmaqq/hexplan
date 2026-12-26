@@ -91,7 +91,7 @@ export class RoomBuilder {
       this.addFloor(group, room);
       this.addEdges(group, room);
       this.addPillars(group, room);
-      this.addCeiling(group);
+      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling);
 
       this.roomGroups.set(room.id, group);
       this.scene.add(group);
@@ -358,7 +358,7 @@ export class RoomBuilder {
     inlay.position.y = 0.01;
   }
 
-  private addCeiling(group: THREE.Group): void {
+  private addCeiling(group: THREE.Group, ring: boolean): void {
     if (!CONFIG.world.showCeiling) {
       return;
     }
@@ -366,6 +366,7 @@ export class RoomBuilder {
     const ceiling = this.add(group, this.hexCeiling(), this.mats.ceiling);
     ceiling.position.y = height;
     ceiling.castShadow = false;
+    if (!ring) return;
 
     const light = this.add(
       group,
@@ -410,7 +411,9 @@ export class RoomBuilder {
         this.addDoorCollision(room, angle, apothem);
         this.addOpeningBody(room, angle, apothem, edge, mode);
       } else {
-        if (neighbor !== null && mode === "locked") {
+        if (neighbor === null && getRoomModule(room.id)?.openSky) {
+          this.addParapet(edge);
+        } else if (neighbor !== null && mode === "locked") {
           this.addLockedWall(edge);
         } else {
           this.addSolidWall(edge);
@@ -482,6 +485,18 @@ export class RoomBuilder {
     const half = this.wallLength() / 2;
     this.addWallBody(edge, -half, half);
     this.addCap(edge);
+  }
+
+  private addParapet(edge: THREE.Group): void {
+    const t = CONFIG.world.wallThickness;
+    const length = this.wallLength();
+    this.box(edge, this.mats.plinth, length, PLINTH_H, t * 1.16, 0, PLINTH_H / 2);
+    this.box(edge, this.mats.wall, length, 0.62, t, 0, PLINTH_H + 0.31);
+    this.box(edge, this.mats.trim, length, CAP_H, t * 1.5, 0, 0.8 + CAP_H / 2);
+    for (let i = -4; i <= 4; i++) {
+      this.box(edge, this.mats.frame, 0.06, 0.3, 0.06, (i * length) / 9, 1.07);
+    }
+    this.box(edge, this.mats.frame, length, 0.05, 0.1, 0, 1.24);
   }
 
   private doorWidth(): number {

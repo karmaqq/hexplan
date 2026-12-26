@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-export const ZONE = { dust: 0, boiler: 1, drift: 2 } as const;
-const COUNT = 3;
+export const ZONE = { dust: 0, boiler: 1, drift: 2, scratch: 3, sky: 4, lair: 5 } as const;
+const COUNT = 6;
 
 const area = new Float32Array(COUNT * 4);
 const haze = new Float32Array(COUNT * 4);

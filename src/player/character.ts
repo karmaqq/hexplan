@@ -628,6 +628,10 @@ export class CharacterModel {
     set(this.spine, 'x', lerp(lerp(-0.1, 0.25, pull), 0.6, press));
   }
 
+  detachables(): THREE.Group[] {
+    return [this.arms[1].shoulder, this.arms[0].shoulder, this.head];
+  }
+
   setHeadVisible(visible: boolean): void {
     this.head.visible = visible;
   }

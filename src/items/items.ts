@@ -77,6 +77,9 @@ function build(id: ItemId): THREE.Group {
         if (i % 3 === 0) add(box(0.075, 0.016, 0.02), brass, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], [0, 0, a]);
       }
       break;
+    case 'stone':
+      add(new THREE.DodecahedronGeometry(0.09), mat('#8b858c', 0.95, 0, 0.08));
+      break;
     case 'bag':
       add(box(0.24, 0.27, 0.13), mat('#4f6d7a', 0, 0.95));
       add(box(0.25, 0.09, 0.14), mat('#39505a', 0, 0.95), [0, 0.11, 0]);

@@ -15,7 +15,20 @@ export type RoomUvState = {
 
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
-export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal';
+export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
+  | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime';
+
+export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
+
+export type Maul = {
+  cx: number;
+  cz: number;
+  apothem: number;
+  yaw: number;
+  pose: (t: number, dt: number) => void;
+  mouth: () => THREE.Vector3;
+  end: () => void;
+};
 
 export type RoomPlayerState = {
   roomId: number;
@@ -24,6 +37,7 @@ export type RoomPlayerState = {
   position: THREE.Vector3;
   yaw: number;
   die: () => void;
+  maul: (attack: Maul) => void;
   levitate: (height: number) => void;
   push: (x: number, z: number) => void;
   electrocute: (time: number) => void;
@@ -34,6 +48,10 @@ export type RoomPlayerState = {
   device: (name: DeviceSound, gain: number, pan?: number) => void;
   station: (x: number, z: number, faceX: number, faceZ: number, time: number) => void;
   aim: () => THREE.Ray;
+  rest: (spot: RestSpot | null) => void;
+  resting: () => boolean;
+  hold: (prop: THREE.Object3D | null) => void;
+  breeze: (level: number) => void;
   face?: (x: number, z: number) => void;
   teleport: (roomId: number) => void;
   anomaly: (stage: number, level: number) => void;
@@ -68,4 +86,6 @@ export type RoomModule = {
   id: number;
   build: RoomFactory;
   floor?: { color: string; hole: { x: number; z: number; w: number; d: number } };
+  openSky?: boolean;
+  unlitCeiling?: boolean;
 };

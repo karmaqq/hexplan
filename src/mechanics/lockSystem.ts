@@ -2,18 +2,20 @@ import * as THREE from "three";
 import { CONFIG } from "../core/world";
 import { DOORS, type DoorType } from "../core/level";
 import { game } from "../core/GameState";
+import { createDungeonDoor, type DoorStyle } from "./dungeonDoor";
 import { NAMES, type ItemId } from "../player/inventory";
 import { type Box } from "../rooms/types";
 import { type Prompt, type Requirement } from "../ui/prompt";
 import type { Mechanic, MechanicContext } from "./types";
 
-type Kind = "seal" | "gear" | "raft" | "side";
+type Kind = "seal" | "gear" | "raft" | "side" | "hatch";
 type Rule = {
   kind: Kind;
   item?: ItemId;
   from?: number[];
   keep?: boolean;
   needs?: string;
+  manual?: string;
 };
 
 type Door = {
@@ -24,8 +26,14 @@ type Door = {
   rule: Rule;
   group: THREE.Group;
   open: boolean;
+  sealed?: boolean;
   moat?: THREE.Group;
   bridge?: THREE.Group;
+  from?: number;
+  dungeon?: ReturnType<typeof createDungeonDoor>;
+  style?: DoorStyle;
+  pulled?: boolean;
+  swing?: number;
 };
 
 const RULES: Record<string, Rule> = {
@@ -36,7 +44,8 @@ const RULES: Record<string, Rule> = {
   disli: { kind: "gear", item: "gear", from: [29] },
   kol21: { kind: "side", from: [21] },
   kol11: { kind: "side", from: [11] },
-  kacis20: { kind: "side", from: [20] },
+  kacis20: { kind: "hatch", from: [20], manual: "Zinciri çek" },
+  teras19: { kind: "side", from: [19] },
   ses_cek: { kind: "side", from: [26] },
   kol28: { kind: "side", from: [28] },
   kol34: { kind: "side", from: [34] },
@@ -49,6 +58,7 @@ const COLORS: Record<Kind, string> = {
   gear: "#c69738",
   raft: "#1f8fb3",
   side: "#8b95a5",
+  hatch: "#5b5f68",
 };
 
 export function createLockSystem(ctx: MechanicContext): Mechanic {
@@ -58,7 +68,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       if (d.flag && !RULES[d.flag])
         throw new Error("Kapı kuralı eksik: " + d.flag);
       const flip = !!rule.from && !rule.from.includes(d.a);
-      const group = createBarrier(rule.kind);
+      const style: DoorStyle | undefined =
+        d.flag === "teras19" ? "terrace" : d.flag === "kacis20" ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
+      const dungeon = style ? createDungeonDoor(style) : undefined;
+      const group = dungeon?.group ?? createBarrier(rule.kind);
       ctx.scene.add(group);
       return {
         a: flip ? d.b : d.a,
@@ -67,11 +80,15 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         type: d.type,
         rule,
         group,
+        dungeon,
+        style,
         open: !!d.flag && game.openLocks.includes(d.flag),
         ...(rule.kind === "raft" ? createMoat(ctx.scene) : {}),
       };
     },
   );
+
+  let last = performance.now();
 
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
@@ -84,18 +101,37 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     return doors.find(
       (d) =>
         d.flag &&
+        !d.dungeon &&
         !d.open &&
         Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
           (d.rule.kind === "raft" ? 3.4 : 2.2),
     );
   }
 
+  function hinged(): [Door, "shut" | "open" | "locked" | "wrong"] | undefined {
+    const p = ctx.player.group.position;
+    const room = ctx.player.currentRoomId;
+    const d = doors.find(
+      (o) => o.dungeon && (room === o.a || room === o.b) &&
+        Math.hypot(p.x - o.group.position.x, p.z - o.group.position.z) < 2.2,
+    );
+    if (!d) return;
+    if (room !== d.a && !(d.style === "terrace" && d.open)) {
+      return d.style === "entry" || (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
+    }
+    const locked =
+      (d.style === "terrace" && !d.open && !game.openLocks.includes("kacis20")) ||
+      (d.style === "exit" && !d.open);
+    return [d, locked ? "locked" : d.pulled ? "open" : "shut"];
+  }
+
   function requirements({ rule }: Door): Requirement[] {
-    const { item, from, needs } = rule;
+    const { item, from, needs, manual } = rule;
     const list: Requirement[] = [];
     if (from && !from.includes(ctx.player.currentRoomId)) {
       list.push({ label: "Diğer taraftan açılır", met: false });
     }
+    if (manual && from?.includes(ctx.player.currentRoomId)) list.push({ label: manual, met: false });
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (item) {
       const have = ctx.items.has(item) ? 1 : 0;
@@ -105,6 +141,21 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   }
 
   function tryOpen(): void {
+    const near = hinged();
+    if (near) {
+      const [d, state] = near;
+      if (state === "shut") {
+        ctx.player.faceTowards(d.group.position.x, d.group.position.z);
+        if (d.flag === "teras19" && !d.open) {
+          game.openLocks.push(d.flag);
+          d.open = true;
+        }
+        d.pulled = true;
+        d.from = ctx.player.currentRoomId;
+        ctx.player.act("push");
+      }
+      return;
+    }
     const door = lockedNearby();
     if (!door) return;
     ctx.player.faceTowards(door.group.position.x, door.group.position.z);
@@ -121,6 +172,19 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
 
   return {
     prompt(): Prompt | null {
+      const near = hinged();
+      if (near) {
+        const [d, state] = near;
+        if (state === "open") return null;
+        const { x, z } = d.group.position;
+        const at = new THREE.Vector3(x, 1.7, z);
+        if (state === "wrong") {
+          const label = d.style === "exit" ? "Buradan giremezsin" : "Diğer taraftan açılır";
+          return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
+        }
+        const title = state === "shut" ? "Aç" : "Kilitli";
+        return { title, at, ready: state === "shut" };
+      }
       const door = lockedNearby();
       if (!door) return null;
       const needs = requirements(door);
@@ -134,7 +198,11 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     },
     update(): Box[] {
       const boxes: Box[] = [];
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       for (const d of doors) {
+        if (d.flag && !d.open && game.openLocks.includes(d.flag)) d.open = true;
         const a = ctx.world.rooms[d.a].center;
         const b = ctx.world.rooms[d.b].center;
         const x = (a.x + b.x) / 2;
@@ -142,14 +210,24 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const yaw = Math.atan2(b.x - a.x, b.z - a.z);
         d.group.position.set(x, 0, z);
         d.group.rotation.y = yaw;
-        const shut = d.flag
-          ? !d.open
-          : ctx.player.currentRoomId === d.b &&
-            Math.hypot(
-              ctx.player.group.position.x - x,
-              ctx.player.group.position.z - z,
-            ) > 1;
-        d.group.visible = shut;
+        if (d.dungeon) {
+          const { x: px, z: pz } = ctx.player.group.position;
+          const room = ctx.player.currentRoomId;
+          const side = (px - x) * Math.sin(yaw) + (pz - z) * Math.cos(yaw);
+          if (d.pulled) {
+            const passed = room !== d.from && Math.abs(side) > 2.2;
+            const left = Math.hypot(px - x, pz - z) > 4.5 || (room !== d.a && room !== d.b);
+            if (passed || left) d.pulled = false;
+          }
+          d.swing = d.dungeon.update(dt, !!d.pulled);
+        } else if (!d.flag) {
+          const { x: px, z: pz } = ctx.player.group.position;
+          d.sealed =
+            ctx.player.currentRoomId === d.b &&
+            (d.sealed || Math.hypot(px - x, pz - z) > 1);
+        }
+        const shut = d.dungeon ? (d.swing ?? 0) < 0.7 : d.flag ? !d.open : !!d.sealed;
+        d.group.visible = !!d.dungeon || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);
           d.moat.rotation.y = yaw;
@@ -211,7 +289,7 @@ function createBarrier(kind: Kind): THREE.Group {
   if (kind === "side") {
     for (let x = -width / 2; x <= width / 2; x += width / 6)
       bar(0.07, height, 0.07, x, height / 2);
-  } else if (kind !== "raft") {
+  } else if (kind !== "raft" && kind !== "hatch") {
     bar(width, height, 0.12, 0, height / 2);
     const emblem = new THREE.Mesh(
       new THREE.TorusGeometry(0.28, 0.05, 8, kind === "gear" ? 8 : 6),

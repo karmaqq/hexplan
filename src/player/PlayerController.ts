@@ -1,3 +1,4 @@
+import type { RestSpot } from "../rooms/types";
 import * as THREE from "three";
 import { CONFIG, type WorldState, POOL_DEPTH, poolAt } from "../core/world";
 import { type WallSegment } from "../world/RoomBuilder";
@@ -39,6 +40,10 @@ const FALL_TIME = 0.35;
 const LIE_TIME = 1.1;
 const RISE_TIME = 0.9;
 const CROUCH_RATIO = 0.73;
+const REST_PITCH = 1.12;
+const REST_PITCH_MIN = 0.05;
+const REST_PITCH_MAX = 1.5;
+const REST_HEAD = 1.55;
 const JUMP_PUNCH = 2.2;
 
 type KeyState = Record<string, boolean>;
@@ -110,6 +115,86 @@ export class PlayerController {
   }
 
   stunned = false;
+  mauled = false;
+
+  detachables(): THREE.Group[] {
+    return this.model.detachables();
+  }
+
+  private resting: RestSpot | null = null;
+  private prop: THREE.Object3D | null = null;
+
+  get isResting(): boolean {
+    return this.resting !== null;
+  }
+
+  rest(spot: RestSpot | null): void {
+    const from = this.resting;
+    if (!spot && !from) return;
+    this.resting = spot;
+    this.velocity.set(0, 0, 0);
+    this.velocityY = 0;
+    this.grounded = true;
+    this.climb = null;
+    if (spot) {
+      this.yaw = spot.yaw;
+      this.pitch = spot.sit ? 0.02 : REST_PITCH;
+    } else if (from) {
+      this.group.position.set(from.exitX, 0, from.exitZ);
+      this.pivot.set(from.exitX, CONFIG.player.cameraHeight, from.exitZ);
+      this.pitch = -0.1;
+      this.updateCamera(0);
+    }
+  }
+
+  hold(prop: THREE.Object3D | null): void {
+    this.prop?.removeFromParent();
+    this.prop = prop;
+    this.syncProp();
+  }
+
+  private syncProp(): void {
+    if (!this.prop) return;
+    const first = this.mode === "first";
+    const parent: THREE.Object3D = first ? this.camera : this.model.handAnchor;
+    if (this.prop.parent === parent) return;
+    parent.add(this.prop);
+    if (first) this.prop.position.set(0.28, -0.24, -0.55);
+    else this.prop.position.set(0, -0.29, 0.06);
+  }
+
+  private updateRest(dt: number, spot: RestSpot): void {
+    this.group.position.set(spot.x, spot.y, spot.z);
+    this.group.rotation.y = spot.yaw;
+    this.clampPitch();
+    this.noise.level = 0;
+    this.noise.impact = false;
+    this.noise.air = false;
+    this.bang = false;
+    this.audioMotion.speed = 0;
+    this.audioMotion.fallSpeed = 0;
+    this.crouch = 0;
+
+    const k = 1 - Math.exp(-6 * dt);
+    this.viewYaw += Math.atan2(Math.sin(this.yaw - this.viewYaw), Math.cos(this.yaw - this.viewYaw)) * k;
+    this.viewPitch += (this.pitch - this.viewPitch) * k;
+    const head = new THREE.Vector3(
+      spot.x - Math.sin(spot.yaw) * REST_HEAD,
+      spot.y + 0.42,
+      spot.z - Math.cos(spot.yaw) * REST_HEAD,
+    );
+    if (spot.sit) head.set(spot.x, 1.2, spot.z);
+    this.camera.position.lerp(head, k);
+    this.camera.lookAt(
+      this.camera.position.x + Math.sin(this.viewYaw) * Math.cos(this.viewPitch),
+      this.camera.position.y + Math.sin(this.viewPitch),
+      this.camera.position.z + Math.cos(this.viewYaw) * Math.cos(this.viewPitch),
+    );
+    this.setBodyVisible(false);
+    this.updateAim(dt);
+    this.syncLight(dt);
+    this.updateCurrentRoom();
+  }
 
   get body(): THREE.Object3D {
     return this.model.root;
@@ -626,6 +711,7 @@ export class PlayerController {
     if (!targetRoom) return;
 
     this.climb = null;
+    this.resting = null;
     this.group.position.set(targetRoom.center.x, 0, targetRoom.center.z);
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
@@ -652,6 +738,11 @@ export class PlayerController {
   }
 
   private clampPitch(): void {
+    if (this.resting) {
+      const min = this.resting.sit ? -0.6 : REST_PITCH_MIN;
+      this.pitch = THREE.MathUtils.clamp(this.pitch, min, REST_PITCH_MAX);
+      return;
+    }
     const third = this.mode === "third";
     this.pitch = THREE.MathUtils.clamp(
       this.pitch,
@@ -662,6 +753,26 @@ export class PlayerController {
 
   update(dt: number): void {
     this.syncMode();
+    this.syncProp();
+    if (this.mauled) {
+      this.noise.level = 0;
+      this.noise.impact = false;
+      this.audioMotion.speed = 0;
+      this.velocity.set(0, 0, 0);
+      this.velocityY = 0;
+      this.updateCamera(dt);
+      this.syncLight(dt);
+      return;
+    }
+    if (this.resting) {
+      const wake = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyC", "Space"].some((code) => this.keys[code]);
+      if (!wake) {
+        this.updateRest(dt, this.resting);
+        return;
+      }
+      this.rest(null);
+      this.intent.consume();
+    }
     this.prevPos.copy(this.group.position);
     this.moveHeading = null;
     const { x, z } = this.group.position;
@@ -835,6 +946,7 @@ export class PlayerController {
   }
 
   private jump(): void {
+    if (this.mauled) return;
     if (this.station || this.stunned) return;
     this.intent.press();
   }
@@ -865,6 +977,7 @@ export class PlayerController {
   }
 
   private collapse(): void {
+    if (this.mauled) return;
     this.climb = null;
     if (this.downTime === null) this.downTime = 0;
   }

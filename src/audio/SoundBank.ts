@@ -243,6 +243,73 @@ export const RECIPES = {
       .mode(1.38, 62, 0.08, 0.9, 0.5)
       .noise(1.38, 0.003, 0.05, 'lowpass', 420, 1.4);
   }),
+  scratch: recipe(5, 1.35, 0.6, (l) => {
+    let at = 0;
+    const strokes = 2 + Math.floor(Math.random() * 2);
+    for (let s = 0; s < strokes; s++) {
+      const length = rand(0.18, 0.32);
+      const base = rand(1300, 1900);
+      l.mode(at, rand(150, 210), 0.07, 0.22, 0.2).noise(at, length * 0.6, 0.05, 'bandpass', rand(650, 900), 0.18, 2);
+      for (let t = 0; t < length; t += rand(0.006, 0.018)) {
+        const k = t / length;
+        l.noise(at + t, 0.001, rand(0.003, 0.008), 'bandpass', base * (1 + k * 0.9), Math.sin(Math.PI * k) * rand(0.35, 1), 4);
+      }
+      at += length + rand(0.07, 0.17);
+    }
+  }),
+  growl: recipe(2, 1.7, 0.7, (l) => {
+    l.mode(0, rand(52, 60), 0.7, 0.7, 0.3).mode(0.05, rand(108, 122), 0.5, 0.3);
+    for (let t = 0; t < 1.2; t += rand(0.028, 0.042)) {
+      l.noise(t, 0.008, 0.016, 'bandpass', rand(160, 320) + t * 120, Math.sin(Math.PI * Math.min(1, (t + 0.1) / 1.3)) * 1.8, 2.5);
+    }
+  }),
+  breath: recipe(3, 2.1, 0.3, (l) => {
+    l.noise(0, 0.55, 0.14, 'bandpass', rand(380, 480), 1, 1.6).noise(1.05, 0.18, 0.28, 'lowpass', rand(260, 340), 0.9)
+      .mode(1.1, 58, 0.3, 0.12);
+  }),
+  sniff: recipe(3, 0.7, 0.4, (l) => {
+    for (const at of [0, 0.19, 0.36]) l.noise(at, 0.07, 0.025, 'bandpass', rand(1000, 1500), 1, 2);
+  }),
+  chain: recipe(3, 1.25, 0.55, (l) => {
+    for (let i = 0; i < 22; i++) {
+      const at = i * 0.045 + rand(0, 0.03);
+      l.mode(at, rand(1100, 3200), rand(0.012, 0.045), rand(0.15, 0.5))
+        .noise(at, 0.001, 0.008, 'bandpass', rand(2200, 4200), rand(0.3, 0.9), 2);
+    }
+    l.mode(0.05, 130, 0.2, 0.5, 0.2).noise(0.1, 0.2, 0.3, 'bandpass', 420, 0.4, 3);
+  }),
+  stone: recipe(4, 0.7, 0.7, (l) => {
+    [0, rand(0.13, 0.18), rand(0.25, 0.31)].forEach((at, i) => {
+      const g = 1 / (1 + i * 1.4);
+      l.noise(at, 0.001, 0.006, 'highpass', 2000, g).mode(at, rand(650, 800), 0.02, g * 0.7)
+        .mode(at, rand(1100, 1400), 0.012, g * 0.4).mode(at, rand(110, 140), 0.05, g, 0.4);
+    });
+  }),
+  crunch: recipe(5, 0.25, 0.35, (l) => {
+    for (let i = 0; i < 6; i++) l.noise(rand(0, 0.09), 0.001, rand(0.003, 0.01), 'bandpass', rand(1400, 3600), rand(0.3, 1), 3);
+  }),
+  slam: recipe(1, 1.6, 0.8, (l) => {
+    l.mode(0, 48, 0.3, 1, 0.8).noise(0, 0.002, 0.09, 'lowpass', 600, 2)
+      .mode(0.01, 420, 0.25, 0.14).mode(0.01, 977, 0.35, 0.08).mode(0.02, 1540, 0.2, 0.05)
+      .noise(0.15, 0.01, 0.05, 'bandpass', 2600, 0.15, 4);
+  }),
+  shutter: recipe(1, 2.6, 0.65, (l) => {
+    for (let i = 0; i < 26; i++) l.noise(i * 0.075, 0.002, 0.03, 'bandpass', rand(600, 900), 0.7, 4).mode(i * 0.075, 170, 0.04, 0.3);
+    l.noise(0, 0.6, 0.9, 'lowpass', 320, 1.2).mode(2.05, 55, 0.22, 1, 0.5).noise(2.05, 0.003, 0.08, 'lowpass', 450, 1.5);
+  }),
+  cricket: recipe(3, 0.75, 0.12, (l) => {
+    const f = rand(4100, 4600);
+    for (let c = 0; c < 3; c++) for (let p = 0; p < 4; p++) l.mode(c * 0.22 + p * 0.022, f, 0.006, 1);
+  }),
+  windChime: recipe(3, 3.2, 0.22, (l) => {
+    const notes = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093];
+    let at = 0;
+    for (let i = 0; i < 5; i++) {
+      const f = notes[Math.floor(Math.random() * notes.length)];
+      l.mode(at, f, rand(0.5, 0.8), rand(0.3, 0.8)).mode(at, f * 2.76, 0.12, 0.08);
+      at += rand(0.14, 0.42);
+    }
+  }),
   ui: recipe(1, 0.08, 0.25, (l) => {
     l.mode(0, 900, 0.008, 1).noise(0, 0.001, 0.004, 'bandpass', 2000, 0.4);
   }),

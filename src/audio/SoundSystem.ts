@@ -1,5 +1,6 @@
 import { CONFIG } from '../core/world';
 import { RECIPES, LOOPS, type SoundName } from './SoundBank';
+import type { DeviceSound } from '../rooms/types';
 
 export type Surface = "floor" | "platform";
 
@@ -44,6 +45,7 @@ const ROOMS: Record<
 };
 
 const ROOM_ECHO: Record<number, number> = { 16: 0.85, 19: 0.02 };
+const OPEN_SKY = [19];
 
 const clamp = (v: number, min = 0, max = 1): number =>
   Math.min(max, Math.max(min, v));
@@ -69,6 +71,7 @@ export class SoundSystem {
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
   private paused = false;
+  private breezeLevel = 0;
   private noiseBuffer: AudioBuffer | null = null;
 
   constructor() {
@@ -228,7 +231,7 @@ export class SoundSystem {
 
     const space = ROOMS[room.role];
     let echo = a.roomAcoustics ? (ROOM_ECHO[room.id] ?? space.echo) : 0.2;
-    if (CONFIG.world.showCeiling) echo += 0.1;
+    if (CONFIG.world.showCeiling && !OPEN_SKY.includes(room.id)) echo += 0.1;
     set(this.reverbSend.gain, echo * a.reverbAmount, 0.3);
 
     set(this.tone.filter.frequency, a.roomAcoustics ? space.tone : 260, 1);
@@ -247,14 +250,15 @@ export class SoundSystem {
       (motion.speed - walk * 1.1) /
         Math.max(0.1, walk * (CONFIG.player.sprintMultiplier - 1.1)),
     );
+    const gust = 0.75 + 0.25 * Math.sin(now * 0.37) * Math.sin(now * 0.83);
     set(
       this.wind.gain.gain,
-      a.windVolume * Math.max(fall * 0.35, run * a.runWindVolume * 0.2),
+      a.windVolume * Math.max(fall * 0.35, run * a.runWindVolume * 0.2, this.breezeLevel * 0.09 * gust),
       0.15,
     );
     set(
       this.wind.filter.frequency,
-      300 + 700 * Math.max(fall, run * 0.3),
+      300 + 700 * Math.max(fall, run * 0.3, this.breezeLevel * 0.2 * gust),
       0.15,
     );
 
@@ -379,7 +383,11 @@ export class SoundSystem {
     this.bass.gain.setTargetAtTime(on ? 8 : 0, now, 0.14);
   }
 
-  device(name: "lever" | "panel" | "hatch" | "spark" | "valve" | "key" | "correct" | "wrong" | "reveal", gain: number, pan = 0): void {
+  breeze(level: number): void {
+    this.breezeLevel = clamp(level);
+  }
+
+  device(name: DeviceSound, gain: number, pan = 0): void {
     this.play(name, { gain, pan });
   }
 

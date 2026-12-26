@@ -196,8 +196,8 @@ flowchart LR
 
 - **Kapılar:** 1 (açık) · 18 (açık) · 19 (açık) · 20 (tek yön, çıkış)
 - **İlk izlenim:** Boş, loş. Bir duvarın arkasından tırmalama.
-- **Mekanik:** Yalnız ses ve iz. 20'nin kapısı tek yönlüdür; kapı kanadında yalnız bu taraftan mandal vardır.
-- **Adımlar:** 1) Dinle. 2) Yerdeki kazınmış "koşma, fırlat" simgelerini oku. 3) 19'a ya da 20'ye karar ver.
+- **Mekanik:** Yalnız ses ve iz. 20'nin kapısı tek yönlüdür; kapı kanadında yalnız bu taraftan mandal vardır. Tırmalama duvarın arkasından aralıklarla gelir, odada koşmak sıklaştırır; her tırmalamada toz dökülür ve izler parlar. 19 kapısından sıcak ışık ve yaprak sızar.
+- **Adımlar:** 1) Dinle. 2) Yerdeki kazınmış "koşma, eğil, fırlat" simgelerini oku. 3) 19'a ya da 20'ye karar ver.
 - **Kazanım:** Yaratık odasının kuralı.
 - **Hata ve sıfırlama:** Yok.
 - **Tasarımcı notu:** Tek yönlü kapı gören oyuncu bunun geri dönülmez olduğunu görselden anlamalı.
@@ -327,8 +327,8 @@ flowchart LR
 *Manzara · Ders: Yukarı bak*
 
 - **Kapılar:** 7 (açık) · 20 (kilitli: 20 kapağı) · 36 (açık)
-- **İlk izlenim:** Gökyüzü, rüzgâr. Yerde sarılı halat.
-- **Mekanik:** Gökte sönük petek deseni: finalin habercisi.
+- **İlk izlenim:** Alacakaranlık gök, rüzgâr, kamp ateşi. Ortadaki makara masada sarılı halat. Doğu üç kenar korkuluklu manzara.
+- **Mekanik:** Gökte sönük petek deseni: finalin habercisi. Teleskop (E) deseni halka halka parlatır; uzanma yatağı (E) göğe bakarak dinlendirir. 20 kepengi kapalıyken kapı ağzında yaratığın soluğu duyulur.
 - **Adımlar:** 1) Halatı al. 2) Gökteki deseni gör.
 - **Kazanım:** Halat.
 - **Hata ve sıfırlama:** Yok.
@@ -338,10 +338,10 @@ flowchart LR
 *İsteğe bağlı kapan · Ders: Gürültüyle yönlendir*
 
 - **Kapılar:** 7 (tek yön, yalnız giriş) · 19 (kilitli: 20 kapağı)
-- **İlk izlenim:** Kör yaratık, tavanda zincirli kapak (19).
-- **Mekanik:** Yaratık sese gider. Fırlatılan taş darbe sesi çıkarır.
-- **Adımlar:** 1) Eğil. 2) Taşı karşı köşeye at. 3) Zinciri çek (gürültülü). 4) Yine taş at. 5) Kapaktan 19'a çık.
-- **Kazanım:** Geliştirici defteri (hikâye) ve 19 bağlantısı.
+- **İlk izlenim:** Yuvasında uyuyan kör yaratık, 19 kapısında zincirli kepenk.
+- **Mekanik:** Yaratık sese gider: eğilme yalnız 2 m'den, yürüme 15 m'den duyulur; koşu ve darbede saldırır. Kemik döşeli yamalar eğilmeyi de duyurur. Taş yığınından taş alınır (E), nişana fırlatılır (G). Duyulan her ses zeminde halka olarak görünür.
+- **Adımlar:** 1) Eğil. 2) Taşı karşı köşeye at. 3) Zinciri çek (gürültülü; üç çekiş). 4) Her çekiş arasında yine taş at. 5) Kepenkten 19'a çık.
+- **Kazanım:** Geliştirici defteri (hikâye; okununca 19'un göğünde kendi hücren yanar) ve 19 bağlantısı.
 - **Hata ve sıfırlama:** Yakalanırsan merkezde uyanırsın; taşlar yeniden doğar.
 - **Tasarımcı notu:** Silah yok; çözüm gözlem. Zorunlu hiçbir şey burada olmaz.
 

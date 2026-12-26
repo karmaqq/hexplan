@@ -1,4 +1,4 @@
-export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag';
+export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag' | 'stone';
 
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
@@ -38,6 +38,7 @@ const fresh = () => ({
   digits: [0, 0, 0, 0],
   codeSolved: false,
   openLocks: [] as string[],
+  journalRead: false,
 });
 
 export type GameState = ReturnType<typeof fresh>;
