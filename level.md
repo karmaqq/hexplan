@@ -82,7 +82,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kazanım:** Sapma kuralı
 
 ### 7. Tırmalama Boşluğu (Kurulu)
-- **Kapılar:** 1 (açık), 18 (açık), 19 (kilit: 19 tarafından; 20 kapısı açılmış olmalı), 20 (tek yön çıkış)
+- **Kapılar:** 1 (açık), 18 (açık), 19 (kilit: 19 tarafından), 20 (tek yön çıkış)
 - **Kural:** Sesle 20'yi haber verir; bekçinin notu burada.
 - **Kazanım:** Uyarı
 
@@ -142,7 +142,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kazanım:** Depo
 
 ### 19. Açık Tavan (Kurulu)
-- **Kapılar:** 7 (kilit: 19 tarafından; 20 kapısı açılmış olmalı), 20 (yalnız geliş), 36 (açık)
+- **Kapılar:** 7 (kilit: 19 tarafından), 20 (yalnız geliş), 36 (açık)
 - **Kural:** Manzara, teleskop, dinlenme.
 - **Kazanım:** Halat
 

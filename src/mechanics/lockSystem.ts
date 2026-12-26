@@ -118,8 +118,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     if (room !== d.a && !(d.style === "terrace" && d.open)) {
       return d.style === "entry" || (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
     }
-    const locked = d.style === "terrace" && !d.open && !game.openLocks.includes("kacis20");
-    return [d, locked ? "locked" : d.pulled ? "open" : "shut"];
+    return [d, d.pulled ? "open" : "shut"];
   }
 
   function requirements({ rule }: Door): Requirement[] {
