@@ -69,7 +69,8 @@ Depo: https://github.com/karmaqq/hexplan
 **Kök**
 - `index.html`: sağ alt bilgi iskeleti (`#dev-info`), ESC menüsü CSS'i, tuş yardımı.
 - `vite.config.ts`, `tsconfig.json`, `package.json`: derleme ve komutlar.
-- `src-tauri/`: masaüstü kabuğu. `kur.mjs`: ilk kurulum betiği.
+- `araclar.mjs`: komutlar (derleme, zip, yorum temizliği, önizleme). `panel.mjs`: proje durumu paneli; oda, eşya ve açık iş bilgisini `Core/World.ts`, `Rooms/RoomBuilder.ts` ve `Level.md`'den okur, bu biçimler değişirse paneli de güncelle.
+- `src-tauri/`: masaüstü kabuğu.
 - `Level.md`: tek tasarım belgesi. "Boş" odadaki ve "yok" işaretli özellikler kodda değildir.
 
 ## 4. Görevden dosyaya

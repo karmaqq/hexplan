@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import http from 'node:http';
-import crypto from 'node:crypto';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
@@ -402,7 +401,7 @@ async function yorum(args) {
   title('Yorum temizliği', dry ? 'yalnızca önizleme' : 'önizleme, sonra onay');
 
   const files = [];
-  for (const t of targets.length ? targets : ['src', 'index.html']) {
+  for (const t of targets.length ? targets : ['Src', 'index.html']) {
     if (!fs.existsSync(t)) {
       bad(`Bulunamadı: ${t}`);
       continue;
@@ -533,7 +532,7 @@ function zipla(args) {
   walk('.', (file) => {
     const rel = posix(path.relative('.', file));
     const ext = path.extname(rel).toLowerCase();
-    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('src/') && ZIP_TEXT_EXT.has(ext));
+    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('Src/') && ZIP_TEXT_EXT.has(ext));
     if (!wanted) return;
     if (prefixes.length && !prefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return;
     if (fs.statSync(file).size > ZIP_MAX_BYTES) {
@@ -550,7 +549,7 @@ function zipla(args) {
   }));
   const rawBytes = entries.reduce((sum, e) => sum + e.data.length, 0);
   const listing = entries.map((e) => `${(e.data.length / 1024).toFixed(1).padStart(7)} KB  ${e.name}`).join('\n');
-  entries.unshift({ name: '_DOSYALAR.txt', data: Buffer.from(listing + '\n', 'utf8') });
+  entries.unshift({ name: '_Dosyalar.txt', data: Buffer.from(listing + '\n', 'utf8') });
 
   const out = zipName();
   const buf = buildZip(entries);
@@ -564,14 +563,14 @@ function zipla(args) {
 
 function duzelt() {
   title('Import yolları', 'taşınan dosyalara göre düzelt');
-  if (!fs.existsSync('src')) {
-    bad('src klasörü bulunamadı');
+  if (!fs.existsSync('Src')) {
+    bad('Src klasörü bulunamadı');
     process.exit(1);
   }
   const ALIAS = { TestArena: 'RoomOverrides' };
-  const files = fs.readdirSync('src', { recursive: true })
+  const files = fs.readdirSync('Src', { recursive: true })
     .filter((f) => f.endsWith('.ts'))
-    .map((f) => path.join('src', f));
+    .map((f) => path.join('Src', f));
 
   const byName = new Map();
   for (const f of files) {
@@ -760,8 +759,8 @@ async function sunucu({ brave = false } = {}) {
 
 async function hazirla() {
   title('Hazırlık', 'yapılandırma ve paketler');
-  if (!fs.existsSync('index.html') || !fs.existsSync('src/main.ts')) {
-    bad('index.html ve src/main.ts bulunamadı. Aracı proje kökünde çalıştır.');
+  if (!fs.existsSync('index.html') || !fs.existsSync('Src/Core/App.ts')) {
+    bad('index.html ve Src/Core/App.ts bulunamadı. Aracı proje kökünde çalıştır.');
     process.exit(1);
   }
   const pkg = fs.existsSync('package.json') ? readJson('package.json') : { name: 'hexplan', version: '0.1.0', private: true };
@@ -787,7 +786,7 @@ export default defineConfig({
       target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler',
       lib: ['ES2022', 'DOM'], strict: true, noEmit: true, skipLibCheck: true,
     },
-    include: ['src'],
+    include: ['Src'],
   }, null, 2) + '\n');
   createIfMissing('.gitignore', 'node_modules\ndist\nsrc-tauri/target\n*.zip\n');
   ensureGitignore();
@@ -808,280 +807,20 @@ export default defineConfig({
   ok('Hazır');
 }
 
-const fileCache = new Map();
-
-function inspectFile(file) {
-  const st = fs.statSync(file);
-  const hit = fileCache.get(file);
-  if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) return hit;
-  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  const ext = path.extname(file).toLowerCase();
-  let comments = 0;
-  try {
-    const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
-    comments = strip(text, { all: false }).count;
-  } catch {}
-  const lines = text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
-  const rec = { file: posix(file), name: path.basename(file), mtime: st.mtimeMs, size: st.size, lines, comments };
-  fileCache.set(file, rec);
-  return rec;
-}
-
-let gitCache = { at: 0, data: null };
-
-function gitInfo() {
-  if (Date.now() - gitCache.at < 5000) return gitCache.data;
-  const run = (args) => {
-    const r = spawnSync('git', args, { encoding: 'utf8', timeout: 2000 });
-    return r.status === 0 ? r.stdout.trim() : null;
-  };
-  const branch = run(['rev-parse', '--abbrev-ref', 'HEAD']);
-  let data = null;
-  if (branch !== null) {
-    const status = run(['status', '--porcelain']) ?? '';
-    const last = run(['log', '-1', '--format=%s\t%ct']);
-    const [message, stamp] = last ? last.split('\t') : ['', ''];
-    data = { branch, changed: status ? status.split('\n').length : 0, lastMessage: message, lastTime: stamp ? Number(stamp) * 1000 : null };
-  }
-  gitCache = { at: Date.now(), data };
-  return data;
-}
-
-const fileStat = (p) => {
-  if (!p) return null;
-  try {
-    const s = fs.statSync(p);
-    return { name: path.basename(p), size: s.size, mtime: s.mtimeMs };
-  } catch {
-    return null;
-  }
-};
-
-const history = [];
-
-async function durum() {
-  const records = [];
-  if (fs.existsSync('src')) walk('src', (f) => CODE_EXT.has(path.extname(f).toLowerCase()) && records.push(inspectFile(f)));
-  if (fs.existsSync('index.html')) records.push(inspectFile('index.html'));
-
-  const folders = new Map();
-  for (const r of records) {
-    const parts = r.file.split('/');
-    const key = parts[0] === 'src' && parts.length > 2 ? parts[1] : parts[0] === 'src' ? 'src (kök)' : 'index.html';
-    folders.set(key, (folders.get(key) || 0) + r.lines);
-  }
-  const folderList = [...folders].map(([name, lines]) => ({ name, lines })).sort((a, b) => b.lines - a.lines);
-  const topFolders = folderList.slice(0, 5);
-  const rest = folderList.slice(5).reduce((sum, f) => sum + f.lines, 0);
-  if (rest) topFolders.push({ name: 'diğer', lines: rest });
-
-  const totalLines = records.reduce((sum, r) => sum + r.lines, 0);
-  const totalComments = records.reduce((sum, r) => sum + r.comments, 0);
-  const last = history[history.length - 1];
-  if (!last || Date.now() - last.t > 5000) {
-    history.push({ t: Date.now(), lines: totalLines, comments: totalComments });
-    if (history.length > 90) history.shift();
-  }
-
-  let pkg = {};
-  try {
-    pkg = readJson('package.json');
-  } catch {}
-
-  return {
-    zaman: Date.now(),
-    proje: pkg.name || path.basename(process.cwd()),
-    surum: pkg.version || '',
-    toplamDosya: records.length,
-    toplamSatir: totalLines,
-    toplamYorum: totalComments,
-    buyukDosyalar: [...records].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines }) => ({ file, name, lines })),
-    klasorler: topFolders,
-    yorumDosyalari: records.filter((r) => r.comments).sort((a, b) => b.comments - a.comments).slice(0, 5).map(({ file, comments }) => ({ file, comments })),
-    gecmis: history,
-    git: gitInfo(),
-    sunucu: await probe(),
-    sunucuUrl: DEV_URL,
-    exe: fileStat(findExe()),
-    kurulum: fileStat(findInstaller()),
-    zip: fileStat(fs.existsSync(zipName()) ? zipName() : null),
-  };
-}
-
-function openTerminal(cmd) {
-  if (IS_WIN) {
-    detach('cmd.exe', ['/c', `start "Hexplan ${cmd}" cmd /k node "${SELF}" ${cmd}`], { windowsVerbatimArguments: true });
-  } else {
-    detach(process.execPath, [SELF, cmd]);
-  }
-}
-
-const PANEL_HTML = String.raw`<!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<title>Hexplan Panel</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-:root{--bg:#0d1117;--card:#161b22;--line:#252c36;--text:#e6edf3;--dim:#8b949e;--accent:#2dd4bf;--warn:#f59e0b;--bad:#f87171;--good:#34d399;--c1:#2dd4bf;--c2:#60a5fa;--c3:#a78bfa;--c4:#f472b6;--c5:#fbbf24;--c6:#94a3b8}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:20px 24px 28px;min-width:780px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-h1{font-size:18px;font-weight:600}
-.sub{color:var(--dim);font-size:12px}
-.spacer{flex:1}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--good);animation:pulse 2s infinite}
-.dot.off{background:var(--bad);animation:none}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
-.grid{display:grid;gap:12px;margin-bottom:12px}
-.g4{grid-template-columns:repeat(4,1fr)}
-.g2{grid-template-columns:1.5fr 1fr}
-.g2e{grid-template-columns:1fr 1fr}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
-.label{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px}
-.big{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:36px}
-.big.mid{font-size:20px}
-.note{color:var(--dim);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ok{color:var(--good)}
-.warn{color:var(--warn)}
-.muted{color:var(--dim)}
-.bar{display:grid;grid-template-columns:150px 1fr 56px;align-items:center;gap:10px;margin:7px 0;font-size:12px}
-.bar .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar .track{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-.bar .fill{height:100%;background:var(--accent);border-radius:4px;transition:width .4s}
-.bar .num{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
-.donut{display:flex;align-items:center;gap:18px}
-.donut svg{width:130px;height:130px;flex:none;transform:rotate(-90deg)}
-.legend{font-size:12px;flex:1;min-width:0}
-.legend div{display:flex;align-items:center;gap:8px;margin:5px 0}
-.legend i{width:9px;height:9px;border-radius:3px;flex:none}
-.legend span{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
-.spark{width:100%;height:64px;display:block}
-.list div{font-size:12px;display:flex;gap:8px;margin:4px 0}
-.list span{margin-left:auto;color:var(--warn)}
-.list em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.actions{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:12px}
-button{all:unset;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;transition:border-color .15s,transform .1s}
-button:hover{border-color:var(--accent)}
-button:active{transform:scale(.98)}
-button b{display:block;font-size:13px}
-button small{color:var(--dim);font-size:11px}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:#04201c;padding:7px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.show{opacity:1}
-</style>
-</head>
-<body>
-<header>
-<div class="dot off" id="live"></div>
-<h1>Hexplan · Proje Durumu</h1>
-<div class="sub" id="zaman"></div>
-<div class="spacer"></div>
-<div class="sub">canlı, 2,5 saniyede bir yenilenir</div>
-</header>
-<div class="grid g4">
-<div class="card" id="c-yorum"></div>
-<div class="card" id="c-satir"></div>
-<div class="card" id="c-git"></div>
-<div class="card" id="c-sunucu"></div>
-</div>
-<div class="grid g2">
-<div class="card"><div class="label">En büyük dosyalar · satır</div><div id="c-dosyalar"></div></div>
-<div class="card"><div class="label">Klasör dağılımı · satır</div><div id="c-klasor"></div></div>
-</div>
-<div class="grid g2e">
-<div class="card"><div class="label">Kod satırı · bu oturum</div><div id="s-satir"></div></div>
-<div class="card"><div class="label">Kalan yorum · bu oturum</div><div id="s-yorum"></div></div>
-</div>
-<div class="grid g4" id="durum"></div>
-<div class="actions" id="actions"></div>
-<div id="toast"></div>
-<script>
-var TOKEN='__TOKEN__';
-var COLORS=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)'];
-var ACTIONS=[['tarayici','Tarayıcı','Brave ile aç'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['zip','Zip','Claude paketi'],['menu','Araçlar','menü']];
-function $(id){return document.getElementById(id);}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function num(n){return Number(n).toLocaleString('tr-TR');}
-function size(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
-function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s<45)return 'az önce';if(s<3600)return Math.round(s/60)+' dk önce';if(s<86400)return Math.round(s/3600)+' sa önce';return Math.round(s/86400)+' gün önce';}
-function card(label,big,note,cls,mid){return '<div class="label">'+esc(label)+'</div><div class="big '+(mid?'mid ':'')+(cls||'')+'">'+big+'</div><div class="note">'+esc(note||'')+'</div>';}
-function bars(list){var max=1;list.forEach(function(f){max=Math.max(max,f.lines);});return list.map(function(f){return '<div class="bar"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/max*100)+'%"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('');}
-function donut(list){var total=0;list.forEach(function(x){total+=x.lines;});var acc=0,circles='',legend='';list.forEach(function(x,i){var pct=total?x.lines/total*100:0;circles+='<circle r="15.9155" cx="18" cy="18" fill="none" stroke="'+COLORS[i%6]+'" stroke-width="5" stroke-dasharray="'+pct+' '+(100-pct)+'" stroke-dashoffset="'+(-acc)+'"/>';acc+=pct;legend+='<div><i style="background:'+COLORS[i%6]+'"></i>'+esc(x.name)+'<span>'+num(x.lines)+'</span></div>';});return '<div class="donut"><svg viewBox="0 0 36 36"><circle r="15.9155" cx="18" cy="18" fill="none" stroke="var(--line)" stroke-width="5"/>'+circles+'</svg><div class="legend">'+legend+'</div></div>';}
-function spark(values,color){if(values.length<2)return '<div class="muted" style="height:64px;font-size:12px">veri toplanıyor…</div>';var min=Math.min.apply(null,values),max=Math.max.apply(null,values),span=max-min||1;var pts=values.map(function(v,i){return (i/(values.length-1)*300).toFixed(1)+','+(56-(v-min)/span*48).toFixed(1);}).join(' ');return '<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none"><polyline fill="none" stroke="'+color+'" stroke-width="2" vector-effect="non-scaling-stroke" points="'+pts+'"/></svg>';}
-function artifact(label,f,emptyNote){return card(label,f?ago(f.mtime):'Yok',f?f.name+' · '+size(f.size):emptyNote,f?'':'muted',true);}
-function render(d){
-$('live').className='dot';
-$('zaman').textContent=d.proje+(d.surum?' v'+d.surum:'')+' · '+new Date(d.zaman).toLocaleTimeString('tr-TR');
-$('c-yorum').innerHTML=card('Kalan yorum',num(d.toplamYorum),d.toplamYorum?d.yorumDosyalari.length+' dosyada (ilk 5)':'proje temiz',d.toplamYorum?'warn':'ok');
-$('c-satir').innerHTML=card('Kod satırı',num(d.toplamSatir),num(d.toplamDosya)+' dosya');
-var g=d.git;
-$('c-git').innerHTML=g?card('Git · '+g.branch,g.changed?num(g.changed)+' değişiklik':'temiz',g.lastMessage?g.lastMessage+' · '+ago(g.lastTime):'',g.changed?'warn':'ok',true):card('Git','Yok','depo bulunamadı','muted',true);
-$('c-sunucu').innerHTML=card('Önizleme sunucusu',d.sunucu?'Açık':'Kapalı',d.sunucuUrl,d.sunucu?'ok':'muted',true);
-$('c-dosyalar').innerHTML=bars(d.buyukDosyalar);
-$('c-klasor').innerHTML=donut(d.klasorler);
-$('s-satir').innerHTML=spark(d.gecmis.map(function(h){return h.lines;}),'var(--c2)');
-$('s-yorum').innerHTML=spark(d.gecmis.map(function(h){return h.comments;}),'var(--warn)');
-var list=d.yorumDosyalari.length?'<div class="label">Yorum kalan dosyalar</div><div class="list">'+d.yorumDosyalari.map(function(f){return '<div><em title="'+esc(f.file)+'">'+esc(f.file)+'</em><span>'+f.comments+'</span></div>';}).join('')+'</div>':'<div class="label">Yorum kalan dosyalar</div><div class="big mid ok">Yok</div>';
-$('durum').innerHTML='<div class="card">'+artifact('Son exe',d.exe,'henüz derlenmedi')+'</div><div class="card">'+artifact('Son kurulum paketi',d.kurulum,'henüz üretilmedi')+'</div><div class="card">'+artifact('Claude zip',d.zip,'henüz üretilmedi')+'</div><div class="card">'+list+'</div>';
-}
-function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
-function run(k){fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){toast(r.ok?'Terminal penceresi açıldı':'Başlatılamadı');}).catch(function(){toast('Başlatılamadı');});}
-$('actions').innerHTML=ACTIONS.map(function(a){return '<button onclick="run(\''+a[0]+'\')"><b>'+a[1]+'</b><small>'+a[2]+'</small></button>';}).join('');
-function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('live').className='dot off';});}
-setInterval(tick,2500);tick();
-window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
-</script>
-</body>
-</html>
-`;
 
 async function panel() {
-  const token = crypto.randomBytes(16).toString('hex');
-  const started = Date.now();
-  let seen = false;
-  let lastSeen = Date.now();
-  let closing = null;
-
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    const send = (status, type, body = '') => {
-      res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
-      res.end(body);
-    };
-    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(403, 'text/plain');
-    if (url.pathname === '/') {
-      if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
-      return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token));
-    }
-    if (url.pathname === '/api/kapat' && url.searchParams.get('t') === token) {
-      const mark = Date.now();
-      closing = mark;
-      setTimeout(() => closing === mark && process.exit(0), 2500);
-      return send(204, 'text/plain');
-    }
-    if (req.headers['x-token'] !== token) return send(403, 'text/plain');
-    seen = true;
-    lastSeen = Date.now();
-    closing = null;
-    if (url.pathname === '/api/durum') return send(200, 'application/json', JSON.stringify(await durum()));
-    if (url.pathname === '/api/calis' && req.method === 'POST') {
-      const key = url.searchParams.get('k');
-      if (key !== 'menu' && !(key in COMMANDS && key !== 'panel')) return send(400, 'text/plain');
-      openTerminal(key);
-      return send(204, 'text/plain');
-    }
-    return send(404, 'text/plain');
-  });
-
-  setInterval(() => {
-    const idle = Date.now() - lastSeen;
-    if ((seen && idle > 10 * 60 * 1000) || (!seen && Date.now() - started > 60 * 1000)) process.exit(0);
-  }, 15000).unref();
-
-  server.listen(0, '127.0.0.1', () => {
-    const panelUrl = `http://127.0.0.1:${server.address().port}/?t=${token}`;
-    title('Hexplan panel', 'pencereyi kapatınca durur');
-    if (!openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) info(panelUrl);
+  const { runPanel } = await import('./panel.mjs');
+  const countComments = (text, ext) => {
+    const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
+    return strip(text, { all: false }).count;
+  };
+  await runPanel({
+    walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, title, info, countComments,
+    codeExt: CODE_EXT,
+    devUrl: DEV_URL,
+    self: SELF,
+    isWin: IS_WIN,
+    commands: ['menu', ...Object.keys(COMMANDS).filter((key) => key !== 'panel')],
   });
 }
 
