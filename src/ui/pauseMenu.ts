@@ -234,7 +234,8 @@ export class PauseMenu {
 
   private commit(def: SettingDef, value: number | boolean | string, save: boolean): void {
     setSetting(def.path, value);
-    this.app.applyConfig();
+    const light = def.path.startsWith('ui.') || def.path.startsWith('audio.') || def.path.startsWith('player.');
+    this.app.applyConfig(light ? 'light' : 'all');
     this.nameBar.refresh();
     this.crosshair.refresh();
     this.character.refresh();

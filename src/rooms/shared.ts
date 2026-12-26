@@ -18,36 +18,6 @@ export function createIsolatedGroup(room: RoomState, radius: number): RoomBuildC
   return { room, radius, group, geometries: [], materials: [], obstacles: [] };
 }
 
-export function addBox(
-  ctx: RoomBuildContext,
-  params: THREE.MeshStandardMaterialParameters,
-  size: [number, number, number],
-  pos: [number, number, number],
-  opts?: { solid?: boolean; castShadow?: boolean; receiveShadow?: boolean },
-): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
-  const mat = new THREE.MeshStandardMaterial(params);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(pos[0], pos[1], pos[2]);
-  mesh.castShadow = opts?.castShadow ?? true;
-  mesh.receiveShadow = opts?.receiveShadow ?? true;
-  ctx.group.add(mesh);
-  ctx.geometries.push(geo);
-  ctx.materials.push(mat);
-
-  if (opts?.solid) {
-    ctx.obstacles.push({
-      x: ctx.room.center.x + pos[0],
-      z: ctx.room.center.z + pos[2],
-      w: size[0],
-      d: size[2],
-      y0: pos[1] - size[1] / 2,
-      y1: pos[1] + size[1] / 2,
-    });
-  }
-  return mesh;
-}
-
 export function addRing(
   ctx: RoomBuildContext,
   inner: number,

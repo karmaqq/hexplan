@@ -45,6 +45,7 @@ export class CharacterPreview {
   private frame = 0;
   private last = 0;
   private spin = 0.6;
+  private disposeTimer = 0;
 
   constructor() {
     const key = new THREE.DirectionalLight('#ffffff', 2.4);
@@ -58,7 +59,14 @@ export class CharacterPreview {
     if (on === this.active) return;
     this.active = on;
     cancelAnimationFrame(this.frame);
-    if (!on) return;
+    if (this.disposeTimer) {
+      window.clearTimeout(this.disposeTimer);
+      this.disposeTimer = 0;
+    }
+    if (!on) {
+      this.disposeTimer = window.setTimeout(() => this.disposeRenderer(), 10000);
+      return;
+    }
     if (!this.ensureRenderer()) return;
     this.resize();
     this.refresh();
@@ -95,6 +103,14 @@ export class CharacterPreview {
       this.root.textContent = 'Önizleme kullanılamıyor';
       return false;
     }
+  }
+
+  private disposeRenderer(): void {
+    if (!this.renderer) return;
+    this.root.replaceChildren();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer = null;
   }
 
   private resize(): void {

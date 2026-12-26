@@ -195,8 +195,21 @@ export class App {
     if (on) this.save();
   }
 
-  applyConfig(): void {
+  applyConfig(mode: 'all' | 'light' = 'all'): void {
     const { render } = CONFIG;
+    if (mode === 'light') {
+      this.camera.fov = CONFIG.player.fov;
+      this.camera.updateProjectionMatrix();
+      const look = appearanceKey();
+      if (look !== this.look) {
+        this.look = look;
+        this.player.refreshAppearance();
+      }
+      const help = document.getElementById('help');
+      if (help) help.style.display = CONFIG.ui.showHelp ? '' : 'none';
+      this.player.applyCrosshair();
+      return;
+    }
     this.renderer.toneMappingExposure = render.exposure;
     const ratio = Math.min(window.devicePixelRatio, render.pixelRatioCap);
     if (this.renderer.getPixelRatio() !== ratio) {
@@ -220,8 +233,8 @@ export class App {
     }
     this.applyLights();
     this.applyBackground();
-    const help = document.getElementById("help");
-    if (help) help.style.display = CONFIG.ui.showHelp ? "" : "none";
+    const help = document.getElementById('help');
+    if (help) help.style.display = CONFIG.ui.showHelp ? '' : 'none';
     this.player.applyCrosshair();
   }
 
@@ -370,6 +383,7 @@ export class App {
     room.noise = this.player.noise.level;
     room.impact = this.player.noise.impact;
     room.yaw = this.player.yaw;
+    this.player.setAimRoots(this.roomBuilder.aimRoots(room.roomId), room.roomId);
     this.roomBuilder.update(
       dt,
       {

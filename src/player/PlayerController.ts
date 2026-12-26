@@ -287,6 +287,9 @@ export class PlayerController {
   private readonly intent = new JumpIntent();
   private readonly aimTargets: THREE.Object3D[] = [];
   private aimRefresh = 0;
+  private aimTick = 0;
+  private aimRoots: readonly THREE.Object3D[] = [];
+  private aimRoom = -1;
   private readonly aimHeadPoint = new THREE.Vector3();
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
@@ -435,12 +438,13 @@ export class PlayerController {
 
   private collectAimTargets(): void {
     this.aimTargets.length = 0;
+    const roots = this.aimRoots.length > 0 ? this.aimRoots : (this.group.parent ? [this.group.parent] : []);
     const collect = (obj: THREE.Object3D): void => {
       if (obj === this.group || obj === this.camera) return;
-      if (obj instanceof THREE.Mesh) this.aimTargets.push(obj);
+      if (obj instanceof THREE.Mesh && obj.visible) this.aimTargets.push(obj);
       for (const child of obj.children) collect(child);
     };
-    if (this.group.parent) collect(this.group.parent);
+    for (const root of roots) collect(root);
   }
 
   private isShown(obj: THREE.Object3D): boolean {
@@ -460,10 +464,13 @@ export class PlayerController {
     this.raycaster.far = AIM_RANGE;
 
     this.aimRefresh -= dt;
+    this.aimTick -= dt;
     if (this.aimRefresh <= 0 || this.aimTargets.length === 0) {
       this.collectAimTargets();
-      this.aimRefresh = 0.5;
+      this.aimRefresh = 1.5;
     }
+    if (this.aimTick > 0) return;
+    this.aimTick = 1 / 30;
     const hit = this.raycaster
       .intersectObjects(this.aimTargets, false)
       .find((h) => this.isShown(h.object));
@@ -1040,6 +1047,13 @@ export class PlayerController {
     this.ladders = ladders;
   }
 
+  setAimRoots(roots: readonly THREE.Object3D[], roomId: number): void {
+    if (roomId === this.aimRoom && this.aimRoots === roots) return;
+    this.aimRoom = roomId;
+    this.aimRoots = roots;
+    this.aimRefresh = 0;
+  }
+
   private grabLadder(): boolean {
     const l = findLadder(this.group.position, this.ladders);
     if (!l) return false;
@@ -1117,7 +1131,7 @@ export class PlayerController {
     const radius = CONFIG.player.radius;
     const height = this.bodyHeight(this.crouch > 0.5);
     for (const b of this.obstacles) {
-      const floorSkip = b.y1 >= 0 ? b.y1 <= pos.y + 0.05 : pos.y >= -0.01;
+      const floorSkip = b.y1 <= 0 ? pos.y > b.y1 - 0.35 : b.y1 <= pos.y + 0.05;
       if (
         b.pit !== undefined ||
         floorSkip ||

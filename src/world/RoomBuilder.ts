@@ -60,15 +60,19 @@ export class RoomBuilder {
   readonly roomObstacles: Box[] = [];
   readonly roomLadders: Ladder[] = [];
   readonly named = new Map<string, THREE.Object3D>();
+  private readonly roomOverrideGroups = new Map<number, THREE.Group>();
   private readonly roomPrompts: (() => Prompt | null)[] = [];
+  private aimCacheRoom = -1;
+  private aimCache: THREE.Object3D[] = [];
 
   private mats!: Materials;
   private readonly geometries = new Map<string, THREE.BufferGeometry>();
   private readonly labelMats: THREE.MeshBasicMaterial[] = [];
   private readonly roomGroups3d: THREE.Group[] = [];
   private readonly roomDisposers: Array<() => void> = [];
-  private readonly roomUpdaters: Array<NonNullable<RoomRuntime["update"]>> = [];
+  private readonly roomUpdaters: Array<{ roomId: number; run: NonNullable<RoomRuntime["update"]>; always: boolean }> = [];
   private pillars: THREE.Vector2[] = [];
+  private activeRoomId = -1;
   private doors: DoorSystem | null = null;
   private gridAngle = 0;
   private radius = 0;
@@ -102,8 +106,14 @@ export class RoomBuilder {
   }
 
   update(dt: number, uv: RoomUvState, player: RoomPlayerState): void {
-    for (const fn of this.roomUpdaters) {
-      fn(dt, uv, player);
+    const changed = player.roomId !== this.activeRoomId;
+    this.activeRoomId = player.roomId;
+    if (changed) this.syncRoomLights(player.roomId);
+    const room = this.world.rooms[player.roomId];
+    for (const entry of this.roomUpdaters) {
+      if (entry.always || entry.roomId === player.roomId || (room?.neighbors.includes(entry.roomId) ?? false)) {
+        entry.run(dt, uv, player);
+      }
     }
     this.doors?.update(dt, player);
   }
@@ -116,17 +126,56 @@ export class RoomBuilder {
     );
   }
 
+  aimRoots(roomId: number): THREE.Object3D[] {
+    if (roomId === this.aimCacheRoom && this.aimCache.length > 0) return this.aimCache;
+    const roots: THREE.Object3D[] = [];
+    const room = this.world.rooms[roomId];
+    const ids = new Set<number>([roomId, ...(room?.neighbors.filter((n): n is number => n !== null) ?? [])]);
+    for (const id of ids) {
+      const group = this.roomGroups.get(id);
+      if (group) roots.push(group);
+      const override = this.roomOverrideGroups.get(id);
+      if (override) roots.push(override);
+    }
+    if (roots.length === 0 && this.scene) roots.push(this.scene);
+    this.aimCacheRoom = roomId;
+    this.aimCache = roots;
+    return roots;
+  }
+
   private addRoomOverride(room: RoomState): void {
     const mod = getRoomModule(room.id);
     if (!mod) return;
     const result = mod.build(room, this.radius, CONFIG.world.wallHeight);
     this.roomGroups3d.push(result.group);
+    this.roomOverrideGroups.set(room.id, result.group);
     this.roomDisposers.push(result.dispose);
     this.roomObstacles.push(...result.obstacles);
     if (result.ladders) this.roomLadders.push(...result.ladders);
     if (result.prompt) this.roomPrompts.push(result.prompt);
-    if (result.update) this.roomUpdaters.push(result.update);
+    if (result.update) this.roomUpdaters.push({ roomId: room.id, run: result.update, always: false });
     this.scene.add(result.group);
+  }
+
+  private syncRoomLights(activeRoomId: number): void {
+    const room = this.world.rooms[activeRoomId];
+    const live = new Set<number>([activeRoomId, ...(room?.neighbors.filter((n): n is number => n !== null) ?? [])]);
+    const apply = (id: number, group: THREE.Group): void => {
+      const on = live.has(id);
+      group.traverse((obj) => {
+        const light = obj as THREE.PointLight;
+        if (!(light as any).isPointLight && !(light as any).isSpotLight) return;
+        if (on) {
+          const base = light.userData.baseIntensity;
+          if (typeof base === 'number') light.intensity = base;
+        } else {
+          if (light.userData.baseIntensity === undefined) light.userData.baseIntensity = light.intensity;
+          light.intensity = 0;
+        }
+      });
+    };
+    for (const [id, group] of this.roomGroups) apply(id, group);
+    for (const [id, group] of this.roomOverrideGroups) apply(id, group);
   }
 
   private createDoorLabelMaterial(
@@ -250,6 +299,8 @@ export class RoomBuilder {
     this.roomUpdaters.length = 0;
     this.roomPrompts.length = 0;
     this.roomLadders.length = 0;
+    this.aimCacheRoom = -1;
+    this.aimCache = [];
     this.doors?.dispose();
     this.doors = null;
     this.geometries.forEach((g) => g.dispose());
@@ -264,6 +315,7 @@ export class RoomBuilder {
     this.labelMats.length = 0;
     this.pillars = [];
     this.roomGroups.clear();
+    this.roomOverrideGroups.clear();
     this.named.clear();
     this.collisionSegments.length = 0;
   }
