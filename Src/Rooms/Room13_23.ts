@@ -169,7 +169,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
 
       if (struggle > 2.8) {
         struggle = 0;
-        player.die?.();
+        player.die?.('pirana');
       }
     },
     dispose: () => {
@@ -395,7 +395,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
           burn = 0;
           melt.points.visible = false;
           player.melt(0);
-          player.die();
+          player.die('asit');
         }
       }
     },

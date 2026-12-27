@@ -4,7 +4,7 @@ import { type Box, type RoomModule, type RoomRuntime, createLadder } from './Roo
 import { createItemModel } from '../Player/Inventory';
 
 const COLORS = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d', '#ff8a3d', '#ff3df0'].map((c) => new THREE.Color(c));
-const WANT = [1, 2, 3, 4, 5, 0];
+const WANT = [1, 2, 3, 4, 5];
 const RIPPLES = 24;
 const LAYOUT = {
   tunel: { x: 0, z: -4.4, donus: 90 },
@@ -12,7 +12,7 @@ const LAYOUT = {
   kule: { x: -4.2, z: 7.2, donus: 0 },
   kaide: { x: 0, z: 0 },
   tablo: { x: 5.05, z: 8.75, donus: -150 },
-  halkalar: [[0, -7.4], [8, -3.2], [5.6, 6.4], [0, 7.8], [-4.4, 4.4], [-1.7, 1.2]],
+  halkalar: [[0, -7.4], [8, -3.2], [5.6, 6.4], [0, 7.8], [-4.4, 4.4]],
   yollar: [[0, -2.4, 0, -6.4], [1.6, -7.7, 7, -4.6], [8.6, -1.6, 6.4, 4.8]],
 };
 const MARKS = LAYOUT.halkalar;
@@ -149,27 +149,22 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   wall.position.set(LAYOUT.tablo.x, 0, LAYOUT.tablo.z);
   wall.rotation.y = THREE.MathUtils.degToRad(LAYOUT.tablo.donus);
   group.add(wall);
-  add(cube(7.4, 2.4, 0.08), std('#0b1020'), 0, 2.4, 0, wall);
+  add(cube(6.2, 2.4, 0.08), std('#0b1020'), 0, 2.4, 0, wall);
   const bars = WANT.flatMap((lv, i) =>
     [0, 1, 2, 3, 4].map((b) => {
-      const h = lv === 0 ? 0.06 : lv * 0.34 * (1 - Math.abs(b - 2) * 0.25);
-      const m = add(cube(0.12, h, 0.06), neon[lv], -3 + i * 1.2 + (b - 2) * 0.18, 2.4, 0.08, wall);
+      const h = lv * 0.34 * (1 - Math.abs(b - 2) * 0.25);
+      const m = add(cube(0.12, h, 0.06), neon[lv], -2.4 + i * 1.2 + (b - 2) * 0.18, 2.4, 0.08, wall);
       return { m, i, b };
     }),
   );
 
-  let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0, doneAt = 0;
+  let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
+  let jumped = false, climbed = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
   const promptAt = new THREE.Vector3(room.center.x + PX, 1.4, room.center.z + PZ);
   const canStart = () => inside && !up && rise === 0 && flight >= 1 && (!game.soundSolved || taken) && Math.hypot(local.x - PX, local.z - PZ) < 1.9;
   const last = new THREE.Vector3(), local = new THREE.Vector3();
   let toggle = false, shown = 0, shownFor = 0;
-  let crouchKey = false;
-  const onCrouch = (e: KeyboardEvent) => {
-    if (e.code === 'KeyC') crouchKey = e.type === 'keydown';
-  };
-  window.addEventListener('keydown', onCrouch);
-  window.addEventListener('keyup', onCrouch);
   const onKey = (e: KeyboardEvent) => {
     if (e.code === 'KeyE' && !e.repeat && canStart()) toggle = true;
   };
@@ -214,6 +209,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
         toggle = false;
         up = true;
         step = progress = wrong = 0;
+        jumped = climbed = false;
         ripple(0, PX, PZ);
         player.mechanical('doorOpen');
       }
@@ -238,26 +234,30 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
               player.cue('fail');
             }
           }
-          done = inRing && progress >= 1;
-        } else if (want >= 4) {
-          done = impact && level === want && inRing;
+          done = inRing && progress >= 0.5;
         } else {
-          progress = inRing && !crouchKey && level === 0 && dist < 0.004 ? progress + dt / 2 : 0;
-          done = progress >= 1;
+          if (impact) jumped = true;
+          if (y > 1.8) climbed = true;
+          done = inRing && y < 0.3 && (step === 3 ? jumped : climbed);
         }
         if (done) {
           ripple(want, MARKS[step][0], MARKS[step][1]);
           step++;
           progress = wrong = 0;
+          jumped = climbed = false;
           if (step === WANT.length) {
             game.soundSolved = true;
-            doneAt = clock;
             for (let i = 0; i < 6; i++) ripple(i, 0, 0);
             player.cue('solve');
           } else player.cue('step', 1 + step * 0.14);
         }
       }
-      if (up && step === WANT.length && clock - doneAt > 4 && Math.hypot(local.x - PX, local.z - PZ) < 5) up = false;
+      if (game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x - PX, local.z - PZ) < 2.2) {
+        game.headsetTaken = true;
+        player.act('reach');
+        player.device('reveal', 0.8);
+      }
+      if (up && step === WANT.length && taken && flight >= 1) up = false;
 
       if (up && !inside) {
         up = false;
@@ -304,13 +304,11 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
         shown = level;
         shownFor = level >= 4 ? 0.8 : 0.3;
       }
-      const sound = shownFor > 0 ? shown : up && step === 5 && progress > 0 ? 0 : -1;
+      const sound = shownFor > 0 ? shown : -1;
       for (const { m, i, b } of bars) m.scale.y = WANT[i] === sound ? 1 + 0.5 * Math.sin(clock * 12 - b) : 1;
     },
     dispose: () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keydown', onCrouch);
-      window.removeEventListener('keyup', onCrouch);
       group.traverse((o) => {
         if (o instanceof THREE.Mesh && o.parent !== headset) o.geometry.dispose();
       });

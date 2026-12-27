@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD } from './RoomKit';
+import { type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
 import { room00 } from './Room00';
 import { room01 } from './Room01';
 import { room02 } from './Room02';
@@ -16,7 +16,7 @@ import { room19 } from './Room19';
 import { room20 } from './Room20';
 import { room31 } from './Room31';
 import { chestRooms } from './Room08_12_14_18';
-import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber } from '../Core/World';
+import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
@@ -39,6 +39,7 @@ export type WallSegment = {
 
 const PLINTH_H = 0.18;
 const CAP_H = 0.12;
+export const DUCT_RADIUS = 1.3;
 const PILLAR_EXTRA = 0.14;
 const FRAME_W = 0.12;
 const STEP = Math.PI / 3;
@@ -105,7 +106,7 @@ export class RoomBuilder {
       this.addFloor(group, room);
       this.addEdges(group, room);
       this.addPillars(group, room);
-      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling);
+      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling, room.id === 0);
 
       this.roomGroups.set(room.id, group);
       this.scene.add(group);
@@ -188,30 +189,15 @@ export class RoomBuilder {
   }
 
   private createDoorLabelMaterial(
-    text: string,
+    id: number,
     drift: boolean,
   ): THREE.MeshBasicMaterial {
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 96;
+    canvas.width = 384;
+    canvas.height = 176;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = drift
-        ? "rgba(46, 22, 74, 0.92)"
-        : "rgba(14, 22, 34, 0.92)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = drift ? "#c59bff" : "#7ee7ff";
-      ctx.lineWidth = 5;
-      ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
-      ctx.fillStyle = "#f4f8ff";
-      ctx.font = "bold 52px Segoe UI";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(
-        drift ? `${text}?` : text,
-        canvas.width / 2,
-        canvas.height / 2 + 2,
-      );
+      drawDoorPlate(ctx, `${id}${drift ? "?" : ""}`, ROOM_DEFS[id].label, drift ? "#c59bff" : "#7ee7ff", drift ? "rgba(46, 22, 74, 0.94)" : "rgba(14, 22, 34, 0.94)");
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -234,15 +220,15 @@ export class RoomBuilder {
       return;
     }
     const drift = mode === "drift";
-    const y = this.doorTop() + 0.34;
+    const y = this.doorTop() + PLATE_LIFT;
     const zOffset = CONFIG.world.wallThickness * 0.65 + 0.04;
     const geo = this.geometry(
       "door-label",
-      () => new THREE.PlaneGeometry(1.15, 0.43),
+      () => new THREE.PlaneGeometry(PLATE_W, PLATE_H),
     );
 
     const toNeighborMat = this.createDoorLabelMaterial(
-      String(drift ? driftNumber(neighbor) : neighbor),
+      drift ? driftNumber(neighbor) : neighbor,
       drift,
     );
     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
@@ -251,7 +237,7 @@ export class RoomBuilder {
     if (roomId !== 6) edge.add(toNeighbor);
 
     const toRoomMat = this.createDoorLabelMaterial(
-      String(drift ? driftNumber(roomId) : roomId),
+      drift ? driftNumber(roomId) : roomId,
       drift,
     );
     const toRoom = new THREE.Mesh(geo, toRoomMat);
@@ -429,14 +415,24 @@ export class RoomBuilder {
     inlay.position.y = 0.01;
   }
 
-  private addCeiling(group: THREE.Group, ring: boolean): void {
+  private addCeiling(group: THREE.Group, ring: boolean, vent: boolean): void {
     if (!CONFIG.world.showCeiling) {
       return;
     }
     const height = CONFIG.world.wallHeight;
-    const ceiling = this.add(group, this.hexCeiling(), this.mats.ceiling);
+    const ceiling = this.add(group, vent ? this.ventCeiling() : this.hexCeiling(), this.mats.ceiling);
     ceiling.position.y = height;
     ceiling.castShadow = false;
+    if (vent) {
+      const duct = this.geometry("duct", () => new THREE.CylinderGeometry(DUCT_RADIUS, DUCT_RADIUS, 0.6, 24, 1, true));
+      const collar = this.add(group, duct, this.mats.trim);
+      collar.position.y = height + 0.25;
+      collar.castShadow = false;
+      const lip = this.geometry("ductLip", () => new THREE.TorusGeometry(DUCT_RADIUS, 0.07, 8, 40).rotateX(Math.PI / 2));
+      const rim = this.add(group, lip, this.mats.glow);
+      rim.position.y = height - 0.03;
+      rim.castShadow = false;
+    }
     if (!ring) return;
 
     const light = this.add(
@@ -781,6 +777,21 @@ export class RoomBuilder {
       );
       g.rotateX(Math.PI / 2);
       return g;
+    });
+  }
+
+  private ventCeiling(): THREE.BufferGeometry {
+    return this.geometry("ventCeiling", () => {
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= 6; i++) {
+        const a = this.gridAngle + STEP / 2 + i * STEP;
+        const x = Math.cos(a) * this.radius;
+        const y = Math.sin(a) * this.radius;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      shape.holes.push(new THREE.Path().absarc(0, 0, DUCT_RADIUS, 0, Math.PI * 2, true));
+      return new THREE.ShapeGeometry(shape, 24).rotateX(Math.PI / 2);
     });
   }
 

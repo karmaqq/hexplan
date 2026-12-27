@@ -182,7 +182,7 @@ export class PlayerController extends PlayerMovement {
       if (e.code === "Space") e.preventDefault();
       if (e.code === "Space" && !e.repeat) this.jump();
       if (e.code === "KeyH" && !e.repeat && this.grounded) this.collapse();
-      if (e.code === "KeyV" && !e.repeat) {
+      if (e.code === "KeyV" && !e.repeat && !this.locked) {
         this.mode = this.mode === "third" ? "first" : "third";
         this.sound?.cameraToggle(this.mode === "first");
       }
@@ -196,7 +196,7 @@ export class PlayerController extends PlayerMovement {
 
     this.domElement.addEventListener("click", () => {
       if (cursorMode() !== "play" || !this.pointerLocked) return;
-      if (cursorLockAge() < 250) return;
+      if (cursorLockAge() < 250 || this.locked) return;
       this.tryTeleportBoard();
     });
 
@@ -212,7 +212,7 @@ export class PlayerController extends PlayerMovement {
     });
 
     document.addEventListener("mousemove", (e) => {
-      if (!this.pointerLocked) {
+      if (!this.pointerLocked || this.cine) {
         return;
       }
       if (
@@ -282,12 +282,35 @@ export class PlayerController extends PlayerMovement {
   }
 
   refreshView(): void {
-    this.updateCamera(0);
+    if (!this.cine) this.updateCamera(0);
+  }
+
+  private updateLocked(dt: number): void {
+    this.noise.level = 0;
+    this.noise.impact = false;
+    this.bang = false;
+    this.audioMotion.speed = 0;
+    this.audioMotion.fallSpeed = 0;
+    this.velocity.set(0, 0, 0);
+    this.velocityY = 0;
+    this.intent.consume();
+    this.model.update(dt, { speed: 0, turnRate: 0, air: null, sprinting: false, sit: this.sit, daze: this.daze });
+    this.model.setBoots(game.hasBoots);
+    if (this.cine) this.setBodyVisible(true);
+    else {
+      this.updateCamera(dt);
+      this.updateCurrentRoom();
+    }
+    this.syncLight(dt);
   }
 
   update(dt: number): void {
     this.syncMode();
     this.syncProp();
+    if (this.locked) {
+      this.updateLocked(dt);
+      return;
+    }
     if (this.mauled) {
       this.noise.level = 0;
       this.noise.impact = false;

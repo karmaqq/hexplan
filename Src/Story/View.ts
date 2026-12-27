@@ -14,25 +14,30 @@ export class QuestView {
   private readonly title = make('b');
   private readonly hint = make('span');
   private readonly list = make('ul');
+  private readonly materials = make('div', 'hud-card materials');
   private readonly banner = make('div', 'banner');
   private shown = '';
 
   constructor() {
-    this.root.append(this.chapter, this.title, this.hint, this.list);
-    document.getElementById('app')?.append(this.root, this.banner);
+    this.root.append(this.chapter, this.title, this.hint);
+    this.materials.append(make('small', '', 'MALZEMELER'), this.list);
+    this.root.style.display = this.materials.style.display = 'none';
+    document.getElementById('app')?.append(this.root, this.materials, this.banner);
   }
 
   render(chapter: string, stage: Stage, nudged: boolean, items: CheckItem[] | null): void {
     const hint = nudged && stage.nudge ? stage.nudge : stage.hint;
-    const key = [chapter, stage.title, hint, items?.map((i) => i.label + i.state).join()].join('|');
+    const key = [chapter, stage.title, hint, items?.map((i) => i.label + i.done).join()].join('|');
     if (key === this.shown) return;
     this.shown = key;
+    this.root.style.display = '';
+    this.materials.style.display = items ? '' : 'none';
     this.chapter.textContent = chapter;
     this.title.textContent = stage.title;
     this.hint.textContent = hint;
     this.list.replaceChildren(...(items ?? []).map((item) => {
       const row = make('li', item.done ? 'done' : '');
-      row.append(make('i', '', item.done ? '✓' : ''), make('span', '', item.label), make('em', '', item.state));
+      row.append(make('i'), make('span', '', item.label));
       return row;
     }));
     this.root.classList.remove('fresh');

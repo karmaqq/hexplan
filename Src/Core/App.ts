@@ -9,6 +9,7 @@ import { createLockSystem, type Mechanic } from './Doors';
 import { createDeathSystem, createElectricShock } from './Hazards';
 import { SoundSystem } from './SoundSystem';
 import { Director } from '../Story/Director';
+import { Intro } from '../Story/Intro';
 import type { Box, RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
 
@@ -33,6 +34,7 @@ export class App {
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
   private readonly story: Director;
+  private readonly intro: Intro | null;
   private readonly obstacles: Box[] = [];
   private readonly roomState: RoomPlayerState;
   private readonly clock = new THREE.Clock();
@@ -110,7 +112,7 @@ export class App {
       items: this.items,
       cue: (name, rate) => this.sound.cue(name, rate),
     });
-    const shock = createElectricShock(this.player, () => death.die(), () => this.sound.device("spark", 0.9));
+    const shock = createElectricShock(this.player, () => death.die('elektrik'), () => this.sound.device("spark", 0.9));
     this.roomState = {
       roomId: 0,
       noise: 0,
@@ -131,7 +133,7 @@ export class App {
       breeze: (level) => this.sound.breeze(level),
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
-      die: () => death.die(),
+      die: (cause) => death.die(cause),
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
       teleport: (roomId) => this.player.teleportToRoom(roomId),
@@ -167,6 +169,9 @@ export class App {
     this.pause = new PauseMenu(this);
     this.bindEvents();
     this.resume();
+    this.intro = !game.introDone && CONFIG.player.spawnRoom === 0
+      ? new Intro(this.scene, this.camera, this.player, this.sound)
+      : null;
     this.loop = this.loop.bind(this);
   }
 
@@ -383,8 +388,9 @@ export class App {
       room,
     );
     this.items.update(this.clock.elapsedTime - this.pausedTime);
+    this.intro?.update(dt);
     this.prompts.update(
-      [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+      this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(
@@ -416,6 +422,8 @@ export class App {
       position,
       local: { x: position.x - center.x, z: position.z - center.z },
       yaw: this.player.yaw,
+      pitch: this.player.pitch,
+      intro: this.intro?.phase ?? null,
       mode: this.player.mode,
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,

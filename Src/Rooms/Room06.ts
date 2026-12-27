@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { type RoomState, CONFIG, reachable, ROOM_FOCUS, game, saveGame } from '../Core/World';
-import { ZONE, setZone, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
+import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, game, saveGame } from '../Core/World';
+import { ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
 export const PURPLE = '#a36bff';
@@ -17,21 +17,25 @@ export function panel(width: number, height: number) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.raycast = () => {};
   let last = '';
-  const draw = (text: string, color: string) => {
+  const draw = (text: string, color: string, name?: string) => {
     const g = canvas.getContext('2d');
-    if (!g || last === text + color) return;
-    last = text + color;
+    if (!g || last === text + color + name) return;
+    last = text + color + name;
     const { width: w, height: h } = canvas;
-    g.fillStyle = color === GREEN ? '#0d2a1e' : '#22103a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = color;
-    g.lineWidth = 8;
-    g.strokeRect(5, 5, w - 10, h - 10);
-    g.font = `bold ${Math.round(h * 0.56)}px Segoe UI`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = color;
-    g.fillText(text, w / 2, h / 2 + 2);
+    const fill = color === GREEN ? '#0d2a1e' : '#22103a';
+    if (name !== undefined) drawDoorPlate(g, text, name, color, fill);
+    else {
+      g.fillStyle = fill;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = color;
+      g.lineWidth = 8;
+      g.strokeRect(5, 5, w - 10, h - 10);
+      g.font = `bold ${Math.round(h * 0.56)}px Segoe UI`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = color;
+      g.fillText(text, w / 2, h / 2 + 2);
+    }
     map.needsUpdate = true;
   };
   return { mesh, draw, dispose: () => { geo.dispose(); mat.dispose(); map.dispose(); } };
@@ -127,8 +131,8 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
     door.rotation.y = -angle;
     group.add(door);
 
-    const sign = panel(1.15, 0.43);
-    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, height + 0.34, 0);
+    const sign = panel(PLATE_W, PLATE_H);
+    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, height + PLATE_LIFT, 0);
     sign.mesh.rotation.y = -Math.PI / 2;
     const portal = new THREE.Mesh(portalGeo, portalMat);
     portal.position.set(apothem - 0.28, height / 2, 0);
@@ -160,7 +164,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
       links.forEach(({ dial, edge, sign, portal, mat, seed }) => {
         const n = dial.number(edge);
         const blur = !dial.solved && Math.sin(time * 9 + seed) * Math.sin(time * 2.3 + seed) > 0.35;
-        sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE);
+        sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
         portal.visible = !dial.solved;
         mat.color.set(dial.solved ? GREEN : PURPLE);
         mat.opacity = dial.solved ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);

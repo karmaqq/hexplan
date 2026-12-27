@@ -1,4 +1,4 @@
-import { game, echoLesson } from '../Core/World';
+import { game, echoLesson, bagFull } from '../Core/World';
 import { cursorMode } from '../UI/Hud';
 import type { StoryContext } from './Context';
 
@@ -13,6 +13,7 @@ export type Lesson = {
   practice?: number;
   done?: (c: StoryContext, seen: { turned: number; time: number }) => boolean;
   urgent?: boolean;
+  repeat?: boolean;
 };
 
 const key = (label: string, ...codes: string[]): LessonKey => ({ label, codes });
@@ -41,38 +42,37 @@ const echo = (step: number, title: string, text: string, keys: LessonKey[]): Les
 
 export const LESSONS: Lesson[] = [
   {
-    id: 'look', title: 'Etrafına bak', text: 'Fareyi yavaşça gezdir. İmleci kilitlemek için bir kez tıkla.',
-    keys: [key('FARE')], when: (c) => c.room === 0, done: (_c, seen) => seen.turned > 3,
+    id: 'look', title: 'Etrafına bak', text: 'Fareyle etrafına göz at.', urgent: true,
+    keys: [key('FARE')], when: (c) => c.room === 0, done: (_c, seen) => seen.turned > 2,
   },
-  { id: 'move', title: 'İlk adımlar', text: 'Dört yönü de dene.', keys: [W, A, S, D], practice: 0.45, when: (c) => c.room === 0 },
+  { id: 'move', title: 'İlk adımlar', text: 'Dört yönü de dene.', keys: [W, A, S, D], when: (c) => c.room === 0 },
   {
-    id: 'uvTake', title: 'Bir şeyi al', text: 'Kaidenin yanında E tuşuna bas.', keys: [E],
+    id: 'uvTake', title: 'Feneri al', text: 'Kaidenin yanında E tuşuna bas.', keys: [E],
     when: (c) => !game.hasUv && game.pickups.some((p) => p.item === 'uvLamp' && p.room === c.room && near(c, p.x, p.z, 4.5)),
     done: () => game.hasUv,
   },
   {
     id: 'uvLight', title: 'UV feneri', text: 'Feneri yak. Bazı yazılar yalnız mor ışıkta görünür.', keys: [key('F', 'KeyF')],
-    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: (_c, seen) => game.lampOut && seen.time > 2,
+    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: () => game.lampOut,
   },
   {
     id: 'echoStart', title: 'Kaide', text: 'Ortadaki kaidede E ile parkuru uyandır.', keys: [E],
     when: (c) => c.room === 2 && !game.soundSolved && echoLesson.step < 0 && near(c, 0, 0, 3.5),
     done: () => game.soundSolved || echoLesson.step >= 0,
   },
-  echo(0, 'Eğilmek', 'C basılıyken eğilirsin. Eğilerek işaretli yolu izle.', [CROUCH, W]),
-  echo(1, 'Yürümek', 'Bu kez ayakta, sakin adımlarla ilerle.', [W]),
-  echo(2, 'Koşmak', 'SHIFT ile W tuşlarını birlikte basılı tut.', [SHIFT, W]),
-  echo(3, 'Zıplamak', 'Halkanın içine gel ve zıpla.', [SPACE]),
-  echo(4, 'Tırmanmak', 'Merdiveni BOŞLUK ile tut, W ile çık, yukarıdan halkaya atla.', [SPACE, W]),
-  echo(5, 'Beklemek', 'Halkada ayakta dur ve hiçbir tuşa basma.', []),
+  echo(0, 'Eğilmek', 'C ile eğil, sessizce halkaya ilerle.', [CROUCH]),
+  echo(1, 'Yürümek', 'Ayakta, sakin adımlarla halkaya ilerle.', [W]),
+  echo(2, 'Koşmak', 'SHIFT ile koşarak halkaya gir.', [SHIFT]),
+  echo(3, 'Zıplamak', 'BOŞLUK ile engelleri zıplayıp aşabilirsin.', [SPACE]),
+  echo(4, 'Tırmanmak', 'Merdivene tırman, halkaya atla.', [SPACE]),
   {
-    id: 'ladder', title: 'Merdiven', text: 'BOŞLUK ile tut, W ile çık, S ile in.', keys: [SPACE, W, S],
+    id: 'ladder', title: 'Merdiven', text: 'BOŞLUK ile tırmanabilirsin.', keys: [SPACE],
     when: (c) => c.ladders.some((l) => l.active && Math.hypot(l.x - c.position.x, l.z - c.position.z) < 1.8),
     done: (c) => c.position.y > 1.4,
   },
   {
     id: 'headset', title: 'Kulaklık', text: 'Q ile tak. Kulaklıkla başka sesler duyulur.', keys: [key('Q', 'KeyQ')],
-    when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: (_c, seen) => game.headsetOn && seen.time > 2,
+    when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: () => game.headsetOn,
   },
   {
     id: 'moving', title: 'Durma', text: 'Bu oda hareketsiz kalanı affetmiyor. Yürümeye devam et.', keys: [W, A, S, D], urgent: true,
@@ -80,7 +80,7 @@ export const LESSONS: Lesson[] = [
     done: (_c, seen) => seen.time > 5,
   },
   {
-    id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], practice: 1.5, urgent: true,
+    id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], urgent: true,
     when: (c) => c.room === 20,
   },
   {
@@ -88,8 +88,9 @@ export const LESSONS: Lesson[] = [
     when: (c) => pickupNear(c) && game.slots.includes(null), done: (c) => !pickupNear(c),
   },
   {
-    id: 'drop', title: 'Ellerin dolu', text: '1 veya 2 ile eşyayı seç, G ile bırak.', keys: [key('1', 'Digit1'), key('2', 'Digit2'), key('G', 'KeyG')],
-    when: (c) => pickupNear(c) && !game.slots.includes(null), done: () => game.slots.includes(null),
+    id: 'drop', title: 'Ellerin dolu', text: 'Yeni bir şey almak için eşyalarından birini G ile yere bırak ya da bir sandığa koy.',
+    keys: [key('1', 'Digit1'), key('2', 'Digit2'), key('G', 'KeyG')], urgent: true, repeat: true,
+    when: () => performance.now() - bagFull.at < 5000, done: () => game.slots.includes(null),
   },
   {
     id: 'chest', title: 'Ortak sandık', text: 'Eşyaları sürükleyip bırak. E veya ESC ile kapat.', keys: [E, key('ESC', 'Escape')], urgent: true,
@@ -97,7 +98,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'boots', title: 'Yeni botlar', text: 'SHIFT ile koşarken farkı hisset.', keys: [SHIFT, W],
-    when: () => game.hasBoots, done: (c, seen) => c.boosting && seen.time > 1.5,
+    when: () => game.hasBoots, done: (c) => c.boosting,
   },
   {
     id: 'camera', title: 'Manzara', text: 'V ile kendi gözünden bakabilirsin.', keys: [key('V', 'KeyV')],

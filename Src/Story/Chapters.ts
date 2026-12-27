@@ -1,7 +1,7 @@
 import { game, quarantine, type ItemId } from '../Core/World';
 
 export type Stage = { title: string; hint: string; nudge?: string };
-export type CheckItem = { label: string; state: string; done: boolean };
+export type CheckItem = { label: string; done: boolean };
 
 export type Chapter = {
   id: string;
@@ -20,18 +20,20 @@ export const CHAPTERS: Chapter[] = [
     name: 'Uyanış',
     done: () => game.headsetTaken,
     stage: () => !game.hasUv
-      ? { title: 'Küçük bir ışık', hint: 'Merkezde seni bekleyen bir şey var.', nudge: 'Odadaki kaideye yakından bak.' }
+      ? { title: 'Feneri al', hint: 'Merkezdeki kaidede bir fener duruyor.' }
       : { title: 'Dinleyen duvar', hint: 'Bu tesiste nasıl yürüdüğün önemli.', nudge: 'Dalgalı zeminde her rengin kendine göre bir adımı var.' },
+  },
+  {
+    id: 'explore',
+    name: 'Keşif',
+    done: () => game.benchSeen || game.crafted,
+    stage: () => ({ title: 'Tesisi dolaş', hint: 'Açık kapıların ardında ne var, bak.' }),
   },
   {
     id: 'parts',
     name: 'Dağınık Parçalar',
     done: () => game.crafted,
-    stage: () => ({
-      title: 'Bir geçiş aracı',
-      hint: 'Atölyedeki tezgâh boş duruyor.',
-      nudge: 'Tahta yankının olduğu yerde, halat açık gökyüzünde, çivi basıncın altında.',
-    }),
+    stage: () => ({ title: 'Bir geçiş aracı', hint: 'Malzemeleri topla, tezgâha getir.' }),
   },
   {
     id: 'power',
@@ -97,13 +99,11 @@ export function currentChapter(): Chapter {
   return [...pending].reverse().find((c) => c.started?.()) ?? pending[0];
 }
 
-export function raftList(chapter: Chapter): CheckItem[] | null {
-  if (game.crafted) return null;
+export function materialList(): CheckItem[] | null {
+  if (game.crafted || !game.benchSeen) return null;
   const parts = [['wood', 'Odun'], ['rope', 'Halat'], ['nails', 'Çivi']] as const;
-  const list = parts.map(([item, label]) => {
-    const state = game.counts[item] ? 'tezgâhta' : has(item) ? 'yanında' : game.chest.includes(item) ? 'sandıkta' : '';
-    return { label, state, done: state !== '' };
-  });
-  const needed = chapter.id === 'parts' || game.visited.includes(4) || list.some((part) => part.done);
-  return needed ? list : null;
+  return parts.map(([item, label]) => ({
+    label,
+    done: !!game.counts[item] || has(item) || game.chest.includes(item),
+  }));
 }

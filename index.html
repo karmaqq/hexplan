@@ -54,12 +54,16 @@
       .quest small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
       .quest b { font-size: 16px; }
       .quest > span { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
-      .quest ul { list-style: none; margin: 6px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; font-size: 12.5px; }
-      .quest ul:empty { display: none; }
-      .quest li { display: flex; align-items: center; gap: 8px; }
-      .quest li i { width: 13px; height: 13px; display: grid; place-items: center; font: 700 11px sans-serif; border: 1px solid var(--line-bright); border-radius: 3px; }
-      .quest li.done i { background: #5dff9a; border-color: #5dff9a; color: #0b1a12; text-shadow: none; }
-      .quest li em { margin-left: auto; font-size: 11px; font-style: normal; color: var(--muted); }
+      .materials { top: 56px; right: 16px; min-width: 160px; padding: 12px 16px; pointer-events: none; }
+      .materials small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
+      .materials ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 7px; font-size: 13px; }
+      .materials li { display: flex; align-items: center; gap: 9px; line-height: 16px; }
+      .materials li i { position: relative; flex: none; width: 16px; height: 16px; border: 1px solid var(--line-bright); border-radius: 4px; }
+      .materials li.done i { background: #5dff9a; border-color: #5dff9a; }
+      .materials li.done i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #0b1a12; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, #dev-info, #crosshair) { visibility: hidden; }
+      .intro-veil { position: absolute; inset: 0; z-index: 25; pointer-events: none; background: #000; }
+      .intro-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 0 2px 12px #000; }
       .banner {
         position: absolute; top: 22%; left: 50%; transform: translateX(-50%); opacity: 0; pointer-events: none; white-space: nowrap;
         font-size: 28px; font-weight: 300; letter-spacing: 0.35em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 16px #000;
@@ -122,7 +126,7 @@
       .lesson {
         left: 50%; bottom: 100px; width: min(400px, calc(100% - 32px)); box-sizing: border-box; overflow: hidden;
         transform: translate(-50%, 12px); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
-        padding: 12px 18px 16px; pointer-events: none; opacity: 0; transition: opacity 0.5s, transform 0.5s, border-color 0.3s;
+        padding: 12px 18px 16px; pointer-events: none; opacity: 0; transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
         border-color: rgba(79, 230, 255, 0.45);
       }
       .lesson.on { opacity: 1; transform: translate(-50%, 0); }

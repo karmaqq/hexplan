@@ -30,7 +30,7 @@ function buildRoom31(room: RoomState, radius: number): RoomRuntime {
       dose = player.roomId === room.id ? dose + dt : Math.max(0, dose - dt * 2);
       if (dose >= limit) {
         dose = 0;
-        player.die?.();
+        player.die?.('sera');
       }
       veil.style.opacity = String(Math.min(1, dose / limit));
     },

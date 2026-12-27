@@ -1,3 +1,4 @@
+import type { DeathCause } from '../Core/Hazards';
 import * as THREE from 'three';
 import type { Prompt } from '../UI/Hud';
 import type { Gesture } from '../Player/Character';
@@ -34,7 +35,7 @@ export type RoomPlayerState = {
   impact: boolean;
   position: THREE.Vector3;
   yaw: number;
-  die: () => void;
+  die: (cause: DeathCause) => void;
   maul: (attack: Maul) => void;
   levitate: (height: number) => void;
   push: (x: number, z: number) => void;
@@ -636,4 +637,25 @@ export function drawClaws(sets: number, alpha = 1) {
       ctx.restore();
     }
   };
+}
+
+export const PLATE_W = 1.7;
+export const PLATE_H = 0.78;
+export const PLATE_LIFT = 0.52;
+
+export function drawDoorPlate(ctx: CanvasRenderingContext2D, number: string, name: string, edge: string, fill: string): void {
+  const { width, height } = ctx.canvas;
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, width - 10, height - 10);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = edge;
+  ctx.font = "600 40px Segoe UI";
+  ctx.fillText(name, width / 2, height * 0.26, width - 32);
+  ctx.fillStyle = "#f4f8ff";
+  ctx.font = "bold 84px Segoe UI";
+  ctx.fillText(number, width / 2, height * 0.67, width - 32);
 }

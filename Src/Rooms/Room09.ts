@@ -164,7 +164,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
           beat = half;
           if (quarantine.left <= 0) {
             reset();
-            if (player.roomId !== 22) player.die();
+            if (player.roomId !== 22) player.die('imha');
           }
         }
       }
@@ -176,7 +176,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       if (exposure >= 1) {
         exposure = 0;
         reset();
-        player.die();
+        player.die('zehir');
       }
 
       const urgency = running ? 1 - quarantine.left / QUARANTINE_TIME : 0;

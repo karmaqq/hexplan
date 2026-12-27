@@ -583,7 +583,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   field.readOnly = true;
   field.tabIndex = -1;
   field.placeholder = '_ _ _ _';
-  field.style.cssText = 'width:150px;margin-top:6px;text-align:center;font:bold 26px monospace;letter-spacing:8px;background:#07181a;color:#7dffea;border:2px solid #2c5560;border-radius:6px;';
+  field.style.cssText = 'width:220px;padding:2px 0 2px 8px;margin-top:6px;text-align:center;font:bold 26px monospace;letter-spacing:8px;background:#07181a;color:#7dffea;border:2px solid #2c5560;border-radius:6px;';
   entry.append(title, field);
   document.getElementById('app')?.append(entry);
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../Core/World';
+import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, bagFull, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
 import { setChestOpen, onChestEscape, showNotice, type Prompt } from '../UI/Hud';
@@ -206,7 +206,6 @@ type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots'];
 const CHEST_REACH = 2.4;
 type Slot = { zone: 'bag' | 'chest'; i: number };
-const BENCH = { room: 4, x: -2.4, z: -1.6 };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
@@ -274,6 +273,7 @@ export class ItemSystem {
     this.headset = new HeadsetWear(createItemModel('headset'), camera, player);
     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
     this.bar.style.cssText = row + 'bottom:14px';
+    this.bar.className = 'hotbar';
     this.panel.className = 'hud-card';
     this.panel.style.cssText =
       'position:absolute;right:6%;top:50%;transform:translateY(-50%);z-index:20;display:none;padding:12px;user-select:none';
@@ -289,7 +289,7 @@ export class ItemSystem {
     });
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
-      if (e.repeat || player.mauled) return;
+      if (e.repeat || player.mauled || player.locked) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
       if (e.code === 'KeyF') {
         if (game.hasUv && !this.busy) this.lampToggle();
@@ -413,7 +413,8 @@ export class ItemSystem {
     const found = this.nearestPickup();
     if (found) {
       if (!this.fits(found.item)) {
-        this.refuse('Envanter dolu');
+        bagFull.at = performance.now();
+        this.player.refuse();
         return;
       }
       this.pickups.splice(this.pickups.indexOf(found), 1);
@@ -432,16 +433,6 @@ export class ItemSystem {
         this.add(found.item);
         this.render();
       }, 0.3, 0.3);
-      return;
-    }
-    const reward = this.named('reward-headset');
-    if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
-      const at = reward.getWorldPosition(new THREE.Vector3());
-      this.player.faceTowards(at.x, at.z);
-      this.player.act('reach');
-      this.player.takeLampSound();
-      this.add('headset');
-      this.render();
       return;
     }
     const chest = this.nearestChest();
@@ -471,13 +462,7 @@ export class ItemSystem {
         title: NAMES[found.item],
         at: above(found.model.position, 0.3),
         ready: fits,
-        needs: fits ? undefined : [{ label: 'Envanter dolu', met: false }],
       };
-    }
-    const reward = this.named('reward-headset');
-    if (reward?.visible && !game.headsetTaken) {
-      const at = reward.getWorldPosition(new THREE.Vector3());
-      if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
     }
     const chest = this.nearestChest();
     if (chest) return { title: this.chestId === null ? 'Sandık' : 'Sandığı kapat', at: above(chest.at, 1.05), ready: true };
@@ -824,7 +809,7 @@ export class ItemSystem {
         if (s === 'stone') this.slots[i] = null;
       });
     }
-    const barKey = `${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}`;
+    const barKey = `${game.headsetTaken}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}`;
     if (this.bar.dataset.head !== barKey) {
       this.bar.dataset.head = barKey;
       this.render();

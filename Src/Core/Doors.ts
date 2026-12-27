@@ -219,7 +219,7 @@ export class DoorSystem {
       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
       if (hit) {
         player.cue("fail");
-        player.die?.();
+        player.die?.('lazer');
         return;
       }
     }

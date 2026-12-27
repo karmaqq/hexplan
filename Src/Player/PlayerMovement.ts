@@ -201,7 +201,7 @@ export abstract class PlayerMovement extends PlayerCamera {
 
   protected jump(): void {
     if (this.mauled) return;
-    if (this.station || this.stunned) return;
+    if (this.station || this.stunned || this.locked) return;
     this.intent.press();
   }
 
@@ -231,7 +231,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected collapse(): void {
-    if (this.mauled) return;
+    if (this.mauled || this.locked) return;
     this.climb = null;
     if (this.downTime === null) this.downTime = 0;
   }

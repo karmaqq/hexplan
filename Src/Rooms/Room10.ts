@@ -160,7 +160,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       if (pressure >= 1) {
         pressure = 0;
         player.device('spark', 1);
-        player.die();
+        player.die('basinc');
       }
       if (here && pressure > 0.35 && (creak -= dt) <= 0) {
         creak = 2.4 - pressure * 1.6;

@@ -48,7 +48,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 0. Çekirdek (Kurulu)
 - **Kapılar:** 1 (açık), 2 (açık), 3 (açık), 4 (açık), 5 (açık), 6 (sapma)
-- **Kural:** Güvenli merkez, doğuş ve final noktası. Tehlike yok.
+- **Kural:** Güvenli merkez, doğuş ve final noktası. Tehlike yok. Oyun tüp sinematiğiyle başlar; oyuncu tavandaki açıklıktan düşer.
 - **Kazanım:** UV feneri
 
 ### 1. UV Kaydı (Kurulu)

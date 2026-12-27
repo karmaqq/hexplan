@@ -14,6 +14,8 @@ export interface CharacterMotion {
   air?: number | null;
   crouch?: number;
   down?: number;
+  sit?: number;
+  daze?: number;
   hover?: number;
   forward?: number;
   strafe?: number;
@@ -102,7 +104,7 @@ export class CharacterModel {
       right.elbow.rotation.set(-1.25, 0, 0);
     }
 
-    this.idle = motion.speed < 0.1 && !motion.hold && !this.gesture ? this.idle + dt : 0;
+    this.idle = motion.speed < 0.1 && !motion.hold && !this.gesture && !motion.sit ? this.idle + dt : 0;
     if (this.idle > 9) {
       this.idle = 0;
       this.play('stretch');
@@ -532,7 +534,7 @@ export class CharacterModel {
     this.updateScarf();
   }
 
-  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0 }: CharacterMotion): void {
+  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0, sit = 0, daze = 0 }: CharacterMotion): void {
     this.airWeight = damp(this.airWeight, air === null ? 0 : 1, 14, dt);
     if (air !== null) {
       this.rise = damp(this.rise, THREE.MathUtils.clamp(air / 4, -1, 1), 10, dt);
@@ -598,6 +600,27 @@ export class CharacterModel {
     this.spine.rotation.x = lerp(this.spine.rotation.x, -0.14, f);
     this.head.rotation.x = lerp(this.head.rotation.x, -0.2, f);
     this.root.position.y += (hover + Math.sin(this.time * 2.3) * 0.09 * f) * (1 - down);
+    if (sit > 0) this.applySit(sit, daze);
+  }
+
+  private applySit(sit: number, daze: number): void {
+    this.hips.position.y = lerp(this.hips.position.y, 0.19, sit);
+    this.legs.forEach((leg, i) => {
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, -1.45 - i * 0.12, sit);
+      leg.hip.rotation.z = lerp(leg.hip.rotation.z, (i ? -1 : 1) * 0.24, sit);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, 0.15 + i * 0.55, sit);
+      leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, -0.15, sit);
+    });
+    this.arms.forEach((arm, i) => {
+      const s = arm.shoulder.rotation;
+      s.x = lerp(s.x, 0.6, sit);
+      s.z = lerp(s.z, (i ? -1 : 1) * 0.42, sit);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.12, sit);
+    });
+    const spin = this.time * 3.2;
+    this.spine.rotation.x = lerp(this.spine.rotation.x, -0.2 + Math.sin(spin * 0.5) * 0.09 * daze, sit);
+    this.head.rotation.x += (0.12 + Math.cos(spin) * 0.16 * daze) * sit;
+    this.head.rotation.z += Math.sin(spin) * 0.24 * daze * sit;
   }
 
   private applyLadder(u: number | null): void {

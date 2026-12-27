@@ -1,0 +1,1682 @@
+diff --git a/Agent.md b/Agent.md
+index 67bf1c5..ef631c7 100644
+--- a/Agent.md
++++ b/Agent.md
+@@ -68,7 +68,7 @@ Depo: https://github.com/karmaqq/hexplan
+ **UI**
+ - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
+ - `UI/Hud.ts` ayrıca geri sayım (`createCountdown`).
+-- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz. Yeni görev veya ders yalnız veri dosyasına eklenir.
++- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz, `Intro.ts` açılış sinematiği (tüp, düşüş, oturma; `game.introDone`). Yeni görev veya ders yalnız veri dosyasına eklenir.
+ - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
+ 
+ **Kök**
+@@ -115,8 +115,8 @@ Depo: https://github.com/karmaqq/hexplan
+ - Eğilme yalnız C iledir; tavan altında eğik kalınır.
+ - `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
+ - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
+-- Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.
+-- Sahne nesnesi adları sözleşmedir: `reward-headset` (Room02, Inventory), `teleport-board` (Room00, PlayerController).
++- Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
++- Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
+ - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
+ - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
+ - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
+diff --git a/Level.md b/Level.md
+index 6a47ab2..43905f8 100644
+--- a/Level.md
++++ b/Level.md
+@@ -48,7 +48,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
+ 
+ ### 0. Çekirdek (Kurulu)
+ - **Kapılar:** 1 (açık), 2 (açık), 3 (açık), 4 (açık), 5 (açık), 6 (sapma)
+-- **Kural:** Güvenli merkez, doğuş ve final noktası. Tehlike yok.
++- **Kural:** Güvenli merkez, doğuş ve final noktası. Tehlike yok. Oyun tüp sinematiğiyle başlar; oyuncu tavandaki açıklıktan düşer.
+ - **Kazanım:** UV feneri
+ 
+ ### 1. UV Kaydı (Kurulu)
+diff --git a/Src/Core/App.ts b/Src/Core/App.ts
+index 0499baa..065975d 100644
+--- a/Src/Core/App.ts
++++ b/Src/Core/App.ts
+@@ -9,6 +9,7 @@ import { createLockSystem, type Mechanic } from './Doors';
+ import { createDeathSystem, createElectricShock } from './Hazards';
+ import { SoundSystem } from './SoundSystem';
+ import { Director } from '../Story/Director';
++import { Intro } from '../Story/Intro';
+ import type { Box, RoomPlayerState } from '../Rooms/RoomKit';
+ import '../Rooms/RoomKit';
+ 
+@@ -33,6 +34,7 @@ export class App {
+   private readonly mechanics: Mechanic[];
+   private readonly prompts: PromptView;
+   private readonly story: Director;
++  private readonly intro: Intro | null;
+   private readonly obstacles: Box[] = [];
+   private readonly roomState: RoomPlayerState;
+   private readonly clock = new THREE.Clock();
+@@ -110,7 +112,7 @@ export class App {
+       items: this.items,
+       cue: (name, rate) => this.sound.cue(name, rate),
+     });
+-    const shock = createElectricShock(this.player, () => death.die(), () => this.sound.device("spark", 0.9));
++    const shock = createElectricShock(this.player, () => death.die('elektrik'), () => this.sound.device("spark", 0.9));
+     this.roomState = {
+       roomId: 0,
+       noise: 0,
+@@ -131,7 +133,7 @@ export class App {
+       breeze: (level) => this.sound.breeze(level),
+       face: (x, z) => this.player.faceTowards(x, z),
+       mechanical: (name) => this.sound.mechanical(name),
+-      die: () => death.die(),
++      die: (cause) => death.die(cause),
+       maul: (attack) => death.maul(attack),
+       levitate: (height) => this.player.levitate(height),
+       teleport: (roomId) => this.player.teleportToRoom(roomId),
+@@ -167,6 +169,9 @@ export class App {
+     this.pause = new PauseMenu(this);
+     this.bindEvents();
+     this.resume();
++    this.intro = !game.introDone && CONFIG.player.spawnRoom === 0
++      ? new Intro(this.scene, this.camera, this.player, this.sound)
++      : null;
+     this.loop = this.loop.bind(this);
+   }
+ 
+@@ -383,8 +388,9 @@ export class App {
+       room,
+     );
+     this.items.update(this.clock.elapsedTime - this.pausedTime);
++    this.intro?.update(dt);
+     this.prompts.update(
+-      [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
++      this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+       this.player.group.position,
+     );
+     this.sound.update(
+@@ -416,6 +422,8 @@ export class App {
+       position,
+       local: { x: position.x - center.x, z: position.z - center.z },
+       yaw: this.player.yaw,
++      pitch: this.player.pitch,
++      intro: this.intro?.phase ?? null,
+       mode: this.player.mode,
+       boosting: this.player.boosting,
+       ladders: this.roomBuilder.roomLadders,
+diff --git a/Src/Core/Doors.ts b/Src/Core/Doors.ts
+index 1466cc7..5b80313 100644
+--- a/Src/Core/Doors.ts
++++ b/Src/Core/Doors.ts
+@@ -219,7 +219,7 @@ export class DoorSystem {
+       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
+       if (hit) {
+         player.cue("fail");
+-        player.die?.();
++        player.die?.('lazer');
+         return;
+       }
+     }
+diff --git a/Src/Core/Hazards.ts b/Src/Core/Hazards.ts
+index b6f3273..fe07154 100644
+--- a/Src/Core/Hazards.ts
++++ b/Src/Core/Hazards.ts
+@@ -1,9 +1,24 @@
+ import * as THREE from 'three';
+-import { CONFIG, game, visit, reachable } from './World';
++import { CONFIG, game, visit, reachable, ROOM_DEFS } from './World';
+ import type { PlayerController } from '../Player/PlayerController';
+ import type { Mechanic, MechanicContext } from './Doors';
+ import type { Box, Maul } from '../Rooms/RoomKit';
+ 
++const DEATHS = {
++  imha: 'Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. 20 saniye derken şaka yapmıyormuş.',
++  zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
++  asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
++  basinc: 'Sen durdun, basınç durmadı. Oda seni düdüklü tencerede pişirdi. Burada yürümek bedava.',
++  elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
++  bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
++  lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
++  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
++  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
++  genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
++};
++export type DeathCause = keyof typeof DEATHS;
++const NOTICE_TIME = 10;
++
+ const ARCS = 14;
+ const STEPS = 6;
+ 
+@@ -105,7 +120,7 @@ export function createElectricShock(player: PlayerController, die: () => void, z
+ const EXCLUDED = [0, 9, 10, 13, 20, 23, 24, 25, 26, 31];
+ 
+ export type DeathSystem = Mechanic & {
+-  die: () => void;
++  die: (cause?: DeathCause) => void;
+   maul: (attack: Maul) => void;
+   danger: (amount: number) => void;
+ };
+@@ -118,7 +133,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+   veil.style.cssText =
+     'position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 50px #ff2d2d';
+   notice.className = 'hud-card';
+-  notice.style.cssText = 'top:18%;left:50%;transform:translateX(-50%);padding:10px 16px;display:none';
++  notice.style.cssText = 'top:16%;left:50%;transform:translateX(-50%);width:min(520px,90%);padding:14px 20px;text-align:center;line-height:1.5;white-space:pre-line;z-index:30;display:none';
+   const black = document.createElement('div');
+   black.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:#000;opacity:0';
+   document.getElementById('app')?.append(veil, black, notice);
+@@ -127,7 +142,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
+   };
+ 
+-  const die = (): void => {
++  const die = (cause: DeathCause = 'genel'): void => {
+     const death = ctx.player.currentRoomId;
+     const open = reachable(0, game.openLocks);
+     const safe = game.visited.filter((id) => id !== death && !EXCLUDED.includes(id) && open.has(id));
+@@ -140,9 +155,10 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     ctx.player.currentRoomId = 0;
+     ctx.player.velocityY = 0;
+     danger(0);
+-    notice.textContent = moved ? `Öldün. Eşyaların Oda ${target}'e saçıldı.` : 'Öldün. Envanter boştu.';
++    const items = moved ? `Eşyaların şuraya saçıldı: Oda ${target} · ${ROOM_DEFS[target].label}` : 'Envanterin zaten boştu, kaybedecek bir şeyin yoktu.';
++    notice.textContent = `${DEATHS[cause]}\n\n${items}`;
+     notice.style.display = 'block';
+-    noticeTime = 3;
++    noticeTime = NOTICE_TIME;
+     ctx.cue('fail', 0.35);
+   };
+ 
+@@ -215,7 +231,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     ctx.player.mauled = false;
+     black.style.opacity = '0';
+     attack.end();
+-    die();
++    die('bekci');
+   };
+ 
+   const play = (dt: number): void => {
+diff --git a/Src/Core/World.ts b/Src/Core/World.ts
+index 05f0248..7064f87 100644
+--- a/Src/Core/World.ts
++++ b/Src/Core/World.ts
+@@ -460,6 +460,8 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
+ export const POOL_ROOMS = [13, 23];
+ export const QUARANTINE_TIME = 20;
+ export const echoLesson = { step: -1 };
++export const bagFull = { at: Number.NEGATIVE_INFINITY };
++export const BENCH = { room: 4, x: -2.4, z: -1.6 };
+ export const quarantine = { left: 0, armed: false };
+ export const POOL_DEPTH = 2.2;
+ export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
+@@ -518,6 +520,8 @@ const fresh = () => ({
+   journalRead: false,
+   fuseIn: false,
+   lessons: [] as string[],
++  introDone: false,
++  benchSeen: false,
+ });
+ 
+ export type GameState = ReturnType<typeof fresh>;
+@@ -558,6 +562,7 @@ function load(): GameState {
+     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
+     if (saved?.version === VERSION) {
+       const state = { ...fresh(), ...saved };
++      if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
+       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
+         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });
+       }
+diff --git a/Src/Player/Character.ts b/Src/Player/Character.ts
+index c2cadb5..e6eb9e2 100644
+--- a/Src/Player/Character.ts
++++ b/Src/Player/Character.ts
+@@ -14,6 +14,8 @@ export interface CharacterMotion {
+   air?: number | null;
+   crouch?: number;
+   down?: number;
++  sit?: number;
++  daze?: number;
+   hover?: number;
+   forward?: number;
+   strafe?: number;
+@@ -102,7 +104,7 @@ export class CharacterModel {
+       right.elbow.rotation.set(-1.25, 0, 0);
+     }
+ 
+-    this.idle = motion.speed < 0.1 && !motion.hold && !this.gesture ? this.idle + dt : 0;
++    this.idle = motion.speed < 0.1 && !motion.hold && !this.gesture && !motion.sit ? this.idle + dt : 0;
+     if (this.idle > 9) {
+       this.idle = 0;
+       this.play('stretch');
+@@ -532,7 +534,7 @@ export class CharacterModel {
+     this.updateScarf();
+   }
+ 
+-  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0 }: CharacterMotion): void {
++  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0, sit = 0, daze = 0 }: CharacterMotion): void {
+     this.airWeight = damp(this.airWeight, air === null ? 0 : 1, 14, dt);
+     if (air !== null) {
+       this.rise = damp(this.rise, THREE.MathUtils.clamp(air / 4, -1, 1), 10, dt);
+@@ -598,6 +600,27 @@ export class CharacterModel {
+     this.spine.rotation.x = lerp(this.spine.rotation.x, -0.14, f);
+     this.head.rotation.x = lerp(this.head.rotation.x, -0.2, f);
+     this.root.position.y += (hover + Math.sin(this.time * 2.3) * 0.09 * f) * (1 - down);
++    if (sit > 0) this.applySit(sit, daze);
++  }
++
++  private applySit(sit: number, daze: number): void {
++    this.hips.position.y = lerp(this.hips.position.y, 0.19, sit);
++    this.legs.forEach((leg, i) => {
++      leg.hip.rotation.x = lerp(leg.hip.rotation.x, -1.45 - i * 0.12, sit);
++      leg.hip.rotation.z = lerp(leg.hip.rotation.z, (i ? -1 : 1) * 0.24, sit);
++      leg.knee.rotation.x = lerp(leg.knee.rotation.x, 0.15 + i * 0.55, sit);
++      leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, -0.15, sit);
++    });
++    this.arms.forEach((arm, i) => {
++      const s = arm.shoulder.rotation;
++      s.x = lerp(s.x, 0.6, sit);
++      s.z = lerp(s.z, (i ? -1 : 1) * 0.42, sit);
++      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.12, sit);
++    });
++    const spin = this.time * 3.2;
++    this.spine.rotation.x = lerp(this.spine.rotation.x, -0.2 + Math.sin(spin * 0.5) * 0.09 * daze, sit);
++    this.head.rotation.x += (0.12 + Math.cos(spin) * 0.16 * daze) * sit;
++    this.head.rotation.z += Math.sin(spin) * 0.24 * daze * sit;
+   }
+ 
+   private applyLadder(u: number | null): void {
+diff --git a/Src/Player/Inventory.ts b/Src/Player/Inventory.ts
+index a8b75e8..dedd8ea 100644
+--- a/Src/Player/Inventory.ts
++++ b/Src/Player/Inventory.ts
+@@ -1,6 +1,6 @@
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../Core/World';
++import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, bagFull, lampStandOffset } from '../Core/World';
+ import type { PlayerController } from './PlayerController';
+ import { poolStones } from '../Rooms/Room13_23';
+ import { setChestOpen, onChestEscape, showNotice, type Prompt } from '../UI/Hud';
+@@ -206,7 +206,6 @@ type Material = keyof typeof RECIPE;
+ const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots'];
+ const CHEST_REACH = 2.4;
+ type Slot = { zone: 'bag' | 'chest'; i: number };
+-const BENCH = { room: 4, x: -2.4, z: -1.6 };
+ const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
+ export const NAMES: Record<ItemId, string> = {
+   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
+@@ -274,6 +273,7 @@ export class ItemSystem {
+     this.headset = new HeadsetWear(createItemModel('headset'), camera, player);
+     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
+     this.bar.style.cssText = row + 'bottom:14px';
++    this.bar.className = 'hotbar';
+     this.panel.className = 'hud-card';
+     this.panel.style.cssText =
+       'position:absolute;right:6%;top:50%;transform:translateY(-50%);z-index:20;display:none;padding:12px;user-select:none';
+@@ -289,7 +289,7 @@ export class ItemSystem {
+     });
+     window.addEventListener('keydown', (e) => {
+       if ((e.target as HTMLInputElement).type === 'text') return;
+-      if (e.repeat || player.mauled) return;
++      if (e.repeat || player.mauled || player.locked) return;
+       const n = Number(e.code.replace('Digit', '')) - 1;
+       if (e.code === 'KeyF') {
+         if (game.hasUv && !this.busy) this.lampToggle();
+@@ -413,7 +413,8 @@ export class ItemSystem {
+     const found = this.nearestPickup();
+     if (found) {
+       if (!this.fits(found.item)) {
+-        this.refuse('Envanter dolu');
++        bagFull.at = performance.now();
++        this.player.refuse();
+         return;
+       }
+       this.pickups.splice(this.pickups.indexOf(found), 1);
+@@ -434,16 +435,6 @@ export class ItemSystem {
+       }, 0.3, 0.3);
+       return;
+     }
+-    const reward = this.named('reward-headset');
+-    if (reward?.visible && !game.headsetTaken && this.near(reward.getWorldPosition(new THREE.Vector3()))) {
+-      const at = reward.getWorldPosition(new THREE.Vector3());
+-      this.player.faceTowards(at.x, at.z);
+-      this.player.act('reach');
+-      this.player.takeLampSound();
+-      this.add('headset');
+-      this.render();
+-      return;
+-    }
+     const chest = this.nearestChest();
+     if (chest) {
+       this.player.faceTowards(chest.at.x, chest.at.z);
+@@ -471,14 +462,8 @@ export class ItemSystem {
+         title: NAMES[found.item],
+         at: above(found.model.position, 0.3),
+         ready: fits,
+-        needs: fits ? undefined : [{ label: 'Envanter dolu', met: false }],
+       };
+     }
+-    const reward = this.named('reward-headset');
+-    if (reward?.visible && !game.headsetTaken) {
+-      const at = reward.getWorldPosition(new THREE.Vector3());
+-      if (this.near(at)) return { title: NAMES.headset, at: above(at, 0.45), ready: true };
+-    }
+     const chest = this.nearestChest();
+     if (chest) return { title: this.chestId === null ? 'Sandık' : 'Sandığı kapat', at: above(chest.at, 1.05), ready: true };
+     if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
+@@ -824,7 +809,7 @@ export class ItemSystem {
+         if (s === 'stone') this.slots[i] = null;
+       });
+     }
+-    const barKey = `${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}`;
++    const barKey = `${game.headsetTaken}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}`;
+     if (this.bar.dataset.head !== barKey) {
+       this.bar.dataset.head = barKey;
+       this.render();
+diff --git a/Src/Player/PlayerCamera.ts b/Src/Player/PlayerCamera.ts
+index 26e4cc8..f4ed400 100644
+--- a/Src/Player/PlayerCamera.ts
++++ b/Src/Player/PlayerCamera.ts
+@@ -68,6 +68,9 @@ export abstract class PlayerCamera {
+   }
+   protected station: { x: number; z: number; faceX: number; faceZ: number; time: number; walk: number; arrive?: () => void } | null = null;
+   stunned = false;
++  cine = false;
++  sit = 0;
++  daze = 0;
+   mauled = false;
+   protected resting: RestSpot | null = null;
+   protected prop: THREE.Object3D | null = null;
+@@ -536,13 +539,21 @@ export abstract class PlayerCamera {
+     this.pivot.set(goal.x - ox, y, goal.z - oz);
+   }
+ 
++  get locked(): boolean {
++    return this.cine || this.sit > 0;
++  }
++
++  poseCamera(): void {
++    this.updateCamera(0);
++  }
++
+   protected updateCamera(dt: number): void {
+     this.clampPitch();
+ 
+     const goal = this.group.position.clone();
+     goal.y +=
+       CONFIG.player.cameraHeight *
+-      (1 - 0.3 * this.crouchPose() - 0.7 * this.down);
++      (1 - 0.3 * this.crouchPose() - 0.7 * this.down - 0.45 * this.sit);
+     goal.y += this.hover;
+     this.followPivot(goal, dt);
+ 
+@@ -664,7 +675,7 @@ export abstract class PlayerCamera {
+ 
+   protected setBodyVisible(visible: boolean): void {
+     this.model.root.visible = visible;
+-    this.nameSprite.visible = visible && CONFIG.ui.showPlayerName;
++    this.nameSprite.visible = visible && !this.cine && CONFIG.ui.showPlayerName;
+     if (this.nameSprite.visible) this.placeName();
+   }
+ 
+diff --git a/Src/Player/PlayerController.ts b/Src/Player/PlayerController.ts
+index 6f748db..c623cdc 100644
+--- a/Src/Player/PlayerController.ts
++++ b/Src/Player/PlayerController.ts
+@@ -182,7 +182,7 @@ export class PlayerController extends PlayerMovement {
+       if (e.code === "Space") e.preventDefault();
+       if (e.code === "Space" && !e.repeat) this.jump();
+       if (e.code === "KeyH" && !e.repeat && this.grounded) this.collapse();
+-      if (e.code === "KeyV" && !e.repeat) {
++      if (e.code === "KeyV" && !e.repeat && !this.locked) {
+         this.mode = this.mode === "third" ? "first" : "third";
+         this.sound?.cameraToggle(this.mode === "first");
+       }
+@@ -196,7 +196,7 @@ export class PlayerController extends PlayerMovement {
+ 
+     this.domElement.addEventListener("click", () => {
+       if (cursorMode() !== "play" || !this.pointerLocked) return;
+-      if (cursorLockAge() < 250) return;
++      if (cursorLockAge() < 250 || this.locked) return;
+       this.tryTeleportBoard();
+     });
+ 
+@@ -212,7 +212,7 @@ export class PlayerController extends PlayerMovement {
+     });
+ 
+     document.addEventListener("mousemove", (e) => {
+-      if (!this.pointerLocked) {
++      if (!this.pointerLocked || this.cine) {
+         return;
+       }
+       if (
+@@ -282,12 +282,35 @@ export class PlayerController extends PlayerMovement {
+   }
+ 
+   refreshView(): void {
+-    this.updateCamera(0);
++    if (!this.cine) this.updateCamera(0);
++  }
++
++  private updateLocked(dt: number): void {
++    this.noise.level = 0;
++    this.noise.impact = false;
++    this.bang = false;
++    this.audioMotion.speed = 0;
++    this.audioMotion.fallSpeed = 0;
++    this.velocity.set(0, 0, 0);
++    this.velocityY = 0;
++    this.intent.consume();
++    this.model.update(dt, { speed: 0, turnRate: 0, air: null, sprinting: false, sit: this.sit, daze: this.daze });
++    this.model.setBoots(game.hasBoots);
++    if (this.cine) this.setBodyVisible(true);
++    else {
++      this.updateCamera(dt);
++      this.updateCurrentRoom();
++    }
++    this.syncLight(dt);
+   }
+ 
+   update(dt: number): void {
+     this.syncMode();
+     this.syncProp();
++    if (this.locked) {
++      this.updateLocked(dt);
++      return;
++    }
+     if (this.mauled) {
+       this.noise.level = 0;
+       this.noise.impact = false;
+diff --git a/Src/Player/PlayerMovement.ts b/Src/Player/PlayerMovement.ts
+index 1356091..0663a4d 100644
+--- a/Src/Player/PlayerMovement.ts
++++ b/Src/Player/PlayerMovement.ts
+@@ -201,7 +201,7 @@ export abstract class PlayerMovement extends PlayerCamera {
+ 
+   protected jump(): void {
+     if (this.mauled) return;
+-    if (this.station || this.stunned) return;
++    if (this.station || this.stunned || this.locked) return;
+     this.intent.press();
+   }
+ 
+@@ -231,7 +231,7 @@ export abstract class PlayerMovement extends PlayerCamera {
+   }
+ 
+   protected collapse(): void {
+-    if (this.mauled) return;
++    if (this.mauled || this.locked) return;
+     this.climb = null;
+     if (this.downTime === null) this.downTime = 0;
+   }
+diff --git a/Src/Rooms/Room02.ts b/Src/Rooms/Room02.ts
+index 3c131dd..c60c474 100644
+--- a/Src/Rooms/Room02.ts
++++ b/Src/Rooms/Room02.ts
+@@ -4,7 +4,7 @@ import { type Box, type RoomModule, type RoomRuntime, createLadder } from './Roo
+ import { createItemModel } from '../Player/Inventory';
+ 
+ const COLORS = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d', '#ff8a3d', '#ff3df0'].map((c) => new THREE.Color(c));
+-const WANT = [1, 2, 3, 4, 5, 0];
++const WANT = [1, 2, 3, 4, 5];
+ const RIPPLES = 24;
+ const LAYOUT = {
+   tunel: { x: 0, z: -4.4, donus: 90 },
+@@ -12,7 +12,7 @@ const LAYOUT = {
+   kule: { x: -4.2, z: 7.2, donus: 0 },
+   kaide: { x: 0, z: 0 },
+   tablo: { x: 5.05, z: 8.75, donus: -150 },
+-  halkalar: [[0, -7.4], [8, -3.2], [5.6, 6.4], [0, 7.8], [-4.4, 4.4], [-1.7, 1.2]],
++  halkalar: [[0, -7.4], [8, -3.2], [5.6, 6.4], [0, 7.8], [-4.4, 4.4]],
+   yollar: [[0, -2.4, 0, -6.4], [1.6, -7.7, 7, -4.6], [8.6, -1.6, 6.4, 4.8]],
+ };
+ const MARKS = LAYOUT.halkalar;
+@@ -149,27 +149,22 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
+   wall.position.set(LAYOUT.tablo.x, 0, LAYOUT.tablo.z);
+   wall.rotation.y = THREE.MathUtils.degToRad(LAYOUT.tablo.donus);
+   group.add(wall);
+-  add(cube(7.4, 2.4, 0.08), std('#0b1020'), 0, 2.4, 0, wall);
++  add(cube(6.2, 2.4, 0.08), std('#0b1020'), 0, 2.4, 0, wall);
+   const bars = WANT.flatMap((lv, i) =>
+     [0, 1, 2, 3, 4].map((b) => {
+-      const h = lv === 0 ? 0.06 : lv * 0.34 * (1 - Math.abs(b - 2) * 0.25);
+-      const m = add(cube(0.12, h, 0.06), neon[lv], -3 + i * 1.2 + (b - 2) * 0.18, 2.4, 0.08, wall);
++      const h = lv * 0.34 * (1 - Math.abs(b - 2) * 0.25);
++      const m = add(cube(0.12, h, 0.06), neon[lv], -2.4 + i * 1.2 + (b - 2) * 0.18, 2.4, 0.08, wall);
+       return { m, i, b };
+     }),
+   );
+ 
+-  let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0, doneAt = 0;
++  let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
++  let jumped = false, climbed = false;
+   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
+   const promptAt = new THREE.Vector3(room.center.x + PX, 1.4, room.center.z + PZ);
+   const canStart = () => inside && !up && rise === 0 && flight >= 1 && (!game.soundSolved || taken) && Math.hypot(local.x - PX, local.z - PZ) < 1.9;
+   const last = new THREE.Vector3(), local = new THREE.Vector3();
+   let toggle = false, shown = 0, shownFor = 0;
+-  let crouchKey = false;
+-  const onCrouch = (e: KeyboardEvent) => {
+-    if (e.code === 'KeyC') crouchKey = e.type === 'keydown';
+-  };
+-  window.addEventListener('keydown', onCrouch);
+-  window.addEventListener('keyup', onCrouch);
+   const onKey = (e: KeyboardEvent) => {
+     if (e.code === 'KeyE' && !e.repeat && canStart()) toggle = true;
+   };
+@@ -214,6 +209,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
+         toggle = false;
+         up = true;
+         step = progress = wrong = 0;
++        jumped = climbed = false;
+         ripple(0, PX, PZ);
+         player.mechanical('doorOpen');
+       }
+@@ -238,26 +234,30 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
+               player.cue('fail');
+             }
+           }
+-          done = inRing && progress >= 1;
+-        } else if (want >= 4) {
+-          done = impact && level === want && inRing;
++          done = inRing && progress >= 0.5;
+         } else {
+-          progress = inRing && !crouchKey && level === 0 && dist < 0.004 ? progress + dt / 2 : 0;
+-          done = progress >= 1;
++          if (impact) jumped = true;
++          if (y > 1.8) climbed = true;
++          done = inRing && y < 0.3 && (step === 3 ? jumped : climbed);
+         }
+         if (done) {
+           ripple(want, MARKS[step][0], MARKS[step][1]);
+           step++;
+           progress = wrong = 0;
++          jumped = climbed = false;
+           if (step === WANT.length) {
+             game.soundSolved = true;
+-            doneAt = clock;
+             for (let i = 0; i < 6; i++) ripple(i, 0, 0);
+             player.cue('solve');
+           } else player.cue('step', 1 + step * 0.14);
+         }
+       }
+-      if (up && step === WANT.length && clock - doneAt > 4 && Math.hypot(local.x - PX, local.z - PZ) < 5) up = false;
++      if (game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x - PX, local.z - PZ) < 2.2) {
++        game.headsetTaken = true;
++        player.act('reach');
++        player.device('reveal', 0.8);
++      }
++      if (up && step === WANT.length && taken && flight >= 1) up = false;
+ 
+       if (up && !inside) {
+         up = false;
+@@ -304,13 +304,11 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
+         shown = level;
+         shownFor = level >= 4 ? 0.8 : 0.3;
+       }
+-      const sound = shownFor > 0 ? shown : up && step === 5 && progress > 0 ? 0 : -1;
++      const sound = shownFor > 0 ? shown : -1;
+       for (const { m, i, b } of bars) m.scale.y = WANT[i] === sound ? 1 + 0.5 * Math.sin(clock * 12 - b) : 1;
+     },
+     dispose: () => {
+       window.removeEventListener('keydown', onKey);
+-      window.removeEventListener('keydown', onCrouch);
+-      window.removeEventListener('keyup', onCrouch);
+       group.traverse((o) => {
+         if (o instanceof THREE.Mesh && o.parent !== headset) o.geometry.dispose();
+       });
+diff --git a/Src/Rooms/Room05.ts b/Src/Rooms/Room05.ts
+index 9a43e2b..031f980 100644
+--- a/Src/Rooms/Room05.ts
++++ b/Src/Rooms/Room05.ts
+@@ -583,7 +583,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
+   field.readOnly = true;
+   field.tabIndex = -1;
+   field.placeholder = '_ _ _ _';
+-  field.style.cssText = 'width:150px;margin-top:6px;text-align:center;font:bold 26px monospace;letter-spacing:8px;background:#07181a;color:#7dffea;border:2px solid #2c5560;border-radius:6px;';
++  field.style.cssText = 'width:220px;padding:2px 0 2px 8px;margin-top:6px;text-align:center;font:bold 26px monospace;letter-spacing:8px;background:#07181a;color:#7dffea;border:2px solid #2c5560;border-radius:6px;';
+   entry.append(title, field);
+   document.getElementById('app')?.append(entry);
+ 
+diff --git a/Src/Rooms/Room06.ts b/Src/Rooms/Room06.ts
+index ae07618..5dd0119 100644
+--- a/Src/Rooms/Room06.ts
++++ b/Src/Rooms/Room06.ts
+@@ -1,6 +1,6 @@
+ import * as THREE from 'three';
+-import { type RoomState, CONFIG, reachable, ROOM_FOCUS, game, saveGame } from '../Core/World';
+-import { ZONE, setZone, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
++import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, game, saveGame } from '../Core/World';
++import { ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
+ 
+ const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
+ export const PURPLE = '#a36bff';
+@@ -17,21 +17,25 @@ export function panel(width: number, height: number) {
+   const mesh = new THREE.Mesh(geo, mat);
+   mesh.raycast = () => {};
+   let last = '';
+-  const draw = (text: string, color: string) => {
++  const draw = (text: string, color: string, name?: string) => {
+     const g = canvas.getContext('2d');
+-    if (!g || last === text + color) return;
+-    last = text + color;
++    if (!g || last === text + color + name) return;
++    last = text + color + name;
+     const { width: w, height: h } = canvas;
+-    g.fillStyle = color === GREEN ? '#0d2a1e' : '#22103a';
+-    g.fillRect(0, 0, w, h);
+-    g.strokeStyle = color;
+-    g.lineWidth = 8;
+-    g.strokeRect(5, 5, w - 10, h - 10);
+-    g.font = `bold ${Math.round(h * 0.56)}px Segoe UI`;
+-    g.textAlign = 'center';
+-    g.textBaseline = 'middle';
+-    g.fillStyle = color;
+-    g.fillText(text, w / 2, h / 2 + 2);
++    const fill = color === GREEN ? '#0d2a1e' : '#22103a';
++    if (name !== undefined) drawDoorPlate(g, text, name, color, fill);
++    else {
++      g.fillStyle = fill;
++      g.fillRect(0, 0, w, h);
++      g.strokeStyle = color;
++      g.lineWidth = 8;
++      g.strokeRect(5, 5, w - 10, h - 10);
++      g.font = `bold ${Math.round(h * 0.56)}px Segoe UI`;
++      g.textAlign = 'center';
++      g.textBaseline = 'middle';
++      g.fillStyle = color;
++      g.fillText(text, w / 2, h / 2 + 2);
++    }
+     map.needsUpdate = true;
+   };
+   return { mesh, draw, dispose: () => { geo.dispose(); mat.dispose(); map.dispose(); } };
+@@ -127,8 +131,8 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
+     door.rotation.y = -angle;
+     group.add(door);
+ 
+-    const sign = panel(1.15, 0.43);
+-    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, height + 0.34, 0);
++    const sign = panel(PLATE_W, PLATE_H);
++    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, height + PLATE_LIFT, 0);
+     sign.mesh.rotation.y = -Math.PI / 2;
+     const portal = new THREE.Mesh(portalGeo, portalMat);
+     portal.position.set(apothem - 0.28, height / 2, 0);
+@@ -160,7 +164,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
+       links.forEach(({ dial, edge, sign, portal, mat, seed }) => {
+         const n = dial.number(edge);
+         const blur = !dial.solved && Math.sin(time * 9 + seed) * Math.sin(time * 2.3 + seed) > 0.35;
+-        sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE);
++        sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
+         portal.visible = !dial.solved;
+         mat.color.set(dial.solved ? GREEN : PURPLE);
+         mat.opacity = dial.solved ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);
+diff --git a/Src/Rooms/Room09.ts b/Src/Rooms/Room09.ts
+index 6b109c0..bbe00a6 100644
+--- a/Src/Rooms/Room09.ts
++++ b/Src/Rooms/Room09.ts
+@@ -164,7 +164,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
+           beat = half;
+           if (quarantine.left <= 0) {
+             reset();
+-            if (player.roomId !== 22) player.die();
++            if (player.roomId !== 22) player.die('imha');
+           }
+         }
+       }
+@@ -176,7 +176,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
+       if (exposure >= 1) {
+         exposure = 0;
+         reset();
+-        player.die();
++        player.die('zehir');
+       }
+ 
+       const urgency = running ? 1 - quarantine.left / QUARANTINE_TIME : 0;
+diff --git a/Src/Rooms/Room10.ts b/Src/Rooms/Room10.ts
+index a2ee5c3..ba77169 100644
+--- a/Src/Rooms/Room10.ts
++++ b/Src/Rooms/Room10.ts
+@@ -160,7 +160,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
+       if (pressure >= 1) {
+         pressure = 0;
+         player.device('spark', 1);
+-        player.die();
++        player.die('basinc');
+       }
+       if (here && pressure > 0.35 && (creak -= dt) <= 0) {
+         creak = 2.4 - pressure * 1.6;
+diff --git a/Src/Rooms/Room13_23.ts b/Src/Rooms/Room13_23.ts
+index cc912a3..47a08be 100644
+--- a/Src/Rooms/Room13_23.ts
++++ b/Src/Rooms/Room13_23.ts
+@@ -169,7 +169,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+ 
+       if (struggle > 2.8) {
+         struggle = 0;
+-        player.die?.();
++        player.die?.('pirana');
+       }
+     },
+     dispose: () => {
+@@ -395,7 +395,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
+           burn = 0;
+           melt.points.visible = false;
+           player.melt(0);
+-          player.die();
++          player.die('asit');
+         }
+       }
+     },
+diff --git a/Src/Rooms/Room31.ts b/Src/Rooms/Room31.ts
+index 4f7cf33..5d9869f 100644
+--- a/Src/Rooms/Room31.ts
++++ b/Src/Rooms/Room31.ts
+@@ -30,7 +30,7 @@ function buildRoom31(room: RoomState, radius: number): RoomRuntime {
+       dose = player.roomId === room.id ? dose + dt : Math.max(0, dose - dt * 2);
+       if (dose >= limit) {
+         dose = 0;
+-        player.die?.();
++        player.die?.('sera');
+       }
+       veil.style.opacity = String(Math.min(1, dose / limit));
+     },
+diff --git a/Src/Rooms/RoomBuilder.ts b/Src/Rooms/RoomBuilder.ts
+index f1ff1c5..2246461 100644
+--- a/Src/Rooms/RoomBuilder.ts
++++ b/Src/Rooms/RoomBuilder.ts
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD } from './RoomKit';
++import { type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
+ import { room00 } from './Room00';
+ import { room01 } from './Room01';
+ import { room02 } from './Room02';
+@@ -16,7 +16,7 @@ import { room19 } from './Room19';
+ import { room20 } from './Room20';
+ import { room31 } from './Room31';
+ import { chestRooms } from './Room08_12_14_18';
+-import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber } from '../Core/World';
++import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS } from '../Core/World';
+ import { DoorSystem, type Opening } from '../Core/Doors';
+ import type { Prompt } from '../UI/Hud';
+ 
+@@ -39,6 +39,7 @@ export type WallSegment = {
+ 
+ const PLINTH_H = 0.18;
+ const CAP_H = 0.12;
++export const DUCT_RADIUS = 1.3;
+ const PILLAR_EXTRA = 0.14;
+ const FRAME_W = 0.12;
+ const STEP = Math.PI / 3;
+@@ -105,7 +106,7 @@ export class RoomBuilder {
+       this.addFloor(group, room);
+       this.addEdges(group, room);
+       this.addPillars(group, room);
+-      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling);
++      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling, room.id === 0);
+ 
+       this.roomGroups.set(room.id, group);
+       this.scene.add(group);
+@@ -188,30 +189,15 @@ export class RoomBuilder {
+   }
+ 
+   private createDoorLabelMaterial(
+-    text: string,
++    id: number,
+     drift: boolean,
+   ): THREE.MeshBasicMaterial {
+     const canvas = document.createElement("canvas");
+-    canvas.width = 256;
+-    canvas.height = 96;
++    canvas.width = 384;
++    canvas.height = 176;
+     const ctx = canvas.getContext("2d");
+     if (ctx) {
+-      ctx.fillStyle = drift
+-        ? "rgba(46, 22, 74, 0.92)"
+-        : "rgba(14, 22, 34, 0.92)";
+-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+-      ctx.strokeStyle = drift ? "#c59bff" : "#7ee7ff";
+-      ctx.lineWidth = 5;
+-      ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+-      ctx.fillStyle = "#f4f8ff";
+-      ctx.font = "bold 52px Segoe UI";
+-      ctx.textAlign = "center";
+-      ctx.textBaseline = "middle";
+-      ctx.fillText(
+-        drift ? `${text}?` : text,
+-        canvas.width / 2,
+-        canvas.height / 2 + 2,
+-      );
++      drawDoorPlate(ctx, `${id}${drift ? "?" : ""}`, ROOM_DEFS[id].label, drift ? "#c59bff" : "#7ee7ff", drift ? "rgba(46, 22, 74, 0.94)" : "rgba(14, 22, 34, 0.94)");
+     }
+     const texture = new THREE.CanvasTexture(canvas);
+     texture.colorSpace = THREE.SRGBColorSpace;
+@@ -234,15 +220,15 @@ export class RoomBuilder {
+       return;
+     }
+     const drift = mode === "drift";
+-    const y = this.doorTop() + 0.34;
++    const y = this.doorTop() + PLATE_LIFT;
+     const zOffset = CONFIG.world.wallThickness * 0.65 + 0.04;
+     const geo = this.geometry(
+       "door-label",
+-      () => new THREE.PlaneGeometry(1.15, 0.43),
++      () => new THREE.PlaneGeometry(PLATE_W, PLATE_H),
+     );
+ 
+     const toNeighborMat = this.createDoorLabelMaterial(
+-      String(drift ? driftNumber(neighbor) : neighbor),
++      drift ? driftNumber(neighbor) : neighbor,
+       drift,
+     );
+     const toNeighbor = new THREE.Mesh(geo, toNeighborMat);
+@@ -251,7 +237,7 @@ export class RoomBuilder {
+     if (roomId !== 6) edge.add(toNeighbor);
+ 
+     const toRoomMat = this.createDoorLabelMaterial(
+-      String(drift ? driftNumber(roomId) : roomId),
++      drift ? driftNumber(roomId) : roomId,
+       drift,
+     );
+     const toRoom = new THREE.Mesh(geo, toRoomMat);
+@@ -429,14 +415,24 @@ export class RoomBuilder {
+     inlay.position.y = 0.01;
+   }
+ 
+-  private addCeiling(group: THREE.Group, ring: boolean): void {
++  private addCeiling(group: THREE.Group, ring: boolean, vent: boolean): void {
+     if (!CONFIG.world.showCeiling) {
+       return;
+     }
+     const height = CONFIG.world.wallHeight;
+-    const ceiling = this.add(group, this.hexCeiling(), this.mats.ceiling);
++    const ceiling = this.add(group, vent ? this.ventCeiling() : this.hexCeiling(), this.mats.ceiling);
+     ceiling.position.y = height;
+     ceiling.castShadow = false;
++    if (vent) {
++      const duct = this.geometry("duct", () => new THREE.CylinderGeometry(DUCT_RADIUS, DUCT_RADIUS, 0.6, 24, 1, true));
++      const collar = this.add(group, duct, this.mats.trim);
++      collar.position.y = height + 0.25;
++      collar.castShadow = false;
++      const lip = this.geometry("ductLip", () => new THREE.TorusGeometry(DUCT_RADIUS, 0.07, 8, 40).rotateX(Math.PI / 2));
++      const rim = this.add(group, lip, this.mats.glow);
++      rim.position.y = height - 0.03;
++      rim.castShadow = false;
++    }
+     if (!ring) return;
+ 
+     const light = this.add(
+@@ -784,6 +780,21 @@ export class RoomBuilder {
+     });
+   }
+ 
++  private ventCeiling(): THREE.BufferGeometry {
++    return this.geometry("ventCeiling", () => {
++      const shape = new THREE.Shape();
++      for (let i = 0; i <= 6; i++) {
++        const a = this.gridAngle + STEP / 2 + i * STEP;
++        const x = Math.cos(a) * this.radius;
++        const y = Math.sin(a) * this.radius;
++        if (i === 0) shape.moveTo(x, y);
++        else shape.lineTo(x, y);
++      }
++      shape.holes.push(new THREE.Path().absarc(0, 0, DUCT_RADIUS, 0, Math.PI * 2, true));
++      return new THREE.ShapeGeometry(shape, 24).rotateX(Math.PI / 2);
++    });
++  }
++
+   private hexRing(
+     inner: number,
+     outer: number,
+diff --git a/Src/Rooms/RoomKit.ts b/Src/Rooms/RoomKit.ts
+index f601739..5d10aff 100644
+--- a/Src/Rooms/RoomKit.ts
++++ b/Src/Rooms/RoomKit.ts
+@@ -1,3 +1,4 @@
++import type { DeathCause } from '../Core/Hazards';
+ import * as THREE from 'three';
+ import type { Prompt } from '../UI/Hud';
+ import type { Gesture } from '../Player/Character';
+@@ -34,7 +35,7 @@ export type RoomPlayerState = {
+   impact: boolean;
+   position: THREE.Vector3;
+   yaw: number;
+-  die: () => void;
++  die: (cause: DeathCause) => void;
+   maul: (attack: Maul) => void;
+   levitate: (height: number) => void;
+   push: (x: number, z: number) => void;
+@@ -637,3 +638,24 @@ export function drawClaws(sets: number, alpha = 1) {
+     }
+   };
+ }
++
++export const PLATE_W = 1.7;
++export const PLATE_H = 0.78;
++export const PLATE_LIFT = 0.52;
++
++export function drawDoorPlate(ctx: CanvasRenderingContext2D, number: string, name: string, edge: string, fill: string): void {
++  const { width, height } = ctx.canvas;
++  ctx.fillStyle = fill;
++  ctx.fillRect(0, 0, width, height);
++  ctx.strokeStyle = edge;
++  ctx.lineWidth = 6;
++  ctx.strokeRect(5, 5, width - 10, height - 10);
++  ctx.textAlign = "center";
++  ctx.textBaseline = "middle";
++  ctx.fillStyle = edge;
++  ctx.font = "600 40px Segoe UI";
++  ctx.fillText(name, width / 2, height * 0.26, width - 32);
++  ctx.fillStyle = "#f4f8ff";
++  ctx.font = "bold 84px Segoe UI";
++  ctx.fillText(number, width / 2, height * 0.67, width - 32);
++}
+diff --git a/Src/Story/Chapters.ts b/Src/Story/Chapters.ts
+index ec4fdf8..d54d1c5 100644
+--- a/Src/Story/Chapters.ts
++++ b/Src/Story/Chapters.ts
+@@ -1,7 +1,7 @@
+ import { game, quarantine, type ItemId } from '../Core/World';
+ 
+ export type Stage = { title: string; hint: string; nudge?: string };
+-export type CheckItem = { label: string; state: string; done: boolean };
++export type CheckItem = { label: string; done: boolean };
+ 
+ export type Chapter = {
+   id: string;
+@@ -20,18 +20,20 @@ export const CHAPTERS: Chapter[] = [
+     name: 'Uyanış',
+     done: () => game.headsetTaken,
+     stage: () => !game.hasUv
+-      ? { title: 'Küçük bir ışık', hint: 'Merkezde seni bekleyen bir şey var.', nudge: 'Odadaki kaideye yakından bak.' }
++      ? { title: 'Feneri al', hint: 'Merkezdeki kaidede bir fener duruyor.' }
+       : { title: 'Dinleyen duvar', hint: 'Bu tesiste nasıl yürüdüğün önemli.', nudge: 'Dalgalı zeminde her rengin kendine göre bir adımı var.' },
+   },
++  {
++    id: 'explore',
++    name: 'Keşif',
++    done: () => game.benchSeen || game.crafted,
++    stage: () => ({ title: 'Tesisi dolaş', hint: 'Açık kapıların ardında ne var, bak.' }),
++  },
+   {
+     id: 'parts',
+     name: 'Dağınık Parçalar',
+     done: () => game.crafted,
+-    stage: () => ({
+-      title: 'Bir geçiş aracı',
+-      hint: 'Atölyedeki tezgâh boş duruyor.',
+-      nudge: 'Tahta yankının olduğu yerde, halat açık gökyüzünde, çivi basıncın altında.',
+-    }),
++    stage: () => ({ title: 'Bir geçiş aracı', hint: 'Malzemeleri topla, tezgâha getir.' }),
+   },
+   {
+     id: 'power',
+@@ -97,13 +99,11 @@ export function currentChapter(): Chapter {
+   return [...pending].reverse().find((c) => c.started?.()) ?? pending[0];
+ }
+ 
+-export function raftList(chapter: Chapter): CheckItem[] | null {
+-  if (game.crafted) return null;
++export function materialList(): CheckItem[] | null {
++  if (game.crafted || !game.benchSeen) return null;
+   const parts = [['wood', 'Odun'], ['rope', 'Halat'], ['nails', 'Çivi']] as const;
+-  const list = parts.map(([item, label]) => {
+-    const state = game.counts[item] ? 'tezgâhta' : has(item) ? 'yanında' : game.chest.includes(item) ? 'sandıkta' : '';
+-    return { label, state, done: state !== '' };
+-  });
+-  const needed = chapter.id === 'parts' || game.visited.includes(4) || list.some((part) => part.done);
+-  return needed ? list : null;
++  return parts.map(([item, label]) => ({
++    label,
++    done: !!game.counts[item] || has(item) || game.chest.includes(item),
++  }));
+ }
+diff --git a/Src/Story/Context.ts b/Src/Story/Context.ts
+index 2204fd7..c8188c7 100644
+--- a/Src/Story/Context.ts
++++ b/Src/Story/Context.ts
+@@ -6,6 +6,8 @@ export type StoryContext = {
+   position: THREE.Vector3;
+   local: { x: number; z: number };
+   yaw: number;
++  pitch: number;
++  intro: 'fly' | 'sit' | null;
+   mode: string;
+   boosting: boolean;
+   ladders: readonly Ladder[];
+diff --git a/Src/Story/Director.ts b/Src/Story/Director.ts
+index cca4634..367f7dc 100644
+--- a/Src/Story/Director.ts
++++ b/Src/Story/Director.ts
+@@ -1,19 +1,20 @@
+-import { CONFIG, game, saveGame } from '../Core/World';
++import { CONFIG, game, saveGame, BENCH } from '../Core/World';
+ import { cursorMode } from '../UI/Hud';
+ import type { StoryContext } from './Context';
+-import { currentChapter, raftList } from './Chapters';
++import { currentChapter, materialList } from './Chapters';
+ import { LESSONS, type Lesson } from './Lessons';
+ import { LessonView, QuestView } from './View';
+ 
+ const NUDGE_AFTER = 150;
+-const SETTLE = 1.4;
+-const URGENT_SETTLE = 0.5;
+-const PRAISE = 2;
+-const BREATHE = 3;
++const SETTLE = 0.3;
++const URGENT_SETTLE = 0.1;
++const PRAISE = 0.35;
++const BREATHE = 0.2;
++const BENCH_REACH = 3;
+ const BANNER_TIME = 3.5;
+ const LEAVE_GRACE = 1.2;
+ 
+-type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; away: number };
++type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; pitch: number; away: number };
+ 
+ export class Director {
+   private readonly quest = new QuestView();
+@@ -39,7 +40,16 @@ export class Director {
+ 
+   update(dt: number, c: StoryContext): void {
+     const paused = cursorMode() === 'menu';
+-    if (!paused) this.updateQuest(dt);
++    if (c.intro === 'fly') {
++      this.drop();
++      this.tapped.clear();
++      return;
++    }
++    if (!game.benchSeen && c.room === BENCH.room && Math.hypot(c.local.x - BENCH.x, c.local.z - BENCH.z) < BENCH_REACH) {
++      game.benchSeen = true;
++      saveGame();
++    }
++    if (!paused && !c.intro) this.updateQuest(dt);
+     this.updateLesson(dt, c, paused);
+     this.tapped.clear();
+   }
+@@ -60,7 +70,7 @@ export class Director {
+       this.stuck = 0;
+     }
+     this.stuck += dt;
+-    this.quest.render(chapter.name, stage, this.stuck > NUDGE_AFTER, raftList(chapter));
++    this.quest.render(chapter.name, stage, this.stuck > NUDGE_AFTER, materialList());
+   }
+ 
+   private updateLesson(dt: number, c: StoryContext, paused: boolean): void {
+@@ -76,8 +86,9 @@ export class Director {
+       this.drop();
+       return;
+     }
++    const open = (l: Lesson) => (l.repeat || !game.lessons.includes(l.id)) && (!c.intro || l.id === 'look');
+     const urgent = this.active && !this.active.lesson.urgent
+-      && LESSONS.some((l) => l.urgent && !game.lessons.includes(l.id) && l.when(c));
++      && LESSONS.some((l) => l.urgent && open(l) && l.when(c));
+     if (urgent) this.drop();
+     if (this.active) {
+       this.practise(dt, c, this.active, paused);
+@@ -85,7 +96,8 @@ export class Director {
+     }
+     if (paused) return;
+     this.quiet = Math.max(0, this.quiet - dt);
+-    const next = LESSONS.find((l) => !game.lessons.includes(l.id) && l.when(c));
++    const eligible = LESSONS.filter((l) => open(l) && l.when(c));
++    const next = eligible.find((l) => l.urgent) ?? eligible[0];
+     if (!next) {
+       this.waiting = { id: '', time: 0 };
+       return;
+@@ -94,32 +106,33 @@ export class Director {
+     this.waiting.time += dt;
+     const ready = next.urgent ? this.waiting.time > URGENT_SETTLE : this.waiting.time > SETTLE && this.quiet <= 0;
+     if (!ready) return;
+-    this.active = { lesson: next, held: next.keys.map(() => 0), turned: 0, time: 0, yaw: c.yaw, away: 0 };
++    this.active = { lesson: next, held: next.keys.map(() => 0), turned: 0, time: 0, yaw: c.yaw, pitch: c.pitch, away: 0 };
+     this.card.show(next);
+   }
+ 
+   private practise(dt: number, c: StoryContext, active: Active, paused: boolean): void {
+     const { lesson } = active;
+     const live = lesson.keys.map((k) => k.codes.some((code) => this.down.has(code) || this.tapped.has(code)));
+-    const turn = Math.abs(Math.atan2(Math.sin(c.yaw - active.yaw), Math.cos(c.yaw - active.yaw)));
+-    if (lesson.id === 'look') live[0] = turn > 0.004;
++    const turn = Math.abs(Math.atan2(Math.sin(c.yaw - active.yaw), Math.cos(c.yaw - active.yaw))) + Math.abs(c.pitch - active.pitch);
+     if (!paused) {
+-      live.forEach((on, i) => on && (active.held[i] += Math.max(dt, lesson.practice ? 0 : 1)));
++      live.forEach((on, i) => on && (active.held[i] = 1));
+       active.turned += turn;
+       active.yaw = c.yaw;
++      active.pitch = c.pitch;
+       active.time += dt;
+     }
+-    const need = lesson.practice ?? 0.01;
+-    const learned = active.held.map((t) => t >= need);
+-    const share = lesson.practice
+-      ? active.held.reduce((sum, t) => sum + Math.min(1, t / need), 0) / Math.max(1, active.held.length)
+-      : lesson.id === 'look' ? active.turned / 3 : 0;
++    const learned = active.held.map((t) => t > 0);
++    const share = lesson.id === 'look'
++      ? active.turned / 2
++      : learned.filter(Boolean).length / Math.max(1, learned.length);
+     this.card.light(live, learned, share);
+ 
+-    const finished = lesson.done ? lesson.done(c, active) : learned.every(Boolean) && active.time > 1.5;
++    const finished = lesson.done ? lesson.done(c, active) : learned.every(Boolean);
+     if (finished) {
+-      game.lessons.push(lesson.id);
+-      saveGame();
++      if (!lesson.repeat) {
++        game.lessons.push(lesson.id);
++        saveGame();
++      }
+       this.card.complete();
+       this.praise = PRAISE;
+       this.active = null;
+diff --git a/Src/Story/Intro.ts b/Src/Story/Intro.ts
+new file mode 100644
+index 0000000..e1a2d5b
+--- /dev/null
++++ b/Src/Story/Intro.ts
+@@ -0,0 +1,330 @@
++import * as THREE from 'three';
++import { CONFIG, game, saveGame } from '../Core/World';
++import { cursorMode } from '../UI/Hud';
++import { DUCT_RADIUS } from '../Rooms/RoomBuilder';
++import type { PlayerController } from '../Player/PlayerController';
++import type { SoundSystem } from '../Core/SoundSystem';
++
++const WAKE_TIME = 2.6;
++const PAN_TIME = 3.6;
++const RIDE_TIME = 8;
++const SETTLE_TIME = 1;
++const STAND_TIME = 1.3;
++const FALL_GRAVITY = 14;
++const TURNS = 2;
++const CHASE = 4.2;
++const FAR = 500;
++const UP = new THREE.Vector3(0, 1, 0);
++
++type Phase = 'wait' | 'wake' | 'pan' | 'ride' | 'fall' | 'settle' | 'sit' | 'stand';
++
++export class Intro {
++  private phaseName: Phase = 'wait';
++  private t = 0;
++  private sitTime = 0;
++  private done = false;
++  private readonly duct = new THREE.Group();
++  private readonly geometries: THREE.BufferGeometry[] = [];
++  private readonly materials: THREE.Material[] = [];
++  private readonly curve: THREE.CatmullRomCurve3;
++  private readonly length: number;
++  private readonly veil = document.createElement('div');
++  private readonly hint = document.createElement('div');
++  private readonly up = new THREE.Vector3(0, 1, 0);
++  private readonly fromPos = new THREE.Vector3();
++  private readonly fromTurn = new THREE.Quaternion();
++  private readonly center = new THREE.Vector3();
++  private readonly far: number;
++  private readonly fog: number;
++  private readonly yaw: number;
++  private readonly pitch: number;
++  private velocity = 0;
++  private landed = false;
++
++  constructor(
++    private readonly scene: THREE.Scene,
++    private readonly camera: THREE.PerspectiveCamera,
++    private readonly player: PlayerController,
++    private readonly sound: SoundSystem,
++  ) {
++    this.center.copy(player.group.position);
++    this.yaw = player.yaw;
++    this.pitch = player.pitch;
++    this.far = camera.far;
++    this.fog = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0;
++    this.curve = this.route();
++    this.length = this.curve.getLength();
++    this.build();
++    this.veil.className = 'intro-veil';
++    this.hint.className = 'intro-hint';
++    this.hint.textContent = 'Uyanmak için tıkla';
++    document.getElementById('app')?.append(this.veil, this.hint);
++    document.body.classList.add('cinematic');
++    this.veil.style.opacity = '0.82';
++    player.cine = true;
++    player.sit = 1;
++    player.daze = 0.4;
++    window.addEventListener('mousedown', this.begin);
++  }
++
++  get phase(): 'fly' | 'sit' | null {
++    if (this.done) return null;
++    return this.phaseName === 'sit' || this.phaseName === 'stand' ? 'sit' : 'fly';
++  }
++
++  update(dt: number): void {
++    if (this.done) return;
++    this.t += dt;
++    switch (this.phaseName) {
++      case 'wait':
++        this.ride(0, 0);
++        break;
++      case 'wake':
++        this.wake();
++        break;
++      case 'pan':
++        this.pan(dt);
++        break;
++      case 'ride':
++        this.flight(dt);
++        break;
++      case 'fall':
++        this.fall(dt);
++        break;
++      case 'settle':
++        this.settle();
++        break;
++      case 'sit':
++        this.sitting(dt);
++        break;
++      case 'stand':
++        this.stand();
++        break;
++    }
++  }
++
++  private readonly begin = (): void => {
++    if (this.phaseName !== 'wait' || cursorMode() !== 'play') return;
++    window.removeEventListener('mousedown', this.begin);
++    this.hint.remove();
++    this.next('wake');
++  };
++
++  private next(phase: Phase): void {
++    this.phaseName = phase;
++    this.t = 0;
++  }
++
++  private route(): THREE.CatmullRomCurve3 {
++    const at = (x: number, y: number, z: number) => new THREE.Vector3(this.center.x + x, y, this.center.z + z);
++    const points: THREE.Vector3[] = [];
++    const steps = TURNS * 8;
++    for (let i = 0; i <= steps; i++) {
++      const k = i / steps;
++      const radius = THREE.MathUtils.lerp(44, 9, k);
++      const angle = k * TURNS * Math.PI * 2;
++      points.push(at(Math.cos(angle) * radius, THREE.MathUtils.lerp(46, 17, k), Math.sin(angle) * radius));
++    }
++    const top = CONFIG.world.wallHeight;
++    points.push(at(3, 15.5, 3.5), at(0, 12.5, 0.6), at(0, top + 3.5, 0), at(0, top + 0.4, 0));
++    return new THREE.CatmullRomCurve3(points);
++  }
++
++  private build(): void {
++    const skin = new THREE.MeshBasicMaterial({ color: '#6fdcff', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
++    const rib = new THREE.MeshBasicMaterial({ color: '#7ee7ff', transparent: true, opacity: 0.75 });
++    const tube = new THREE.TubeGeometry(this.curve, 420, DUCT_RADIUS, 20);
++    const hoop = new THREE.TorusGeometry(DUCT_RADIUS, 0.05, 6, 32);
++    this.geometries.push(tube, hoop);
++    this.materials.push(skin, rib);
++    this.duct.add(new THREE.Mesh(tube, skin));
++    const count = Math.floor(this.length / 3);
++    const forward = new THREE.Vector3(0, 0, 1);
++    for (let i = 0; i <= count; i++) {
++      const u = i / count;
++      const ring = new THREE.Mesh(hoop, rib);
++      ring.position.copy(this.curve.getPointAt(u));
++      ring.quaternion.setFromUnitVectors(forward, this.curve.getTangentAt(u));
++      this.duct.add(ring);
++    }
++    this.scene.add(this.duct);
++  }
++
++  private haze(amount: number): void {
++    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = this.fog * amount;
++    const far = amount < 1 ? FAR : this.far;
++    if (this.camera.far !== far) {
++      this.camera.far = far;
++      this.camera.updateProjectionMatrix();
++    }
++  }
++
++  private place(at: THREE.Vector3, spinX: number, spinZ: number): void {
++    const body = this.player.body;
++    const half = CONFIG.player.height * 0.4;
++    body.rotation.set(spinX, 0, spinZ);
++    body.position.set(0, half, 0).sub(new THREE.Vector3(0, half, 0).applyEuler(body.rotation));
++    this.player.group.position.set(at.x, at.y - half, at.z);
++  }
++
++  private chase(u: number, back: number): { eye: THREE.Vector3; target: THREE.Vector3 } {
++    const target = this.curve.getPointAt(u);
++    const tangent = this.curve.getTangentAt(u);
++    const behind = u * this.length - back;
++    const eye = behind >= 0
++      ? this.curve.getPointAt(behind / this.length)
++      : this.curve.getPointAt(0).addScaledVector(this.curve.getTangentAt(0), behind);
++    this.up.addScaledVector(tangent, -this.up.dot(tangent));
++    if (this.up.lengthSq() < 1e-4) this.up.set(1, 0, 0);
++    this.up.normalize();
++    eye.addScaledVector(this.up, 0.45);
++    return { eye, target };
++  }
++
++  private ride(u: number, spin: number): void {
++    const { eye, target } = this.chase(u, CHASE);
++    this.haze(0.15);
++    this.place(target, spin * 1.7, spin);
++    this.camera.position.copy(eye);
++    this.camera.up.copy(this.up).applyAxisAngle(this.curve.getTangentAt(u), Math.sin(spin * 0.35) * 0.5);
++    this.camera.lookAt(target);
++  }
++
++  private wake(): void {
++    this.ride(0, Math.sin(this.t * 2) * 0.08);
++    this.player.daze = 0.4 + Math.sin(this.t * 3) * 0.2;
++    const blink = this.t < 1.3 ? Math.abs(Math.sin(this.t * 4.2)) * 0.5 : 0;
++    this.veil.style.opacity = String(Math.max(blink, 1 - this.t / 1.6));
++    if (this.t >= WAKE_TIME) {
++      this.fromPos.copy(this.camera.position);
++      this.fromTurn.copy(this.camera.quaternion);
++      this.veil.style.opacity = '0';
++      this.sound.mechanical('doorOpen');
++      this.next('pan');
++    }
++  }
++
++  private pan(dt: number): void {
++    const k = this.t / PAN_TIME;
++    const start = this.curve.getPointAt(0);
++    const out = THREE.MathUtils.smootherstep(Math.min(1, k * 1.8), 0, 1);
++    const back = THREE.MathUtils.smootherstep(Math.max(0, k * 2.2 - 1.2), 0, 1);
++    const high = new THREE.Vector3(this.center.x + 20 - k * 30, 125, this.center.z + 95);
++    this.haze(0.15);
++    this.place(start, 0, 0);
++    this.camera.up.copy(UP);
++    this.camera.position.copy(high);
++    this.camera.lookAt(this.center);
++    const turn = this.camera.quaternion.clone();
++    this.camera.position.lerpVectors(this.fromPos, high, out);
++    this.camera.quaternion.slerpQuaternions(this.fromTurn, turn, out);
++    if (back > 0) {
++      this.up.copy(UP);
++      const { eye, target } = this.chase(0, CHASE);
++      const pos = this.camera.position.clone();
++      const from = this.camera.quaternion.clone();
++      this.camera.position.copy(eye);
++      this.camera.lookAt(target);
++      const to = this.camera.quaternion.clone();
++      this.camera.position.lerpVectors(pos, eye, back);
++      this.camera.quaternion.slerpQuaternions(from, to, back);
++    }
++    this.sound.breeze(0.2 * dt * 60);
++    if (this.t >= PAN_TIME) {
++      this.up.copy(UP);
++      this.next('ride');
++    }
++  }
++
++  private flight(dt: number): void {
++    const k = Math.min(1, this.t / RIDE_TIME);
++    const u = 0.35 * k + 0.65 * k * k;
++    this.ride(u, this.t * (3 + k * 5));
++    this.sound.breeze(Math.min(1, 0.3 + k));
++    if (k < 1) return;
++    this.sound.breeze(0);
++    this.haze(1);
++    this.duct.visible = false;
++    this.velocity = 6;
++    this.landed = false;
++    const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
++    this.camera.up.copy(UP);
++    this.camera.position.copy(this.center).addScaledVector(forward, -5.5).setY(2.4);
++    this.player.group.rotation.y = this.yaw;
++    this.player.group.position.set(this.center.x, CONFIG.world.wallHeight, this.center.z);
++    this.player.body.position.set(0, 0, 0);
++    this.player.body.rotation.set(0, 0, 0);
++    this.sound.mechanical('doorClose');
++    this.next('fall');
++    this.fall(dt);
++  }
++
++  private fall(dt: number): void {
++    const at = this.player.group.position;
++    this.velocity += FALL_GRAVITY * dt;
++    at.y = Math.max(0, at.y - this.velocity * dt);
++    const air = at.y / CONFIG.world.wallHeight;
++    this.player.body.rotation.set(-0.5 * air, 0, Math.sin(this.t * 14) * 0.18 * air);
++    this.camera.lookAt(at.x, at.y + 0.7, at.z);
++    if (at.y > 0) return;
++    this.player.body.rotation.set(0, 0, 0);
++    if (!this.landed) {
++      this.landed = true;
++      this.player.daze = 1;
++      this.sound.land(11, 'floor', true);
++      this.sound.bodyFall();
++    }
++    this.fromPos.copy(this.camera.position);
++    this.fromTurn.copy(this.camera.quaternion);
++    this.next('settle');
++  }
++
++  private settle(): void {
++    const k = Math.min(1, this.t / SETTLE_TIME);
++    const hop = k < 0.4 ? Math.sin((k / 0.4) * Math.PI) * 0.16 : 0;
++    this.player.group.position.set(this.center.x, hop, this.center.z);
++    this.player.yaw = this.yaw;
++    this.player.pitch = this.pitch;
++    this.player.poseCamera();
++    const to = this.camera.position.clone();
++    const turn = this.camera.quaternion.clone();
++    const ease = THREE.MathUtils.smootherstep(k, 0, 1);
++    this.camera.position.lerpVectors(this.fromPos, to, ease);
++    this.camera.quaternion.slerpQuaternions(this.fromTurn, turn, ease);
++    const shake = (1 - Math.min(1, k * 3)) * 0.12;
++    this.camera.position.y += Math.sin(this.t * 60) * shake;
++    if (k < 1) return;
++    this.player.cine = false;
++    this.sitTime = 0;
++    document.body.classList.remove('cinematic');
++    this.next('sit');
++  }
++
++  private sitting(dt: number): void {
++    this.sitTime += dt;
++    this.player.daze = Math.max(0.2, 1 - this.sitTime * 0.25);
++    const looked = game.lessons.includes('look') || (!CONFIG.ui.showHelp && this.sitTime > 4);
++    if (!looked || this.sitTime < 1.5) return;
++    this.sound.getUp(STAND_TIME);
++    this.next('stand');
++  }
++
++  private stand(): void {
++    const k = Math.min(1, this.t / STAND_TIME);
++    this.player.sit = 1 - THREE.MathUtils.smoothstep(k, 0, 1);
++    this.player.daze = 0.2 * (1 - k);
++    if (k < 1) return;
++    this.player.sit = 0;
++    this.finish();
++  }
++
++  private finish(): void {
++    this.done = true;
++    game.introDone = true;
++    saveGame();
++    this.scene.remove(this.duct);
++    this.geometries.forEach((g) => g.dispose());
++    this.materials.forEach((m) => m.dispose());
++    this.veil.remove();
++  }
++}
+diff --git a/Src/Story/Lessons.ts b/Src/Story/Lessons.ts
+index 340c68f..18ec126 100644
+--- a/Src/Story/Lessons.ts
++++ b/Src/Story/Lessons.ts
+@@ -1,4 +1,4 @@
+-import { game, echoLesson } from '../Core/World';
++import { game, echoLesson, bagFull } from '../Core/World';
+ import { cursorMode } from '../UI/Hud';
+ import type { StoryContext } from './Context';
+ 
+@@ -13,6 +13,7 @@ export type Lesson = {
+   practice?: number;
+   done?: (c: StoryContext, seen: { turned: number; time: number }) => boolean;
+   urgent?: boolean;
++  repeat?: boolean;
+ };
+ 
+ const key = (label: string, ...codes: string[]): LessonKey => ({ label, codes });
+@@ -41,38 +42,37 @@ const echo = (step: number, title: string, text: string, keys: LessonKey[]): Les
+ 
+ export const LESSONS: Lesson[] = [
+   {
+-    id: 'look', title: 'Etrafına bak', text: 'Fareyi yavaşça gezdir. İmleci kilitlemek için bir kez tıkla.',
+-    keys: [key('FARE')], when: (c) => c.room === 0, done: (_c, seen) => seen.turned > 3,
++    id: 'look', title: 'Etrafına bak', text: 'Fareyle etrafına göz at.', urgent: true,
++    keys: [key('FARE')], when: (c) => c.room === 0, done: (_c, seen) => seen.turned > 2,
+   },
+-  { id: 'move', title: 'İlk adımlar', text: 'Dört yönü de dene.', keys: [W, A, S, D], practice: 0.45, when: (c) => c.room === 0 },
++  { id: 'move', title: 'İlk adımlar', text: 'Dört yönü de dene.', keys: [W, A, S, D], when: (c) => c.room === 0 },
+   {
+-    id: 'uvTake', title: 'Bir şeyi al', text: 'Kaidenin yanında E tuşuna bas.', keys: [E],
++    id: 'uvTake', title: 'Feneri al', text: 'Kaidenin yanında E tuşuna bas.', keys: [E],
+     when: (c) => !game.hasUv && game.pickups.some((p) => p.item === 'uvLamp' && p.room === c.room && near(c, p.x, p.z, 4.5)),
+     done: () => game.hasUv,
+   },
+   {
+     id: 'uvLight', title: 'UV feneri', text: 'Feneri yak. Bazı yazılar yalnız mor ışıkta görünür.', keys: [key('F', 'KeyF')],
+-    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: (_c, seen) => game.lampOut && seen.time > 2,
++    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: () => game.lampOut,
+   },
+   {
+     id: 'echoStart', title: 'Kaide', text: 'Ortadaki kaidede E ile parkuru uyandır.', keys: [E],
+     when: (c) => c.room === 2 && !game.soundSolved && echoLesson.step < 0 && near(c, 0, 0, 3.5),
+     done: () => game.soundSolved || echoLesson.step >= 0,
+   },
+-  echo(0, 'Eğilmek', 'C basılıyken eğilirsin. Eğilerek işaretli yolu izle.', [CROUCH, W]),
+-  echo(1, 'Yürümek', 'Bu kez ayakta, sakin adımlarla ilerle.', [W]),
+-  echo(2, 'Koşmak', 'SHIFT ile W tuşlarını birlikte basılı tut.', [SHIFT, W]),
+-  echo(3, 'Zıplamak', 'Halkanın içine gel ve zıpla.', [SPACE]),
+-  echo(4, 'Tırmanmak', 'Merdiveni BOŞLUK ile tut, W ile çık, yukarıdan halkaya atla.', [SPACE, W]),
+-  echo(5, 'Beklemek', 'Halkada ayakta dur ve hiçbir tuşa basma.', []),
++  echo(0, 'Eğilmek', 'C ile eğil, sessizce halkaya ilerle.', [CROUCH]),
++  echo(1, 'Yürümek', 'Ayakta, sakin adımlarla halkaya ilerle.', [W]),
++  echo(2, 'Koşmak', 'SHIFT ile koşarak halkaya gir.', [SHIFT]),
++  echo(3, 'Zıplamak', 'BOŞLUK ile engelleri zıplayıp aşabilirsin.', [SPACE]),
++  echo(4, 'Tırmanmak', 'Merdivene tırman, halkaya atla.', [SPACE]),
+   {
+-    id: 'ladder', title: 'Merdiven', text: 'BOŞLUK ile tut, W ile çık, S ile in.', keys: [SPACE, W, S],
++    id: 'ladder', title: 'Merdiven', text: 'BOŞLUK ile tırmanabilirsin.', keys: [SPACE],
+     when: (c) => c.ladders.some((l) => l.active && Math.hypot(l.x - c.position.x, l.z - c.position.z) < 1.8),
+     done: (c) => c.position.y > 1.4,
+   },
+   {
+     id: 'headset', title: 'Kulaklık', text: 'Q ile tak. Kulaklıkla başka sesler duyulur.', keys: [key('Q', 'KeyQ')],
+-    when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: (_c, seen) => game.headsetOn && seen.time > 2,
++    when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: () => game.headsetOn,
+   },
+   {
+     id: 'moving', title: 'Durma', text: 'Bu oda hareketsiz kalanı affetmiyor. Yürümeye devam et.', keys: [W, A, S, D], urgent: true,
+@@ -80,7 +80,7 @@ export const LESSONS: Lesson[] = [
+     done: (_c, seen) => seen.time > 5,
+   },
+   {
+-    id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], practice: 1.5, urgent: true,
++    id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], urgent: true,
+     when: (c) => c.room === 20,
+   },
+   {
+@@ -88,8 +88,9 @@ export const LESSONS: Lesson[] = [
+     when: (c) => pickupNear(c) && game.slots.includes(null), done: (c) => !pickupNear(c),
+   },
+   {
+-    id: 'drop', title: 'Ellerin dolu', text: '1 veya 2 ile eşyayı seç, G ile bırak.', keys: [key('1', 'Digit1'), key('2', 'Digit2'), key('G', 'KeyG')],
+-    when: (c) => pickupNear(c) && !game.slots.includes(null), done: () => game.slots.includes(null),
++    id: 'drop', title: 'Ellerin dolu', text: 'Yeni bir şey almak için eşyalarından birini G ile yere bırak ya da bir sandığa koy.',
++    keys: [key('1', 'Digit1'), key('2', 'Digit2'), key('G', 'KeyG')], urgent: true, repeat: true,
++    when: () => performance.now() - bagFull.at < 5000, done: () => game.slots.includes(null),
+   },
+   {
+     id: 'chest', title: 'Ortak sandık', text: 'Eşyaları sürükleyip bırak. E veya ESC ile kapat.', keys: [E, key('ESC', 'Escape')], urgent: true,
+@@ -97,7 +98,7 @@ export const LESSONS: Lesson[] = [
+   },
+   {
+     id: 'boots', title: 'Yeni botlar', text: 'SHIFT ile koşarken farkı hisset.', keys: [SHIFT, W],
+-    when: () => game.hasBoots, done: (c, seen) => c.boosting && seen.time > 1.5,
++    when: () => game.hasBoots, done: (c) => c.boosting,
+   },
+   {
+     id: 'camera', title: 'Manzara', text: 'V ile kendi gözünden bakabilirsin.', keys: [key('V', 'KeyV')],
+diff --git a/Src/Story/View.ts b/Src/Story/View.ts
+index 55b3b24..92b487e 100644
+--- a/Src/Story/View.ts
++++ b/Src/Story/View.ts
+@@ -14,25 +14,30 @@ export class QuestView {
+   private readonly title = make('b');
+   private readonly hint = make('span');
+   private readonly list = make('ul');
++  private readonly materials = make('div', 'hud-card materials');
+   private readonly banner = make('div', 'banner');
+   private shown = '';
+ 
+   constructor() {
+-    this.root.append(this.chapter, this.title, this.hint, this.list);
+-    document.getElementById('app')?.append(this.root, this.banner);
++    this.root.append(this.chapter, this.title, this.hint);
++    this.materials.append(make('small', '', 'MALZEMELER'), this.list);
++    this.root.style.display = this.materials.style.display = 'none';
++    document.getElementById('app')?.append(this.root, this.materials, this.banner);
+   }
+ 
+   render(chapter: string, stage: Stage, nudged: boolean, items: CheckItem[] | null): void {
+     const hint = nudged && stage.nudge ? stage.nudge : stage.hint;
+-    const key = [chapter, stage.title, hint, items?.map((i) => i.label + i.state).join()].join('|');
++    const key = [chapter, stage.title, hint, items?.map((i) => i.label + i.done).join()].join('|');
+     if (key === this.shown) return;
+     this.shown = key;
++    this.root.style.display = '';
++    this.materials.style.display = items ? '' : 'none';
+     this.chapter.textContent = chapter;
+     this.title.textContent = stage.title;
+     this.hint.textContent = hint;
+     this.list.replaceChildren(...(items ?? []).map((item) => {
+       const row = make('li', item.done ? 'done' : '');
+-      row.append(make('i', '', item.done ? '✓' : ''), make('span', '', item.label), make('em', '', item.state));
++      row.append(make('i'), make('span', '', item.label));
+       return row;
+     }));
+     this.root.classList.remove('fresh');
+diff --git a/index.html b/index.html
+index 2181633..d565299 100644
+--- a/index.html
++++ b/index.html
+@@ -54,12 +54,16 @@
+       .quest small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
+       .quest b { font-size: 16px; }
+       .quest > span { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+-      .quest ul { list-style: none; margin: 6px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; font-size: 12.5px; }
+-      .quest ul:empty { display: none; }
+-      .quest li { display: flex; align-items: center; gap: 8px; }
+-      .quest li i { width: 13px; height: 13px; display: grid; place-items: center; font: 700 11px sans-serif; border: 1px solid var(--line-bright); border-radius: 3px; }
+-      .quest li.done i { background: #5dff9a; border-color: #5dff9a; color: #0b1a12; text-shadow: none; }
+-      .quest li em { margin-left: auto; font-size: 11px; font-style: normal; color: var(--muted); }
++      .materials { top: 56px; right: 16px; min-width: 160px; padding: 12px 16px; pointer-events: none; }
++      .materials small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
++      .materials ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 7px; font-size: 13px; }
++      .materials li { display: flex; align-items: center; gap: 9px; line-height: 16px; }
++      .materials li i { position: relative; flex: none; width: 16px; height: 16px; border: 1px solid var(--line-bright); border-radius: 4px; }
++      .materials li.done i { background: #5dff9a; border-color: #5dff9a; }
++      .materials li.done i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #0b1a12; border-width: 0 2px 2px 0; transform: rotate(45deg); }
++      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, #dev-info, #crosshair) { visibility: hidden; }
++      .intro-veil { position: absolute; inset: 0; z-index: 25; pointer-events: none; background: #000; }
++      .intro-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 0 2px 12px #000; }
+       .banner {
+         position: absolute; top: 22%; left: 50%; transform: translateX(-50%); opacity: 0; pointer-events: none; white-space: nowrap;
+         font-size: 28px; font-weight: 300; letter-spacing: 0.35em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 16px #000;
+@@ -122,7 +126,7 @@
+       .lesson {
+         left: 50%; bottom: 100px; width: min(400px, calc(100% - 32px)); box-sizing: border-box; overflow: hidden;
+         transform: translate(-50%, 12px); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+-        padding: 12px 18px 16px; pointer-events: none; opacity: 0; transition: opacity 0.5s, transform 0.5s, border-color 0.3s;
++        padding: 12px 18px 16px; pointer-events: none; opacity: 0; transition: opacity 0.15s, transform 0.15s, border-color 0.15s;
+         border-color: rgba(79, 230, 255, 0.45);
+       }
+       .lesson.on { opacity: 1; transform: translate(-50%, 0); }

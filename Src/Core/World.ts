@@ -460,6 +460,8 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
 export const POOL_ROOMS = [13, 23];
 export const QUARANTINE_TIME = 20;
 export const echoLesson = { step: -1 };
+export const bagFull = { at: Number.NEGATIVE_INFINITY };
+export const BENCH = { room: 4, x: -2.4, z: -1.6 };
 export const quarantine = { left: 0, armed: false };
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
@@ -518,6 +520,8 @@ const fresh = () => ({
   journalRead: false,
   fuseIn: false,
   lessons: [] as string[],
+  introDone: false,
+  benchSeen: false,
 });
 
 export type GameState = ReturnType<typeof fresh>;
@@ -558,6 +562,7 @@ function load(): GameState {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
     if (saved?.version === VERSION) {
       const state = { ...fresh(), ...saved };
+      if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });
       }

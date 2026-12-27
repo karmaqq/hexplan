@@ -68,7 +68,7 @@ Depo: https://github.com/karmaqq/hexplan
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
 - `UI/Hud.ts` ayrıca geri sayım (`createCountdown`).
-- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz. Yeni görev veya ders yalnız veri dosyasına eklenir.
+- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz, `Intro.ts` açılış sinematiği (tüp, düşüş, oturma; `game.introDone`). Yeni görev veya ders yalnız veri dosyasına eklenir.
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
 
 **Kök**
@@ -115,8 +115,8 @@ Depo: https://github.com/karmaqq/hexplan
 - Eğilme yalnız C iledir; tavan altında eğik kalınır.
 - `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
-- Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die()` çağırır, ölüm mantığını kendi içinde tutmaz.
-- Sahne nesnesi adları sözleşmedir: `reward-headset` (Room02, Inventory), `teleport-board` (Room00, PlayerController).
+- Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
+- Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
 - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.

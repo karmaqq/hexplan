@@ -68,6 +68,9 @@ export abstract class PlayerCamera {
   }
   protected station: { x: number; z: number; faceX: number; faceZ: number; time: number; walk: number; arrive?: () => void } | null = null;
   stunned = false;
+  cine = false;
+  sit = 0;
+  daze = 0;
   mauled = false;
   protected resting: RestSpot | null = null;
   protected prop: THREE.Object3D | null = null;
@@ -536,13 +539,21 @@ export abstract class PlayerCamera {
     this.pivot.set(goal.x - ox, y, goal.z - oz);
   }
 
+  get locked(): boolean {
+    return this.cine || this.sit > 0;
+  }
+
+  poseCamera(): void {
+    this.updateCamera(0);
+  }
+
   protected updateCamera(dt: number): void {
     this.clampPitch();
 
     const goal = this.group.position.clone();
     goal.y +=
       CONFIG.player.cameraHeight *
-      (1 - 0.3 * this.crouchPose() - 0.7 * this.down);
+      (1 - 0.3 * this.crouchPose() - 0.7 * this.down - 0.45 * this.sit);
     goal.y += this.hover;
     this.followPivot(goal, dt);
 
@@ -664,7 +675,7 @@ export abstract class PlayerCamera {
 
   protected setBodyVisible(visible: boolean): void {
     this.model.root.visible = visible;
-    this.nameSprite.visible = visible && CONFIG.ui.showPlayerName;
+    this.nameSprite.visible = visible && !this.cine && CONFIG.ui.showPlayerName;
     if (this.nameSprite.visible) this.placeName();
   }
 

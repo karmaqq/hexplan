@@ -6,6 +6,8 @@ export type StoryContext = {
   position: THREE.Vector3;
   local: { x: number; z: number };
   yaw: number;
+  pitch: number;
+  intro: 'fly' | 'sit' | null;
   mode: string;
   boosting: boolean;
   ladders: readonly Ladder[];

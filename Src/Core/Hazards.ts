@@ -1,8 +1,23 @@
 import * as THREE from 'three';
-import { CONFIG, game, visit, reachable } from './World';
+import { CONFIG, game, visit, reachable, ROOM_DEFS } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import type { Mechanic, MechanicContext } from './Doors';
 import type { Box, Maul } from '../Rooms/RoomKit';
+
+const DEATHS = {
+  imha: 'Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. 20 saniye derken şaka yapmıyormuş.',
+  zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
+  asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
+  basinc: 'Sen durdun, basınç durmadı. Oda seni düdüklü tencerede pişirdi. Burada yürümek bedava.',
+  elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
+  bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
+  lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
+  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
+  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
+  genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
+};
+export type DeathCause = keyof typeof DEATHS;
+const NOTICE_TIME = 10;
 
 const ARCS = 14;
 const STEPS = 6;
@@ -105,7 +120,7 @@ export function createElectricShock(player: PlayerController, die: () => void, z
 const EXCLUDED = [0, 9, 10, 13, 20, 23, 24, 25, 26, 31];
 
 export type DeathSystem = Mechanic & {
-  die: () => void;
+  die: (cause?: DeathCause) => void;
   maul: (attack: Maul) => void;
   danger: (amount: number) => void;
 };
@@ -118,7 +133,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
   veil.style.cssText =
     'position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 50px #ff2d2d';
   notice.className = 'hud-card';
-  notice.style.cssText = 'top:18%;left:50%;transform:translateX(-50%);padding:10px 16px;display:none';
+  notice.style.cssText = 'top:16%;left:50%;transform:translateX(-50%);width:min(520px,90%);padding:14px 20px;text-align:center;line-height:1.5;white-space:pre-line;z-index:30;display:none';
   const black = document.createElement('div');
   black.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:#000;opacity:0';
   document.getElementById('app')?.append(veil, black, notice);
@@ -127,7 +142,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
   };
 
-  const die = (): void => {
+  const die = (cause: DeathCause = 'genel'): void => {
     const death = ctx.player.currentRoomId;
     const open = reachable(0, game.openLocks);
     const safe = game.visited.filter((id) => id !== death && !EXCLUDED.includes(id) && open.has(id));
@@ -140,9 +155,10 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     ctx.player.currentRoomId = 0;
     ctx.player.velocityY = 0;
     danger(0);
-    notice.textContent = moved ? `Öldün. Eşyaların Oda ${target}'e saçıldı.` : 'Öldün. Envanter boştu.';
+    const items = moved ? `Eşyaların şuraya saçıldı: Oda ${target} · ${ROOM_DEFS[target].label}` : 'Envanterin zaten boştu, kaybedecek bir şeyin yoktu.';
+    notice.textContent = `${DEATHS[cause]}\n\n${items}`;
     notice.style.display = 'block';
-    noticeTime = 3;
+    noticeTime = NOTICE_TIME;
     ctx.cue('fail', 0.35);
   };
 
@@ -215,7 +231,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     ctx.player.mauled = false;
     black.style.opacity = '0';
     attack.end();
-    die();
+    die('bekci');
   };
 
   const play = (dt: number): void => {
