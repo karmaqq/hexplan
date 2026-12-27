@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { cursorLockAge, cursorMode, roomAt } from '../UI/Hud';
-import { CONFIG, type WorldState } from '../Core/World';
+import { CONFIG, type WorldState, game } from '../Core/World';
 import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
-import { type Gesture } from './Character';
+import { type Gesture, BootTrail } from './Character';
 import type { SoundSystem } from '../Core/SoundSystem';
 import { PlayerMovement } from './PlayerMovement';
 
@@ -117,6 +117,9 @@ export class PlayerController extends PlayerMovement {
   }
 
   private melted = { width: 1, height: 1 };
+
+  boosting = false;
+  private readonly trail = new BootTrail();
 
   act(name: Gesture): void {
     this.model.play(name);
@@ -337,6 +340,10 @@ export class PlayerController extends PlayerMovement {
       ladder: this.climbPose().ladder,
     });
     this.updateHead(dt);
+    this.boosting = game.hasBoots && this.isSprinting() && speed > CONFIG.player.speed * 1.2;
+    this.model.setBoots(game.hasBoots);
+    if (!this.trail.object.parent) this.group.parent?.add(this.trail.object);
+    this.trail.update(dt, this.boosting, this.group.position);
     const wasSwimming = this.swimTime;
     this.swimTime = this.inWater() ? this.swimTime + dt : 0;
     if (

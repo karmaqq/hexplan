@@ -67,7 +67,8 @@ Depo: https://github.com/karmaqq/hexplan
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
-- `UI/Hud.ts` ayrıca geri sayım (`createCountdown`) ve görev rehberi (`Guide`); görev sırası `World.ts` `objective`, yol `nextRoom`.
+- `UI/Hud.ts` ayrıca geri sayım (`createCountdown`).
+- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz. Yeni görev veya ders yalnız veri dosyasına eklenir.
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
 
 **Kök**

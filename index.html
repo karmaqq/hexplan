@@ -46,14 +46,27 @@
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
       }
-      .guide {
-        position: absolute; top: 16px; left: 16px; max-width: 290px; padding: 10px 14px;
-        display: flex; flex-direction: column; gap: 3px; pointer-events: none;
-        border-left: 3px solid #4fe6ff;
+      .quest {
+        top: 16px; left: 16px; width: 270px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px;
+        pointer-events: none; border-left: 3px solid #4fe6ff;
       }
-      .guide b { font-size: 15px; }
-      .guide span { font-size: 12px; color: var(--muted); }
-      .guide em { font-size: 12px; font-style: normal; color: #4fe6ff; }
+      .quest.fresh { animation: quest-in 0.7s ease-out; }
+      .quest small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
+      .quest b { font-size: 16px; }
+      .quest > span { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+      .quest ul { list-style: none; margin: 6px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; font-size: 12.5px; }
+      .quest ul:empty { display: none; }
+      .quest li { display: flex; align-items: center; gap: 8px; }
+      .quest li i { width: 13px; height: 13px; display: grid; place-items: center; font: 700 11px sans-serif; border: 1px solid var(--line-bright); border-radius: 3px; }
+      .quest li.done i { background: #5dff9a; border-color: #5dff9a; color: #0b1a12; text-shadow: none; }
+      .quest li em { margin-left: auto; font-size: 11px; font-style: normal; color: var(--muted); }
+      .banner {
+        position: absolute; top: 22%; left: 50%; transform: translateX(-50%); opacity: 0; pointer-events: none; white-space: nowrap;
+        font-size: 28px; font-weight: 300; letter-spacing: 0.35em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 16px #000;
+      }
+      .banner.on { animation: banner 3.5s ease-in-out; }
+      @keyframes quest-in { from { opacity: 0.2; transform: translateX(-10px); } }
+      @keyframes banner { 20%, 75% { opacity: 1; } }
       .countdown {
         position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
         display: none; align-items: center; gap: 14px; flex-direction: column; pointer-events: none;
@@ -106,64 +119,27 @@
         pointer-events: none;
         user-select: none;
       }
-      #help {
-        bottom: 14px;
-        left: 14px;
-        padding: 10px 12px;
-        min-width: 164px;
-        pointer-events: none;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
+      .lesson {
+        left: 50%; bottom: 100px; width: min(400px, calc(100% - 32px)); box-sizing: border-box; overflow: hidden;
+        transform: translate(-50%, 12px); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+        padding: 12px 18px 16px; pointer-events: none; opacity: 0; transition: opacity 0.5s, transform 0.5s, border-color 0.3s;
+        border-color: rgba(79, 230, 255, 0.45);
       }
-      #help .help-row {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 10px;
-        font-size: 12px;
-        color: var(--muted);
+      .lesson.on { opacity: 1; transform: translate(-50%, 0); }
+      .lesson b { font-size: 15px; }
+      .lesson > span { font-size: 13px; line-height: 1.4; color: var(--muted); }
+      .lesson-keys { display: flex; gap: 8px; margin-top: 4px; }
+      .lesson-keys:empty { display: none; }
+      .lesson kbd {
+        display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 10px;
+        border-radius: 7px; background: var(--cell); border: 1px solid var(--line); border-bottom: 3px solid var(--line-bright);
+        font: 700 13px "Segoe UI", sans-serif; color: var(--text); transition: background 0.15s, transform 0.08s, box-shadow 0.15s;
       }
-      #help .help-row.wasd-row {
-        padding-bottom: 7px;
-        border-bottom: 1px solid var(--line);
-      }
-      #help .wasd {
-        display: grid;
-        grid-template-columns: repeat(3, 22px);
-        grid-template-rows: repeat(2, 22px);
-        gap: 3px;
-      }
-      #help .wasd .k-w { grid-column: 2; grid-row: 1; }
-      #help .wasd .k-a { grid-column: 1; grid-row: 2; }
-      #help .wasd .k-s { grid-column: 2; grid-row: 2; }
-      #help .wasd .k-d { grid-column: 3; grid-row: 2; }
-      #help kbd {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 22px;
-        height: 22px;
-        padding: 0 6px;
-        border-radius: 5px;
-        background: var(--cell);
-        border: 1px solid var(--line);
-        border-bottom: 2px solid var(--line-bright);
-        color: var(--text);
-        font-family: inherit;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-      }
-      #help .wasd kbd {
-        padding: 0;
-        width: 22px;
-      }
-      #help .label {
-        color: var(--text);
-        font-weight: 500;
-        text-align: left;
-      }
+      .lesson kbd.ok { border-color: #5dff9a; color: #5dff9a; }
+      .lesson kbd.live { background: #4fe6ff; border-color: #4fe6ff; color: #06131a; text-shadow: none; transform: translateY(2px); box-shadow: 0 0 16px #4fe6ff; }
+      .lesson-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: #4fe6ff; transform-origin: left; transform: scaleX(0); }
+      .lesson.done { border-color: #5dff9a; }
+      .lesson.done .lesson-bar { background: #5dff9a; }
       #crosshair {
         position: absolute;
         left: 50%;
@@ -192,6 +168,13 @@
         font-family: "Segoe UI", Tahoma, sans-serif;
       }
       .pause.open { display: flex; }
+      .pause ::-webkit-scrollbar { width: 10px; }
+      .pause ::-webkit-scrollbar-track { background: transparent; }
+      .pause ::-webkit-scrollbar-thumb { background: rgba(255, 216, 61, 0.45); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
+      .pause ::-webkit-scrollbar-thumb:hover { background-color: #ffd83d; }
+      @supports not selector(::-webkit-scrollbar) {
+        .pause-page, .pause-rows { scrollbar-width: thin; scrollbar-color: rgba(255, 216, 61, 0.55) transparent; }
+      }
       .pause-panel {
         width: min(720px, 100%);
         height: min(640px, 100%);
@@ -433,65 +416,6 @@
       <div id="dev-info">
         <div id="dev-room"></div>
         <div id="dev-stats"></div>
-      </div>
-      <div id="help" class="hud-card">
-        <div class="help-row wasd-row">
-          <div class="wasd">
-            <kbd class="k-w">W</kbd>
-            <kbd class="k-a">A</kbd>
-            <kbd class="k-s">S</kbd>
-            <kbd class="k-d">D</kbd>
-          </div>
-          <span class="label">Yürü</span>
-        </div>
-        <div class="help-row">
-          <kbd>Q</kbd>
-          <span class="label">Kulaklık tak / çıkar</span>
-        </div>
-        <div class="help-row">
-          <kbd>FARE</kbd>
-          <span class="label">Bak (tıkla: kilitle)</span>
-        </div>
-        <div class="help-row">
-          <kbd>C</kbd>
-          <span class="label">Eğil</span>
-        </div>
-        <div class="help-row">
-          <kbd>SHIFT</kbd>
-          <span class="label">Koş</span>
-        </div>
-        <div class="help-row">
-          <kbd>BOŞLUK</kbd>
-          <span class="label">Zıpla</span>
-        </div>
-        <div class="help-row">
-          <kbd>ESC</kbd>
-          <span class="label">Duraklat / ayarlar</span>
-        </div>
-        <div class="help-row">
-          <kbd>V</kbd>
-          <span class="label">Kamera</span>
-        </div>
-        <div class="help-row">
-          <kbd>F</kbd>
-          <span class="label">UV Fener</span>
-        </div>
-        <div class="help-row">
-          <kbd>E</kbd>
-          <span class="label">Al / Koy</span>
-        </div>
-        <div class="help-row">
-          <kbd>G</kbd>
-          <span class="label">At</span>
-        </div>
-        <div class="help-row">
-          <kbd>TEKER</kbd>
-          <span class="label">Yakınlaş</span>
-        </div>
-        <div class="help-row">
-          <kbd>M</kbd>
-          <span class="label">Sessize Al</span>
-        </div>
       </div>
       <div id="crosshair"></div>
     </div>

@@ -75,6 +75,12 @@ export class CharacterModel {
     elbow.quaternion.slerp(this.tElbow, weight);
   }
 
+  private readonly bootGear: THREE.Object3D[] = [];
+
+  setBoots(on: boolean): void {
+    for (const part of this.bootGear) part.visible = on;
+  }
+
   private gesture: Gesture | null = null;
   private gestureTime = 0;
   private idle = 0;
@@ -745,6 +751,25 @@ export class CharacterModel {
     lip.position.y = 0.012;
     lip.rotation.x = Math.PI / 2;
 
+    const hide = this.material({ color: '#161d2e', roughness: 0.45, metalness: 0.45 });
+    const brass = this.material({ color: '#e3b341', roughness: 0.35, metalness: 0.6 });
+    const neon = this.material({ color: '#4fe6ff', emissive: '#4fe6ff', emissiveIntensity: 1.6, roughness: 0.4 });
+    const gear = (geo: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Group, x: number, y: number, z: number) => {
+      const mesh = this.mesh(geo, material, parent);
+      mesh.position.set(x, y, z);
+      mesh.visible = false;
+      this.bootGear.push(mesh);
+      return mesh;
+    };
+    gear(new THREE.CylinderGeometry(0.102, 0.11, 0.18, 8), hide, knee, 0, -0.25, 0);
+    gear(new THREE.TorusGeometry(0.106, 0.016, 6, 8), neon, knee, 0, -0.165, 0).rotation.x = Math.PI / 2;
+    gear(new THREE.TorusGeometry(0.11, 0.012, 6, 8), brass, knee, 0, -0.27, 0).rotation.x = Math.PI / 2;
+    gear(new RoundedBoxGeometry(0.21, 0.155, 0.32, 3, 0.04), hide, ankle, 0, -0.05, 0.05);
+    gear(new RoundedBoxGeometry(0.19, 0.085, 0.1, 3, 0.03), brass, ankle, 0, -0.078, 0.19);
+    gear(new RoundedBoxGeometry(0.225, 0.04, 0.34, 2, 0.015), neon, ankle, 0, -0.126, 0.05);
+    gear(new THREE.BoxGeometry(0.018, 0.05, 0.19), neon, ankle, side * 0.115, -0.015, -0.03).rotation.x = 0.45;
+    gear(new THREE.BoxGeometry(0.014, 0.035, 0.13), brass, ankle, side * 0.118, -0.07, -0.06).rotation.x = 0.45;
+
     return { hip, knee, ankle };
   }
 
@@ -813,5 +838,67 @@ export class CharacterModel {
     parent.add(mesh);
     this.geometries.add(geometry);
     return mesh;
+  }
+}
+
+const SPARKS = 130;
+
+export class BootTrail {
+  readonly object: THREE.InstancedMesh;
+  private readonly sparks = Array.from({ length: SPARKS }, () => ({
+    position: new THREE.Vector3(),
+    velocity: new THREE.Vector3(),
+    life: 0,
+    total: 1,
+  }));
+  private readonly last = new THREE.Vector3();
+  private readonly dummy = new THREE.Object3D();
+  private next = 0;
+  private owed = 0;
+  private foot = 1;
+
+  constructor() {
+    const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.object = new THREE.InstancedMesh(new THREE.BoxGeometry(0.028, 0.028, 1), material, SPARKS);
+    this.object.frustumCulled = false;
+    const tones = ['#4fe6ff', '#9ff4ff', '#2a8cff', '#ffffff'].map((c) => new THREE.Color(c));
+    this.dummy.scale.setScalar(0);
+    this.dummy.updateMatrix();
+    for (let i = 0; i < SPARKS; i++) {
+      this.object.setMatrixAt(i, this.dummy.matrix);
+      this.object.setColorAt(i, tones[i % tones.length]);
+    }
+  }
+
+  update(dt: number, active: boolean, position: THREE.Vector3): void {
+    const dx = position.x - this.last.x;
+    const dz = position.z - this.last.z;
+    const gap = Math.hypot(dx, dz);
+    this.last.copy(position);
+    if (active && gap > 0.001 && gap < 1.5) {
+      const fx = dx / gap;
+      const fz = dz / gap;
+      this.owed += dt * 90;
+      for (; this.owed >= 1; this.owed--) {
+        const spark = this.sparks[(this.next = (this.next + 1) % SPARKS)];
+        this.foot = -this.foot;
+        const spread = (Math.random() - 0.5) * 1.6;
+        const push = 2 + Math.random() * 3;
+        spark.position.set(position.x - fz * this.foot * 0.14 - fx * 0.15, position.y + 0.07, position.z + fx * this.foot * 0.14 - fz * 0.15);
+        spark.velocity.set(-fx * push - fz * spread, Math.random() * 1.3, -fz * push + fx * spread);
+        spark.total = spark.life = 0.22 + Math.random() * 0.28;
+      }
+    }
+    this.sparks.forEach((spark, i) => {
+      spark.life = Math.max(0, spark.life - dt);
+      const k = spark.life / spark.total;
+      spark.position.addScaledVector(spark.velocity, dt);
+      this.dummy.position.copy(spark.position);
+      this.dummy.lookAt(spark.position.x + spark.velocity.x, spark.position.y + spark.velocity.y, spark.position.z + spark.velocity.z);
+      this.dummy.scale.set(k, k, k * (0.2 + spark.velocity.length() * 0.12));
+      this.dummy.updateMatrix();
+      this.object.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.object.instanceMatrix.needsUpdate = true;
   }
 }

@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
 import { PlayerController } from '../Player/PlayerController';
-import { Hud, GuiPanel, applyStoredWorldSizes, PromptView, Guide } from '../UI/Hud';
+import { Hud, GuiPanel, applyStoredWorldSizes, PromptView } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate } from '../UI/Menu';
 import { ItemSystem } from '../Player/Inventory';
 import { createLockSystem, type Mechanic } from './Doors';
 import { createDeathSystem, createElectricShock } from './Hazards';
 import { SoundSystem } from './SoundSystem';
+import { Director } from '../Story/Director';
 import type { Box, RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
 
@@ -31,7 +32,7 @@ export class App {
   private readonly items: ItemSystem;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
-  private readonly guide: Guide;
+  private readonly story: Director;
   private readonly obstacles: Box[] = [];
   private readonly roomState: RoomPlayerState;
   private readonly clock = new THREE.Clock();
@@ -156,7 +157,7 @@ export class App {
       shock,
     ];
     this.prompts = new PromptView(this.camera);
-    this.guide = new Guide(this.scene);
+    this.story = new Director();
     this.hud = new Hud();
     this.gui = new GuiPanel(this);
 
@@ -197,8 +198,6 @@ export class App {
         this.look = look;
         this.player.refreshAppearance();
       }
-      const help = document.getElementById('help');
-      if (help) help.style.display = CONFIG.ui.showHelp ? '' : 'none';
       this.player.applyCrosshair();
       return;
     }
@@ -225,8 +224,6 @@ export class App {
     }
     this.applyLights();
     this.applyBackground();
-    const help = document.getElementById('help');
-    if (help) help.style.display = CONFIG.ui.showHelp ? '' : 'none';
     this.player.applyCrosshair();
   }
 
@@ -390,7 +387,6 @@ export class App {
       [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
-    this.guide.update(this.player.currentRoomId, this.world, this.player.group.position, this.clock.elapsedTime - this.pausedTime);
     this.sound.update(
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],
@@ -412,6 +408,18 @@ export class App {
       this.step(Math.min(delta, 0.05));
     }
     this.hud.update(this.player.currentRoomId, this.world);
+    const here = this.player.currentRoomId;
+    const { position } = this.player.group;
+    const { center } = this.world.rooms[here];
+    this.story.update(Math.min(delta, 0.05), {
+      room: here,
+      position,
+      local: { x: position.x - center.x, z: position.z - center.z },
+      yaw: this.player.yaw,
+      mode: this.player.mode,
+      boosting: this.player.boosting,
+      ladders: this.roomBuilder.roomLadders,
+    });
     this.renderer.render(this.scene, this.camera);
     this.updateFps();
   }

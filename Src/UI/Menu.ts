@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { CharacterModel } from '../Player/Character';
-import { crosshairShape, cursorExitAge, initCursor, setMenuOpen } from './Hud';
+import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode, escapeChest } from './Hud';
 import type { App } from '../Core/App';
 
 export const GUI_STORAGE_KEY = 'hexplan-gui';
@@ -109,7 +109,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       },
       { type: 'slider', path: 'ui.crosshairSize', label: 'Nişan boyutu', min: 4, max: 32, step: 1, unit: ' px' },
       { type: 'swatch', path: 'ui.crosshairColor', label: 'Nişan rengi', colors: CROSSHAIR_COLORS },
-      { type: 'toggle', path: 'ui.showHelp', label: 'Tuş yardımı', section: 'Genel' },
+      { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları', section: 'Genel' },
     ],
   },
   {
@@ -392,7 +392,7 @@ export class CharacterPreview {
 let current: PauseMenu | null = null;
 
 const ESC_ECHO = 300;
-const DEFAULT_NOTE = 'Ayarların otomatik kaydedilir. İlerlemen silinmez.';
+const DEFAULT_NOTE = '';
 
 export function installPauseGate(): void {
   window.addEventListener(
@@ -403,6 +403,10 @@ export function installPauseGate(): void {
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (!menu.isOpen && cursorMode() === 'chest') {
+          if (!e.repeat) escapeChest();
+          return;
+        }
         if (!e.repeat && cursorExitAge() > ESC_ECHO) menu.toggle();
         return;
       }

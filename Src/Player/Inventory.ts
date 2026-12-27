@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
-import { setChestOpen, showNotice, type Prompt } from '../UI/Hud';
+import { setChestOpen, onChestEscape, showNotice, type Prompt } from '../UI/Hud';
 import type { RoomBuilder } from '../Rooms/RoomBuilder';
 
 type V = [number, number, number];
@@ -284,6 +284,9 @@ export class ItemSystem {
     window.addEventListener('pointercancel', () => this.endDrag());
     document.getElementById('app')?.append(this.bar, this.panel);
     this.render();
+    onChestEscape(() => {
+      if (this.chestId !== null) this.closeChest();
+    });
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat || player.mauled) return;
@@ -402,11 +405,11 @@ export class ItemSystem {
   }
 
   private interact(): void {
-    if (this.busy) return;
     if (this.chestId !== null) {
       this.closeChest();
       return;
     }
+    if (this.busy) return;
     const found = this.nearestPickup();
     if (found) {
       if (!this.fits(found.item)) {
@@ -726,6 +729,7 @@ export class ItemSystem {
     const tools: HTMLElement[] = [];
     if (game.headsetTaken) tools.push(this.cell('headset', 'Q', game.headsetOn));
     if (game.hasUv) tools.push(this.cell('uvLamp', 'F', game.lampOut));
+    if (game.hasBoots) tools.push(this.cell('boots', 'SHIFT', this.player.boosting));
     if (tools[0]) tools[0].style.marginLeft = '22px';
     this.bar.replaceChildren(
       ...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, `bag:${i}`)),
@@ -735,7 +739,7 @@ export class ItemSystem {
     if (!this.chestAt) this.panel.replaceChildren();
     if (!this.chestAt) return;
     const title = document.createElement('div');
-    title.textContent = 'Sandık';
+    title.textContent = 'Sandık  ·  E / ESC kapat';
     title.style.cssText = 'margin-bottom:8px;text-align:center';
     const grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:64px 64px;gap:14px';
@@ -820,7 +824,7 @@ export class ItemSystem {
         if (s === 'stone') this.slots[i] = null;
       });
     }
-    const barKey = `${game.headsetOn}:${game.selected}:${this.slots.join()}`;
+    const barKey = `${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}`;
     if (this.bar.dataset.head !== barKey) {
       this.bar.dataset.head = barKey;
       this.render();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type RoomState, game } from '../Core/World';
+import { type RoomState, game, echoLesson } from '../Core/World';
 import { type Box, type RoomModule, type RoomRuntime, createLadder } from './RoomKit';
 import { createItemModel } from '../Player/Inventory';
 
@@ -275,6 +275,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       }
 
       const active = up && step < WANT.length;
+      echoLesson.step = inside && active && rise === 1 ? step : -1;
       const [mx, mz] = active ? MARKS[step] : [PX, PZ];
       mark.visible = active;
       mark.position.set(mx, 0.09, mz);

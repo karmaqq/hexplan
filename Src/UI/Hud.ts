@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords, objective, nextRoom } from '../Core/World';
+import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords} from '../Core/World';
 import GUI from 'lil-gui';
 import type { App } from '../Core/App';
 import { GUI_STORAGE_KEY } from './Menu';
@@ -57,6 +57,12 @@ export function setMenuOpen(on: boolean): void {
   document.body.classList.toggle('menu-open', on);
   sync();
 }
+
+let chestCloser: (() => void) | null = null;
+export const onChestEscape = (close: () => void): void => {
+  chestCloser = close;
+};
+export const escapeChest = (): void => chestCloser?.();
 
 export function setChestOpen(on: boolean): void {
   if (chestOpen === on) return;
@@ -590,7 +596,7 @@ export class GuiPanel {
     f.add(CONFIG.player, 'followDeadZone', 0, 1.5, 0.05).name('Serbest alan');
     f.add(CONFIG.player, 'followSpeed', 1, 30, 0.5).name('Yetişme hızı');
     f.add(CONFIG.player, 'turnSpeed', 3, 30, 0.5).name('Dönüş hızı');
-    f.add(CONFIG.ui, 'showHelp').name('Tuş yardımı').onChange(() => this.app.applyConfig());
+    f.add(CONFIG.ui, 'showHelp').name('Öğretici ipuçları').onChange(() => this.app.applyConfig());
     f.add(CONFIG.ui, 'pickupReach', 1, 4, 0.1).name('Eşya alma mesafesi');
   }
 
@@ -819,61 +825,4 @@ export function createCountdown() {
     },
     dispose: () => root.remove(),
   };
-}
-
-export class Guide {
-  private readonly root = document.createElement('div');
-  private readonly title = document.createElement('b');
-  private readonly hint = document.createElement('span');
-  private readonly way = document.createElement('em');
-  private readonly marker = new THREE.Group();
-  private shown = '';
-
-  constructor(scene: THREE.Scene) {
-    this.root.className = 'hud-card guide';
-    this.root.append(this.title, this.hint, this.way);
-    document.getElementById('app')?.append(this.root);
-    const material = new THREE.MeshBasicMaterial({ color: '#4fe6ff', fog: false, transparent: true, opacity: 0.9, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 4, 6), material);
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 6), material);
-    arrow.rotation.x = Math.PI;
-    this.marker.add(ring, arrow);
-    scene.add(this.marker);
-  }
-
-  update(here: number, world: WorldState, from: THREE.Vector3, time: number): void {
-    const goal = objective(here);
-    const next = nextRoom(here, goal.room);
-    const center = world.rooms[here].center;
-    let way = '';
-    this.marker.visible = false;
-    if (next !== null) {
-      const other = world.rooms[next].center;
-      this.marker.position.set((center.x + other.x) / 2, CONFIG.world.doorHeight + 0.55, (center.z + other.z) / 2);
-      this.marker.position.x += (center.x - other.x) * 0.02;
-      this.marker.position.z += (center.z - other.z) * 0.02;
-      this.marker.visible = true;
-      way = 'İşaretli kapıdan geç';
-    } else if (here === goal.room && goal.spot) {
-      this.marker.position.set(center.x + goal.spot.x, 2.9, center.z + goal.spot.z);
-      this.marker.visible = true;
-      way = 'Hedef bu odada';
-    } else if (here === goal.room) {
-      way = 'Hedef bu odada';
-    } else {
-      way = 'Yol kapalı: önce bir kilit aç';
-    }
-    if (this.marker.visible) {
-      const distance = Math.round(Math.hypot(this.marker.position.x - from.x, this.marker.position.z - from.z));
-      way += ` (${distance} m)`;
-      this.marker.position.y += Math.sin(time * 3) * 0.1;
-      this.marker.rotation.y = time * 1.6;
-    }
-    const key = goal.title + goal.hint + way;
-    if (key === this.shown) return;
-    this.shown = key;
-    this.title.textContent = goal.title;
-    this.hint.textContent = goal.hint;
-    this.way.textContent = way;
-  }
 }
