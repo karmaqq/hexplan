@@ -46,6 +46,39 @@
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
       }
+      .guide {
+        position: absolute; top: 16px; left: 16px; max-width: 290px; padding: 10px 14px;
+        display: flex; flex-direction: column; gap: 3px; pointer-events: none;
+        border-left: 3px solid #4fe6ff;
+      }
+      .guide b { font-size: 15px; }
+      .guide span { font-size: 12px; color: var(--muted); }
+      .guide em { font-size: 12px; font-style: normal; color: #4fe6ff; }
+      .countdown {
+        position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+        display: none; align-items: center; gap: 14px; flex-direction: column; pointer-events: none;
+        color: #fff; --tone: #ffb020;
+      }
+      .countdown.on { display: flex; gap: 6px; }
+      .countdown.critical { --tone: #ff453a; }
+      .countdown-dial { position: relative; width: 118px; height: 118px; }
+      .countdown-dial svg { width: 100%; height: 100%; overflow: visible; }
+      .countdown-track { fill: rgba(10, 14, 22, 0.86); stroke: rgba(255, 255, 255, 0.14); stroke-width: 6; }
+      .countdown-ring { fill: none; stroke: var(--tone); stroke-width: 6; stroke-dasharray: 100; filter: drop-shadow(0 0 5px var(--tone)); }
+      .countdown-dial b {
+        position: absolute; inset: 0; display: grid; place-items: center;
+        font-size: 40px; font-variant-numeric: tabular-nums; color: var(--tone);
+      }
+      .countdown.critical .countdown-dial { animation: throb 0.5s ease-in-out infinite; }
+      .countdown ol { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 12px; }
+      .countdown li { padding: 4px 10px; background: rgba(10, 14, 22, 0.86); border-bottom: 2px solid transparent; opacity: 0.55; }
+      .countdown li.now { opacity: 1; border-color: var(--tone); }
+      .countdown li.done { opacity: 1; color: #5dff9a; }
+      .countdown p { margin: 0; font-size: 13px; font-weight: 700; color: #ff6b6b; visibility: hidden; text-shadow: 0 1px 3px #000; }
+      .countdown.still p { visibility: visible; }
+      @keyframes throb { 50% { transform: scale(1.09); } }
+      @media (prefers-reduced-motion: reduce) { .countdown.critical .countdown-dial { animation: none; } }
+      .danger-veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 170px 55px #ff2d2d; }
       .prompt {
         display: none;
         transform: translate(-50%, -100%);

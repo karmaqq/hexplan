@@ -23,8 +23,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1, valve: 2.6, pull: 1 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5 };
 
 interface Leg {
   hip: THREE.Group;
@@ -112,7 +112,7 @@ export class CharacterModel {
     }
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
-      : this.gesture === 'lever' || this.gesture === 'valve'
+      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert'
         ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
         : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
@@ -163,6 +163,16 @@ export class CharacterModel {
         }
         this.spine.rotation.z += Math.sin(a) * 0.14 * w;
         this.spine.rotation.x += 0.15 * w;
+        break;
+      }
+      case 'insert': {
+        const push = THREE.MathUtils.smoothstep(t, 0.3, 0.6);
+        set(right.shoulder, lerp(-0.95, -1.4, push), -0.08);
+        set(right.elbow, lerp(-0.95, -0.15, push));
+        set(left.shoulder, -0.55, 0.2);
+        set(left.elbow, -0.9);
+        this.spine.rotation.x += lerp(0.06, 0.2, push) * w;
+        this.head.rotation.x += 0.22 * w;
         break;
       }
       case 'pull':

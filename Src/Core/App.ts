@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
 import { PlayerController } from '../Player/PlayerController';
-import { Hud, GuiPanel, applyStoredWorldSizes, PromptView } from '../UI/Hud';
+import { Hud, GuiPanel, applyStoredWorldSizes, PromptView, Guide } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate } from '../UI/Menu';
 import { ItemSystem } from '../Player/Inventory';
 import { createLockSystem, type Mechanic } from './Doors';
@@ -31,6 +31,7 @@ export class App {
   private readonly items: ItemSystem;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
+  private readonly guide: Guide;
   private readonly obstacles: Box[] = [];
   private readonly roomState: RoomPlayerState;
   private readonly clock = new THREE.Clock();
@@ -120,7 +121,8 @@ export class App {
         name === "pulse" ? this.sound.beacon(gain, pan, rate) : this.sound.beaconFlee(pan, gain),
       act: (name) => this.player.act(name),
       device: (name, gain, pan) => this.sound.device(name, gain, pan),
-      station: (x, z, faceX, faceZ, time) => this.player.useStation(x, z, faceX, faceZ, time),
+      station: (x, z, faceX, faceZ, time, arrive) => this.player.useStation(x, z, faceX, faceZ, time, arrive),
+      melt: (amount) => this.player.melt(amount),
       aim: () => this.player.aimRay(),
       rest: (spot) => this.player.rest(spot),
       resting: () => this.player.isResting,
@@ -154,6 +156,7 @@ export class App {
       shock,
     ];
     this.prompts = new PromptView(this.camera);
+    this.guide = new Guide(this.scene);
     this.hud = new Hud();
     this.gui = new GuiPanel(this);
 
@@ -387,6 +390,7 @@ export class App {
       [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
+    this.guide.update(this.player.currentRoomId, this.world, this.player.group.position, this.clock.elapsedTime - this.pausedTime);
     this.sound.update(
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],

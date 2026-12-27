@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, poolRadius, edgeAllowsPass, quarantine } from '../Core/World';
-import { createRoomKit, createUse, createSurface, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+import { createRoomKit, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const STONE = 1.8;
 const STONE_H = 0.3;
@@ -10,6 +10,9 @@ const RAIL_REACH = 3;
 const ARM_W = 1.3;
 const SWITCH_ANGLE = (Math.PI * 2) / 3;
 const VALVE_ANGLE = Math.PI / 3;
+const ACID_Y = -0.45;
+const MELT_TIME = 3.8;
+const LEVER_TIME = 1.4;
 
 const polar = (r: number, deg: number) => new THREE.Vector2(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r);
 
@@ -178,13 +181,45 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
 
 function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'valve-bridge');
+  const theme = createTheme(kit, room, radius);
+  const { hex, ring } = theme;
   const pool = poolRadius(radius);
-  const stone = createSurface(kit, 'stone', '#77706a', 1, 0.95);
-  const steel = createSurface(kit, 'plate', '#4a4038', 1, 0.55, 0.6);
-  const pit = createSurface(kit, 'stone', '#15161c', 6, 1);
-  pit.side = THREE.DoubleSide;
-  kit.add(new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true), pit, 0, -POOL_DEPTH / 2, 0);
-  kit.add(new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2), pit, 0, -POOL_DEPTH, 0);
+  const acid = theme.flat('#22c81e', 0.4);
+  const acidDeep = theme.flat('#146b1c', 0.5);
+  const froth = theme.flat('#86f03c', 0.6);
+  const amber = theme.flat('#ffb020', 0.6);
+  const deck = theme.flat('#4a5570', 0, 0.35);
+  acid.transparent = true;
+  acid.opacity = 0.9;
+  acid.depthWrite = false;
+  acidDeep.side = THREE.DoubleSide;
+
+  kit.add(new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true), acidDeep, 0, -POOL_DEPTH / 2, 0);
+  kit.add(new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2), acidDeep, 0, -POOL_DEPTH, 0);
+  const surfaceGeo = new THREE.RingGeometry(0.01, pool - 0.02, 48, 14).rotateX(-Math.PI / 2);
+  const surface = kit.add(surfaceGeo, acid, 0, ACID_Y, 0);
+  surface.castShadow = false;
+  const rest = Float32Array.from(surfaceGeo.attributes.position.array);
+  kit.add(new THREE.TorusGeometry(pool + 0.04, 0.12, 6, 48).rotateX(Math.PI / 2), theme.steel, 0, 0.02, 0);
+  kit.add(new THREE.TorusGeometry(pool - 0.04, 0.035, 6, 48).rotateX(Math.PI / 2), acid, 0, ACID_Y + 0.04, 0);
+
+  const bubbleGeo = kit.keep(new THREE.IcosahedronGeometry(1, 1));
+  const bubbles = Array.from({ length: 70 }, () => {
+    const mesh = new THREE.Mesh(bubbleGeo, froth);
+    kit.group.add(mesh);
+    return { mesh, x: 0, z: 0, age: Math.random(), life: 0.6 + Math.random() * 1.4, size: 0.05 + Math.random() * 0.17 };
+  });
+  const scatter = (b: (typeof bubbles)[number]) => {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * (pool - 0.35);
+    b.x = Math.cos(a) * r;
+    b.z = Math.sin(a) * r;
+  };
+  bubbles.forEach(scatter);
+  const fumes = createMotes(kit, 220, '#9dff5c', 0.16, 0.35);
+  const melt = createMotes(kit, 130, '#d9ff8a', 0.13, 0.95);
+  melt.points.visible = false;
+
   const box = (x: number, z: number, w: number, d: number, y0: number, y1: number, rot: number) =>
     kit.obstacles.push({ x: room.center.x + x, z: room.center.z + z, w, d, y0, y1, rot });
 
@@ -193,13 +228,23 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     points.slice(1).forEach((to, i) => {
       const from = points[i];
       const mid = from.clone().add(to).multiplyScalar(0.5);
-      const length = from.distanceTo(to) + width * 0.6;
+      const span = from.distanceTo(to);
+      const length = span + width * 0.6;
       const rot = -Math.atan2(to.y - from.y, to.x - from.x);
-      const slab = kit.add(new THREE.BoxGeometry(length, 0.3, width), stone, mid.x, (lift += 0.004) - 0.15, mid.y);
+      const slab = new THREE.Group();
+      slab.position.set(mid.x, (lift += 0.004), mid.y);
       slab.rotation.y = rot;
+      kit.group.add(slab);
+      kit.add(new THREE.BoxGeometry(length, 0.14, width), deck, 0, -0.07, 0, slab);
+      for (const s of [-1, 1]) kit.add(new THREE.BoxGeometry(span, 0.03, 0.08), amber, 0, 0.002, s * (width / 2 - 0.08), slab);
+      for (let x = -span / 2 + 0.7; x < span / 2; x += 1.4) kit.add(new THREE.BoxGeometry(0.08, 0.012, width - 0.3), theme.dark, x, 0.004, 0, slab);
+      hex(0.3, POOL_DEPTH, theme.dark, 0, -POOL_DEPTH / 2 - 0.14, 0, slab);
+      ring(0.34, amber, 0, ACID_Y + 0.14, 0, slab);
       box(mid.x, mid.y, length, width, -0.3, 0, rot);
     });
   });
+  hex(1.2, 0.16, deck, 0, -0.05, 0);
+  ring(1.05, amber, 0, 0.04, 0);
 
   const from = pool - 0.1;
   const length = radius - from;
@@ -207,53 +252,152 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     const a = edgeAngle + Math.PI / 6;
     const x = Math.cos(a) * (from + length / 2);
     const z = Math.sin(a) * (from + length / 2);
-    for (const y of [RAIL_H * 0.5, RAIL_H - 0.04]) kit.add(new THREE.BoxGeometry(length, 0.08, 0.08), steel, x, y, z).rotation.y = -a;
-    for (let r = from; r <= radius; r += 1.2) kit.add(new THREE.BoxGeometry(0.1, RAIL_H, 0.1), steel, Math.cos(a) * r, RAIL_H / 2, Math.sin(a) * r);
+    for (const y of [RAIL_H * 0.5, RAIL_H - 0.04]) kit.add(new THREE.BoxGeometry(length, 0.08, 0.08), theme.steel, x, y, z).rotation.y = -a;
+    for (let r = from; r <= radius; r += 1.2) {
+      hex(0.08, RAIL_H, theme.dark, Math.cos(a) * r, RAIL_H / 2, Math.sin(a) * r);
+      hex(0.11, 0.1, acid, Math.cos(a) * r, RAIL_H + 0.05, Math.sin(a) * r);
+    }
     box(x, z, length, 0.25, -POOL_DEPTH, RAIL_H, -a);
   }
 
+  theme.freeWalls.forEach((angle) => {
+    theme.pipes(angle, acid, 3.6);
+    theme.hive(angle, acid, 0, 2.3);
+    const spout = theme.at(angle, kit.face - 0.5);
+    for (const x of [-3, 3]) {
+      hex(0.45, 1.6, theme.steel, x, 0.8, 0, spout);
+      hex(0.36, 0.5, acid, x, 1.85, 0, spout);
+      hex(0.5, 0.18, theme.dark, x, 2.2, 0, spout);
+      kit.solid(spout.position.x + Math.cos(spout.rotation.y) * x, spout.position.z - Math.sin(spout.rotation.y) * x, 0.8, 0.8, 2.3);
+    }
+  });
+
   const post = (angle: number, r: number) => {
-    const group = new THREE.Group();
-    group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
-    group.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
-    kit.group.add(group);
-    kit.add(new THREE.BoxGeometry(0.7, 1.1, 0.4), steel, 0, 0.55, 0, group);
+    const group = theme.at(angle, r);
+    hex(0.55, 0.1, theme.dark, 0, 0.05, 0, group);
+    hex(0.34, 1.1, theme.steel, 0, 0.6, 0, group, 0.28);
+    ring(0.42, amber, 0, 0.12, 0, group);
     kit.solid(group.position.x, group.position.z, 0.6, 0.6, 1.1);
     return group;
   };
   const switchPost = post(SWITCH_ANGLE, pool + 2);
   const lever = new THREE.Group();
-  lever.position.set(0, 1.1, 0);
+  lever.position.set(0, 1.18, 0.26);
   switchPost.add(lever);
-  const knob = kit.mat('#f59e0b', 0.5, 0.2);
-  kit.add(new THREE.BoxGeometry(0.1, 0.6, 0.1), knob, 0, 0.3, 0, lever);
+  const knob = kit.mat('#ff9f1a', 0.5, 0.2);
+  for (const x of [-0.17, 0.17]) kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
+  hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
   const valve = post(VALVE_ANGLE, pool + 2);
-  kit.add(new THREE.TorusGeometry(0.16, 0.04, 8, 20), kit.mat('#1c2129'), 0, 0.85, 0.24, valve);
+  const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6), theme.flat('#c94b3c', 0.2), 0, 0.95, 0.36, valve);
+  kit.add(new THREE.BoxGeometry(0.44, 0.05, 0.05), theme.pale, 0, 0, 0, wheel);
 
+  let throwing = -1;
   const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
-    if (quarantine.armed || quarantine.left <= 0) return null;
+    if (quarantine.armed || quarantine.left <= 0 || throwing >= 0) return null;
     return {
       title: 'Karantina şalteri',
       run: () => {
-        quarantine.armed = true;
-        player.act('lever');
-        player.device('lever', 1);
+        const cos = Math.cos(SWITCH_ANGLE);
+        const sin = Math.sin(SWITCH_ANGLE);
+        const x = room.center.x + cos * (pool + 1.1);
+        const z = room.center.z + sin * (pool + 1.1);
+        player.station(x, z, x + cos, z + sin, LEVER_TIME, () => {
+          throwing = 0;
+          player.act('lever');
+          player.device('breaker', 1);
+        });
       },
     };
   }, Math.cos(SWITCH_ANGLE) * (pool + 1.8), Math.sin(SWITCH_ANGLE) * (pool + 1.8));
 
+  let time = 0;
+  let burn = 0;
+  let pop = 0;
+  let sizzle = 0;
+
   return {
     group: kit.group,
     obstacles: kit.obstacles,
-    surface: 'floor',
+    surface: 'metal',
     focus: ROOM_FOCUS[room.id],
     prompt: use.prompt,
-    update: (_dt, _uv, player) => {
+    update: (dt, _uv, player) => {
       use.follow(player);
-      lever.rotation.x = quarantine.armed ? 0.9 : -0.6;
+      time += dt;
+      const inside = player.roomId === room.id;
+      const px = player.position.x - room.center.x;
+      const py = player.position.y;
+      const pz = player.position.z - room.center.z;
+      const touching = inside && py < ACID_Y && Math.hypot(px, pz) < pool;
+
+      let up = quarantine.armed ? 1 : 0;
+      if (throwing >= 0) {
+        throwing += dt;
+        up = THREE.MathUtils.smoothstep(throwing / LEVER_TIME, 0.3, 0.7);
+        if (throwing > LEVER_TIME * 0.6 && quarantine.left > 0) quarantine.armed = true;
+        if (throwing > LEVER_TIME) throwing = -1;
+      }
+      lever.rotation.x = THREE.MathUtils.lerp(2.4, 0.5, up);
       knob.emissiveIntensity = quarantine.left > 0 && !quarantine.armed ? 1.4 : 0;
-      const fallen = player.position.y < -1 && Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z) < pool;
-      if (player.roomId === room.id && fallen) player.die();
+
+      const position = surfaceGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < position.count; i++) {
+        const x = rest[i * 3];
+        const z = rest[i * 3 + 2];
+        const thrash = touching ? Math.max(0, 1 - Math.hypot(x - px, z - pz) / 2) * Math.sin(time * 16 + x * 5) * 0.14 : 0;
+        position.setY(i, Math.sin(x * 1.7 + time * 2.1) * 0.045 + Math.cos(z * 2.3 - time * 1.6) * 0.04 + thrash);
+      }
+      position.needsUpdate = true;
+      surfaceGeo.computeVertexNormals();
+      acid.emissiveIntensity = 0.4 + Math.sin(time * 2.4) * 0.1;
+
+      bubbles.forEach((b, i) => {
+        b.age += dt / b.life * (touching ? 1.8 : 1);
+        if (b.age >= 1) {
+          b.age = 0;
+          scatter(b);
+          if (touching && i % 2) {
+            b.x = px + (Math.random() - 0.5) * 1.4;
+            b.z = pz + (Math.random() - 0.5) * 1.4;
+          }
+        }
+        b.mesh.position.set(b.x, ACID_Y + b.age * 0.1, b.z);
+        b.mesh.scale.setScalar(b.size * Math.sin(Math.min(1, b.age * 1.15) * Math.PI * 0.85) + 0.001);
+      });
+      fumes.place((i) => {
+        const a = i * 2.39;
+        const r = ((i * 0.618) % 1) * (pool - 0.3);
+        const t = (time * 0.22 + i * 0.0731) % 1;
+        return [Math.cos(a) * r + Math.sin(time + i) * 0.1, ACID_Y + t * 1.7, Math.sin(a) * r];
+      });
+      if (inside && (pop -= dt) <= 0) {
+        pop = 0.18 + Math.random() * 0.5;
+        player.device('bubble', 0.5);
+      }
+
+      if (touching && burn === 0) player.device('sizzle', 1);
+      burn = inside && (touching || (burn > 0 && py < -0.3)) ? burn + dt : 0;
+      melt.points.visible = burn > 0;
+      if (burn > 0) {
+        const k = Math.min(1, burn / MELT_TIME);
+        player.melt(k);
+        if ((sizzle -= dt) <= 0) {
+          sizzle = 0.5 - k * 0.3;
+          player.device('sizzle', 0.7);
+        }
+        melt.place((i) => {
+          const t = (time * 1.6 + i * 0.083) % 1;
+          const a = i * 2.4;
+          const r = 0.15 + t * (0.3 + (i % 4) * 0.16);
+          return [px + Math.cos(a) * r, ACID_Y + Math.sin(t * Math.PI) * (0.25 + (i % 6) * 0.14), pz + Math.sin(a) * r];
+        });
+        if (burn >= MELT_TIME) {
+          burn = 0;
+          melt.points.visible = false;
+          player.melt(0);
+          player.die();
+        }
+      }
     },
     dispose: () => {
       use.dispose();

@@ -402,7 +402,7 @@ export class SoundSystem {
     this.play("ui", { gain: 1, rate: first ? 1.15 : 0.9, ui: true });
   }
 
-  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take" | "don" | "doff" | "lever" | "valve" | "pull"): void {
+  action(name: "reach" | "give" | "throw" | "press" | "deny" | "cheer" | "stretch" | "splash" | "push" | "take" | "don" | "doff" | "lever" | "valve" | "pull" | "insert"): void {
     if (!CONFIG.audio.enabled || !this.ready() || !this.noiseBuffer) return;
     if (name === "push") {
       this.play("push", { gain: 0.6 });
@@ -446,6 +446,7 @@ export class SoundSystem {
       case "deny": tone(170, 120, 0.14, 0.12, 0, "square"); tone(150, 100, 0.18, 0.12, 0.17, "square"); break;
       case "cheer": tone(523, 523, 0.15, 0.18); tone(659, 659, 0.15, 0.18, 0.12); tone(784, 784, 0.3, 0.18, 0.24); break;
       case "stretch": noise(500, 900, 0.7, 0.07); break;
+      case "insert": noise(700, 1600, 0.22, 0.12); break;
       case "splash": noise(1000, 300, 0.45, 0.35); tone(300, 90, 0.2, 0.2); break;
     }
   }

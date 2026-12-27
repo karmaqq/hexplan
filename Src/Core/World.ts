@@ -482,7 +482,7 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'nails', room: 10, x: 2.5, z: 2 },
   { item: 'rope', room: 19, x: 0, z: 0 },
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
-  { item: 'seal', room: 22, x: 0, z: 1 },
+  { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
   { item: 'gear', room: 25, x: 0, z: 0 },
   { item: 'boots', room: 17, x: 0, z: 0 },
 ];
@@ -560,6 +560,7 @@ function load(): GameState {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });
       }
       fitStorage(state);
+      for (const p of state.pickups) if (p.item === 'seal' && p.room === 22 && p.x === 0 && p.z === 1) p.y = 1.55;
       restoreLost(state);
       return state;
     }
@@ -598,4 +599,85 @@ export function resetGame(): void {
     console.warn('Kayıt silinemedi', error);
   }
   location.reload();
+}
+
+export type Objective = { title: string; hint: string; room: number; spot?: { x: number; z: number } };
+
+export function objective(here: number): Objective {
+  const open = (flag: string) => game.openLocks.includes(flag);
+  const has = (item: ItemId) => game.slots.includes(item);
+  const fetch = (item: ItemId, name: string, hint: string): Objective => {
+    const stored = game.chest.includes(item);
+    const drop = game.pickups.find((p) => p.item === item);
+    const room = stored ? CHEST_ROOMS.find((id) => id === here) ?? 8 : drop?.room ?? here;
+    return stored
+      ? { title: `${name} sandıkta`, hint: 'Ortak sandıktan geri al', room }
+      : { title: `${name} al`, hint, room, spot: drop };
+  };
+  if (!game.hasUv) return fetch('uvLamp', 'UV fenerini', 'Merkezdeki kaidede');
+  if (!game.headsetTaken) return { title: 'Kulaklığı kazan', hint: 'Yankı kaidesinde gürültü sırasını uygula', room: 2, spot: { x: 0, z: 0 } };
+  if (!open('guc')) {
+    if (!game.fuseIn && !has('fuse')) {
+      if (!game.listenSolved) return { title: 'Sigortayı bul', hint: 'Kulaklığı tak (Q) ve gizli kaynakları dinle', room: 5 };
+      if (!game.hatchOpen) return { title: 'Zemin kapağını aç', hint: 'Sigorta kapağın altında', room: 5, spot: { x: 0, z: -3 } };
+      return fetch('fuse', 'Sigortayı', 'Açılan bölmede');
+    }
+    return game.fuseIn
+      ? { title: 'Şalteri kaldır', hint: 'Basınç panosunda durma, hızlı ol', room: 10, spot: { x: 4.4, z: 7.6 } }
+      : { title: 'Sigortayı panoya tak', hint: 'Basınç odasında güç yok', room: 10, spot: { x: 4.4, z: 7.6 } };
+  }
+  if (!open('kasa')) {
+    if (quarantine.left <= 0) return { title: 'Karantina düğmesine bas', hint: 'Bu odada durursan zehirlenirsin', room: 9, spot: { x: -4.4, z: -7.6 } };
+    return quarantine.armed
+      ? { title: 'Kasaya koş', hint: 'Süre dolmadan 22 numaralı odaya gir', room: 22 }
+      : { title: 'Karantina şalterini indir', hint: 'Vana köprüsünde, asite düşme', room: 23, spot: { x: -4.1, z: 7.1 } };
+  }
+  if (!open('muhur')) {
+    if (!has('seal')) return fetch('seal', 'Mührü', 'Arşivdeki kaidede');
+    return { title: 'Mühür kapısını aç', hint: 'Basınç odasının mühürlü kapısında E', room: 10 };
+  }
+  if (!game.crafted) {
+    const parts = [['wood', 'Odunu'], ['rope', 'Halatı'], ['nails', 'Çivileri']] as const;
+    for (const [item, name] of parts) {
+      if (!has(item) && !game.counts[item]) return fetch(item, name, 'Sal için gerekli');
+    }
+    return { title: 'Salı yap', hint: 'Parçaları atölye tezgâhına koy', room: 4, spot: { x: -2.4, z: -1.6 } };
+  }
+  if (!open('sal')) {
+    if (!has('raft')) return fetch('raft', 'Salı', 'Atölye tezgâhında');
+    return { title: 'Havuzu salla geç', hint: 'Balıklı havuzun su geçidinde E', room: 13 };
+  }
+  if (!open('disli')) {
+    if (!has('gear')) return fetch('gear', 'Dişliyi', 'Pres hattında');
+    return { title: 'Dişliyi mekanizmaya tak', hint: 'Ana mekanizmanın dişli kapısında E', room: 29 };
+  }
+  if (!game.hasBoots) return fetch('boots', 'Botu', 'Ekip dolabı artık açık');
+  if (!game.visited.includes(32)) return { title: 'Zehirli serayı geç', hint: 'Botla koş (Shift)', room: 32 };
+  return { title: 'Bu sürümün sonuna ulaştın', hint: 'Çekirdekler henüz eklenmedi', room: here };
+}
+
+export function nextRoom(from: number, to: number): number | null {
+  if (from === to) return null;
+  const open = (flag: string) => game.openLocks.includes(flag);
+  const passable = (d: Door, at: number): boolean => {
+    if (!d.flag || open(d.flag)) return true;
+    if (d.flag === 'kasa') return quarantine.armed;
+    if (d.flag === 'muhur') return game.slots.includes('seal');
+    if (d.flag === 'sal') return at === 13 && game.slots.includes('raft');
+    if (d.flag === 'disli') return at === 29 && game.slots.includes('gear');
+    return d.flag === 'teras19' && at === 19;
+  };
+  const first = new Map<number, number>();
+  const queue = [from];
+  for (const at of queue) {
+    for (const d of DOORS) {
+      const next = d.a === at ? d.b : d.b === at && d.type !== 'T' ? d.a : null;
+      if (next === null || next === from || first.has(next) || !passable(d, at)) continue;
+      if (next !== to && (next === 20 || (next === POISON_ROOM && !game.hasBoots))) continue;
+      first.set(next, first.get(at) ?? next);
+      if (next === to) return first.get(next)!;
+      queue.push(next);
+    }
+  }
+  return null;
 }

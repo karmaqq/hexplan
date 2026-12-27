@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords } from '../Core/World';
+import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords, objective, nextRoom } from '../Core/World';
 import GUI from 'lil-gui';
 import type { App } from '../Core/App';
 import { GUI_STORAGE_KEY } from './Menu';
@@ -793,5 +793,87 @@ export class GuiPanel {
   private rebuild(): void {
     if (this.batching) return;
     this.app.rebuildWorld();
+  }
+}
+
+export function createCountdown() {
+  const root = document.createElement('div');
+  root.className = 'countdown';
+  const hexPath = 'M50 4 L90 27 L90 73 L50 96 L10 73 L10 27 Z';
+  root.innerHTML = `<div class="countdown-dial"><svg viewBox="0 0 100 100"><path class="countdown-track" d="${hexPath}"/><path class="countdown-ring" pathLength="100" d="${hexPath}"/></svg><b></b></div>`
+    + '<ol><li>23’te şalteri indir</li><li>22’ye gir</li></ol><p>Durma! Süre hızlanıyor</p>';
+  document.getElementById('app')?.append(root);
+  const value = root.querySelector('b')!;
+  const ringPath = root.querySelector<SVGPathElement>('.countdown-ring')!;
+  const steps = root.querySelectorAll('li');
+  return {
+    update(left: number, total: number, armed: boolean, still: boolean): void {
+      root.classList.toggle('on', left > 0);
+      if (left <= 0) return;
+      value.textContent = left > 5 ? String(Math.ceil(left)) : left.toFixed(1);
+      ringPath.style.strokeDashoffset = String(100 - (left / total) * 100);
+      root.classList.toggle('critical', left <= 7);
+      root.classList.toggle('still', still);
+      steps[0].className = armed ? 'done' : 'now';
+      steps[1].className = armed ? 'now' : '';
+    },
+    dispose: () => root.remove(),
+  };
+}
+
+export class Guide {
+  private readonly root = document.createElement('div');
+  private readonly title = document.createElement('b');
+  private readonly hint = document.createElement('span');
+  private readonly way = document.createElement('em');
+  private readonly marker = new THREE.Group();
+  private shown = '';
+
+  constructor(scene: THREE.Scene) {
+    this.root.className = 'hud-card guide';
+    this.root.append(this.title, this.hint, this.way);
+    document.getElementById('app')?.append(this.root);
+    const material = new THREE.MeshBasicMaterial({ color: '#4fe6ff', fog: false, transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 4, 6), material);
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 6), material);
+    arrow.rotation.x = Math.PI;
+    this.marker.add(ring, arrow);
+    scene.add(this.marker);
+  }
+
+  update(here: number, world: WorldState, from: THREE.Vector3, time: number): void {
+    const goal = objective(here);
+    const next = nextRoom(here, goal.room);
+    const center = world.rooms[here].center;
+    let way = '';
+    this.marker.visible = false;
+    if (next !== null) {
+      const other = world.rooms[next].center;
+      this.marker.position.set((center.x + other.x) / 2, CONFIG.world.doorHeight + 0.55, (center.z + other.z) / 2);
+      this.marker.position.x += (center.x - other.x) * 0.02;
+      this.marker.position.z += (center.z - other.z) * 0.02;
+      this.marker.visible = true;
+      way = 'İşaretli kapıdan geç';
+    } else if (here === goal.room && goal.spot) {
+      this.marker.position.set(center.x + goal.spot.x, 2.9, center.z + goal.spot.z);
+      this.marker.visible = true;
+      way = 'Hedef bu odada';
+    } else if (here === goal.room) {
+      way = 'Hedef bu odada';
+    } else {
+      way = 'Yol kapalı: önce bir kilit aç';
+    }
+    if (this.marker.visible) {
+      const distance = Math.round(Math.hypot(this.marker.position.x - from.x, this.marker.position.z - from.z));
+      way += ` (${distance} m)`;
+      this.marker.position.y += Math.sin(time * 3) * 0.1;
+      this.marker.rotation.y = time * 1.6;
+    }
+    const key = goal.title + goal.hint + way;
+    if (key === this.shown) return;
+    this.shown = key;
+    this.title.textContent = goal.title;
+    this.hint.textContent = goal.hint;
+    this.way.textContent = way;
   }
 }

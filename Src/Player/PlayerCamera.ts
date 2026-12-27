@@ -66,7 +66,7 @@ export abstract class PlayerCamera {
   get headAnchor(): THREE.Group {
     return this.model.headAnchor;
   }
-  protected station: { x: number; z: number; faceX: number; faceZ: number; time: number } | null = null;
+  protected station: { x: number; z: number; faceX: number; faceZ: number; time: number; walk: number; arrive?: () => void } | null = null;
   stunned = false;
   mauled = false;
   protected resting: RestSpot | null = null;

@@ -24,6 +24,7 @@ const FRAME_W = 0.12;
 const PANEL_THICKNESS = 0.16;
 const LASER_THICKNESS = 0.06;
 const BODY_CONTACT = 0.05;
+const LASER_COLORS = { open: "#2dff6a", warn: "#ffd21f", shut: "#ff2d2d" };
 
 export type Opening = {
   cx: number;
@@ -207,7 +208,11 @@ export class DoorSystem {
       const on = laserOn(this.clock, laser.o.phase);
       const warn = laserWarning(this.clock, laser.o.phase);
       const flicker = warn && Math.floor(this.clock * 12) % 2 === 0;
-      laser.mat.emissiveIntensity = on ? 3 : flicker ? 1.2 : 0.15;
+      const color = on ? LASER_COLORS.shut : warn ? LASER_COLORS.warn : LASER_COLORS.open;
+      laser.mat.color.set(color);
+      laser.mat.emissive.set(color);
+      laser.mat.emissiveIntensity = on ? 3 : warn ? (flicker ? 2.4 : 0.3) : 1.1;
+      laser.mat.opacity = on || warn ? 0.9 : 0.55;
       if (!on) continue;
       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
       const top = p.y + CONFIG.player.height;

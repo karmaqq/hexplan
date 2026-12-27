@@ -110,6 +110,14 @@ export class PlayerController extends PlayerMovement {
     this.sound?.lampTake();
   }
 
+  melt(amount: number): void {
+    const base = this.model.root.scale.x / this.melted.width;
+    this.melted = { width: 1 - amount * 0.25, height: 1 - amount * 0.65 };
+    this.model.root.scale.set(base * this.melted.width, base * this.melted.height, base * this.melted.width);
+  }
+
+  private melted = { width: 1, height: 1 };
+
   act(name: Gesture): void {
     this.model.play(name);
     this.sound?.action(name);

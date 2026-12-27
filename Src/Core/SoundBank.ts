@@ -206,6 +206,37 @@ export const RECIPES = {
   alarm: recipe(1, 0.45, 0.7, (l) => {
     l.mode(0, 880, 0.08, 0.8).mode(0, 1320, 0.05, 0.3).mode(0.16, 660, 0.1, 0.8);
   }),
+  heartbeat: recipe(1, 0.55, 0.8, (l) => {
+    l.mode(0, 58, 0.07, 1, 0.5).mode(0.2, 50, 0.09, 0.8, 0.4);
+  }),
+  hiss: recipe(2, 1.4, 0.4, (l) => {
+    l.noise(0, 0.15, 0.4, 'highpass', 2600, 0.8).noise(0, 0.3, 0.3, 'bandpass', 900, 0.3, 2);
+  }),
+  creak: recipe(3, 1.1, 0.55, (l) => {
+    for (let i = 0; i < 9; i++) l.mode(i * 0.07 + rand(0, 0.03), rand(110, 170), 0.05, 0.6).noise(i * 0.08, 0.01, 0.03, 'bandpass', rand(500, 800), 0.4, 9);
+  }),
+  fuseIn: recipe(1, 0.9, 0.6, (l) => {
+    l.noise(0, 0.05, 0.05, 'bandpass', 1800, 0.4, 3).mode(0.2, 1250, 0.03, 0.7).mode(0.2, 140, 0.07, 1, 0.3)
+      .noise(0.24, 0.001, 0.05, 'highpass', 3200, 0.5).mode(0.3, 100, 0.25, 0.35);
+  }),
+  breaker: recipe(1, 1.2, 0.75, (l) => {
+    l.noise(0, 0.08, 0.1, 'bandpass', 700, 0.4, 6).mode(0.55, 72, 0.18, 1, 0.8).mode(0.55, 430, 0.12, 0.35)
+      .noise(0.55, 0.001, 0.06, 'lowpass', 1400, 1).noise(0.6, 0.001, 0.02, 'highpass', 3500, 0.6);
+  }),
+  powerUp: recipe(1, 2.4, 0.55, (l) => {
+    for (let i = 0; i < 12; i++) l.mode(i * 0.1, 55 + i * 22, 0.22, 0.5);
+    l.noise(0, 0.9, 0.5, 'lowpass', 500, 0.4).mode(1.3, 330, 0.5, 0.3).mode(1.3, 495, 0.5, 0.2);
+  }),
+  bubble: recipe(4, 0.3, 0.35, (l) => {
+    for (const at of [0, rand(0.05, 0.11), rand(0.13, 0.2)]) l.mode(at, rand(170, 420), 0.03, rand(0.4, 1), -0.45);
+  }),
+  sizzle: recipe(2, 0.8, 0.5, (l) => {
+    l.noise(0, 0.02, 0.3, 'highpass', 3800, 1);
+    for (let i = 0; i < 14; i++) l.noise(rand(0, 0.6), 0.001, 0.008, 'bandpass', rand(2200, 5200), 1, 3);
+  }),
+  sealHum: recipe(1, 2.8, 0.35, (l) => {
+    l.mode(0, 196, 1.1, 0.8).mode(0.05, 294, 1, 0.45).mode(0.1, 392, 0.8, 0.25).mode(0.6, 784, 0.4, 0.12);
+  }),
   correct: recipe(1, 0.9, 0.45, (l) => {
     l.mode(0, 660, 0.09, 0.6).mode(0.12, 880, 0.1, 0.6).mode(0.24, 1320, 0.22, 0.6);
   }),

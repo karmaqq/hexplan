@@ -43,20 +43,39 @@ class JumpIntent {
   }
 }
 
+const STATION_WALK = 2.4;
+
 export abstract class PlayerMovement extends PlayerCamera {
-  useStation(x: number, z: number, faceX: number, faceZ: number, time: number): void {
-    this.station = { x, z, faceX, faceZ, time };
+  useStation(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void {
+    this.station = { x, z, faceX, faceZ, time, walk: 0, arrive };
   }
 
   protected updateStation(dt: number): void {
     const s = this.station;
     if (!s) return;
     const pos = this.group.position;
-    pos.x = THREE.MathUtils.damp(pos.x, s.x, 10, dt);
-    pos.z = THREE.MathUtils.damp(pos.z, s.z, 10, dt);
+    const dx = s.x - pos.x;
+    const dz = s.z - pos.z;
+    const gap = Math.hypot(dx, dz);
+    if (this.downTime !== null || gap > 3.5) {
+      this.station = null;
+      return;
+    }
+    if (gap > 0.04 && s.walk < 1.4) {
+      const step = Math.min(gap, STATION_WALK * dt);
+      pos.x += (dx / gap) * step;
+      pos.z += (dz / gap) * step;
+      s.walk += dt;
+      if (gap > 0.3) this.faceTowards(s.x, s.z);
+      else this.faceTowards(s.faceX, s.faceZ);
+      return;
+    }
+    s.walk = 1.4;
     this.faceTowards(s.faceX, s.faceZ);
+    s.arrive?.();
+    s.arrive = undefined;
     s.time -= dt;
-    if (s.time <= 0 || this.downTime !== null) this.station = null;
+    if (s.time <= 0) this.station = null;
   }
 
   push(x: number, z: number): void {

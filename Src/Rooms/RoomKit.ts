@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Prompt } from '../UI/Hud';
 import type { Gesture } from '../Player/Character';
-import { type RoomFocusSpec, type RoomState, ROOM_FOCUS } from '../Core/World';
+import { type RoomFocusSpec, type RoomState, ROOM_FOCUS, edgeAllowsPass } from '../Core/World';
 
 export type RoomSurface = 'floor' | 'water' | 'wood' | 'metal';
 
@@ -14,7 +14,7 @@ export type RoomUvState = {
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
-  | 'alarm' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake';
+  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
@@ -44,7 +44,8 @@ export type RoomPlayerState = {
   locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
   act: (name: Gesture) => void;
   device: (name: DeviceSound, gain: number, pan?: number) => void;
-  station: (x: number, z: number, faceX: number, faceZ: number, time: number) => void;
+  station(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void;
+  melt(amount: number): void;
   aim: () => THREE.Ray;
   rest: (spot: RestSpot | null) => void;
   resting: () => boolean;
@@ -462,74 +463,133 @@ export function createUse(room: RoomState, x: number, z: number, state: (player:
   };
 }
 
-export type SurfaceKind = 'plate' | 'stone' | 'wood' | 'hazard' | 'paper';
+export type Kit = ReturnType<typeof createRoomKit>;
 
-type Kit = { keep: <T extends { dispose: () => void }>(item: T) => T };
-
-function paintSurface(ctx: CanvasRenderingContext2D, kind: SurfaceKind, color: string): void {
-  const S = 256;
-  const shade = (a: number, light = false) => (light ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`);
-  const rect = (x: number, y: number, w: number, h: number, fill: string) => {
-    ctx.fillStyle = fill;
-    ctx.fillRect(x, y, w, h);
+export function createTheme(kit: Kit, room: RoomState, radius: number) {
+  const flat = (color: string, glow = 0, metalness = 0.15) => {
+    const material = kit.mat(color, 0.75, metalness, glow);
+    material.flatShading = true;
+    return material;
   };
-  rect(0, 0, S, S, color);
-  for (let i = 0; i < 2600; i++) rect(Math.random() * S, Math.random() * S, 2, 2, shade(Math.random() * 0.18, i % 3 === 0));
-  if (kind === 'plate') {
-    for (const at of [0, 128]) {
-      rect(at, 0, 3, S, shade(0.45));
-      rect(0, at, S, 3, shade(0.45));
-      rect(at + 3, 0, 2, S, shade(0.14, true));
-      rect(0, at + 3, S, 2, shade(0.14, true));
+  const dark = flat('#1b2230');
+  const steel = flat('#414d63', 0, 0.35);
+  const pale = flat('#8b98ad');
+  const hex = (r: number, h: number, material: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, top = r) =>
+    kit.add(new THREE.CylinderGeometry(top, r, h, 6), material, x, y, z, parent);
+  const ring = (r: number, material: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, tube = 0.035) => {
+    const mesh = kit.add(new THREE.TorusGeometry(r, tube, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6), material, x, y, z, parent);
+    mesh.castShadow = false;
+    return mesh;
+  };
+  const at = (angle: number, r: number) => {
+    const group = new THREE.Group();
+    group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    group.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+    kit.group.add(group);
+    return group;
+  };
+  const corners = room.edgeAngles.map((a) => a + Math.PI / 6);
+  const freeWalls = room.edgeAngles.filter((_, k) => room.neighbors[k] === null || !edgeAllowsPass(room.edges[k]));
+
+  const floor = (colors: string[], reach = 0.56, inner = 0) => {
+    const size = 0.72;
+    const materials = colors.map((c) => flat(c));
+    const geo = kit.keep(new THREE.CylinderGeometry(size - 0.05, size - 0.05, 0.012, 6));
+    const tiles: Array<{ mesh: THREE.Mesh; base: THREE.Material; dist: number }> = [];
+    for (let q = -10; q <= 10; q++) {
+      for (let row = -10; row <= 10; row++) {
+        const x = Math.sqrt(3) * size * (q + row / 2);
+        const z = 1.5 * size * row;
+        const dist = Math.hypot(x, z);
+        if (dist > radius * reach || dist < inner) continue;
+        const base = materials[Math.abs(q * 2 + row) % materials.length];
+        const mesh = new THREE.Mesh(geo, base);
+        mesh.position.set(x, 0.006, z);
+        mesh.receiveShadow = true;
+        kit.group.add(mesh);
+        tiles.push({ mesh, base, dist });
+      }
     }
-    for (const x of [16, 112, 144, 240]) for (const y of [16, 112, 144, 240]) {
-      rect(x - 4, y - 4, 8, 8, shade(0.4));
-      rect(x - 3, y - 3, 4, 4, shade(0.3, true));
+    return tiles;
+  };
+
+  const hive = (angle: number, accent: THREE.Material, offset = 0, y = 2.9) => {
+    const group = at(angle, kit.face);
+    const cells = [[0, 0], [1, 0], [-1, 0], [0.5, 0.87], [-0.5, -0.87], [1.5, 0.87], [-1.5, -0.87]];
+    cells.forEach(([cx, cy], i) => {
+      const cell = hex(0.36, i % 3 ? 0.1 : 0.2, i % 3 ? steel : dark, offset + cx * 0.66, y + cy * 0.66, 0.08, group);
+      cell.rotation.x = Math.PI / 2;
+      if (i % 3 === 0) hex(0.16, 0.04, accent, offset + cx * 0.66, y + cy * 0.66, 0.2, group).rotation.x = Math.PI / 2;
+    });
+    return group;
+  };
+
+  const pillar = (angle: number, r: number, accent: THREE.Material) => {
+    const group = at(angle, r);
+    hex(0.75, 0.3, dark, 0, 0.15, 0, group);
+    hex(0.42, 3, steel, 0, 1.8, 0, group, 0.34);
+    for (const y of [0.55, 2.1, 3.05]) ring(0.46, accent, 0, y, 0, group);
+    hex(0.55, 0.22, dark, 0, 3.4, 0, group);
+    hex(0.2, 0.3, accent, 0, 3.66, 0, group, 0.02);
+    kit.solid(group.position.x, group.position.z, 1.1, 1.1, 3.5);
+    return group;
+  };
+
+  const drums = (angle: number, r: number, accent: THREE.Material) => {
+    const group = at(angle, r);
+    for (const [x, z, h] of [[-0.55, 0, 1.15], [0.55, 0.1, 0.85], [0, 0.7, 0.55]]) {
+      hex(0.48, h, steel, x, h / 2, z, group);
+      ring(0.49, accent, x, h * 0.7, z, group);
+      hex(0.36, 0.08, dark, x, h + 0.04, z, group);
     }
-  } else if (kind === 'stone') {
-    for (let row = 0; row < 4; row++) {
-      rect(0, row * 64, S, 4, shade(0.45));
-      for (let x = row % 2 ? 40 : 0; x < S; x += 96) rect(x, row * 64, 4, 64, shade(0.45));
+    kit.solid(group.position.x, group.position.z, 1.6, 1.6, 1.1);
+    return group;
+  };
+
+  const tank = (angle: number, r: number, liquid: THREE.Material) => {
+    const group = at(angle, r);
+    hex(0.85, 0.35, dark, 0, 0.17, 0, group);
+    const fill = hex(0.6, 1.5, liquid, 0, 1.1, 0, group);
+    for (let k = 0; k < 6; k += 2) {
+      const a = (k * Math.PI) / 3;
+      kit.add(new THREE.BoxGeometry(0.1, 2.2, 0.1), steel, Math.sin(a) * 0.68, 1.45, Math.cos(a) * 0.68, group);
     }
-  } else if (kind === 'wood') {
-    for (let y = 0; y < S; y += 42) rect(0, y, S, 3, shade(0.5));
-    for (let i = 0; i < 140; i++) rect(Math.random() * S, Math.random() * S, 30 + Math.random() * 90, 1.5, shade(0.22, i % 4 === 0));
-  } else if (kind === 'hazard') {
-    ctx.fillStyle = '#d99a1b';
-    for (let x = -S; x < S; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 32, 0);
-      ctx.lineTo(x + 32 + S, S);
-      ctx.lineTo(x + S, S);
-      ctx.fill();
+    hex(0.82, 0.3, dark, 0, 2.6, 0, group);
+    kit.solid(group.position.x, group.position.z, 1.3, 1.3, 2.7);
+    return { group, fill };
+  };
+
+  const pipes = (angle: number, accent: THREE.Material, y = 4.1) => {
+    const group = at(angle, kit.face - 0.18);
+    const length = radius * 0.8;
+    for (const [dy, material] of [[0, steel], [0.34, dark]] as const) {
+      hex(0.12, length, material, 0, y + dy, 0, group).rotation.z = Math.PI / 2;
     }
-  } else {
-    for (let i = 0; i < 40; i++) rect(Math.random() * S, Math.random() * S, Math.random() * 40, Math.random() * 6, shade(0.07));
-  }
+    for (let x = -length / 2 + 0.6; x < length / 2; x += 1.8) {
+      hex(0.19, 0.14, accent, x, y, 0, group).rotation.z = Math.PI / 2;
+    }
+    return group;
+  };
+
+  return { flat, dark, steel, pale, hex, ring, at, corners, freeWalls, floor, hive, pillar, drums, tank, pipes };
 }
 
-export function createSurface(kit: Kit, kind: SurfaceKind, color: string, repeat = 1, roughness = 0.8, metalness = 0.1) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) paintSurface(ctx, kind, color);
-  const map = kit.keep(new THREE.CanvasTexture(canvas));
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repeat, repeat);
-  map.anisotropy = 4;
-  return kit.keep(new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness, metalness }));
-}
-
-export function addFloorPlate(
-  group: THREE.Group, kit: Kit, radius: number, material: THREE.Material,
-): void {
-  const geo = kit.keep(new THREE.CircleGeometry(radius * 0.6, 6, Math.PI / 6).rotateX(-Math.PI / 2));
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.position.y = 0.004;
-  mesh.receiveShadow = true;
-  group.add(mesh);
+export function createMotes(kit: Kit, count: number, color: string, size: number, opacity = 0.8) {
+  const geo = kit.keep(new THREE.BufferGeometry());
+  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  geo.setAttribute('position', position);
+  const material = kit.keep(new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false }));
+  const points = new THREE.Points(geo, material);
+  points.frustumCulled = false;
+  kit.group.add(points);
+  return {
+    points,
+    material,
+    place(fn: (i: number) => [number, number, number]): void {
+      for (let i = 0; i < count; i++) position.setXYZ(i, ...fn(i));
+      position.needsUpdate = true;
+    },
+  };
 }
 
 export function panFrom(yaw: number, dx: number, dz: number): number {
