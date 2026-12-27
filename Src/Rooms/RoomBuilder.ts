@@ -16,11 +16,12 @@ import { room19 } from './Room19';
 import { room20 } from './Room20';
 import { room31 } from './Room31';
 import { chestRooms } from './Room08_12_14_18';
+import { storyRooms } from './Room11_36';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, room31, ...chestRooms];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, room31, ...chestRooms, ...storyRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),

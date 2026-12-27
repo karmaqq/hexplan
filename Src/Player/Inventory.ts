@@ -178,6 +178,17 @@ function build(id: ItemId): THREE.Group {
         if (i % 3 === 0) add(box(0.075, 0.016, 0.02), brass, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], [0, 0, a]);
       }
       break;
+    case 'valve':
+      add(ring(0.09, 0.018), mat('#c94b3c', 0.5, 0.3));
+      add(box(0.17, 0.025, 0.025), steel);
+      break;
+    case 'coreWater':
+    case 'coreSound':
+    case 'coreLight': {
+      const tone = id === 'coreWater' ? '#37c8ff' : id === 'coreSound' ? '#c07bff' : '#ffc83d';
+      add(new THREE.OctahedronGeometry(0.11), mat(tone, 0.2, 0.2, 1.2));
+      break;
+    }
     case 'stone':
       add(new THREE.DodecahedronGeometry(0.09), mat('#8b858c', 0.95, 0, 0.08));
       break;
@@ -203,13 +214,14 @@ export type { ItemId };
 
 export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
-const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots'];
+const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
 const CHEST_REACH = 2.4;
 type Slot = { zone: 'bag' | 'chest'; i: number };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
   raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş', boots: 'Bot',
+  valve: 'Vana Kolu', coreWater: 'Su Çekirdeği', coreSound: 'Ses Çekirdeği', coreLight: 'Işık Çekirdeği',
 };
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
@@ -656,6 +668,7 @@ export class ItemSystem {
     this.seat.turn.copy(this.camera.quaternion);
     this.view = 0;
     this.player.cine = true;
+    this.player.group.visible = false;
     setChestOpen(true);
     this.player.sfx('chestOpen');
     this.render();
@@ -666,6 +679,7 @@ export class ItemSystem {
     this.chestId = null;
     this.chestAt = null;
     this.player.cine = false;
+    this.player.group.visible = true;
     for (const tag of this.tags) tag.style.display = 'none';
     setChestOpen(false);
     this.player.sfx('chestClose');
@@ -688,7 +702,6 @@ export class ItemSystem {
     if (!open && this.view <= 0) return;
     this.view = THREE.MathUtils.clamp(this.view + (open ? dt : -dt) / 0.45, 0, 1);
     const k = THREE.MathUtils.smootherstep(this.view, 0, 1);
-    this.player.group.visible = this.view < 0.5;
     const chest = this.named(`chest-${this.chestId ?? this.player.currentRoomId}`);
     if (!chest) return;
     const eye = chest.localToWorld(new THREE.Vector3(0, 2.15, 1.5));
@@ -864,7 +877,11 @@ export class ItemSystem {
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
-        || (p.item === 'boots' && !game.openLocks.includes('disli'));
+        || (p.item === 'boots' && !game.openLocks.includes('disli'))
+        || (p.item === 'valve' && !game.openLocks.includes('bolme'))
+        || (p.item === 'coreWater' && !game.openLocks.includes('drain'))
+        || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
+        || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
     }

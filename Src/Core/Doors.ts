@@ -263,7 +263,7 @@ type Door = {
 };
 
 const RULES: Record<string, Rule> = {
-  muhur: { kind: "seal", item: "seal", keep: true },
+  muhur: { kind: "seal", item: "seal" },
   guc: { kind: "side", from: [10], manual: "Basınç panosundan güç ver" },
   kasa: { kind: "side", from: [9, 23], needs: "guc", manual: "Karantina şalteri" },
   sal: { kind: "raft", item: "raft", from: [13] },
@@ -272,9 +272,10 @@ const RULES: Record<string, Rule> = {
   kol11: { kind: "side", from: [11] },
   kacis20: { kind: "hatch", from: [20] },
   teras19: { kind: "side", from: [19] },
-  ses_cek: { kind: "side", from: [26] },
+  ses_cek: { kind: "side", from: [26], manual: "Gölge plakaları" },
+  pres: { kind: "side", from: [25], manual: "Pres şalteri" },
   kol28: { kind: "side", from: [28] },
-  kol34: { kind: "side", from: [34] },
+  kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
 };
 
 const ONE_WAY: Rule = { kind: "side" };

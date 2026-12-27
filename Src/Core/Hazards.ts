@@ -14,6 +14,9 @@ const DEATHS = {
   lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
+  golge: 'Kendi gölgene çarptın. Sekiz saniye önce nerede olduğunu unutma.',
+  gurultu: 'Fazla ses çıkardın. Burada eğilerek (C) yürümek gerek.',
+  pres: 'Presin altında kaldın. Ritmini bekle.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;

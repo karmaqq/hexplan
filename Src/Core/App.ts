@@ -1,3 +1,4 @@
+import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
@@ -31,6 +32,7 @@ export class App {
   readonly sound = new SoundSystem();
 
   private readonly items: ItemSystem;
+  private guide?: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
   private readonly story: Director;
@@ -393,6 +395,8 @@ export class App {
       room,
     );
     this.items.update(this.clock.elapsedTime - this.pausedTime);
+    this.guide ??= createGuide(this.scene, this.world.rooms);
+    this.guide.update(dt, this.player.currentRoomId);
     this.intro?.update(dt);
     this.prompts.update(
       this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],

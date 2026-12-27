@@ -3,7 +3,9 @@
 Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki kapı satırları o tabloyla aynı olmalıdır.
 
 ## Oyun
-37 altıgen odalı tesis. Üç çekirdeği (Su, Ses, Işık) 29'daki mekanizmaya tak, 0'daki platforma dön. (Çekirdekler ve final henüz kodda yok.)
+37 altıgen odalı tesis. Oyuncu tüpten düşer, tesisin söndüğünü görür. Üç çekirdeği (Su, Ses, Işık) 29'daki mekanizmaya takıp 0'daki platforma döner.
+
+Hikâye yalnız mekânla anlatılır: bekçi, gözleri alınan eski ekip üyesidir. Dört not parçası 7, 15, 22 ve 33'tedir.
 
 ## Temel kurallar
 - Ekranda görev yazısı yok; hedefi sahne anlatır (ışık, ses, kablo).
@@ -26,211 +28,255 @@ Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki ka
 | Mühür | 22 | karantina | 3→11, 10→11 | var |
 | Dişli | 25 | güç | 29 | var |
 | Bot (koşu x1,5) | 17 | 29'da dişli takılı | 31 | var |
-| Vana kolu | 27 | UV | 23 | yok |
-| Su Çekirdeği | 13 | vana + sal | 29 | yok |
-| Ses Çekirdeği | 26 | kulaklık + mühür | 29 | yok |
-| Işık Çekirdeği | 32 | bot + iki ayna | 29 | yok |
+| Vana kolu | 27 | UV | 23 | var |
+| Su Çekirdeği | 13 | vana + sal | 29 | var |
+| Ses Çekirdeği | 26 | kulaklık + mühür | 29 | var |
+| Işık Çekirdeği | 32 | 30 ve 33 aynaları | 29 | var |
 
-## Ana rota
-1. **Öğren:** 0 (UV) → 1 (kod) → 2 (kulaklık).
-2. **Topla:** 16 (odun); 1 → 18 → 36 → 19 (halat); 10 (çivi); 4 (sal).
-3. **Güç:** 5 (sigorta) → 10 (güç).
-4. **Mühür:** 9 → 23 → 22; 21 → 8 kestirmesi.
-5. **Su:** 27 (vana kolu) → 23 → 13.
-6. **Ses:** 11 → 26 → 25 (dişli).
-7. **Mekanizma:** 29'a dişliyi tak: 30 açılır, 17 dolabı çalışır.
-8. **Işık:** 30 → 31'de zehri gör → 17'den botu al → 31 → 32.
-9. **Final:** 29 → 0.
+## Döngü
+| Perde | Hedef | Rota | Dünyadaki değişim | His |
+|---|---|---|---|---|
+| 1. Uyanış | Aletleri öğren | 0 → 1 → 2 → 3 | Kulaklık yeni ses katmanı açar | Merak |
+| 2. Geçiş | Sal yap, hedefi gör | 16 (odun), 19 (halat, 36 üzerinden), 10 (çivi), 4, 13 → 29 | Üç boş yuva görülür | Hedef |
+| 3. Güç | Tesisi uyandır | 5 (sigorta) → 10 → 23 → 9 → 22 (mühür) | Işıklar ve kasa kapıları açılır | Telaş, aydınlanma |
+| 4a. Su | Havuzu boşalt | 27 (vana kolu) → 23 → 13 → 29 | 29'da su kanalı akar | Ustalık |
+| 4b. Ses | Gölgeyi yen | 11 → 26 → 25 (dişli) → 24 → 10 → 29 | 30 açılır, 17 güçlenir | Gerilim |
+| 5. Işık | İki ışını birleştir | 17 (bot) → 30 → 31 → 32 → 33 → 32 | 29'da son yuva yanar | Hayranlık |
+| Final | Eve dön | 29 → 0 | Aşağıda | Büyük ölçek |
 
-İsteğe bağlı: 6, 20, 33–35, 36. (19'a 36 üzerinden gidildiği için 20 zorunlu değildir.)
+4a ve 4b istenen sırayla oynanır. İsteğe bağlı: 6, 20, 33 sonrası 34 → 35.
+
+**Final:** 0'daki platform yükselir. Oyuncu kendi peteğinin, daha büyük bir peteğin tek odası olduğunu görür. 19'daki gökyüzü deseni bunun habercisidir.
+
+Zemindeki renkli petek noktalar sıradaki ana rota kapısını gösterir: kahve sal, sarı güç, kırmızı mühür, mor ses, mavi su, açık sarı ışık, beyaz dönüş. Sıra: öğrenme, sal, güç, mühür, ses, su, ışık, final.
+
+## Ritim
+Her tehlikeli odadan sonra bir sandık odası, 3, 15, 19 veya 21 gibi sakin bir alan bulunur. Önce kilit gösterilir, sonra anahtar.
 
 ## Odalar
-Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer eşyası; kural hedeftir.
+Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer eşyası; kural hedeftir. Kurulu odalardaki yeni ayrıntılar da henüz hedeftir.
 
 ### 0. Çekirdek (Kurulu)
 - **Kapılar:** 1 (açık), 2 (açık), 3 (açık), 4 (açık), 5 (açık), 6 (sapma)
-- **Kural:** Güvenli merkez, doğuş ve final noktası. Tehlike yok. Oyun tüp sinematiğiyle başlar; oyuncu tavandaki açıklıktan düşer.
+- **Kural:** Güvenli merkez, doğuş ve final. Takılan her çekirdek için platformda bir dilim yanar.
 - **Kazanım:** UV feneri
+- **His:** Merak, sonra dönüş
 
 ### 1. UV Kaydı (Kurulu)
 - **Kapılar:** 0 (açık), 2 (açık), 6 (açık), 7 (açık), 8 (panel), 18 (açık)
 - **Kural:** UV ile panoda dört haneli kod belirir.
 - **Kazanım:** 5 için kod
+- **His:** İlk keşif
 
 ### 2. Dinleyen Duvar (Kurulu)
 - **Kapılar:** 0 (açık), 1 (açık), 3 (açık), 8 (panel), 10 (lazer)
-- **Kural:** Parkurdaki gürültü düzeylerini sırayla uygula. Hatalı adım baştan.
+- **Kural:** Gürültü düzeylerini sırayla uygula. Hatalı adım baştan.
 - **Kazanım:** Kulaklık
+- **His:** Dikkat
 
 ### 3. Toz Arşivi (Kurulu)
 - **Kapılar:** 0 (açık), 2 (açık), 4 (açık), 10 (açık), 11 (kilit: Mühür), 12 (açık)
-- **Kural:** Kıpırdamazsan toz çöker, mühür izi görünür.
+- **Kural:** Kıpırdamazsan toz çöker, 11'e giden mühür izi görünür.
 - **Kazanım:** İpucu
+- **His:** Nefes, erken merak
 
 ### 4. Atölye (Kurulu)
 - **Kapılar:** 0 (açık), 3 (açık), 5 (açık), 13 (açık), 14 (açık)
-- **Kural:** Tezgâh: odun + halat + çivi.
+- **Kural:** Tezgâhta odun + halat + çivi.
 - **Kazanım:** Sal
+- **His:** Hazırlık
 
 ### 5. Kör Frekans (Kurulu)
 - **Kapılar:** 0 (açık), 4 (açık), 6 (açık), 14 (panel), 15 (açık), 16 (açık)
-- **Kural:** Kulaklıkla kaynağı bul, düzeneği çöz. Delikli zemine düşen ölür. Üçüncü kilit 1'deki kodu ister.
+- **Kural:** Kulaklıkla kaynağı bul, düzeneği çöz; üçüncü kilit 1'deki kodu ister. Delikli zemine düşen ölür.
 - **Kazanım:** Sigorta
+- **His:** İlk gerçek sınav
 
 ### 6. Sapma Halkası (Kurulu)
 - **Kapılar:** 0 (sapma), 1 (açık), 5 (açık), 16 (açık), 17 (açık), 18 (açık)
-- **Kural:** 3 kaide ile sapmış tabelaları düzelt. İsteğe bağlı.
+- **Kural:** Üç kaideyle sapmış tabelaları düzelt. İsteğe bağlı.
 - **Kazanım:** Sapma kuralı
+- **His:** Şüphe
 
 ### 7. Tırmalama Boşluğu (Kurulu)
 - **Kapılar:** 1 (açık), 18 (açık), 19 (kilit: 19 tarafından), 20 (tek yön çıkış)
-- **Kural:** Sesle 20'yi haber verir; bekçinin notu burada.
-- **Kazanım:** Uyarı
+- **Kural:** 20'den tırmalama sesi gelir. Bekçinin notu (1. parça) burada; okunursa 19'un gökyüzünde petek deseni belirginleşir.
+- **Kazanım:** Uyarı, hikâye
+- **His:** Tekinsizlik
 
 ### 8. Sandık Odası (Kurulu)
 - **Kapılar:** 1 (panel), 2 (panel), 21 (kilit: 21 kolu)
-- **Kural:** Dört oda tek yapının kopyasıdır ve 0 yönüne bakar. Yaklaşınca tek ortak sandık açılır (4 göz, 2x2). Tehlike yok.
+- **Kural:** Ortak sandık. 21 kolu ile kestirme açılır.
 - **Kazanım:** Depo
+- **His:** Sığınak
 
 ### 9. Karantina (Kurulu)
 - **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 22 (kilit: Karantina (9/23, güç gerekir)), 23 (açık)
-- **Kural:** Güç varken düğme 20 sn başlatır (süre gazdan ve duvar ekranından okunur). 23 şalterini indirip 22'ye yetiş; süre dolunca 9 ya da 23'teysen ölürsün.
+- **Kural:** Güç varken düğme 20 sn başlatır. 23 şalterini indirip 22'ye yetiş.
 - **Kazanım:** Kasa kapıları
+- **His:** Telaş
 
 ### 10. Basınç Panosu (Kurulu)
 - **Kapılar:** 2 (lazer), 3 (açık), 9 (kilit: Güç (10 tarafından, sigorta)), 11 (kilit: Mühür), 24 (kilit: Güç (10 tarafından, sigorta))
-- **Kural:** Hareketsiz kaldıkça basınç dolar (10 sn), yürüyünce boşalır; dolarsa ölüm. Sigortayı tak, sonra kolu indir. 9 ve 24 kapıları yalnız bu kolla açılır.
+- **Kural:** Durdukça basınç dolar. Sigortayı tak, kolu indir.
 - **Kazanım:** Güç, çivi
+- **His:** Baskı, sonra güç dalgası
 
-### 11. Mühür Eşiği (Boş)
+### 11. Mühür Eşiği (Kurulu)
 - **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (açık)
-- **Kural:** 12 sürgüsü buradan açılır. 26'ya geçiş açık.
-- **Kazanım:** Kestirme
+- **Kural:** Mühürle girilir. Duvarda 26'nın kuralını öğreten zararsız, 3 sn gecikmeli bir gölge; 12 sürgüsü buradan açılır.
+- **Kazanım:** Kestirme, ders
+- **His:** Ürperti
 
 ### 12. Sandık Odası (Kurulu)
 - **Kapılar:** 3 (açık), 11 (kilit: 11 sürgüsü), 27 (panel)
-- **Kural:** Dört oda tek yapının kopyasıdır ve 0 yönüne bakar. Yaklaşınca tek ortak sandık açılır (4 göz, 2x2). Tehlike yok.
+- **Kural:** Ortak sandık.
 - **Kazanım:** Depo
+- **His:** Sığınak
 
 ### 13. Balıklı Havuz (Kurulu)
 - **Kapılar:** 4 (açık), 14 (açık), 29 (kilit: Sal (13 tarafından))
-- **Kural:** Sal ile 29'a geç. Vanadan sonra havuz boşalır (henüz yok).
+- **Kural:** 1. evre: salla 29 kapısına geç. 2. evre: 23'te vana çevrilince havuz boşalır, dipteki çekirdek yürüyerek alınır.
 - **Kazanım:** Su Çekirdeği
+- **His:** Korku, sonra zafer
 
 ### 14. Sandık Odası (Kurulu)
 - **Kapılar:** 4 (açık), 5 (panel), 13 (açık)
-- **Kural:** Dört oda tek yapının kopyasıdır ve 0 yönüne bakar. Yaklaşınca tek ortak sandık açılır (4 göz, 2x2). Tehlike yok.
+- **Kural:** Ortak sandık.
 - **Kazanım:** Depo
+- **His:** Sığınak
 
-### 15. Sığınak Sera (Boş)
+### 15. Sığınak Sera (Kurulu)
 - **Kapılar:** 5 (açık), 16 (açık)
-- **Kural:** Sakin oda; defter köşesi.
-- **Kazanım:** İpucu
+- **Kural:** Tehlikesiz, sıcak ışıklı temiz sera; bank ve bekçinin 2. not parçası. 31 ile aynı yerleşimi kullanır.
+- **Kazanım:** Hikâye
+- **His:** Huzur
 
-### 16. Yankı Odası (Boş)
+### 16. Yankı Odası (Kurulu)
 - **Kapılar:** 5 (açık), 6 (açık), 15 (açık)
-- **Kural:** Adımlar 1 sn sonra tekrarlanır.
+- **Kural:** Adımlar 1 sn sonra tekrarlanır. Ölüm yok; 26'nın habercisi.
 - **Kazanım:** Odun
+- **His:** Oyunbaz tedirginlik
 
-### 17. Ekip Dolabı (Boş)
+### 17. Ekip Dolabı (Kurulu)
 - **Kapılar:** 6 (açık), 18 (açık), 35 (açık)
-- **Kural:** Dolap, 29'da dişli dönünce güç alır ve açılır.
+- **Kural:** Dolap güçsüzken camından bot görünür. 29'da dişli dönünce açılır. Ekip askılarından biri boştur (bekçinin yeri).
 - **Kazanım:** Bot
+- **His:** Özlem, sonra ödül
 
 ### 18. Sandık Odası (Kurulu)
 - **Kapılar:** 1 (açık), 6 (açık), 7 (açık), 17 (açık), 35 (sapma), 36 (panel)
-- **Kural:** Dört oda tek yapının kopyasıdır ve 0 yönüne bakar. Yaklaşınca tek ortak sandık açılır (4 göz, 2x2). Tehlike yok.
+- **Kural:** Ortak sandık.
 - **Kazanım:** Depo
+- **His:** Sığınak
 
 ### 19. Açık Tavan (Kurulu)
 - **Kapılar:** 7 (kilit: 19 tarafından), 20 (yalnız geliş), 36 (açık)
-- **Kural:** Manzara, teleskop, dinlenme.
+- **Kural:** Manzara, teleskop, dinlenme. Her çekirdekten sonra gökyüzünde bir iz daha yanar.
 - **Kazanım:** Halat
+- **His:** Ferahlık
 
 ### 20. Kör Bekçi (Kurulu)
 - **Kapılar:** 7 (yalnız geliş), 19 (tek yön çıkış)
-- **Kural:** Sese gelen yaratık. Eğil, taşla uzaklaştır, 19 kapısından çık.
-- **Kazanım:** Kısa yol, hikâye
+- **Kural:** Sese gelen yaratık. Eğil, taşla uzaklaştır, 19 kapısından çık. İsteğe bağlı.
+- **Kazanım:** Hikâye
+- **His:** Dehşet, sonra acıma
 
-### 21. Sessiz Çeper (Boş)
+### 21. Sessiz Çeper (Kurulu)
 - **Kapılar:** 8 (kilit: 21 kolu), 22 (açık)
-- **Kural:** Kol 8'e kestirme açar.
+- **Kural:** Bulmaca yok; duvarda ekibin gün çetelesi. Kol 8'e kestirme açar.
 - **Kazanım:** Kestirme
+- **His:** Yalnızlık
 
 ### 22. Mühür Arşivi (Kurulu)
 - **Kapılar:** 9 (kilit: Karantina (9/23, güç gerekir)), 21 (açık), 23 (kilit: Karantina (9/23, güç gerekir))
-- **Kural:** Sakin oda. Duvar üç çekirdeği resimle gösterir; mühür kaidede.
-- **Kazanım:** Mühür
+- **Kural:** Üç çekirdek resimle anlatılır; mühür kaidede. Bekçinin 3. not parçası.
+- **Kazanım:** Mühür, hedef
+- **His:** Aydınlanma
 
 ### 23. Vana Köprüsü (Kurulu)
 - **Kapılar:** 9 (açık), 22 (kilit: Karantina (9/23, güç gerekir)), 24 (lazer)
-- **Kural:** Dar köprüler; düşen ölür. Zikzak koldaki karantina şalteri yalnız sayaç çalışırken işler. Vana yuvası boş (vana henüz yok).
+- **Kural:** Dar köprüler, düşen ölür. Karantina şalteri; sonradan vana kolu yuvaya takılır ve 13 boşalır.
 - **Kazanım:** 13'ün 2. evresi
+- **His:** Dönüş, ustalık
 
-### 24. Gürültü Odası (Boş)
-- **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 23 (lazer), 25 (açık)
-- **Kural:** Gürültü sayacı dolarsa ölüm; eğilerek geç. Bot yalnız koşuyu etkiler.
+### 24. Gürültü Odası (Kurulu)
+- **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 23 (lazer), 25 (kilit: 25 pres şalteri)
+- **Kural:** Gürültü sayacı dolarsa ölüm; eğilerek geç.
 - **Kazanım:** Geçiş
+- **His:** Nefes tutma
 
-### 25. Pres Hattı (Boş)
-- **Kapılar:** 24 (açık), 26 (kilit: 26 tarafından)
-- **Kural:** Durursan ezilirsin.
+### 25. Pres Hattı (Kurulu)
+- **Kapılar:** 24 (kilit: 25 pres şalteri), 26 (kilit: 26 tarafından)
+- **Kural:** 26 tarafından girilir. Ritmi okuyarak ilerle, durursan ezilirsin. Sondaki pres şalteri 24'e kestirme açar.
 - **Kazanım:** Dişli
+- **His:** Aksiyon
 
-### 26. Gölge Odası (Boş)
+### 26. Gölge Odası (Kurulu)
 - **Kapılar:** 11 (açık), 25 (kilit: 26 tarafından)
-- **Kural:** 8 sn hareketin kaydedilip tekrarlanır. Tahliye kolu zorunlu.
+- **Kural:** Gölge 8 sn gecikmeyle seni izler; iki plakayı gölgenle aynı anda bas, değersen ölürsün. Kulaklıkta adımları önceden duyulur, zeminde soluk iz görünür. Tahliye kolu 25'i açar.
 - **Kazanım:** Ses Çekirdeği
+- **His:** Kendi geçmişinden kaçma
 
-### 27. Ters Yüz Boşluk (Boş)
+### 27. Ters Yüz Boşluk (Kurulu)
 - **Kapılar:** 12 (panel), 28 (kilit: 28 kolu)
-- **Kural:** UV ile gizli bölme.
+- **Kural:** Eşyalar tavanda asılıdır. UV izleri gizli bölmeyi gösterir.
 - **Kazanım:** Vana kolu
+- **His:** Yabancılık
 
-### 28. Eşik Kolu (Boş)
+### 28. Eşik Kolu (Kurulu)
 - **Kapılar:** 27 (kilit: 28 kolu), 29 (açık)
-- **Kural:** Kol 27'ye döngüyü kapatır.
+- **Kural:** 29 tarafından girilir. Kol 27'ye döngüyü kapatır.
 - **Kazanım:** Kestirme
+- **His:** Kısa soluk
 
-### 29. Ana Mekanizma (Boş)
+### 29. Ana Mekanizma (Kurulu)
 - **Kapılar:** 13 (kilit: Sal (13 tarafından)), 28 (açık), 30 (kilit: Dişli (29 tarafından))
-- **Kural:** Dişliyi tak (30 açılır, 17 dolabı güç alır). Üç çekirdeği yuvalara koy.
+- **Kural:** İlk gelişte üç boş yuva ve eksik dişli görülür. Dişli 30'u açar ve 17'ye güç verir. Her çekirdek bir sistemi canlandırır.
 - **Kazanım:** Final
+- **His:** Hedef, büyüme
 
-### 30. Gizli Katman (Boş)
+### 30. Gizli Katman (Kurulu)
 - **Kapılar:** 29 (kilit: Dişli (29 tarafından)), 31 (açık)
-- **Kural:** UV demetini aynayla yönlendir.
+- **Kural:** UV demetini aynalarla 31'in tavan kanalına yönlendir.
 - **Kazanım:** 1. ışın
+- **His:** Ustalık
 
 ### 31. Zehirli Sera (Kurulu)
 - **Kapılar:** 30 (açık), 32 (açık)
-- **Kural:** Zehir birikir. Botsuz koşarak bile karşıya varılmaz; botla koşarak (Shift) geçilir. Dışarıda zehir hızla dağılır.
+- **Kural:** 15'in bozulmuş ikizi. Zehir birikir; yalnız botla koşarak geçilir. Girişte bot izleri, tavanda 1. ışın görünür.
 - **Kazanım:** 32'ye geçiş
+- **His:** Tanıdık yerin bozulması
 
-### 32. Seyir Cebi (Boş)
+### 32. Seyir Cebi (Kurulu)
 - **Kapılar:** 31 (açık), 33 (açık)
-- **Kural:** İki ışın birleşince yuva açılır.
+- **Kural:** Cam kubbeden petek görünür. İki ışın birleşince yuva açılır.
 - **Kazanım:** Işık Çekirdeği
+- **His:** Hayranlık, kalma isteği
 
-### 33. Dış Hücre (Boş)
+### 33. Dış Hücre (Kurulu)
 - **Kapılar:** 32 (açık), 34 (lazer)
-- **Kural:** UV duvar yazısı; lazeri kolla.
-- **Kazanım:** Kod yarısı
+- **Kural:** Aynayı çevirip 2. ışını 32'ye gönder. Lazeri kolla. Duvarda kodun yarısı ve son not parçası.
+- **Kazanım:** 2. ışın
+- **His:** Uzaklık
 
-### 34. Yedek Terminal (Boş)
+### 34. Yedek Terminal (Kurulu)
 - **Kapılar:** 33 (lazer), 35 (kilit: 34 terminali)
-- **Kural:** Kodu sapma kuralıyla tamamla.
+- **Kural:** Kodu sapma kuralıyla tamamla. İsteğe bağlı.
 - **Kazanım:** 35 kestirmesi
+- **His:** Zekâ ödülü
 
-### 35. Geri Çağırma (Boş)
+### 35. Geri Çağırma (Kurulu)
 - **Kapılar:** 17 (açık), 18 (sapma), 34 (kilit: 34 terminali), 36 (açık)
-- **Kural:** Çapa: güvenli bir odaya işaret koy.
+- **Kural:** Güvenli bir odaya çapa bırak, buradan oraya dön. İsteğe bağlı.
 - **Kazanım:** Hızlı ulaşım
+- **His:** Rahatlama
 
-### 36. Son Boşluk (Boş)
+### 36. Son Boşluk (Kurulu)
 - **Kapılar:** 18 (panel), 19 (açık), 35 (açık)
-- **Kural:** Toplanan her çekirdek için duvarda çizgi.
+- **Kural:** Takılan her çekirdek için duvarda bir çizgi yanar.
 - **Kazanım:** İlerleme hissi
+- **His:** Sessiz sayım
 
 ## Değişiklik denetimi
 1. Her kapı iki komşu oda arasındadır ve 37 oda ulaşılabilirdir.
@@ -241,8 +287,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 6. Sesle çözülen bulmacanın görsel, renkli ipucunun şekil karşılığı vardır.
 
 ## Açık işler
-- Üç çekirdek, 29 yuvaları, final platformu.
-- Vana kolu ve 13'ün boşalması; 5'teki kod girişi.
-- 20'de zincir kalktığı için yeni bir gerilim adımı.
-- 31'de bot ipucu (kapı yanında bot izi) ve 17'de görünür kapalı dolap.
-- Süreler (9: 20 sn, 10: 10 sn, 24, 26, 31) oynanarak ayarlanacak.
+- Odalar temel haldedir: görseller, sesler, final sahnesi ve süreler geliştirilecek.
+- 7, 19, 20 ve 22'deki yeni ayrıntılar (not parçaları, gökyüzü izleri) henüz kodda yok.
+- 35'te çapa yerine şimdilik yalnız merkeze dönüş var.
+- 13'te havuz tam boşalmaz; su alçalır ve çekirdek orta taşta belirir.

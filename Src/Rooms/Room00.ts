@@ -1,3 +1,4 @@
+import { finale } from './Room11_36';
 import * as THREE from 'three';
 import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
 import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './RoomKit';
@@ -64,6 +65,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     }
     panel.hover(aimed);
     stand.update(dt, player);
+    if (player.roomId === room.id) finale(player, player.position.x - room.center.x, player.position.z - room.center.z);
   };
   const dispose = theme.dispose;
   theme.dispose = () => {

@@ -16,7 +16,7 @@ const TABLE = `
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
 9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26A 12-27P
 13-14A 13-29K:sal 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
-21-22A 22-23K:kasa 23-24L 24-25A 25-26K:ses_cek 27-28K:kol28 28-29A 29-30K:disli
+21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:ses_cek 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32A 32-33A 33-34L 34-35K:kol34 35-36A`;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
@@ -475,7 +475,7 @@ export function poolAt(x: number, z: number, world: WorldState): { x: number; z:
   return null;
 }
 
-export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag' | 'stone' | 'boots';
+export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag' | 'stone' | 'boots' | 'valve' | 'coreWater' | 'coreSound' | 'coreLight';
 
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
@@ -488,10 +488,14 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
   { item: 'gear', room: 25, x: 0, z: 0 },
   { item: 'boots', room: 17, x: 0, z: 0 },
+  { item: 'valve', room: 27, x: 0, z: -1.5 },
+  { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
+  { item: 'coreSound', room: 26, x: 0, z: 0 },
+  { item: 'coreLight', room: 32, x: 0, z: 0 },
 ];
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = 2;
+const VERSION = 3;
 
 const fresh = () => ({
   version: VERSION,
@@ -548,7 +552,16 @@ function restoreLost(state: GameState): void {
   const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
   if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
   if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
-  if (lost('seal')) respawn('seal');
+  if (!open('muhur') && lost('seal')) respawn('seal');
+  if (open('muhur')) {
+    state.slots = state.slots.map((item) => (item === 'seal' ? null : item));
+    state.chest = state.chest.map((item) => (item === 'seal' ? null : item));
+    state.pickups = state.pickups.filter((p) => p.item !== 'seal');
+  }
+  if (!open('drain') && lost('valve')) respawn('valve');
+  (['coreWater', 'coreSound', 'coreLight'] as const).forEach((item, i) => {
+    if (!open(`core${i}`) && lost(item)) respawn(item);
+  });
   if (!open('disli') && lost('gear')) respawn('gear');
   if (!state.crafted) {
     for (const item of ['wood', 'nails', 'rope'] as const) if (!state.counts[item] && lost(item)) respawn(item);

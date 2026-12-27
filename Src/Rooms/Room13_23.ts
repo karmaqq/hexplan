@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, poolRadius, edgeAllowsPass, quarantine } from '../Core/World';
+import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
 import { createRoomKit, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const STONE = 1.8;
@@ -165,7 +165,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         position.needsUpdate = true;
       }
       waterMat.color.copy(calm).lerp(bloody, Math.min(1, Math.max(0, struggle - 0.8) / 1.5));
-      water.position.y = 0.09 + Math.sin(time * (inWater ? 14 : 1.5)) * (inWater ? 0.04 : 0.012);
+      water.position.y = (game.openLocks.includes('drain') ? -POOL_DEPTH * 0.6 : 0.09) + Math.sin(time * (inWater ? 14 : 1.5)) * (inWater ? 0.04 : 0.012);
 
       if (struggle > 2.8) {
         struggle = 0;
@@ -291,6 +291,18 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6), theme.flat('#c94b3c', 0.2), 0, 0.95, 0.36, valve);
   kit.add(new THREE.BoxGeometry(0.44, 0.05, 0.05), theme.pale, 0, 0, 0, wheel);
 
+  const slot = createUse(room, Math.cos(VALVE_ANGLE) * (pool + 1), Math.sin(VALVE_ANGLE) * (pool + 1), () => {
+    if (game.openLocks.includes('drain')) return null;
+    return {
+      title: 'Vana yuvası',
+      run: game.slots[game.selected] === 'valve' ? () => {
+        game.slots[game.selected] = null;
+        game.openLocks.push('drain');
+        saveGame();
+      } : undefined,
+    };
+  });
+
   let throwing = -1;
   const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
     if (quarantine.armed || quarantine.left <= 0 || throwing >= 0) return null;
@@ -320,9 +332,10 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     obstacles: kit.obstacles,
     surface: 'metal',
     focus: ROOM_FOCUS[room.id],
-    prompt: use.prompt,
+    prompt: () => use.prompt() ?? slot.prompt(),
     update: (dt, _uv, player) => {
       use.follow(player);
+      slot.follow(player);
       time += dt;
       const inside = player.roomId === room.id;
       const px = player.position.x - room.center.x;
@@ -401,6 +414,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     },
     dispose: () => {
       use.dispose();
+      slot.dispose();
       kit.dispose();
     },
   };
