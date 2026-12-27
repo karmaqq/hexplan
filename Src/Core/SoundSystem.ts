@@ -214,6 +214,7 @@ export class SoundSystem {
   update(motion: AudioMotion, room: RoomAcoustics): void {
     const changed = this.room !== null && this.room.id !== room.id;
     this.room = room;
+    this.calm(room.id);
     if (!this.ready()) return;
 
     const a = CONFIG.audio;
@@ -370,6 +371,33 @@ export class SoundSystem {
 
   beaconFlee(pan: number, gain = 0.8): void {
     this.play("beaconFlee", { gain, pan, steady: true, clean: true });
+  }
+
+  private calm(roomId: number): void {
+    if (roomId === 6 || !this.ready()) return;
+    this.rift.forEach((r) => r.gain.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.25));
+  }
+
+  vacuum(time: number): void {
+    if (!CONFIG.audio.enabled || !this.ready()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (time + 0.4)), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = 3;
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(2600, now + time);
+    const level = ctx.createGain();
+    level.gain.setValueAtTime(0.001, now);
+    level.gain.exponentialRampToValueAtTime(0.6, now + time);
+    level.gain.exponentialRampToValueAtTime(0.001, now + time + 0.35);
+    source.connect(filter).connect(level).connect(this.clean);
+    source.start();
   }
 
   headset(on: boolean): void {

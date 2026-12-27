@@ -105,10 +105,6 @@ export function buildDecor(
   put(mats.iron, box(0.8, 0.6, 0.12), 0, 0.85, bz - 1.14);
   for (let i = 0; i < 4; i++) put(mats.glow, box(0.1, 0.4, 0.03), -0.24 + i * 0.16, 0.85, bz - 1.21);
 
-  for (const [x, z, w, d] of [[-2.9, -3, 4, 0.18], [2.9, -3, 4, 0.18], [0, -6.4, 0.18, 5]]) {
-    put(mats.iron, box(w, 0.03, d), x, 0.016, z);
-  }
-
   const geometries: THREE.BufferGeometry[] = [];
   for (const [mat, list] of buckets) {
     const merged = mergeGeometries(list);
@@ -410,7 +406,7 @@ export function createHatch(kit: Kit) {
   const bolts = [-1, 1].map((s) => ({ mesh: kit.box(group, brass, 0.3, 0.08, 0.14, 0, 0.16, s * 0.5), s }));
   const lamps = [-0.35, 0, 0.35].map((x) => {
     const mat = kit.flat('#ff4a3a');
-    kit.box(group, mat, 0.16, 0.05, 0.08, x, 0.09, d / 2 + 0.2);
+    kit.box(group, mat, 0.26, 0.09, 0.16, x, 0.09, d / 2 + 0.2);
     return mat;
   });
 
@@ -443,7 +439,7 @@ export function createHatch(kit: Kit) {
       for (const b of bolts) b.mesh.position.z = b.s * (0.5 + pull * 0.32);
       for (const dr of doors) dr.hinge.rotation.z = -dr.side * swing * 1.95;
       lamps.forEach((m, i) => m.color.set(i < found ? '#46ff9a' : '#ff4a3a'));
-      glow.intensity = swing * 5;
+      glow.intensity = found >= 3 && !opened ? 2.5 : swing * 5;
 
       let burst = false;
       wait -= dt;
@@ -490,13 +486,9 @@ const DWELL = 2;
 const STILL_SPEED = 0.4;
 const FLEE_TIME = 0.9;
 const SHOCK_TIME = 3;
-const MOTES = 360;
-const CLOUD_RADIUS = 1.5;
 
 function masking(still: boolean, noise: number): number {
-  if (still) return 1;
-  if (noise <= 1) return 0.45;
-  return noise === 2 ? 0.12 : 0.04;
+  return still || noise <= 2 ? 1 : 0.7;
 }
 
 function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
@@ -587,60 +579,12 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   entry.append(title, field);
   document.getElementById('app')?.append(entry);
 
-  const dot = document.createElement('canvas');
-  dot.width = dot.height = 64;
-  const dctx = dot.getContext('2d');
-  if (dctx) {
-    const grad = dctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    dctx.fillStyle = grad;
-    dctx.fillRect(0, 0, 64, 64);
-  }
-  const dotTex = new THREE.CanvasTexture(dot);
-
-  const marker = new THREE.Group();
-  group.add(marker);
-  const baseX = new Float32Array(MOTES);
-  const baseZ = new Float32Array(MOTES);
-  const seed = new Float32Array(MOTES);
-  const pos = new Float32Array(MOTES * 3);
-  for (let i = 0; i < MOTES; i++) {
-    const r = CLOUD_RADIUS * Math.pow(Math.random(), 0.8);
-    const a = Math.random() * Math.PI * 2;
-    baseX[i] = Math.cos(a) * r;
-    baseZ[i] = Math.sin(a) * r;
-    seed[i] = Math.random();
-  }
-  const cloudGeo = new THREE.BufferGeometry();
-  cloudGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geometries.push(cloudGeo);
-  const cloudMat = track(new THREE.PointsMaterial({
-    color: '#9fefff', size: 0.085, map: dotTex, transparent: true, opacity: 0, depthWrite: false,
-  }));
-  const cloud = new THREE.Points(cloudGeo, cloudMat);
-  cloud.frustumCulled = false;
-  cloud.visible = false;
-  marker.add(cloud);
-
-  const ringGeo = new THREE.RingGeometry(0.62, 0.68, 48);
-  const fillGeo = new THREE.CircleGeometry(0.65, 40);
-  geometries.push(ringGeo, fillGeo);
-  const ringMat = track(new THREE.MeshBasicMaterial({ color: '#35e0ff', transparent: true, opacity: 0, depthWrite: false }));
-  const fillMat = track(new THREE.MeshBasicMaterial({ color: '#35e0ff', transparent: true, opacity: 0, depthWrite: false }));
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  const fill = new THREE.Mesh(fillGeo, fillMat);
-  ring.position.z = 0.03;
-  fill.position.z = 0.025;
-  marker.add(ring, fill);
-
   const COUNT = sources.length;
   let elapsed = 0;
   let located = false;
   let dwell = 0;
   let fleeT = 1;
   let nextPing = 0;
-  let fade = 0;
   let instant = true;
   let hasLast = false;
   let inside = false;
@@ -663,6 +607,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     if (game.listenStep >= COUNT) {
       game.listenSolved = true;
       player?.cue('solve');
+      player?.device('breaker', 1);
     } else {
       fleeT = 0;
       nextPing = 1;
@@ -815,41 +760,12 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         nextPing -= dt;
         if (nextPing <= 0) {
           const drive = Math.max(close, dwellK);
-          nextPing = THREE.MathUtils.lerp(1.8, 0.3, Math.pow(drive, 0.8));
-          const gain = (0.1 + 0.9 * close * close) * masking(still, state.noise);
-          if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, 0.9 + 0.35 * close + 0.45 * dwellK);
+          nextPing = THREE.MathUtils.lerp(1.5, 0.12, Math.pow(drive, 1.2));
+          const behind = dist > 0.001 && Math.sin(state.yaw) * dx + Math.cos(state.yaw) * dz < 0;
+          const gain = (0.3 + 0.7 * close * close) * (behind ? 0.55 : 1) * masking(still, state.noise);
+          if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
         }
       }
-      const k = THREE.MathUtils.smootherstep(fleeT, 0, 1);
-      const arc = Math.sin(Math.PI * fleeT);
-      const from = sources[Math.max(0, Math.min(step, COUNT - 1) - 1)].anchor;
-      const to = target.anchor;
-      marker.position.lerpVectors(from.position, to.position, k);
-      marker.position.y += arc * 1.6;
-      marker.quaternion.slerpQuaternions(from.quaternion, to.quaternion, k);
-
-      fade = THREE.MathUtils.damp(fade, worn && !located ? 1 : 0, 4, dt);
-      const shimmer = THREE.MathUtils.smoothstep(7 - dist, 0, 5.8);
-      marker.visible = fade > 0.01;
-      if (marker.visible) {
-        cloudMat.opacity = fade * (0.12 + 0.7 * shimmer);
-        const spread = (target.floor ? 1 : 0.7) * (1 + arc);
-        const jitter = 0.015 + 0.07 * shimmer;
-        const bounce = 0.03 + 0.14 * shimmer;
-        for (let i = 0; i < MOTES; i++) {
-          const s = seed[i];
-          const n = i * 3;
-          pos[n] = baseX[i] * spread + Math.sin(elapsed * 37 + s * 61) * jitter;
-          pos[n + 1] = baseZ[i] * spread + Math.cos(elapsed * 41 + s * 53) * jitter;
-          pos[n + 2] = 0.05 + Math.abs(Math.sin(elapsed * 29 + s * 23)) * bounce + dwellK * s * (target.floor ? 1.6 : 0.5);
-        }
-        cloudGeo.attributes.position.needsUpdate = true;
-        const ringShown = fade * THREE.MathUtils.smoothstep(4 - dist, 0, 2) * (fleeT >= 1 ? 1 : 0);
-        ringMat.opacity = ringShown * 0.55;
-        fill.scale.setScalar(Math.max(0.001, dwellK));
-        fillMat.opacity = ringShown * 0.4;
-      }
-
       niches.forEach((niche, i) => niche.update(dt, i < step || (located && i === step), instant));
       breaker.update(dt, step > 0 || working === 0, instant);
       valve.update(dt, step > 1 || working === 1, instant);
@@ -888,7 +804,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       entry.remove();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      dotTex.dispose();
       kit.dispose();
       decor.dispose();
     },

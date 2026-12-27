@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, bagFull, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
-import { setChestOpen, onChestEscape, showNotice, type Prompt } from '../UI/Hud';
+import { setChestOpen, showNotice, type Prompt } from '../UI/Hud';
 import type { RoomBuilder } from '../Rooms/RoomBuilder';
 
 type V = [number, number, number];
@@ -257,7 +257,10 @@ export class ItemSystem {
   private readonly headset: HeadsetWear;
   private readonly icons = renderIcons();
   private readonly bar = document.createElement('div');
-  private readonly panel = document.createElement('div');
+  private readonly tags = [0, 1, 2, 3].map(() => document.createElement('div'));
+  private readonly ray = new THREE.Raycaster();
+  private readonly seat = { position: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  private view = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -274,22 +277,20 @@ export class ItemSystem {
     const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
     this.bar.style.cssText = row + 'bottom:14px';
     this.bar.className = 'hotbar';
-    this.panel.className = 'hud-card';
-    this.panel.style.cssText =
-      'position:absolute;right:6%;top:50%;transform:translateY(-50%);z-index:20;display:none;padding:12px;user-select:none';
+    for (const tag of this.tags) {
+      tag.style.cssText = 'position:fixed;transform:translate(-50%,-100%);display:none;pointer-events:none;z-index:20;font:600 15px "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap';
+    }
     this.bar.style.zIndex = '20';
-    for (const el of [this.bar, this.panel]) el.addEventListener('pointerdown', (e) => this.grab(e));
+    window.addEventListener('pointerdown', (e) => this.grab(e));
     window.addEventListener('pointermove', (e) => this.moveGhost(e));
     window.addEventListener('pointerup', (e) => this.drop(e));
     window.addEventListener('pointercancel', () => this.endDrag());
-    document.getElementById('app')?.append(this.bar, this.panel);
+    document.getElementById('app')?.append(this.bar, ...this.tags);
     this.render();
-    onChestEscape(() => {
-      if (this.chestId !== null) this.closeChest();
-    });
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
-      if (e.repeat || player.mauled || player.locked) return;
+      if (e.repeat || player.mauled) return;
+      if (player.locked && !(this.chestId !== null && e.code === 'KeyE')) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
       if (e.code === 'KeyF') {
         if (game.hasUv && !this.busy) this.lampToggle();
@@ -465,7 +466,11 @@ export class ItemSystem {
       };
     }
     const chest = this.nearestChest();
-    if (chest) return { title: this.chestId === null ? 'Sandık' : 'Sandığı kapat', at: above(chest.at, 1.05), ready: true };
+    if (this.chestId !== null) {
+      const open = this.named(`chest-${this.chestId}`);
+      return open && { title: 'Sandığı kapat', at: open.localToWorld(new THREE.Vector3(0, 1.15, -0.62)), ready: true };
+    }
+    if (chest) return { title: 'Sandık', at: above(chest.at, 1.05), ready: true };
     if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
     const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
@@ -544,15 +549,27 @@ export class ItemSystem {
     return zone === 'bag' ? this.slots : this.chest;
   }
 
-  private slotOf(target: EventTarget | Element | null): Slot | null {
-    const data = target instanceof Element ? target.closest<HTMLElement>('[data-slot]')?.dataset.slot : undefined;
-    if (!data) return null;
-    const [zone, i] = data.split(':');
-    return { zone: zone as Slot['zone'], i: Number(i) };
+  private slotOf(x: number, y: number): Slot | null {
+    const target = document.elementFromPoint(x, y);
+    const data = target?.closest<HTMLElement>('[data-slot]')?.dataset.slot;
+    if (data) {
+      const [zone, i] = data.split(':');
+      return { zone: zone as Slot['zone'], i: Number(i) };
+    }
+    if (!(target instanceof HTMLCanvasElement)) return null;
+    const chest = this.chestId === null ? null : this.named(`chest-${this.chestId}`);
+    if (!chest) return null;
+    this.ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2), this.camera);
+    const height = chest.localToWorld(new THREE.Vector3(0, 0.4, 0)).y;
+    const hit = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
+    if (!hit) return null;
+    chest.worldToLocal(hit);
+    if (Math.abs(hit.x) > 0.68 || Math.abs(hit.z) > 0.455) return null;
+    return { zone: 'chest', i: (hit.x > 0 ? 1 : 0) + (hit.z > 0 ? 2 : 0) };
   }
 
   private grab(e: PointerEvent): void {
-    const from = this.slotOf(e.target);
+    const from = this.chestAt ? this.slotOf(e.clientX, e.clientY) : null;
     const id = from && this.list(from.zone)[from.i];
     if (!this.chestAt || !from || !id || e.button !== 0) return;
     e.preventDefault();
@@ -575,7 +592,7 @@ export class ItemSystem {
     const drag = this.drag;
     if (!drag) return;
     this.endDrag();
-    let to = this.slotOf(document.elementFromPoint(e.clientX, e.clientY));
+    let to = this.slotOf(e.clientX, e.clientY);
     if (!to) return;
     if (to.zone === drag.from.zone && to.i === drag.from.i) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) return;
@@ -635,6 +652,10 @@ export class ItemSystem {
   private openChest(id: number, at: THREE.Vector3): void {
     this.chestId = id;
     this.chestAt = at;
+    this.seat.position.copy(this.camera.position);
+    this.seat.turn.copy(this.camera.quaternion);
+    this.view = 0;
+    this.player.cine = true;
     setChestOpen(true);
     this.player.sfx('chestOpen');
     this.render();
@@ -644,6 +665,8 @@ export class ItemSystem {
     this.endDrag();
     this.chestId = null;
     this.chestAt = null;
+    this.player.cine = false;
+    for (const tag of this.tags) tag.style.display = 'none';
     setChestOpen(false);
     this.player.sfx('chestClose');
     this.render();
@@ -656,9 +679,39 @@ export class ItemSystem {
       chest.userData.open = this.chestId === id;
       this.fillChest(chest, dt);
     }
-    if (this.chestId === null) return;
-    const gone = this.chestId !== this.player.currentRoomId || !this.nearestChest();
-    if (gone || this.player.mauled) this.closeChest();
+    if (this.chestId !== null && this.player.mauled) this.closeChest();
+    this.frameChest(dt);
+  }
+
+  private frameChest(dt: number): void {
+    const open = this.chestId !== null;
+    if (!open && this.view <= 0) return;
+    this.view = THREE.MathUtils.clamp(this.view + (open ? dt : -dt) / 0.45, 0, 1);
+    const k = THREE.MathUtils.smootherstep(this.view, 0, 1);
+    this.player.group.visible = this.view < 0.5;
+    const chest = this.named(`chest-${this.chestId ?? this.player.currentRoomId}`);
+    if (!chest) return;
+    const eye = chest.localToWorld(new THREE.Vector3(0, 2.15, 1.5));
+    const look = new THREE.Matrix4().lookAt(eye, chest.localToWorld(new THREE.Vector3(0, 0.35, 0)), new THREE.Vector3(0, 1, 0));
+    const turn = new THREE.Quaternion().setFromRotationMatrix(look);
+    if (open) {
+      this.camera.position.lerpVectors(this.seat.position, eye, k);
+      this.camera.quaternion.slerpQuaternions(this.seat.turn, turn, k);
+    } else {
+      this.camera.position.lerp(eye, k);
+      this.camera.quaternion.slerp(turn, k);
+      return;
+    }
+    this.camera.updateMatrixWorld();
+    this.tags.forEach((tag, i) => {
+      const id = this.chest[i];
+      tag.style.display = id && this.view >= 1 ? 'block' : 'none';
+      if (!id) return;
+      const at = chest.localToWorld(new THREE.Vector3(i % 2 ? 0.34 : -0.34, 0.78, i < 2 ? -0.23 : 0.23)).project(this.camera);
+      tag.textContent = NAMES[id];
+      tag.style.left = `${((at.x + 1) / 2) * window.innerWidth}px`;
+      tag.style.top = `${((1 - at.y) / 2) * window.innerHeight}px`;
+    });
   }
 
   private fillChest(chest: THREE.Object3D, dt: number): void {
@@ -720,16 +773,6 @@ export class ItemSystem {
       ...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, `bag:${i}`)),
       ...tools,
     );
-    this.panel.style.display = this.chestAt ? 'block' : 'none';
-    if (!this.chestAt) this.panel.replaceChildren();
-    if (!this.chestAt) return;
-    const title = document.createElement('div');
-    title.textContent = 'Sandık  ·  E / ESC kapat';
-    title.style.cssText = 'margin-bottom:8px;text-align:center';
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:64px 64px;gap:14px';
-    grid.append(...this.chest.map((id, i) => this.cell(id, '', !!id, `chest:${i}`)));
-    this.panel.replaceChildren(title, grid);
   }
 
   private animateTake(dt: number): void {

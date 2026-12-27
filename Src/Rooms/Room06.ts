@@ -16,6 +16,10 @@ export function panel(width: number, height: number) {
   const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.raycast = () => {};
+  const rear = new THREE.Mesh(geo, mat);
+  rear.rotation.y = Math.PI;
+  rear.raycast = () => {};
+  mesh.add(rear);
   let last = '';
   const draw = (text: string, color: string, name?: string) => {
     const g = canvas.getContext('2d');
@@ -162,8 +166,9 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
     update: (time: number) => {
       portalMat.uniforms.time.value = time;
       links.forEach(({ dial, edge, sign, portal, mat, seed }) => {
-        const n = dial.number(edge);
-        const blur = !dial.solved && Math.sin(time * 9 + seed) * Math.sin(time * 2.3 + seed) > 0.35;
+        const tick = Math.floor(time * 6 + seed);
+        const n = dial.solved ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
+        const blur = !dial.solved && tick % 5 === 0;
         sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
         portal.visible = !dial.solved;
         mat.color.set(dial.solved ? GREEN : PURPLE);

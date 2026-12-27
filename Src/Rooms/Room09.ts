@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, ROOM_FOCUS, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomRuntime } from './RoomKit';
-import { createCountdown } from '../UI/Hud';
 
 const CONSOLE_ANGLE = (-Math.PI * 2) / 3;
 const SCREEN_ANGLE = -Math.PI / 3;
@@ -90,7 +89,12 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   }
   const gas = createMotes(kit, 420, '#b7e63a', 0.3, 0);
 
-  const countdown = createCountdown();
+  const bar = document.createElement('div');
+  bar.className = 'q-timer';
+  bar.innerHTML = '<b></b><i></i>';
+  const order = document.createElement('div');
+  order.className = 'hud-card lesson danger';
+  document.getElementById('app')?.append(bar, order);
   const veil = document.createElement('div');
   veil.className = 'danger-veil';
   document.getElementById('app')?.append(veil);
@@ -170,7 +174,21 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       }
 
       const running = quarantine.left > 0;
-      const threatened = !done && player.roomId === room.id;
+      bar.classList.toggle('on', running);
+      order.classList.toggle('on', running);
+      if (running) {
+        const ratio = quarantine.left / QUARANTINE_TIME;
+        const tone = ratio > 0.55 ? '#46d97a' : ratio > 0.25 ? '#ffc53d' : '#ff4a3d';
+        const line = bar.lastElementChild as HTMLElement;
+        line.style.width = `${ratio * 100}%`;
+        line.style.background = tone;
+        bar.firstElementChild!.textContent = String(Math.ceil(quarantine.left));
+        const text = quarantine.armed
+          ? 'Kasa açıldı: 22 numaralı odaya koş!'
+          : player.roomId === 23 ? 'Karantina şalterini indir!' : '23 numaralı odaya git ve şalteri indir!';
+        if (order.textContent !== text) order.textContent = text;
+      }
+      const threatened = !done && quarantine.left > 0 && player.roomId === room.id;
       if (!threatened) exposure = 0;
       else exposure = Math.min(1, Math.max(0, exposure + (still ? dt / EXPOSE_TIME : -dt / RECOVER_TIME)));
       if (exposure >= 1) {
@@ -206,7 +224,6 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         return [x * (1 - t * stress * 0.7) + Math.cos(a) * t * 1.6, 0.1 + t * (0.8 + (i % 7) * 0.28), z * (1 - t * stress * 0.7) + Math.sin(a) * t * 1.6];
       });
 
-      countdown.update(running ? quarantine.left : 0, QUARANTINE_TIME, quarantine.armed, still);
       if (running) draw(String(Math.ceil(quarantine.left)), '#ff5a4f');
       else if (done) draw('KASA AÇIK', '#35d07f');
       else draw(game.openLocks.includes('guc') ? 'DURMA' : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
@@ -216,8 +233,9 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     dispose: () => {
       reset();
       use.dispose();
-      countdown.dispose();
       veil.remove();
+      bar.remove();
+      order.remove();
       kit.dispose();
     },
   };

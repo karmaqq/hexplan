@@ -147,7 +147,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
       calm = moving ? 0 : calm + dt;
       const settling = calm > 0.4;
       if (moving) storm = Math.min(crouch ? Math.max(storm, 0.4) : 1, storm + move * dt * 0.3);
-      else if (settling) storm = Math.max(0, storm - dt * (inside ? 0.11 : 0.06));
+      else if (settling) storm = Math.max(0, storm - dt * 0.11);
 
       const spread = 1.6 + storm * storm * radius * 1.4;
       const drag = Math.exp(-1.6 * dt);
@@ -224,4 +224,4 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   };
 }
 
-export const room03: RoomModule = { id: 3, build: buildRoom03Dust };
+export const room03: RoomModule = { always: true, id: 3, build: buildRoom03Dust };

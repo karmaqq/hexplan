@@ -1,29 +1,22 @@
-import { CONFIG, game, saveGame, BENCH } from '../Core/World';
+import { CONFIG, game, quarantine, saveGame, BENCH } from '../Core/World';
 import { cursorMode } from '../UI/Hud';
 import type { StoryContext } from './Context';
-import { currentChapter, materialList } from './Chapters';
 import { LESSONS, type Lesson } from './Lessons';
-import { LessonView, QuestView } from './View';
+import { LessonView } from './View';
 
-const NUDGE_AFTER = 150;
 const SETTLE = 0.3;
 const URGENT_SETTLE = 0.1;
 const PRAISE = 0.35;
 const BREATHE = 0.2;
 const BENCH_REACH = 3;
-const BANNER_TIME = 3.5;
 const LEAVE_GRACE = 1.2;
 
 type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; pitch: number; away: number };
 
 export class Director {
-  private readonly quest = new QuestView();
   private readonly card = new LessonView();
   private readonly down = new Set<string>();
   private readonly tapped = new Set<string>();
-  private chapter = '';
-  private stage = '';
-  private stuck = 0;
   private quiet = 2;
   private praise = 0;
   private waiting: { id: string; time: number } = { id: '', time: 0 };
@@ -49,31 +42,17 @@ export class Director {
       game.benchSeen = true;
       saveGame();
     }
-    if (!paused && !c.intro) this.updateQuest(dt);
     this.updateLesson(dt, c, paused);
     this.tapped.clear();
   }
 
-  private updateQuest(dt: number): void {
-    if (this.praise > 0) return;
-    const chapter = currentChapter();
-    const stage = chapter.stage();
-    if (chapter.id !== this.chapter) {
-      if (this.chapter || !game.hasUv) {
-        this.quest.announce(chapter.name);
-        this.quiet = Math.max(this.quiet, BANNER_TIME);
-      }
-      this.chapter = chapter.id;
-    }
-    if (stage.title !== this.stage) {
-      this.stage = stage.title;
-      this.stuck = 0;
-    }
-    this.stuck += dt;
-    this.quest.render(chapter.name, stage, this.stuck > NUDGE_AFTER, materialList());
-  }
-
   private updateLesson(dt: number, c: StoryContext, paused: boolean): void {
+    if (quarantine.left > 0) {
+      this.praise = 0;
+      this.drop();
+      this.card.hide();
+      return;
+    }
     if (this.praise > 0) {
       this.praise -= dt;
       if (this.praise <= 0) {
@@ -82,11 +61,7 @@ export class Director {
       }
       return;
     }
-    if (!CONFIG.ui.showHelp) {
-      this.drop();
-      return;
-    }
-    const open = (l: Lesson) => (l.repeat || !game.lessons.includes(l.id)) && (!c.intro || l.id === 'look');
+    const open = (l: Lesson) => (CONFIG.ui.showHelp || l.id === 'look') && (l.repeat || !game.lessons.includes(l.id)) && (!c.intro || l.id === 'look');
     const urgent = this.active && !this.active.lesson.urgent
       && LESSONS.some((l) => l.urgent && open(l) && l.when(c));
     if (urgent) this.drop();

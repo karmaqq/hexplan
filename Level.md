@@ -6,6 +6,7 @@ Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki ka
 37 altıgen odalı tesis. Üç çekirdeği (Su, Ses, Işık) 29'daki mekanizmaya tak, 0'daki platforma dön. (Çekirdekler ve final henüz kodda yok.)
 
 ## Temel kurallar
+- Ekranda görev yazısı yok; hedefi sahne anlatır (ışık, ses, kablo).
 - E etkileşim, G eşya atma, Q kulaklık, Shift koşu, C eğilme.
 - Gürültü: 0 durma, 1 eğilme, 2 yürüme, 3 koşu, 4 darbe.
 - 2 envanter yuvası ve 4 gözlü ortak sandık. Sal sandığa girmez. UV fener, kulaklık ve bot yuva harcamaz.
@@ -73,7 +74,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 5. Kör Frekans (Kurulu)
 - **Kapılar:** 0 (açık), 4 (açık), 6 (açık), 14 (panel), 15 (açık), 16 (açık)
-- **Kural:** Kulaklıkla kaynağı bul, düzeneği çöz. Delikli zemine düşen ölür. (1'deki kod henüz sorulmuyor.)
+- **Kural:** Kulaklıkla kaynağı bul, düzeneği çöz. Delikli zemine düşen ölür. Üçüncü kilit 1'deki kodu ister.
 - **Kazanım:** Sigorta
 
 ### 6. Sapma Halkası (Kurulu)
@@ -93,7 +94,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 9. Karantina (Kurulu)
 - **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 22 (kilit: Karantina (9/23, güç gerekir)), 23 (açık)
-- **Kural:** Güç varken düğme 20 sn başlatır (ekranda geri sayım). 23 şalterini indirip 22'ye yetiş; süre dolunca 9 ya da 23'teysen ölürsün.
+- **Kural:** Güç varken düğme 20 sn başlatır (süre gazdan ve duvar ekranından okunur). 23 şalterini indirip 22'ye yetiş; süre dolunca 9 ya da 23'teysen ölürsün.
 - **Kazanım:** Kasa kapıları
 
 ### 10. Basınç Panosu (Kurulu)

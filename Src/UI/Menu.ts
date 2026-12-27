@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { CharacterModel } from '../Player/Character';
-import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode, escapeChest } from './Hud';
+import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
 export const GUI_STORAGE_KEY = 'hexplan-gui';
@@ -86,15 +86,18 @@ const CROSSHAIR_COLORS = [
   { value: '#c9a0ff', label: 'Mor' },
 ];
 
+export const CHARACTER_ITEMS: SettingGroup['items'] = [
+  { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
+  { type: 'swatch', path: 'player.bodyColor', label: 'Gövde', colors: BODY_COLORS },
+  { type: 'swatch', path: 'player.accentColor', label: 'Vurgu / atkı', colors: ACCENT_COLORS },
+  { type: 'swatch', path: 'player.visorColor', label: 'Göz / detay', colors: VISOR_COLORS },
+];
+
 export const SETTING_GROUPS: SettingGroup[] = [
   {
     id: 'arayuz',
     title: 'Arayüz',
     items: [
-      { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
-      { type: 'swatch', path: 'player.bodyColor', label: 'Gövde', colors: BODY_COLORS },
-      { type: 'swatch', path: 'player.accentColor', label: 'Vurgu / atkı', colors: ACCENT_COLORS },
-      { type: 'swatch', path: 'player.visorColor', label: 'Göz / detay', colors: VISOR_COLORS },
       { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
       { type: 'toggle', path: 'ui.showCrosshair', label: 'Nişan', section: 'Nişan' },
       {
@@ -196,6 +199,8 @@ function accepts(def: SettingDef, value: unknown): value is Value {
   }
 }
 
+for (const item of CHARACTER_ITEMS) DEFS.set(item.path, item);
+
 function readStore(): Record<string, unknown> {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? 'null') as { values?: unknown } | null;
@@ -273,122 +278,6 @@ export class CrosshairPreview {
 
 const IDLE = { speed: 0, turnRate: 0, sprinting: false };
 
-export class CharacterPreview {
-  readonly root = div('pv-char');
-  private renderer: THREE.WebGLRenderer | null = null;
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  private readonly pivot = new THREE.Group();
-  private model: CharacterModel | null = null;
-  private look = '';
-  private active = false;
-  private frame = 0;
-  private last = 0;
-  private spin = 0.6;
-  private disposeTimer = 0;
-
-  constructor() {
-    const key = new THREE.DirectionalLight('#ffffff', 2.4);
-    key.position.set(2.5, 3.5, 3);
-    const rim = new THREE.DirectionalLight('#8fc8ff', 1.4);
-    rim.position.set(-3, 2, -2.5);
-    this.scene.add(new THREE.HemisphereLight('#dfe9ff', '#2a2622', 1.1), key, rim, this.pivot);
-  }
-
-  setActive(on: boolean): void {
-    if (on === this.active) return;
-    this.active = on;
-    cancelAnimationFrame(this.frame);
-    if (this.disposeTimer) {
-      window.clearTimeout(this.disposeTimer);
-      this.disposeTimer = 0;
-    }
-    if (!on) {
-      this.disposeTimer = window.setTimeout(() => this.disposeRenderer(), 10000);
-      return;
-    }
-    if (!this.ensureRenderer()) return;
-    this.resize();
-    this.refresh();
-    this.last = performance.now();
-    this.frame = requestAnimationFrame(this.tick);
-  }
-
-  refresh(): void {
-    const { bodyColor, accentColor, visorColor } = CONFIG.player;
-    const look = `${bodyColor}|${accentColor}|${visorColor}`;
-    if (look === this.look && this.model) return;
-    this.look = look;
-    if (this.model) {
-      this.pivot.remove(this.model.root);
-      this.model.dispose();
-    }
-    this.model = new CharacterModel({ body: bodyColor, accent: accentColor, visor: visorColor });
-    this.pivot.add(this.model.root);
-    this.frameModel();
-  }
-
-  private ensureRenderer(): boolean {
-    if (this.renderer) return true;
-    try {
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setClearColor(0x000000, 0);
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
-      renderer.domElement.setAttribute('aria-label', 'Karakter önizlemesi');
-      this.root.replaceChildren(renderer.domElement);
-      this.renderer = renderer;
-      return true;
-    } catch {
-      this.root.textContent = 'Önizleme kullanılamıyor';
-      return false;
-    }
-  }
-
-  private disposeRenderer(): void {
-    if (!this.renderer) return;
-    this.root.replaceChildren();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer = null;
-  }
-
-  private resize(): void {
-    const w = this.root.clientWidth;
-    const h = this.root.clientHeight;
-    if (!this.renderer || w === 0 || h === 0) return;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.frameModel();
-  }
-
-  private frameModel(): void {
-    if (!this.model) return;
-    const box = new THREE.Box3().setFromObject(this.model.root);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const half = THREE.MathUtils.degToRad(this.camera.fov) / 2;
-    const fitH = size.y / 2 / Math.tan(half);
-    const fitW = size.x / 2 / (Math.tan(half) * this.camera.aspect);
-    const dist = Math.max(fitH, fitW) * 1.18 + size.z / 2;
-    this.camera.position.set(0, center.y, dist);
-    this.camera.lookAt(0, center.y, 0);
-  }
-
-  private readonly tick = (now: number): void => {
-    if (!this.active || !this.renderer || !this.model) return;
-    this.frame = requestAnimationFrame(this.tick);
-    const dt = Math.min((now - this.last) / 1000, 0.05);
-    this.last = now;
-    this.spin += dt * 0.6;
-    this.pivot.rotation.y = this.spin;
-    this.model.update(dt, IDLE);
-    this.renderer.render(this.scene, this.camera);
-  };
-}
-
 let current: PauseMenu | null = null;
 
 const ESC_ECHO = 300;
@@ -404,7 +293,6 @@ export function installPauseGate(): void {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!menu.isOpen && cursorMode() === 'chest') {
-          if (!e.repeat) escapeChest();
           return;
         }
         if (!e.repeat && cursorExitAge() > ESC_ECHO) menu.toggle();
@@ -438,7 +326,6 @@ export class PauseMenu {
   private resetTimer = 0;
   private noteTimer = 0;
   private readonly nameBar = new NameBar();
-  private readonly character = new CharacterPreview();
   private readonly crosshair = new CrosshairPreview();
   private activeTab = '';
 
@@ -537,7 +424,7 @@ export class PauseMenu {
       if (group.id === 'arayuz') {
         const previews = el('div', 'pause-previews');
         const frame = el('div', 'pv');
-        frame.append(this.nameBar.root, this.character.root, this.crosshair.root);
+        frame.append(this.nameBar.root, this.crosshair.root);
         previews.append(frame);
         const rows = el('div', 'pause-rows');
         for (const def of group.items) this.addRow(rows, def);
@@ -546,7 +433,6 @@ export class PauseMenu {
         this.refreshers.push(() => {
           this.nameBar.refresh();
           this.crosshair.refresh();
-          this.character.refresh();
         });
       } else {
         for (const def of group.items) this.addRow(page, def);
@@ -571,7 +457,6 @@ export class PauseMenu {
   }
 
   private syncPreviews(): void {
-    this.character.setActive(this.opened && this.activeTab === 'arayuz');
   }
 
   private select(id: string): void {
@@ -621,7 +506,6 @@ export class PauseMenu {
     this.app.applyConfig(light ? 'light' : 'all');
     this.nameBar.refresh();
     this.crosshair.refresh();
-    this.character.refresh();
     if (save) {
       persistSetting(def.path);
       this.app.gui.syncDisplay();

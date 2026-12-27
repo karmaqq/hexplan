@@ -414,7 +414,23 @@
         .pause-note { order: 3; flex-basis: 100%; }
       }
     </style>
-  </head>
+  <style>
+.start-screen{position:fixed;inset:0;z-index:50;cursor:grab;touch-action:none}
+.start-screen.leaving{pointer-events:none}.start-screen.leaving .start-panel{transform:translate(130%,-50%)}
+.start-panel{cursor:default;transition:transform 1.1s cubic-bezier(.65,0,.35,1);position:absolute;right:6vw;top:50%;transform:translateY(-50%);width:min(320px,88vw);max-height:92vh;overflow:auto;padding:24px;background:#0c111bd9;border:1px solid #2c5560;border-radius:14px;color:#dff;font-family:"Segoe UI",sans-serif}
+.start-panel h1{letter-spacing:8px;margin:0 0 16px}.start-panel label{display:block;margin:14px 0 6px;font-size:13px}
+.start-panel input{width:100%;box-sizing:border-box;padding:8px;background:#07181a;color:#7dffea;border:1px solid #2c5560;border-radius:6px}
+.start-swatch{width:28px;height:28px;margin:0 6px 6px 0;border-radius:50%;border:2px solid transparent;cursor:pointer}.start-swatch.on{border-color:#fff}
+.start-button{width:100%;margin-top:22px;padding:14px;font:700 22px "Segoe UI",sans-serif;letter-spacing:6px;color:#04222a;background:#36e6c8;border:0;border-radius:8px;cursor:pointer}
+.start-button:hover{filter:brightness(1.15);transform:scale(1.03)}
+</style>
+<style>
+.q-timer{position:fixed;top:18px;left:50%;transform:translateX(-50%);width:min(560px,86vw);text-align:center;display:none;pointer-events:none;z-index:20}
+.q-timer.on{display:block}.q-timer b{font:700 30px "Segoe UI",sans-serif;color:#fff;text-shadow:0 2px 6px #000}
+.q-timer i{display:block;height:12px;margin:4px auto 0;border-radius:6px}
+.hud-card.lesson.danger{border:2px solid #ff4a3d;background:#3a0b0bee;color:#fff}
+</style>
+</head>
   <body>
     <div id="app">
       <div id="dev-info">

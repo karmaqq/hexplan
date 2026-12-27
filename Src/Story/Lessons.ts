@@ -14,6 +14,7 @@ export type Lesson = {
   done?: (c: StoryContext, seen: { turned: number; time: number }) => boolean;
   urgent?: boolean;
   repeat?: boolean;
+  danger?: boolean;
 };
 
 const key = (label: string, ...codes: string[]): LessonKey => ({ label, codes });
@@ -75,9 +76,8 @@ export const LESSONS: Lesson[] = [
     when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: () => game.headsetOn,
   },
   {
-    id: 'moving', title: 'Durma', text: 'Bu oda hareketsiz kalanı affetmiyor. Yürümeye devam et.', keys: [W, A, S, D], urgent: true,
-    when: (c) => (c.room === 10 && !game.openLocks.includes('guc')) || (c.room === 9 && !game.openLocks.includes('kasa')),
-    done: (_c, seen) => seen.time > 5,
+    id: 'moving', title: 'Dikkat', text: 'Hareket etmezsen ölürsün.', keys: [], urgent: true, repeat: true, danger: true,
+    when: (c) => c.room === 10 && !game.openLocks.includes('guc'), done: () => false,
   },
   {
     id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], urgent: true,
@@ -88,12 +88,12 @@ export const LESSONS: Lesson[] = [
     when: (c) => pickupNear(c) && game.slots.includes(null), done: (c) => !pickupNear(c),
   },
   {
-    id: 'drop', title: 'Ellerin dolu', text: 'Yeni bir şey almak için eşyalarından birini G ile yere bırak ya da bir sandığa koy.',
-    keys: [key('1', 'Digit1'), key('2', 'Digit2'), key('G', 'KeyG')], urgent: true, repeat: true,
+    id: 'drop', title: 'Ellerin dolu', text: 'Eşyalarını sandıklara koy veya [G] ile yere at.',
+    keys: [key('G', 'KeyG')], urgent: true, repeat: true,
     when: () => performance.now() - bagFull.at < 5000, done: () => game.slots.includes(null),
   },
   {
-    id: 'chest', title: 'Ortak sandık', text: 'Eşyaları sürükleyip bırak. E veya ESC ile kapat.', keys: [E, key('ESC', 'Escape')], urgent: true,
+    id: 'chest', title: 'Ortak sandık', text: 'Tıkla ya da sürükleyip bırak. E ile kapat.', keys: [E], urgent: true,
     when: () => cursorMode() === 'chest', done: () => false,
   },
   {
@@ -103,9 +103,5 @@ export const LESSONS: Lesson[] = [
   {
     id: 'camera', title: 'Manzara', text: 'V ile kendi gözünden bakabilirsin.', keys: [key('V', 'KeyV')],
     when: (c) => c.room === 19, done: (c) => c.mode === 'first',
-  },
-  {
-    id: 'menu', title: 'Soluklan', text: 'ESC oyunu duraklatır, ayarlar orada.', keys: [key('ESC', 'Escape')],
-    when: (c) => c.room === 0 && game.headsetTaken, done: () => cursorMode() === 'menu',
   },
 ];

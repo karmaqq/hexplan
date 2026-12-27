@@ -172,6 +172,11 @@ export class App {
     this.intro = !game.introDone && CONFIG.player.spawnRoom === 0
       ? new Intro(this.scene, this.camera, this.player, this.sound)
       : null;
+    if (this.intro) {
+      this.camera.layers.enableAll();
+      this.renderer.compile(this.scene, this.camera);
+      this.camera.layers.set(1);
+    }
     this.loop = this.loop.bind(this);
   }
 

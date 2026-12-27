@@ -1,3 +1,4 @@
+import { cursorMode } from "../UI/Hud";
 import * as THREE from 'three';
 import { BOOTS_SPEED, game, CONFIG, POOL_DEPTH, poolAt } from '../Core/World';
 import { type Box, type NoiseLevel, orientedPush, orientedTouches, findLadder, ladderPath, ladderTime, LADDER_PART, type Ladder, type Point } from '../Rooms/RoomKit';
@@ -151,10 +152,11 @@ export abstract class PlayerMovement extends PlayerCamera {
     const right = this.tmpRight.set(-forward.z, 0, forward.x);
     const move = this.tmpMove.set(0, 0, 0);
     if (this.downTime === null && !this.station && !this.stunned) {
-      if (this.keys["KeyW"]) move.add(forward);
-      if (this.keys["KeyS"]) move.sub(forward);
-      if (this.keys["KeyD"]) move.add(right);
-      if (this.keys["KeyA"]) move.sub(right);
+      const frozen = cursorMode() === "chest";
+      if (!frozen && this.keys["KeyW"]) move.add(forward);
+      if (!frozen && this.keys["KeyS"]) move.sub(forward);
+      if (!frozen && this.keys["KeyD"]) move.add(right);
+      if (!frozen && this.keys["KeyA"]) move.sub(right);
     }
 
     const sprint = this.isSprinting();
@@ -207,7 +209,7 @@ export abstract class PlayerMovement extends PlayerCamera {
 
   protected tryJump(): void {
     if (
-      this.keys["Space"] &&
+      this.keys["Space"] && cursorMode() !== "chest" &&
       !this.stunned &&
       this.grounded &&
       !this.climb &&

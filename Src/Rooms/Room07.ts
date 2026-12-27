@@ -76,14 +76,12 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   hint.visible = false;
 
   const sheet = document.createElement('div');
-  sheet.className = 'hud-card';
-  sheet.style.cssText = 'top:16%;left:50%;transform:translateX(-50%);width:min(420px,88vw);padding:14px 20px;line-height:1.6;display:none;pointer-events:none';
-  NOTE.forEach((line, i) => {
-    const p = document.createElement('p');
-    p.textContent = line;
-    if (i === 0) p.style.fontWeight = '700';
-    sheet.append(p);
-  });
+  sheet.className = 'hud-card lesson';
+  const head = document.createElement('b');
+  head.textContent = NOTE[0];
+  const body = document.createElement('span');
+  body.textContent = NOTE.slice(1).join(' ');
+  sheet.append(head, body);
   document.getElementById('app')?.append(sheet);
 
   let reader: RoomPlayerState | null = null;
@@ -92,9 +90,9 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
     Math.hypot(reader.position.x - room.center.x - book.x, reader.position.z - room.center.z - book.z) < 1.7;
   const onKey = (e: KeyboardEvent): void => {
     if (e.code !== 'KeyE' || e.repeat) return;
-    if (sheet.style.display !== 'none') sheet.style.display = 'none';
+    if (sheet.classList.contains('on')) sheet.classList.remove('on');
     else if (nearBook()) {
-      sheet.style.display = 'block';
+      sheet.classList.add('on');
       game.journalRead = true;
       reader!.act('reach');
     }
@@ -157,11 +155,15 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       interactRadius: 0,
       decisionKey: 'quiet_pass',
     },
+    prompt: () => {
+      if (!nearBook() || sheet.classList.contains('on')) return null;
+      return { title: 'Notu oku', at: new THREE.Vector3(room.center.x + book.x, 1.9, room.center.z + book.z), ready: true };
+    },
     update: (dt, _uv, player) => {
       reader = player;
-      if (sheet.style.display !== 'none' && !nearBook()) sheet.style.display = 'none';
+      if (!nearBook()) sheet.classList.remove('on');
       time += dt;
-      hint.visible = nearBook() && sheet.style.display === 'none';
+      hint.visible = nearBook() && !sheet.classList.contains('on');
       const inside = player.roomId === room.id;
 
       wait -= dt;

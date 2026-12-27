@@ -156,6 +156,11 @@ export abstract class PlayerCamera {
     this.group.add(this.uvLight, this.uvLight.target);
   }
 
+  recolor(): void {
+    const { bodyColor, accentColor, visorColor } = CONFIG.player;
+    this.model?.recolor({ body: bodyColor, accent: accentColor, visor: visorColor });
+  }
+
   refreshAppearance(): void {
     if (this.model) {
       this.group.remove(this.model.root, this.nameSprite);

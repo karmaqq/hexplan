@@ -57,7 +57,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room06`: sapma bulmacası, kaideler, tabelalar, portallar, sapma alanı ve görsel efektler.
 - `Room07`: tırmalama sesi, pençe izleri, bekçinin notu.
 - `Room08_12_14_18`: ortak sandık odası (arayüzü `Player/Inventory.ts`).
-- `Room09`: karantina düğmesi, geri sayım, durunca zehirlenme (`always`: oyuncu uzaktayken de güncellenir).
+- `Room09`: karantina düğmesi, süreli gaz tehdidi (`always`: oyuncu uzaktayken de güncellenir).
 - `Room10`: basınç, sigorta takma ve şalter animasyonu (`game.fuseIn`).
 - `Room13_23`: piranha havuzu ve asit çukurlu vana köprüsü (erime, karantina şalteri), basamak taşları (`poolStones`).
 - `Room19`: açık tavanlı teras, gökyüzü ve petek shader'ı.
@@ -68,7 +68,6 @@ Depo: https://github.com/karmaqq/hexplan
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
 - `UI/Hud.ts` ayrıca geri sayım (`createCountdown`).
-- `Story/`: görev ve öğretici tek sistem. `Chapters.ts` bölümler ve ipuçları, `Lessons.ts` ilk kez öğretilen hareketler, `Director.ts` zamanlama, `View.ts` arayüz, `Intro.ts` açılış sinematiği (tüp, düşüş, oturma; `game.introDone`). Yeni görev veya ders yalnız veri dosyasına eklenir.
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
 
 **Kök**

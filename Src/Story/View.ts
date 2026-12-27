@@ -1,4 +1,3 @@
-import type { CheckItem, Stage } from './Chapters';
 import type { Lesson } from './Lessons';
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
@@ -7,51 +6,6 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
   node.textContent = text;
   return node;
 };
-
-export class QuestView {
-  private readonly root = make('div', 'hud-card quest');
-  private readonly chapter = make('small');
-  private readonly title = make('b');
-  private readonly hint = make('span');
-  private readonly list = make('ul');
-  private readonly materials = make('div', 'hud-card materials');
-  private readonly banner = make('div', 'banner');
-  private shown = '';
-
-  constructor() {
-    this.root.append(this.chapter, this.title, this.hint);
-    this.materials.append(make('small', '', 'MALZEMELER'), this.list);
-    this.root.style.display = this.materials.style.display = 'none';
-    document.getElementById('app')?.append(this.root, this.materials, this.banner);
-  }
-
-  render(chapter: string, stage: Stage, nudged: boolean, items: CheckItem[] | null): void {
-    const hint = nudged && stage.nudge ? stage.nudge : stage.hint;
-    const key = [chapter, stage.title, hint, items?.map((i) => i.label + i.done).join()].join('|');
-    if (key === this.shown) return;
-    this.shown = key;
-    this.root.style.display = '';
-    this.materials.style.display = items ? '' : 'none';
-    this.chapter.textContent = chapter;
-    this.title.textContent = stage.title;
-    this.hint.textContent = hint;
-    this.list.replaceChildren(...(items ?? []).map((item) => {
-      const row = make('li', item.done ? 'done' : '');
-      row.append(make('i'), make('span', '', item.label));
-      return row;
-    }));
-    this.root.classList.remove('fresh');
-    void this.root.offsetWidth;
-    this.root.classList.add('fresh');
-  }
-
-  announce(name: string): void {
-    this.banner.textContent = name;
-    this.banner.classList.remove('on');
-    void this.banner.offsetWidth;
-    this.banner.classList.add('on');
-  }
-}
 
 export class LessonView {
   private readonly root = make('div', 'hud-card lesson');
@@ -71,7 +25,7 @@ export class LessonView {
     this.text.textContent = lesson.text;
     this.caps = lesson.keys.map((k) => make('kbd', '', k.label));
     this.row.replaceChildren(...this.caps);
-    this.root.className = 'hud-card lesson on';
+    this.root.className = `hud-card lesson on${lesson.danger ? ' danger' : ''}`;
   }
 
   light(live: boolean[], learned: boolean[], progress: number): void {

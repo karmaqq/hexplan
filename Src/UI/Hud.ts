@@ -58,12 +58,6 @@ export function setMenuOpen(on: boolean): void {
   sync();
 }
 
-let chestCloser: (() => void) | null = null;
-export const onChestEscape = (close: () => void): void => {
-  chestCloser = close;
-};
-export const escapeChest = (): void => chestCloser?.();
-
 export function setChestOpen(on: boolean): void {
   if (chestOpen === on) return;
   chestOpen = on;
@@ -540,11 +534,7 @@ export class GuiPanel {
   private addCharacter(): void {
     const f = this.gui.addFolder('Karakter').close();
     const refresh = (): void => this.app.player.refreshAppearance();
-    f.add(CONFIG.player, 'name').name('İsim').onFinishChange(refresh);
     f.add(CONFIG.player, 'height', 1, 2.5, 0.01).name('Boy').onChange(refresh);
-    f.addColor(CONFIG.player, 'bodyColor').name('Gövde').onFinishChange(refresh);
-    f.addColor(CONFIG.player, 'accentColor').name('Vurgu / atkı').onFinishChange(refresh);
-    f.addColor(CONFIG.player, 'visorColor').name('Göz / detay rengi').onFinishChange(refresh);
     f.add(CONFIG.player, 'glowIntensity', 0, 6, 0.1).name('Fener gücü').onChange(refresh);
     f.add(CONFIG.ui, 'showPlayerName').name('İsim etiketini göster');
   }
@@ -802,27 +792,3 @@ export class GuiPanel {
   }
 }
 
-export function createCountdown() {
-  const root = document.createElement('div');
-  root.className = 'countdown';
-  const hexPath = 'M50 4 L90 27 L90 73 L50 96 L10 73 L10 27 Z';
-  root.innerHTML = `<div class="countdown-dial"><svg viewBox="0 0 100 100"><path class="countdown-track" d="${hexPath}"/><path class="countdown-ring" pathLength="100" d="${hexPath}"/></svg><b></b></div>`
-    + '<ol><li>23’te şalteri indir</li><li>22’ye gir</li></ol><p>Durma! Süre hızlanıyor</p>';
-  document.getElementById('app')?.append(root);
-  const value = root.querySelector('b')!;
-  const ringPath = root.querySelector<SVGPathElement>('.countdown-ring')!;
-  const steps = root.querySelectorAll('li');
-  return {
-    update(left: number, total: number, armed: boolean, still: boolean): void {
-      root.classList.toggle('on', left > 0);
-      if (left <= 0) return;
-      value.textContent = left > 5 ? String(Math.ceil(left)) : left.toFixed(1);
-      ringPath.style.strokeDashoffset = String(100 - (left / total) * 100);
-      root.classList.toggle('critical', left <= 7);
-      root.classList.toggle('still', still);
-      steps[0].className = armed ? 'done' : 'now';
-      steps[1].className = armed ? 'now' : '';
-    },
-    dispose: () => root.remove(),
-  };
-}

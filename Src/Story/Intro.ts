@@ -1,45 +1,41 @@
 import * as THREE from 'three';
 import { CONFIG, game, saveGame } from '../Core/World';
-import { cursorMode } from '../UI/Hud';
-import { DUCT_RADIUS } from '../Rooms/RoomBuilder';
+import { setChestOpen } from '../UI/Hud';
+import { CHARACTER_ITEMS, persistSetting } from '../UI/Menu';
+import { createDome } from '../Rooms/Room19';
 import type { PlayerController } from '../Player/PlayerController';
 import type { SoundSystem } from '../Core/SoundSystem';
 
-const WAKE_TIME = 2.6;
-const PAN_TIME = 3.6;
-const RIDE_TIME = 8;
-const SETTLE_TIME = 1;
-const STAND_TIME = 1.3;
-const FALL_GRAVITY = 14;
-const TURNS = 2;
-const CHASE = 4.2;
-const FAR = 500;
-const UP = new THREE.Vector3(0, 1, 0);
+const DROP_HEIGHT = 16;
+const CENTER_TIME = 1.3;
+const SEAL_TIME = 2.8;
+const VACUUM_TIME = 2.2;
+const FALL_TIME = 3.6;
+const SETTLE_TIME = 1.6;
+const SHIFT = 0.2;
+const RADIUS = 0.8;
+const TOP = DROP_HEIGHT + 2.4;
 
-type Phase = 'wait' | 'wake' | 'pan' | 'ride' | 'fall' | 'settle' | 'sit' | 'stand';
+type Phase = 'select' | 'center' | 'seal' | 'vacuum' | 'fall' | 'settle';
 
 export class Intro {
-  private phaseName: Phase = 'wait';
+  private phaseName: Phase = 'select';
   private t = 0;
-  private sitTime = 0;
   private done = false;
-  private readonly duct = new THREE.Group();
-  private readonly geometries: THREE.BufferGeometry[] = [];
-  private readonly materials: THREE.Material[] = [];
-  private readonly curve: THREE.CatmullRomCurve3;
-  private readonly length: number;
-  private readonly veil = document.createElement('div');
-  private readonly hint = document.createElement('div');
-  private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly fromPos = new THREE.Vector3();
-  private readonly fromTurn = new THREE.Quaternion();
+  private readonly tube = new THREE.Group();
+  private readonly lid: THREE.Mesh;
+  private readonly floor: THREE.Mesh;
+  private readonly rings: THREE.Mesh[] = [];
+  private readonly sky = createDome(40);
+  private spin = 0;
+  private fogBase = 0;
+  private readonly light = new THREE.DirectionalLight('#dfefff', 2);
+  private readonly screen = document.createElement('div');
   private readonly center = new THREE.Vector3();
-  private readonly far: number;
-  private readonly fog: number;
+  private readonly from = new THREE.Vector3();
+  private readonly turn = new THREE.Quaternion();
   private readonly yaw: number;
   private readonly pitch: number;
-  private velocity = 0;
-  private landed = false;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -50,281 +46,228 @@ export class Intro {
     this.center.copy(player.group.position);
     this.yaw = player.yaw;
     this.pitch = player.pitch;
-    this.far = camera.far;
-    this.fog = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0;
-    this.curve = this.route();
-    this.length = this.curve.getLength();
-    this.build();
-    this.veil.className = 'intro-veil';
-    this.hint.className = 'intro-hint';
-    this.hint.textContent = 'Uyanmak için tıkla';
-    document.getElementById('app')?.append(this.veil, this.hint);
-    document.body.classList.add('cinematic');
-    this.veil.style.opacity = '0.82';
+    const glass = new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false, fog: false });
+    const metal = new THREE.MeshBasicMaterial({ color: '#5fd8ee', fog: false });
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = y;
+      this.tube.add(mesh);
+      return mesh;
+    };
+    add(new THREE.CylinderGeometry(RADIUS, RADIUS, TOP - DROP_HEIGHT + 0.4, 32, 1, true), glass, (TOP + DROP_HEIGHT - 0.4) / 2);
+    const hoop = new THREE.TorusGeometry(RADIUS, 0.04, 8, 40).rotateX(Math.PI / 2);
+    for (let i = 0; i < 4; i++) this.rings.push(add(hoop, metal, DROP_HEIGHT + i * 0.8));
+    const disc = new THREE.CylinderGeometry(RADIUS, RADIUS, 0.1, 32);
+    this.lid = add(disc, metal, TOP + 1.2);
+    this.floor = add(disc, glass, DROP_HEIGHT - 0.06);
+    this.tube.position.set(this.center.x, 0, this.center.z);
+    this.sky.mesh.position.set(this.center.x, 0, this.center.z);
+    this.sky.mesh.visible = true;
+    this.light.position.set(this.center.x + 3, DROP_HEIGHT + 6, this.center.z + 4);
+    this.light.target = player.group;
+    if (scene.fog instanceof THREE.FogExp2) this.fogBase = scene.fog.density;
+    this.tube.position.y = 8;
+    this.tube.visible = false;
+    scene.add(this.tube, this.sky.mesh, this.light);
+    scene.traverse((o) => { if (o instanceof THREE.Light) o.layers.enable(1); });
+    for (const o of [this.tube, this.sky.mesh, player.group]) o.traverse((c) => c.layers.enable(1));
+    camera.layers.set(1);
     player.cine = true;
-    player.sit = 1;
-    player.daze = 0.4;
-    window.addEventListener('mousedown', this.begin);
+    this.buildScreen();
+    setChestOpen(true);
+    document.body.classList.add('cinematic');
   }
 
   get phase(): 'fly' | 'sit' | null {
-    if (this.done) return null;
-    return this.phaseName === 'sit' || this.phaseName === 'stand' ? 'sit' : 'fly';
+    return this.done ? null : 'fly';
   }
 
-  update(dt: number): void {
-    if (this.done) return;
-    this.t += dt;
-    switch (this.phaseName) {
-      case 'wait':
-        this.ride(0, 0);
-        break;
-      case 'wake':
-        this.wake();
-        break;
-      case 'pan':
-        this.pan(dt);
-        break;
-      case 'ride':
-        this.flight(dt);
-        break;
-      case 'fall':
-        this.fall(dt);
-        break;
-      case 'settle':
-        this.settle();
-        break;
-      case 'sit':
-        this.sitting(dt);
-        break;
-      case 'stand':
-        this.stand();
-        break;
+  private buildScreen(): void {
+    this.screen.className = 'start-screen';
+    const panel = document.createElement('div');
+    panel.className = 'start-panel';
+    panel.innerHTML = '<h1>HEXPLAN</h1>';
+    for (const item of CHARACTER_ITEMS) {
+      const label = document.createElement('label');
+      label.textContent = item.label;
+      const row = document.createElement('div');
+      if (item.type === 'text') {
+        const input = document.createElement('input');
+        input.maxLength = item.max;
+        input.value = CONFIG.player.name;
+        input.oninput = () => {
+          CONFIG.player.name = input.value;
+          persistSetting(item.path);
+          this.player.refreshAppearance();
+          this.player.group.traverse((c) => c.layers.enable(1));
+        };
+        row.append(input);
+      } else if (item.type === 'swatch') {
+        const key = item.path.split('.')[1] as 'bodyColor' | 'accentColor' | 'visorColor';
+        for (const color of item.colors) {
+          const swatch = document.createElement('button');
+          swatch.className = 'start-swatch';
+          swatch.style.background = color.value;
+          swatch.title = color.label;
+          swatch.classList.toggle('on', CONFIG.player[key] === color.value);
+          swatch.onclick = () => {
+            CONFIG.player[key] = color.value;
+            persistSetting(item.path);
+            this.player.recolor();
+            row.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === swatch));
+          };
+          row.append(swatch);
+        }
+      }
+      panel.append(label, row);
     }
+    const start = document.createElement('button');
+    start.className = 'start-button';
+    start.textContent = 'BAŞLA';
+    start.onclick = () => this.begin();
+    panel.append(start);
+    this.screen.append(panel);
+    let drag = false;
+    this.screen.onpointerdown = (e) => {
+      drag = e.target === this.screen;
+      if (drag) this.screen.setPointerCapture(e.pointerId);
+    };
+    this.screen.onpointerup = () => (drag = false);
+    this.screen.onpointermove = (e) => {
+      if (drag) this.spin += e.movementX * 0.012;
+    };
+    document.getElementById('app')?.append(this.screen);
   }
 
-  private readonly begin = (): void => {
-    if (this.phaseName !== 'wait' || cursorMode() !== 'play') return;
-    window.removeEventListener('mousedown', this.begin);
-    this.hint.remove();
-    this.next('wake');
-  };
+  private begin(): void {
+    if (this.phaseName !== 'select') return;
+    this.screen.classList.add('leaving');
+    window.setTimeout(() => this.screen.remove(), CENTER_TIME * 1000);
+    setChestOpen(false);
+    this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
+    this.sound.device('lever', 0.6);
+    this.next('center');
+  }
 
   private next(phase: Phase): void {
     this.phaseName = phase;
     this.t = 0;
   }
 
-  private route(): THREE.CatmullRomCurve3 {
-    const at = (x: number, y: number, z: number) => new THREE.Vector3(this.center.x + x, y, this.center.z + z);
-    const points: THREE.Vector3[] = [];
-    const steps = TURNS * 8;
-    for (let i = 0; i <= steps; i++) {
-      const k = i / steps;
-      const radius = THREE.MathUtils.lerp(44, 9, k);
-      const angle = k * TURNS * Math.PI * 2;
-      points.push(at(Math.cos(angle) * radius, THREE.MathUtils.lerp(46, 17, k), Math.sin(angle) * radius));
+  update(dt: number): void {
+    if (this.done) return;
+    this.t += dt;
+    this.sky.uniforms.time.value += dt;
+    if (this.phaseName === 'settle') return this.settle();
+    const body = this.player.group.position;
+    const ease = (k: number) => THREE.MathUtils.smootherstep(k, 0, 1);
+    const mix = THREE.MathUtils.lerp;
+    let shift = 0;
+    let az = 0;
+    let dist = 5;
+    let lift = 1.3;
+    let height = DROP_HEIGHT;
+
+    if (this.phaseName === 'select') {
+      shift = SHIFT;
+    } else if (this.phaseName === 'center') {
+      shift = SHIFT * (1 - ease(this.t / CENTER_TIME));
+      if (this.t >= CENTER_TIME) {
+        this.tube.visible = true;
+        this.sound.mechanical('doorOpen');
+        this.next('seal');
+      }
+    } else if (this.phaseName === 'seal') {
+      const k = ease(this.t / SEAL_TIME);
+      this.spin *= Math.exp(-dt * 4);
+      this.tube.position.y = 8 * (1 - ease(this.t / (SEAL_TIME * 0.65)));
+      this.lid.position.y = mix(TOP + 1.2, TOP, ease((this.t / SEAL_TIME - 0.65) / 0.3));
+      az = 0.4 * k;
+      dist = mix(5, 4.2, k);
+      lift = mix(1.3, 3.6, k);
+      if (this.t >= SEAL_TIME) {
+        this.sound.device('breaker', 1);
+        this.sound.device('hiss', 1);
+        this.sound.vacuum(VACUUM_TIME);
+        this.next('vacuum');
+      }
+    } else if (this.phaseName === 'vacuum') {
+      const k = Math.min(1, this.t / VACUUM_TIME);
+      this.rings.forEach((r, i) => r.scale.setScalar(1 + Math.max(0, Math.sin(this.t * (8 + k * 18) - i)) * 0.09 * k));
+      az = mix(0.4, 0.9, ease(k));
+      dist = mix(4.2, 3.8, ease(k));
+      lift = mix(3.6, 3, ease(k));
+      height += Math.sin(this.t * 40) * 0.012 * k;
+      if (k >= 1) {
+        this.floor.visible = false;
+        this.camera.layers.set(0);
+        this.sound.device('hatch', 1);
+        this.next('fall');
+      }
     }
-    const top = CONFIG.world.wallHeight;
-    points.push(at(3, 15.5, 3.5), at(0, 12.5, 0.6), at(0, top + 3.5, 0), at(0, top + 0.4, 0));
-    return new THREE.CatmullRomCurve3(points);
-  }
-
-  private build(): void {
-    const skin = new THREE.MeshBasicMaterial({ color: '#6fdcff', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
-    const rib = new THREE.MeshBasicMaterial({ color: '#7ee7ff', transparent: true, opacity: 0.75 });
-    const tube = new THREE.TubeGeometry(this.curve, 420, DUCT_RADIUS, 20);
-    const hoop = new THREE.TorusGeometry(DUCT_RADIUS, 0.05, 6, 32);
-    this.geometries.push(tube, hoop);
-    this.materials.push(skin, rib);
-    this.duct.add(new THREE.Mesh(tube, skin));
-    const count = Math.floor(this.length / 3);
-    const forward = new THREE.Vector3(0, 0, 1);
-    for (let i = 0; i <= count; i++) {
-      const u = i / count;
-      const ring = new THREE.Mesh(hoop, rib);
-      ring.position.copy(this.curve.getPointAt(u));
-      ring.quaternion.setFromUnitVectors(forward, this.curve.getTangentAt(u));
-      this.duct.add(ring);
+    if (this.phaseName === 'fall') {
+      const k = Math.min(1, this.t / FALL_TIME);
+      height = DROP_HEIGHT * (1 - Math.pow(k, 1.8));
+      az = mix(0.9, Math.PI, ease(k));
+      lift = mix(3, 1.9, ease(k));
+      const vent = Math.min(1, Math.abs(height + lift - CONFIG.world.wallHeight) / 4);
+      dist = mix(0.9, mix(3.8, 4.5, k), ease(vent));
+      this.light.intensity = 2 * (1 - k);
+      if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = mix(0.07, this.fogBase, ease(k));
+      this.player.body.rotation.set(-0.2 * Math.sin(k * Math.PI), 0, 0);
+      this.sound.breeze(k);
     }
-    this.scene.add(this.duct);
-  }
+    body.set(this.center.x, height, this.center.z);
+    this.player.group.rotation.y = this.yaw + this.spin;
+    this.player.yaw = this.yaw;
+    this.player.pitch = this.pitch;
 
-  private haze(amount: number): void {
-    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = this.fog * amount;
-    const far = amount < 1 ? FAR : this.far;
-    if (this.camera.far !== far) {
-      this.camera.far = far;
-      this.camera.updateProjectionMatrix();
+    const a = this.yaw + az;
+    this.camera.position.set(this.center.x + Math.sin(a) * dist, height + lift, this.center.z + Math.cos(a) * dist);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.center.x, height + 0.9, this.center.z);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (shift > 0.001 && w > h) this.camera.setViewOffset(w, h, w * shift, 0, w, h);
+    else this.camera.clearViewOffset();
+
+    if (this.phaseName === 'fall' && this.t >= FALL_TIME) {
+      this.player.body.rotation.set(0, 0, 0);
+      this.sound.breeze(0);
+      this.sound.land(6, 'floor', true);
+      this.from.copy(this.camera.position);
+      this.turn.copy(this.camera.quaternion);
+      this.next('settle');
     }
-  }
-
-  private place(at: THREE.Vector3, spinX: number, spinZ: number): void {
-    const body = this.player.body;
-    const half = CONFIG.player.height * 0.4;
-    body.rotation.set(spinX, 0, spinZ);
-    body.position.set(0, half, 0).sub(new THREE.Vector3(0, half, 0).applyEuler(body.rotation));
-    this.player.group.position.set(at.x, at.y - half, at.z);
-  }
-
-  private chase(u: number, back: number): { eye: THREE.Vector3; target: THREE.Vector3 } {
-    const target = this.curve.getPointAt(u);
-    const tangent = this.curve.getTangentAt(u);
-    const behind = u * this.length - back;
-    const eye = behind >= 0
-      ? this.curve.getPointAt(behind / this.length)
-      : this.curve.getPointAt(0).addScaledVector(this.curve.getTangentAt(0), behind);
-    this.up.addScaledVector(tangent, -this.up.dot(tangent));
-    if (this.up.lengthSq() < 1e-4) this.up.set(1, 0, 0);
-    this.up.normalize();
-    eye.addScaledVector(this.up, 0.45);
-    return { eye, target };
-  }
-
-  private ride(u: number, spin: number): void {
-    const { eye, target } = this.chase(u, CHASE);
-    this.haze(0.15);
-    this.place(target, spin * 1.7, spin);
-    this.camera.position.copy(eye);
-    this.camera.up.copy(this.up).applyAxisAngle(this.curve.getTangentAt(u), Math.sin(spin * 0.35) * 0.5);
-    this.camera.lookAt(target);
-  }
-
-  private wake(): void {
-    this.ride(0, Math.sin(this.t * 2) * 0.08);
-    this.player.daze = 0.4 + Math.sin(this.t * 3) * 0.2;
-    const blink = this.t < 1.3 ? Math.abs(Math.sin(this.t * 4.2)) * 0.5 : 0;
-    this.veil.style.opacity = String(Math.max(blink, 1 - this.t / 1.6));
-    if (this.t >= WAKE_TIME) {
-      this.fromPos.copy(this.camera.position);
-      this.fromTurn.copy(this.camera.quaternion);
-      this.veil.style.opacity = '0';
-      this.sound.mechanical('doorOpen');
-      this.next('pan');
-    }
-  }
-
-  private pan(dt: number): void {
-    const k = this.t / PAN_TIME;
-    const start = this.curve.getPointAt(0);
-    const out = THREE.MathUtils.smootherstep(Math.min(1, k * 1.8), 0, 1);
-    const back = THREE.MathUtils.smootherstep(Math.max(0, k * 2.2 - 1.2), 0, 1);
-    const high = new THREE.Vector3(this.center.x + 20 - k * 30, 125, this.center.z + 95);
-    this.haze(0.15);
-    this.place(start, 0, 0);
-    this.camera.up.copy(UP);
-    this.camera.position.copy(high);
-    this.camera.lookAt(this.center);
-    const turn = this.camera.quaternion.clone();
-    this.camera.position.lerpVectors(this.fromPos, high, out);
-    this.camera.quaternion.slerpQuaternions(this.fromTurn, turn, out);
-    if (back > 0) {
-      this.up.copy(UP);
-      const { eye, target } = this.chase(0, CHASE);
-      const pos = this.camera.position.clone();
-      const from = this.camera.quaternion.clone();
-      this.camera.position.copy(eye);
-      this.camera.lookAt(target);
-      const to = this.camera.quaternion.clone();
-      this.camera.position.lerpVectors(pos, eye, back);
-      this.camera.quaternion.slerpQuaternions(from, to, back);
-    }
-    this.sound.breeze(0.2 * dt * 60);
-    if (this.t >= PAN_TIME) {
-      this.up.copy(UP);
-      this.next('ride');
-    }
-  }
-
-  private flight(dt: number): void {
-    const k = Math.min(1, this.t / RIDE_TIME);
-    const u = 0.35 * k + 0.65 * k * k;
-    this.ride(u, this.t * (3 + k * 5));
-    this.sound.breeze(Math.min(1, 0.3 + k));
-    if (k < 1) return;
-    this.sound.breeze(0);
-    this.haze(1);
-    this.duct.visible = false;
-    this.velocity = 6;
-    this.landed = false;
-    const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    this.camera.up.copy(UP);
-    this.camera.position.copy(this.center).addScaledVector(forward, -5.5).setY(2.4);
-    this.player.group.rotation.y = this.yaw;
-    this.player.group.position.set(this.center.x, CONFIG.world.wallHeight, this.center.z);
-    this.player.body.position.set(0, 0, 0);
-    this.player.body.rotation.set(0, 0, 0);
-    this.sound.mechanical('doorClose');
-    this.next('fall');
-    this.fall(dt);
-  }
-
-  private fall(dt: number): void {
-    const at = this.player.group.position;
-    this.velocity += FALL_GRAVITY * dt;
-    at.y = Math.max(0, at.y - this.velocity * dt);
-    const air = at.y / CONFIG.world.wallHeight;
-    this.player.body.rotation.set(-0.5 * air, 0, Math.sin(this.t * 14) * 0.18 * air);
-    this.camera.lookAt(at.x, at.y + 0.7, at.z);
-    if (at.y > 0) return;
-    this.player.body.rotation.set(0, 0, 0);
-    if (!this.landed) {
-      this.landed = true;
-      this.player.daze = 1;
-      this.sound.land(11, 'floor', true);
-      this.sound.bodyFall();
-    }
-    this.fromPos.copy(this.camera.position);
-    this.fromTurn.copy(this.camera.quaternion);
-    this.next('settle');
   }
 
   private settle(): void {
     const k = Math.min(1, this.t / SETTLE_TIME);
-    const hop = k < 0.4 ? Math.sin((k / 0.4) * Math.PI) * 0.16 : 0;
-    this.player.group.position.set(this.center.x, hop, this.center.z);
+    this.player.group.position.set(this.center.x, 0, this.center.z);
     this.player.yaw = this.yaw;
     this.player.pitch = this.pitch;
     this.player.poseCamera();
     const to = this.camera.position.clone();
     const turn = this.camera.quaternion.clone();
     const ease = THREE.MathUtils.smootherstep(k, 0, 1);
-    this.camera.position.lerpVectors(this.fromPos, to, ease);
-    this.camera.quaternion.slerpQuaternions(this.fromTurn, turn, ease);
-    const shake = (1 - Math.min(1, k * 3)) * 0.12;
-    this.camera.position.y += Math.sin(this.t * 60) * shake;
-    if (k < 1) return;
-    this.player.cine = false;
-    this.sitTime = 0;
-    document.body.classList.remove('cinematic');
-    this.next('sit');
-  }
-
-  private sitting(dt: number): void {
-    this.sitTime += dt;
-    this.player.daze = Math.max(0.2, 1 - this.sitTime * 0.25);
-    const looked = game.lessons.includes('look') || (!CONFIG.ui.showHelp && this.sitTime > 4);
-    if (!looked || this.sitTime < 1.5) return;
-    this.sound.getUp(STAND_TIME);
-    this.next('stand');
-  }
-
-  private stand(): void {
-    const k = Math.min(1, this.t / STAND_TIME);
-    this.player.sit = 1 - THREE.MathUtils.smoothstep(k, 0, 1);
-    this.player.daze = 0.2 * (1 - k);
-    if (k < 1) return;
-    this.player.sit = 0;
-    this.finish();
+    this.camera.position.lerpVectors(this.from, to, ease);
+    this.camera.quaternion.slerpQuaternions(this.turn, turn, ease);
+    if (k >= 1) this.finish();
   }
 
   private finish(): void {
     this.done = true;
+    this.player.cine = false;
     game.introDone = true;
     saveGame();
-    this.scene.remove(this.duct);
-    this.geometries.forEach((g) => g.dispose());
-    this.materials.forEach((m) => m.dispose());
-    this.veil.remove();
+    document.body.classList.remove('cinematic');
+    this.scene.remove(this.tube, this.sky.mesh);
+    this.light.intensity = 0;
+    this.tube.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    });
+    this.sky.dispose();
   }
 }

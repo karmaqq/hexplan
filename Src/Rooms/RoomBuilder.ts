@@ -16,7 +16,7 @@ import { room19 } from './Room19';
 import { room20 } from './Room20';
 import { room31 } from './Room31';
 import { chestRooms } from './Room08_12_14_18';
-import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS } from '../Core/World';
+import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
@@ -126,6 +126,7 @@ export class RoomBuilder {
       }
     }
     this.doors?.update(dt, player);
+    this.glitchSix(dt);
   }
 
   doorPrompt(): Prompt | null {
@@ -188,6 +189,37 @@ export class RoomBuilder {
     for (const [id, group] of this.roomOverrideGroups) apply(id, group);
   }
 
+  private six: { mat: THREE.MeshBasicMaterial; time: number; shown: string } | null = null;
+
+  private sixLabel(): THREE.MeshBasicMaterial {
+    this.six ??= { mat: this.createDoorLabelMaterial(6, true), time: 0, shown: "" };
+    return this.six.mat;
+  }
+
+  private glitchSix(dt: number): void {
+    const six = this.six;
+    if (!six) return;
+    six.time += dt;
+    const tick = Math.floor(six.time * 7);
+    const key = game.driftSolved ? "6" : String(tick);
+    if (six.shown === key) return;
+    six.shown = key;
+    const map = six.mat.map as THREE.CanvasTexture;
+    const canvas = map.image as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const id = game.driftSolved ? 6 : (tick * 17 + 3) % 37;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawDoorPlate(ctx, `${id}`, ROOM_DEFS[id].label, "#c59bff", "rgba(46, 22, 74, 0.94)");
+    if (!game.driftSolved) {
+      for (let i = 0; i < 3; i++) {
+        const y = (tick * 37 + i * 53) % (canvas.height - 12);
+        ctx.drawImage(canvas, 0, y, canvas.width, 10, ((tick + i) % 3 - 1) * 24, y, canvas.width, 10);
+      }
+    }
+    map.needsUpdate = true;
+  }
+
   private createDoorLabelMaterial(
     id: number,
     drift: boolean,
@@ -227,7 +259,7 @@ export class RoomBuilder {
       () => new THREE.PlaneGeometry(PLATE_W, PLATE_H),
     );
 
-    const toNeighborMat = this.createDoorLabelMaterial(
+    const toNeighborMat = neighbor === 6 ? this.sixLabel() : this.createDoorLabelMaterial(
       drift ? driftNumber(neighbor) : neighbor,
       drift,
     );
@@ -236,7 +268,7 @@ export class RoomBuilder {
     toNeighbor.rotation.y = Math.PI;
     if (roomId !== 6) edge.add(toNeighbor);
 
-    const toRoomMat = this.createDoorLabelMaterial(
+    const toRoomMat = roomId === 6 ? this.sixLabel() : this.createDoorLabelMaterial(
       drift ? driftNumber(roomId) : roomId,
       drift,
     );
