@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
-import { DOORS, CHEST_ROOMS, game, quarantine, type ItemId, type RoomState } from './World';
+import { DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
 
 export type Goal = { room: number; color: string };
 
@@ -10,49 +10,87 @@ const has = (flag: string) => game.openLocks.includes(flag);
 const held = (item: ItemId) => game.slots.includes(item);
 const stored = (item: ItemId) => game.chest.includes(item);
 
+const unseen = (id: number) => !game.visited.includes(id);
+
+function chestNear(from: number): number {
+  if (CHEST_ROOMS.includes(from)) return from;
+  const seen = [from];
+  for (const id of seen) {
+    for (const d of DOORS) {
+      const other = d.a === id ? d.b : d.b === id && d.type !== 'T' ? d.a : null;
+      if (other === null || seen.includes(other) || other === 20 || other === 31 || !passable(d.flag, id)) continue;
+      if (CHEST_ROOMS.includes(other)) return other;
+      seen.push(other);
+    }
+  }
+  return CHEST_ROOMS[0];
+}
+
 function need(item: ItemId, at: number, color: string, from: number): Goal {
-  if (stored(item)) return { room: CHEST_ROOMS.includes(from) ? from : CHEST_ROOMS[0], color };
-  return { room: at, color };
+  return { room: stored(item) ? chestNear(from) : at, color };
 }
 
 export function goal(from: number): Goal | null {
   const to = (room: number, color: string): Goal => ({ room, color });
+  const tour = (color: string, ...rooms: number[]) => {
+    const room = rooms.find(unseen);
+    return room === undefined ? null : to(room, color);
+  };
   if (has('final')) return null;
   if (!game.hasUv) return to(0, C.learn);
+  if (unseen(1)) return to(1, C.learn);
   if (!game.headsetTaken) return to(2, C.learn);
   if (!has('sal')) {
     if (game.crafted) return held('raft') ? to(29, C.raft) : need('raft', 4, C.raft, from);
     const parts = [['wood', 16], ['nails', 10], ['rope', 19]] as const;
     if (parts.some(([item]) => held(item))) return to(4, C.raft);
-    const missing = parts.find(([item]) => !game.counts[item]);
-    return missing ? need(missing[0], missing[1], C.raft, from) : to(4, C.raft);
+    if (!game.counts.wood) return tour(C.raft, 3, 6, 15) ?? need('wood', 16, C.raft, from);
+    if (!game.counts.nails) return need('nails', 10, C.raft, from);
+    if (!game.counts.rope) {
+      if (unseen(18)) return to(18, C.raft);
+      if (!game.journalRead) return to(7, C.raft);
+      return tour(C.raft, 20) ?? need('rope', 19, C.raft, from);
+    }
+    return to(4, C.raft);
   }
-  if (!has('guc')) return game.fuseIn || held('fuse') ? to(10, C.power) : need('fuse', 5, C.power, from);
+  if (!has('guc')) return tour(C.power, 36) ?? (game.fuseIn || held('fuse') ? to(10, C.power) : need('fuse', 5, C.power, from));
   if (!has('muhur')) {
-    if (held('seal')) return to(11, C.seal);
+    if (held('seal')) {
+      if (!has('kol21')) return to(21, C.seal);
+      return tour(C.seal, 8) ?? to(11, C.seal);
+    }
     if (!has('kasa') && quarantine.left <= 0) return to(9, C.seal);
     if (!has('kasa') && !quarantine.armed) return to(23, C.seal);
     return need('seal', 22, C.seal, from);
   }
-  if (held('coreSound') && !has('disli') && !held('gear') && !stored('gear') && game.slots.includes(null)) return to(25, C.sound);
   const cores = [['coreWater', 'core0'], ['coreSound', 'core1'], ['coreLight', 'core2']] as const;
-  if (cores.some(([item, flag]) => held(item) && !has(flag))) return to(29, C.home);
-  if (!has('core1')) return has('golge') ? need('coreSound', 26, C.sound, from) : to(26, C.sound);
+  if (!has('core1') && !held('coreSound') && !stored('coreSound')) return tour(C.sound, 12) ?? to(26, C.sound);
   if (!has('disli')) {
     if (held('gear')) return to(29, C.sound);
+    if (held('coreSound')) return to(chestNear(from), C.sound);
     return need('gear', 25, C.sound, from);
   }
+  if (cores.some(([item, flag]) => held(item) && !has(flag))) return to(29, C.home);
+  if (!has('core1')) return need('coreSound', 26, C.sound, from);
   if (!has('core0')) {
+    const side = tour(C.water, 24, 14);
+    if (side) return side;
     if (has('drain')) return need('coreWater', 13, C.water, from);
-    return held('valve') || has('vana') ? to(23, C.water) : need('valve', 27, C.water, from);
+    if (held('valve') || has('vana')) return to(23, C.water);
+    if (!has('kol28')) return to(28, C.water);
+    return need('valve', 27, C.water, from);
   }
   if (!has('core2')) {
     if (!game.hasBoots) return to(17, C.light);
     if (!has('ray1')) return to(has('ray30') ? 31 : 30, C.light);
     if (!has('ray2')) return to(33, C.light);
-    return has('isik') ? need('coreLight', 32, C.light, from) : to(32, C.light);
+    return need('coreLight', 32, C.light, from);
   }
-  return to(0, C.home);
+  const rest = ROOM_DEFS.findIndex((_, id) => id !== 35 && id !== 34 && unseen(id));
+  if (rest >= 0) return to(rest, C.home);
+  if (!has('kod33')) return to(33, C.home);
+  if (!has('kol34')) return to(34, C.home);
+  return to(35, C.home);
 }
 
 function passable(flag: string | undefined, at: number): boolean {
@@ -61,7 +99,8 @@ function passable(flag: string | undefined, at: number): boolean {
   if (flag === 'muhur') return held('seal');
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
-  return ({ kol21: 21, kol11: 11, teras19: 19, kol28: 28 } as Record<string, number>)[flag] === at;
+  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, ses_cek: 26, kol34: 34 };
+  return opener[flag] === at;
 }
 
 export function nextRoom(from: number, target: number): number | null {
@@ -71,7 +110,7 @@ export function nextRoom(from: number, target: number): number | null {
     for (const d of DOORS) {
       const other = d.a === id ? d.b : d.b === id && d.type !== 'T' ? d.a : null;
       if (other === null || first.has(other) || !passable(d.flag, id)) continue;
-      if (other === 20 || (other === 31 && !game.hasBoots)) continue;
+      if ((other === 20 && target !== 20) || (other === 31 && !game.hasBoots)) continue;
       const step = id === from ? other : first.get(id)!;
       if (other === target) return step;
       first.set(other, step);

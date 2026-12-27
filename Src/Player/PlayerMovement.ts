@@ -212,6 +212,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected tryJump(): void {
+    if (this.keys["Space"] && !this.climb && this.downTime === null && this.inWater() && this.grabLadder()) return;
     if (
       this.keys["Space"] && cursorMode() !== "chest" &&
       !this.stunned &&
@@ -322,7 +323,7 @@ export abstract class PlayerMovement extends PlayerCamera {
         Math.abs(p.y - a.top) < 0.15 &&
         Math.hypot(p.x - a.exitX, p.z - a.exitZ) < 0.55,
     );
-    if (l) this.mount(l, { x: l.x, y: 0, z: l.z }, 1);
+    if (l) this.mount(l, { x: l.x, y: l.base ?? 0, z: l.z }, 1);
   }
 
   protected climbPose(): { ladderTop: number | null; ladder: number | null } {

@@ -44,11 +44,26 @@ Hikâye yalnız mekânla anlatılır: bekçi, gözleri alınan eski ekip üyesid
 | 5. Işık | İki ışını birleştir | 17 (bot) → 30 → 31 → 32 → 33 → 32 | 29'da son yuva yanar | Hayranlık |
 | Final | Eve dön | 29 → 0 | Aşağıda | Büyük ölçek |
 
-4a ve 4b istenen sırayla oynanır. İsteğe bağlı: 6, 20, 33 sonrası 34 → 35.
+4a ve 4b istenen sırayla oynanır. Final yolu 33 → 34 → 35 portalından geçer.
 
 **Final:** 0'daki platform kapsülle yükselir, tavanlar açılır ve gerçek 37 oda değişmiş haliyle görünür; ufukta başka petekler ve kapsüller belirir, ayrılınan merkeze yeni bir Atlas iner. Tamamlanan oyunda ESC menüsünden tekrar izlenir. 19'daki gökyüzü deseni bunun habercisidir.
 
 Zemindeki renkli petek noktalar sıradaki ana rota kapısını gösterir: kahve sal, sarı güç, kırmızı mühür, mor ses, mavi su, açık sarı ışık, beyaz dönüş. Sıra: öğrenme, sal, güç, mühür, ses, su, ışık, final.
+
+## Önerilen rota
+
+Zemindeki noktalar bu sırayı izler; otomatik benzetimde 37 odanın tamamına uğranır.
+
+- Öğrenme: 0 → 1 → 2 → 3
+- Sal: 6, 15, 16 (odun) → 4 → 14 (sandıktan çivi) → 4 → 18 → 7 → 20 → 19 (halat) → 4 → 13 → 29
+- Güç: 36 → 5 (sigorta) → 10
+- Mühür: 9 → 23 → 22 → 21 → 8 → 11
+- Ses: 12 → 26 → 12 (çekirdeği sandığa bırak) → 25 (dişli, iki el) → 29
+- Su: 24 → 14 → 28 → 27 → 23 → 13 → 29
+- Işık: 17 (bot) → 30 → 31 → 32 → 33 → 32 → 29
+- Final: 33 → 34 (terminal) → 35 (portal) → 0
+
+Zorunlu kurallar: yeni oyunda çivi sandıkta başlar; dişli boş çantayla alınır; sera botsuz geçilmez; final için yedek terminal çalıştırılmış olmalı.
 
 ## Ritim
 Her tehlikeli odadan sonra bir sandık odası, 3, 15, 19 veya 21 gibi sakin bir alan bulunur. Önce kilit gösterilir, sonra anahtar.

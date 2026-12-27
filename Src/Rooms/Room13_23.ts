@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
-import { beacon, createRoomKit, drawPipe, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+import { beacon, createRoomKit, drawPipe, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
+const BREAK_AT = 0.75;
 const STONE = 1.8;
 const STONE_H = 0.3;
 const STEPS = [[6.5,3.75,2,2],[0,6.75,8.4,2],[-6.35,3.8,2,2],[-7,0,2,2],[-6,-3.65,2,2]];
@@ -15,7 +16,6 @@ const LEVER_TIME = 1.4;
 const TURN_TIME = 2.6;
 const TURN_SOUND = 3.1;
 const HINT_TIME = 7;
-const PIT_TIME = 1.2;
 const DRY_TOP = 0.025;
 
 const drainedAll = () => game.openLocks.includes('drain');
@@ -60,15 +60,15 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = 0.09;
-  const stoneMat = new THREE.MeshStandardMaterial({color:'#415960', roughness:0.58,metalness:0.28});
+  const stoneMat = new THREE.MeshStandardMaterial({color:'#8d5f37', roughness:0.95});
   group.add(water);
 
   const wallGeo = new THREE.CylinderGeometry(radius, radius, POOL_DEPTH, 6, 1, true).translate(0, -POOL_DEPTH / 2, 0);
   const bottomGeo = new THREE.CircleGeometry(radius, 6, Math.PI/6).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
   const pitMat = new THREE.MeshStandardMaterial({ color: '#0b2a31', roughness: 1, side: THREE.DoubleSide });
-  const floorMat = new THREE.MeshBasicMaterial({ color: '#0b2a31' });
+  const floorMat = new THREE.MeshStandardMaterial({ color: '#8fa58a', roughness: 1 });
   const wet = floorMat.color.clone();
-  const black = new THREE.Color('#020303');
+  const sand = new THREE.Color('#e3c48a');
   group.add(new THREE.Mesh(wallGeo, pitMat), new THREE.Mesh(bottomGeo, floorMat));
 
   const shrine = new THREE.Group();
@@ -94,8 +94,8 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const obstacles: Box[] = [];
   const height = STONE_H + POOL_DEPTH;
   const slab = new THREE.BoxGeometry(1, 1, 1);
-  const brass = new THREE.MeshStandardMaterial({ color: '#d38549', metalness: 0.56, roughness: 0.38 });
-  const amber = new THREE.MeshBasicMaterial({ color: '#ffc369' });
+  const brass = new THREE.MeshStandardMaterial({ color: '#c9a15c', roughness: 0.9 });
+  const amber = new THREE.MeshBasicMaterial({ color: '#e6d2a2' });
   function block(parent: THREE.Object3D, m: THREE.Material, x: number,y: number,z: number,w: number,h: number,d: number) {
     const mesh = new THREE.Mesh(slab, m);
     mesh.scale.set(w,h,d);
@@ -113,10 +113,14 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     const mesh = new THREE.Group();
     mesh.position.set(x,0,z);
     group.add(mesh);
-    block(mesh,stoneMat,0,-height/2,0,w,height,d);
+    for (let px = -w/2+0.12; px < w/2-0.1; px += 0.42) block(mesh,stoneMat,px+0.08,-0.07,0,0.37,0.14,d);
+    for (const sx of [-1,1]) for (const sz of [-1,1]) {
+      block(mesh,brass,sx*(w/2-0.14),-height/2,sz*(d/2-0.14),0.16,height,0.16);
+      block(mesh,amber,sx*(w/2-0.14),-0.26,sz*(d/2-0.14),0.2,0.09,0.2);
+    }
+    for (const sz of [-1,1]) block(mesh,brass,0,-1,sz*(d/2-0.14),w,0.09,0.09).rotation.z = sz*0.55*Math.min(1,2/w);
     for (const side of [-1,1]) {
       block(mesh,brass,0,-0.1,side*d/2,w,0.19,0.025);
-      for(const end of [-1,1]) block(mesh,amber,end*(w/2-0.26),0.005,side*(d/2-0.12),0.34,0.01,0.055);
     }
     return {mesh,box:bounds(x,z,w,d,0,STONE_H)};
   });
@@ -132,7 +136,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     for(const sign of [-1,1]) block(pump,amber,side*0.69,0.56,sign*0.18,0.02,0.09,0.46).rotation.x=-sign*0.6;
   }
   const arms: number[] = [];
-  const spans: {mesh:THREE.Mesh;box:Box}[] = [];
+  const spans: {mesh:THREE.Object3D;box:Box}[] = [];
   let raft!: Box;
   room.edgeAngles.forEach((a,i)=>{
     const id = room.neighbors[i];
@@ -140,8 +144,16 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     arms.push(a);
     const strip = (start:number,end:number,width:number,top:number,mat: THREE.Material) => {
       const r = (start+end)/2, x = r*Math.cos(a), z = r*Math.sin(a);
-      const mesh=block(group,mat,x,top-height/2,z,end-start,height,width);
+      const mesh=new THREE.Group();
+      mesh.position.set(x,top-height/2,z);
       mesh.rotation.y=-a;
+      group.add(mesh);
+      const len=end-start;
+      for (let px=-len/2; px<len/2-0.2; px+=0.42) block(mesh,mat,px+0.21,height/2-0.07,0,0.37,0.14,width);
+      for (let px=-len/2+0.2; px<len/2; px+=1.8) for (const side of [-1,1]) {
+        block(mesh,brass,px,0,side*(width/2-0.12),0.14,height,0.14);
+        block(mesh,amber,px,height/2-0.27,side*(width/2-0.12),0.18,0.08,0.18);
+      }
       const box=bounds(x,z,end-start,width,-a,top);
       return {mesh,box};
     };
@@ -159,16 +171,106 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         block(dockMark,amber,r,0.036,side*0.29,0.095,0.01,0.72).rotation.y=side*0.54;
     }
   });
-  block(group,stoneMat,0,0.04-height/2,0,2.5,height,2.5);
-  bounds(0,0,2.5,2.5,0,0.04);
+
+
+  const free = room.edgeAngles.filter((_, i) => room.neighbors[i] === null || !edgeAllowsPass(room.edges[i]));
+  const way = free[0] ?? 0;
+  const { ladder } = createLadder({ x: Math.cos(way) * 1.3, z: Math.sin(way) * 1.3, rot: -way, height: 0.04 }, brass, stoneMat);
+  const hub = new THREE.Group();
+  hub.rotation.y = -way;
+  group.add(hub);
+  for (let x = -1.25; x < 1.2; x += 0.42) block(hub, stoneMat, x + 0.21, -0.03, 0, 0.39, 0.14, 2.5);
+  for (const x of [-1.05, 1.05]) for (const z of [-1.05, 1.05]) block(hub, brass, x, 0.04 - height / 2, z, 0.18, height, 0.18);
+  bounds(0, 0, 2.5, 2.5, -way, 0.04).y0 = -0.21;
+  const steps = new THREE.Group();
+  steps.position.set(Math.cos(way) * 1.34, 0, Math.sin(way) * 1.34);
+  steps.rotation.y = -way;
+  group.add(steps);
+  for (let y = -POOL_DEPTH + 0.3; y < 0; y += 0.3) block(steps, stoneMat, 0, y, 0, 0.14, 0.08, 0.8);
+  for (const z of [-0.45, 0.45]) block(steps, brass, 0, (0.7 - POOL_DEPTH) / 2, z, 0.1, POOL_DEPTH + 0.7, 0.1);
+  Object.assign(ladder, { base: -POOL_DEPTH, active: true });
+  ladder.x += room.center.x; ladder.exitX += room.center.x;
+  ladder.z += room.center.z; ladder.exitZ += room.center.z;
+
+  const shellGeo = new THREE.IcosahedronGeometry(1, 0);
+  const shells = new THREE.InstancedMesh(shellGeo, amber, 90);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < shells.count; i++) {
+    const r = Math.sqrt((i + 0.5) / shells.count) * (pool - 0.5), t = i * 2.399;
+    dummy.position.set(Math.cos(t) * r, -POOL_DEPTH + 0.03, Math.sin(t) * r);
+    dummy.scale.set(0.05 + (i % 5) * 0.022, 0.035, 0.07);
+    dummy.rotation.y = t;
+    dummy.updateMatrix();
+    shells.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(shells);
+
+  const art = document.createElement('canvas');
+  art.width = art.height = 256;
+  const pen = art.getContext('2d');
+  if (pen) {
+    pen.fillStyle = '#f6f1df';
+    pen.fillRect(0, 0, 256, 256);
+    pen.strokeStyle = pen.fillStyle = '#15202b';
+    pen.lineWidth = 13;
+    pen.lineCap = pen.lineJoin = 'round';
+    pen.beginPath(); pen.arc(160, 100, 17, 0, Math.PI * 2); pen.fill();
+    pen.beginPath(); pen.moveTo(68, 142); pen.lineTo(138, 120); pen.stroke();
+    pen.beginPath(); pen.moveTo(108, 128); pen.lineTo(96, 74); pen.lineTo(146, 62); pen.stroke();
+    for (const y of [163, 188]) {
+      pen.beginPath(); pen.moveTo(56, y);
+      for (let x = 56; x < 200; x += 36) pen.quadraticCurveTo(x + 9, y - 15, x + 18, y), pen.quadraticCurveTo(x + 27, y + 15, x + 36, y);
+      pen.stroke();
+    }
+    pen.strokeStyle = '#d7261e';
+    pen.lineWidth = 14;
+    pen.beginPath(); pen.arc(128, 128, 112, 0, Math.PI * 2); pen.stroke();
+    pen.beginPath(); pen.moveTo(16, 128); pen.lineTo(240, 128); pen.stroke();
+  }
+  const artMap = new THREE.CanvasTexture(art);
+  artMap.colorSpace = THREE.SRGBColorSpace;
+  const signMat = new THREE.MeshBasicMaterial({ map: artMap });
+  const signGeo = new THREE.PlaneGeometry(1.5, 1.5);
+  const sign = new THREE.Mesh(signGeo, signMat);
+  const wallAt = free[1] ?? way;
+  sign.position.set(Math.cos(wallAt) * (pool - 0.22), 1.9, Math.sin(wallAt) * (pool - 0.22));
+  sign.rotation.y = Math.atan2(-Math.cos(wallAt), -Math.sin(wallAt));
+  group.add(sign);
+
   const covered = (x:number,z:number) => arms.some(a=> Math.cos(a)*x+Math.sin(a)*z>0 && Math.abs(Math.cos(a)*z-Math.sin(a)*x)<1.74);
 
-  const bodyGeo = new THREE.SphereGeometry(0.16, 10, 8).scale(0.55, 0.8, 1.6);
-  const tailGeo = new THREE.ConeGeometry(0.12, 0.2, 4).rotateX(Math.PI / 2).translate(0, 0, -0.34);
-  const fishMat = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.5 });
+  const bodyGeo = new THREE.SphereGeometry(0.17, 14, 10).scale(0.5, 1, 1.5);
+  const bellyGeo = new THREE.SphereGeometry(0.15, 12, 8).scale(0.52, 0.7, 1.4).translate(0, -0.055, 0.03);
+  const jawGeo = new THREE.ConeGeometry(0.075, 0.15, 6).rotateX(Math.PI / 2).scale(1, 0.5, 1);
+  const toothGeo = new THREE.ConeGeometry(0.011, 0.04, 4);
+  const tailGeo = new THREE.ConeGeometry(0.13, 0.19, 4).rotateX(Math.PI / 2).scale(0.14, 1, 1).translate(0, 0, -0.08);
+  const finGeo = new THREE.ConeGeometry(0.07, 0.14, 3).scale(0.2, 1, 1);
+  const eyeGeo = new THREE.SphereGeometry(0.027, 8, 6);
+  const fishMat = new THREE.MeshStandardMaterial({ color: '#566a62', roughness: 0.35, metalness: 0.55 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: '#d63b22', roughness: 0.4, metalness: 0.2 });
+  const toothMat = new THREE.MeshBasicMaterial({ color: '#fff6d8' });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffd21f' });
+  const tails: THREE.Object3D[] = [];
   const fish = Array.from({ length: 16 }, (_, i) => {
     const f = new THREE.Group();
-    f.add(new THREE.Mesh(bodyGeo, fishMat), new THREE.Mesh(tailGeo, fishMat));
+    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      f.add(mesh);
+      return mesh;
+    };
+    part(bodyGeo, fishMat, 0, 0, 0);
+    part(bellyGeo, bellyMat, 0, 0, 0);
+    part(jawGeo, bellyMat, 0, -0.085, 0.24).rotation.x = 0.3;
+    for (const x of [-0.033, 0, 0.033]) {
+      part(toothGeo, toothMat, x, -0.052, 0.28);
+      part(toothGeo, toothMat, x * 0.8, -0.022, 0.265).rotation.x = Math.PI;
+    }
+    for (const x of [-0.072, 0.072]) part(eyeGeo, eyeMat, x, 0.045, 0.17);
+    part(finGeo, fishMat, 0, 0.19, -0.04).rotation.x = -0.5;
+    part(finGeo, bellyMat, 0, -0.17, -0.09).rotation.x = Math.PI + 0.5;
+    tails.push(part(tailGeo, fishMat, 0, 0, -0.23));
+    f.scale.setScalar(0.9 + (i % 4) * 0.12);
     group.add(f);
     const r = 1.9 + Math.random() * (pool - 2.4);
     let lie = i * 2.4;
@@ -184,13 +286,15 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     pumpBox.y0=pump.position.y=clearance+drained*3;
     for (const { mesh, box } of stones) {
       box.y1 = THREE.MathUtils.lerp(STONE_H, -POOL_DEPTH, drained);
+      box.y0 = box.y1 - 0.25;
       mesh.position.y = box.y1;
     }
     for (const { mesh, box } of spans) {
       box.y1 = THREE.MathUtils.lerp(-POOL_DEPTH, DRY_TOP - 0.002, drained);
+      box.y0 = box.y1 - 0.25;
       mesh.position.y = box.y1 - height / 2;
     }
-    floorMat.color.copy(wet).lerp(black, drained);
+    floorMat.color.copy(wet).lerp(sand, drained);
     water.visible = surface > -POOL_DEPTH + 0.04;
     return drained;
   };
@@ -198,7 +302,11 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   let surface = drainedAll() ? low : -0.12;
   let flop = drainedAll()?1:0;
   let struggle = 0;
-  let stuck = 0;
+  let wet0 = false;
+  let bite = 0;
+  let burst = 0;
+  const at = new THREE.Vector2();
+  const crumble = STEPS.map(() => -1);
   pose(surface);
   if (drainedAll()) fish.forEach((s, i) => {
     s.f.position.copy(s.rest);
@@ -211,6 +319,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles,
+    ladders: [ladder],
     surface: drainedAll() ? 'floor' : 'water',
     focus: { roomId: room.id, focalLabel: 'Pirana Havuzu', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
     update: (dt, _uv, player) => {
@@ -227,12 +336,50 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       const dry = drainedAll();
       const inPit = inside && py < -0.3 && basinExtent(px, pz) < pool;
       const inWater = inPit && !dry;
-      if (inWater && struggle === 0) player.cue('fail', 1.4);
-      struggle = inWater ? struggle + dt : 0;
-      stuck = inPit && dry && py < 0.2 - POOL_DEPTH ? stuck + dt : 0;
-      if (stuck > PIT_TIME) {
-        stuck = 0;
-        player.die?.('cukur');
+      if (inWater && struggle === 0) {
+        at.set(px, pz);
+        player.cue('fail', 1.4);
+      }
+      const onLadder = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z) < 0.9;
+      struggle = inWater ? struggle + dt * (onLadder ? 0.25 : 1) : 0;
+      if (inWater && !wet0) {
+        player.device('splash', 1);
+        burst = 0.7;
+      }
+      wet0 = inWater;
+      bite -= dt;
+      if (inWater && struggle > 0.4 && bite <= 0) {
+        bite = 0.32 - Math.min(0.2, struggle * 0.06);
+        player.device('chomp', 0.8);
+      }
+      burst = Math.max(0, burst - dt);
+      tails.forEach((tail, i) => (tail.rotation.y = dry ? 0 : Math.sin(time * (inWater ? 26 : 9) + i) * 0.55));
+
+      for (let i = 0; i < stones.length; i++) {
+        const { mesh, box } = stones[i];
+        const [x, z, w, d] = STEPS[i];
+        const on = inside && !dry && Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2 && Math.abs(py - box.y1) < 0.12;
+        if (on && crumble[i] < 0) {
+          crumble[i] = 0;
+          player.device('creak', 0.9);
+        }
+        if (crumble[i] < 0) {
+          mesh.rotation.z = 0;
+          continue;
+        }
+        const before = crumble[i];
+        crumble[i] += dt;
+        const fall = Math.min(POOL_DEPTH + STONE_H, Math.max(0, crumble[i] - BREAK_AT) ** 2 * 7);
+        if (before < BREAK_AT && crumble[i] >= BREAK_AT) {
+          player.device('splash', 0.7);
+          burst = 0.7;
+          at.set(x, z);
+        }
+        box.y1 -= fall;
+        box.y0 -= fall;
+        mesh.position.y -= fall;
+        mesh.rotation.z = crumble[i] < BREAK_AT ? Math.sin(time * 40) * 0.025 : fall * 0.12;
+        if (crumble[i] > 5) crumble[i] = -1;
       }
 
       const sunk = dry ? THREE.MathUtils.smoothstep(-surface, 0.5, POOL_DEPTH - 0.15) : 0;
@@ -260,28 +407,31 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         }
       });
 
-      splash.visible = inWater;
-      if (inWater) {
+      splash.visible = inWater || (burst > 0 && !dry);
+      if (splash.visible) {
+        const cx = inWater ? px : at.x, cz = inWater ? pz : at.y;
         const position = splashGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < position.count; i++) {
           const t = (time * 1.8 + i * 0.137) % 1;
           const a = i * 2.39;
           const r = 0.2 + t * (0.5 + (i % 4) * 0.2);
-          position.setXYZ(i, px + Math.cos(a) * r, surface + Math.sin(t * Math.PI) * (0.3 + (i % 5) * 0.14), pz + Math.sin(a) * r);
+          position.setXYZ(i, cx + Math.cos(a) * r, surface + Math.sin(t * Math.PI) * (0.3 + (i % 5) * 0.14), cz + Math.sin(a) * r);
         }
         position.needsUpdate = true;
       }
       waterMat.color.copy(calm).lerp(bloody, Math.min(1, Math.max(0, struggle - 0.8) / 1.5));
       water.position.y = surface + Math.sin(time * (inWater ? 14 : 1.5)) * (inWater ? 0.04 : 0.012);
 
-      if (struggle > 2.8) {
+      if (struggle > 4.5) {
         struggle = 0;
         player.die?.('pirana');
       }
     },
     dispose: () => {
-      [slab, crown, shard, waterGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
-      [azure, amber, brass, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
+      artMap.dispose();
+      shells.dispose();
+      [slab, crown, shard, shellGeo, signGeo, bellyGeo, jawGeo, toothGeo, finGeo, eyeGeo, waterGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
+      [signMat, bellyMat, toothMat, eyeMat, azure, amber, brass, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
     },
   };
 }

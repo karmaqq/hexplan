@@ -69,7 +69,7 @@ export class Intro {
     this.tube.position.y = 8;
     this.tube.visible = false;
     scene.add(this.tube, this.sky.mesh, this.light);
-    scene.traverse((o) => { if (o instanceof THREE.Light) o.layers.enable(1); });
+    scene.traverse((o) => { if (o instanceof THREE.Light && !o.layers.isEnabled(2)) o.layers.enable(1); });
     for (const o of [this.tube, this.sky.mesh, player.group]) o.traverse((c) => c.layers.enable(1));
     camera.layers.set(1);
     player.cine = true;

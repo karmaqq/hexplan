@@ -319,6 +319,14 @@ export const RECIPES = {
         .mode(at, rand(1100, 1400), 0.012, g * 0.4).mode(at, rand(110, 140), 0.05, g, 0.4);
     });
   }),
+  chomp: recipe(5, 0.22, 0.5, (l) => {
+    for (const at of [0, rand(0.05, 0.08)]) l.noise(at, 0.001, 0.008, 'highpass', 2600, 0.8).mode(at, rand(1500, 2100), 0.012, 0.5).mode(at, rand(170, 240), 0.03, 0.8, 0.5);
+    l.noise(0.02, 0.01, 0.05, 'bandpass', rand(600, 900), 0.5, 3);
+  }),
+  splash: recipe(3, 0.9, 0.6, (l) => {
+    l.noise(0, 0.004, 0.16, 'lowpass', 1400, 1).noise(0.02, 0.01, 0.09, 'highpass', 2200, 0.4);
+    for (let i = 0; i < 7; i++) l.mode(rand(0.12, 0.6), rand(500, 1300), 0.025, 0.12);
+  }),
   crunch: recipe(5, 0.25, 0.35, (l) => {
     for (let i = 0; i < 6; i++) l.noise(rand(0, 0.09), 0.001, rand(0.003, 0.01), 'bandpass', rand(1400, 3600), rand(0.3, 1), 3);
   }),

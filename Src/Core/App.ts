@@ -218,9 +218,8 @@ export class App {
       ? new Intro(this.scene, this.camera, this.player, this.sound)
       : null;
     if (this.intro) {
-      this.camera.layers.enableAll();
-      this.renderer.compile(this.scene, this.camera);
       this.camera.layers.set(1);
+      this.renderer.compile(this.scene, this.camera);
     }
     this.loop = this.loop.bind(this);
   }
@@ -425,7 +424,8 @@ export class App {
     this.prompts.update([],this.player.group.position);
     this.roomBuilder.preview(id,dt,{
       active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
-    },{...this.roomState,previewTime});
+    },{...this.roomState,previewTime,die:()=>{},maul:()=>{},electrocute:()=>{},push:()=>{},station:()=>{},teleport:()=>{}});
+    this.mechanics[0].update?.(dt);
   }
 
   private step(dt: number): void {

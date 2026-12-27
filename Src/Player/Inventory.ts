@@ -443,6 +443,11 @@ export class ItemSystem {
     if (this.busy) return;
     const found = this.nearestPickup();
     if (found) {
+      if (found.item === 'gear' && this.slots.some(Boolean)) {
+        showNotice('Dişli iki elle taşınır. Elindekini sandığa bırak.');
+        this.player.refuse();
+        return;
+      }
       if (!this.fits(found.item)) {
         bagFull.at = performance.now();
         this.player.refuse();

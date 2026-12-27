@@ -22,7 +22,7 @@ export function renderDeparture(dt: number, renderer: THREE.WebGLRenderer): bool
 }
 
 export function finale(player: RoomPlayerState, x: number, z: number): void {
-  if (player.roomId !== 0 || has('final') || !CORES.every((c) => has(c.flag)) || Math.hypot(x, z) > 2.5) return;
+  if (player.roomId !== 0 || has('final') || !has('kol34') || !CORES.every((c) => has(c.flag)) || Math.hypot(x, z) > 2.5) return;
   playFinale(player);
 }
 

@@ -13,7 +13,7 @@ const DEATHS = {
   bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
   lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
-  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
+  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
   golge: 'Kendi gölgene çarptın. 1,65 saniye önce nerede olduğunu unutma.',
   gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
   pres: 'Presin altında kaldın. Ritmini bekle.',

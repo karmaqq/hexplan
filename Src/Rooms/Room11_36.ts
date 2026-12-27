@@ -127,7 +127,7 @@ function terminal(p: Parts): void {
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: has('kod33') ? 'Terminali çalıştır' : 'Kural eksik',
+    title: has('kod33') ? 'Terminali çalıştır' : 'Önce 33’teki duvar yazısını oku',
     run: has('kod33') ? () => {
       set('kol34');
       player.act('press');

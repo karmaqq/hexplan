@@ -442,7 +442,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           d.lift = 0;
           ctx.clank?.("chain", x, z);
         }
-        if(unlocked && (d.flag==="kol34" || d.flag==="guc")) d.lift=0;
+        if(unlocked && !d.dungeon && d.rule.kind!=="raft") d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {

@@ -173,7 +173,7 @@ function greenhouse(p: Parts) {
     incoming(lit ? door : null, into, p.kit.apothem);
     outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction));
     turner.pose(index, lit);
-    dose = inside ? dose + dt : Math.max(0, dose - dt * 2);
+    dose = inside ? dose + dt * (game.hasBoots ? 1 : 3) : Math.max(0, dose - dt * 2);
     if (inside && through && !locked()) {
       set('ray1');
       player.cue('solve');

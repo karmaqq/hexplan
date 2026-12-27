@@ -494,7 +494,7 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
   { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
   { item: 'gear', room: 25, x: 0, z: 0 },
-  { item: 'boots', room: 17, x: 0, z: 0 },
+  { item: 'boots', room: 17, x: 0, z: 0.75 },
   { item: 'valve', room: 27, x: 0, z: -1.5 },
   { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
   { item: 'coreSound', room: 26, x: 0, z: 0 },
@@ -510,8 +510,8 @@ const fresh = () => ({
   visited: [0] as number[],
   slots: [null, null] as Array<ItemId | null>,
   selected: 0,
-  pickups: SPAWNS.map((s): Spawn => ({ ...s })),
-  chest: [null, null, null, null] as Array<ItemId | null>,
+  pickups: SPAWNS.filter((s) => s.item !== 'nails').map((s): Spawn => ({ ...s })),
+  chest: ['nails', null, null, null] as Array<ItemId | null>,
   counts: { wood: 0, nails: 0, rope: 0 },
   crafted: false,
   headsetTaken: false,
@@ -586,10 +586,11 @@ function load(): GameState {
       if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
-        state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });
+        state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0.75 });
       }
       fitStorage(state);
       for (const p of state.pickups) if (p.item === 'seal' && p.room === 22 && p.x === 0 && p.z === 1) p.y = 1.55;
+      for (const p of state.pickups) if (p.item === 'boots' && p.room === 17 && p.x === 0 && p.z === 0) p.z = 0.75;
       restoreLost(state);
       return state;
     }

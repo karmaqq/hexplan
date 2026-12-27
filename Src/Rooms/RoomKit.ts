@@ -15,7 +15,7 @@ export type RoomUvState = {
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
-  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
+  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
@@ -252,6 +252,7 @@ export type Ladder = {
   z: number;
   yaw: number;
   top: number;
+  base?: number;
   exitX: number;
   exitZ: number;
   active: boolean;
@@ -262,10 +263,10 @@ const TOP_OUT = 1.2;
 const REACH = 0.8;
 
 export function findLadder(p: Point, ladders: readonly Ladder[]): Ladder | null {
-  return ladders.find((l) => l.active && p.y < 0.3 && Math.hypot(p.x - l.x, p.z - l.z) < REACH) ?? null;
+  return ladders.find((l) => l.active && p.y < (l.base === undefined ? 0.3 : l.base + 1.4) && Math.hypot(p.x - l.x, p.z - l.z) < REACH) ?? null;
 }
 
-export const ladderTime = (l: Ladder): number => 0.9 + l.top * 0.55;
+export const ladderTime = (l: Ladder): number => 0.9 + (l.top - (l.base ?? 0)) * 0.55;
 
 const smooth = (v: number): number => {
   const t = Math.min(1, Math.max(0, v));

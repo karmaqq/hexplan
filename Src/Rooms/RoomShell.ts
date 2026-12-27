@@ -22,7 +22,7 @@ export type Parts = {
   kit: Kit;
   theme: ReturnType<typeof createTheme>;
   room: RoomState;
-  use: (x: number, z: number, state: () => { title: string; run?: () => void } | null) => void;
+  use: (x: number, z: number, state: () => { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void } | null) => void;
   watch: (use: ReturnType<typeof createUse>) => void;
   disc: (x: number, z: number, r: number, color: string, h?: number) => THREE.Mesh;
   tick: (fn: Tick) => void;

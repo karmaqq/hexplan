@@ -71,7 +71,8 @@ function invertedRoom(p: Parts): void {
   kit.group.add(prop);
 
   p.use(0, 2, () => (has('bolme') ? null : {
-    title: game.lampOut ? 'Gizli bölmeyi aç' : 'UV ışığı gerek',
+    title: 'Gizli bölme',
+    needs: [{ label: 'UV feneri açık (F)', met: game.lampOut }],
     run: game.lampOut ? () => {
       set('bolme');
       opening = 0;

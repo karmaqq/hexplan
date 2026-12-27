@@ -1,16 +1,21 @@
 import * as THREE from 'three';
-import { game, quarantine } from '../Core/World';
+import { DOORS, game, quarantine } from '../Core/World';
 import type { App } from '../Core/App';
 
-const flags = () => new Set([...game.openLocks, ...(quarantine.armed ? ['armed'] : []), ...(game.journalRead ? ['journal'] : [])]);
-const doors = [[25,24,'pres'],[23,22,'armed'],[34,35,'kol34'],[10,9,'guc']] as const;
+const flags = () => new Set([
+  ...game.openLocks, ...(quarantine.armed ? ['armed'] : []), ...(game.journalRead ? ['journal'] : []),
+  ...(game.hatchOpen ? ['hatch'] : []), ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
+]);
 const cores = ['core0','core1','core2'];
+const doorFlags = ['sal','guc','muhur','kol11','kol21','ses_cek','pres','kol28','disli','kol34'];
+const events: Array<[string, number]> = [['drain',13],['journal',19],['bolme',27],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
 
 export class OutcomeCamera {
   private seen = flags();
   private camera = new THREE.PerspectiveCamera(66,1,0.05,300);
-  private pending = false;
+  private queue: string[] = [];
   private target = -1;
+  private door?: { eye: THREE.Vector3; look: THREE.Vector3 };
   private elapsed = 0;
   private source = -1;
   private turn?: {x:number;z:number;time:number;from:number;pitch:number;id:number};
@@ -36,7 +41,7 @@ export class OutcomeCamera {
     }
     this.target=-1;
     this.turn=undefined;
-    this.pending=false;
+    this.door=undefined;
   }
 
   observe(app:App, blocked:boolean) {
@@ -50,21 +55,29 @@ export class OutcomeCamera {
       this.cancel(app);
       return;
     }
-    for(const [src,dst,key] of doors){
-      if(src!==id || !fresh(key)) continue;
-      const a=app.world.rooms[src].center, b=app.world.rooms[dst].center;
-      this.turn={x:(a.x+b.x)/2,z:(a.z+b.z)/2,time:0,from:p.yaw,pitch:p.pitch,id};
+    if(next.has('armed') && !previous.has('armed') && id===23){
+      const from=app.world.rooms[23].center, to=app.world.rooms[22].center;
+      this.turn={x:(from.x+to.x)/2,z:(from.z+to.z)/2,time:0,from:p.yaw,pitch:p.pitch,id};
     }
-    if(id===7 && fresh('journal')) this.pending=true;
-    if(id!==7) this.pending=false;
-    let target=-1;
-    if(id===23 && fresh('drain')) target=13;
-    if(id===29 && cores.some(fresh)) target=cores.every(k=>next.has(k))?0:19;
-    if(this.pending && !document.querySelector('.journal-sheet.on')){
-      target=19;
-      this.pending=false;
+    for(const key of [...doorFlags, ...events.map(([name])=>name), ...cores]) if(fresh(key)) this.queue.push(key);
+    if(this.active || !this.queue.length || quarantine.left>0 || p.usingStation || document.querySelector('.journal-sheet.on')) return;
+    const key=this.queue.shift()!;
+    this.door=undefined;
+    let target=events.find(([name])=>name===key)?.[1] ?? -1;
+    if(cores.includes(key)) target=cores.every(k=>next.has(k))?0:19;
+    const found=DOORS.find(d=>d.flag===key);
+    if(found && doorFlags.includes(key)){
+      target=found.b===id?found.b:found.a;
+      const other=target===found.a?found.b:found.a;
+      const near=app.world.rooms[target].center, far=app.world.rooms[other].center;
+      const look=new THREE.Vector3((near.x+far.x)/2,1.2,(near.z+far.z)/2);
+      const eye=new THREE.Vector3(near.x-look.x,0,near.z-look.z).setLength(5.5).add(look);
+      eye.y=2.9;
+      eye.x+=(near.z-far.z)*0.09;
+      eye.z-=(near.x-far.x)*0.09;
+      this.door={eye,look};
     }
-    if(target<0 || quarantine.left>0) return;
+    if(target<0) return;
     this.turn=undefined;
     this.source=id;
     this.target=target;
@@ -99,7 +112,7 @@ export class OutcomeCamera {
     if(this.target<0) return false;
     const p=app.player;
     const id=this.target;
-    const duration=id===13?3.85:2.1;
+    const duration=id===13?3.85:this.door?2.7:2.1;
     this.elapsed+=dt;
     if(this.elapsed>=duration || p.currentRoomId!==this.source || p.cine || p.mauled || p.stunned || quarantine.left>0){
       this.cancel(app);
@@ -110,7 +123,10 @@ export class OutcomeCamera {
     const cam=this.camera;
     cam.aspect=app.camera.aspect;
     cam.updateProjectionMatrix();
-    if(id===13){
+    if(this.door){
+      cam.position.copy(this.door.eye).lerp(this.door.look,t*0.18);
+      cam.lookAt(this.door.look);
+    }else if(id===13){
       cam.position.set(x+3.8-t,4.45,z+5.8-1.5*t);
       cam.lookAt(x-0.6,-0.25+0.66*t,z-0.45);
     }else if(id===19){
