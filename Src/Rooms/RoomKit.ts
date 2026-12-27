@@ -30,6 +30,7 @@ export type Maul = {
 };
 
 export type RoomPlayerState = {
+  body: () => THREE.Object3D;
   roomId: number;
   noise: NoiseLevel;
   impact: boolean;
@@ -436,6 +437,49 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
 }
 
 export type Use = { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void };
+
+
+const diamond = new THREE.OctahedronGeometry(0.115);
+const pointer = new THREE.ConeGeometry(0.13, 0.16, 6).rotateZ(Math.PI);
+const halo = new THREE.TorusGeometry(0.23, 0.019, 5, 6).rotateX(Math.PI / 2);
+const inks = new Map<string, THREE.MeshBasicMaterial>();
+
+export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, color = '#ffce64') {
+  if (!inks.has(color)) inks.set(color, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  const marker = new THREE.Group();
+  const ink = inks.get(color)!;
+  const tip = new THREE.Mesh(pointer, ink);
+  tip.position.y = -0.24;
+  marker.add(tip, new THREE.Mesh(diamond, ink), new THREE.Mesh(halo, ink));
+  marker.position.set(x, y, z);
+  parent.add(marker);
+  let clock = x + z;
+  return (dt: number, active: boolean) => {
+    marker.visible = active;
+    clock += dt;
+    marker.position.y = y + Math.sin(clock * 3) * 0.085;
+    marker.rotation.set(0.3, clock * 1.8, 0);
+  };
+}
+
+export function garden(kit: Kit, toxic: boolean) {
+  const pot = kit.mat('#334551', 0.4, 0.6);
+  const greens = (toxic ? ['#768d26', '#bfd440'] : ['#229877', '#75dc91']).map(c => kit.mat(c, 0.7, 0, 0.12));
+  const leaf = kit.keep(new THREE.OctahedronGeometry(1));
+  const planter = kit.keep(new THREE.CylinderGeometry(0.78, 0.54, 0.7, 8));
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3 + Math.PI / 6;
+    const x = Math.cos(a) * 4.8, z = Math.sin(a) * 4.8;
+    kit.add(planter, pot, x, 0.35, z);
+    kit.solid(x, z, 1.15, 1.15, 0.7);
+    for (let j = 0; j < 11; j++) {
+      const b = j * 2.4 + a, r = 0.66 - j * 0.05;
+      const m = kit.add(leaf, greens[j % 2], x + Math.sin(b) * r, 1 + j * 0.077, z + Math.cos(b) * r);
+      m.scale.set(0.22, 0.76 + j * 0.04, 0.09);
+      m.rotation.set(r * 1.75, b, 0, 'YXZ');
+    }
+  }
+}
 
 export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z) {
   const at = new THREE.Vector3(room.center.x + x, 1.7, room.center.z + z);

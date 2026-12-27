@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, ROOM_FOCUS, game, saveGame } from '../Core/World';
-import { createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { createItemModel } from '../Player/Inventory';
 
 const PANEL_ANGLE = Math.PI / 3;
@@ -94,6 +94,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   let held = false;
   let busy: RoomPlayerState | null = null;
 
+  const signal = beacon(kit.group, cos * (kit.face - 0.65), 2.6, sin * (kit.face - 0.65));
   const use = createUse(room, cos * (kit.face - 1), sin * (kit.face - 1), (player) => {
     if (game.openLocks.includes('guc') || inserting >= 0 || throwing >= 0) return null;
     if (!game.fuseIn) {
@@ -148,6 +149,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     prompt: use.prompt,
     update: (dt, _uv, player) => {
       use.follow(player);
+      signal(dt, !game.openLocks.includes('guc'));
       time += dt;
       const powered = game.openLocks.includes('guc');
       const here = player.roomId === room.id;

@@ -1,8 +1,9 @@
 import { CONFIG, type RoomState, POISON_REACH, POISON_ROOM } from '../Core/World';
-import { ZONE, setZone, createRoomKit, type RoomModule, type RoomRuntime } from './RoomKit';
+import { garden, ZONE, setZone, createRoomKit, type RoomModule, type RoomRuntime } from './RoomKit';
 
 function buildRoom31(room: RoomState, radius: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'room-31-poison');
+  garden(kit, true);
   setZone(ZONE.poison, room.center.x, room.center.z, kit.apothem, 0.8, '#3f6b1e', 0.06);
 
   const veil = document.createElement('div');

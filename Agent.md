@@ -47,7 +47,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/Inventory.ts`: ortak eşya parçaları, UV fener, kulaklık ve diğer eşya modelleri; envanter (`ItemSystem`), al ve at, sandık, birleştirme, slot çubuğu (Q, 1-4, F).
 
 **Rooms**
-- `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
+- `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), havada duran işaretler (beacon), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
 - `Rooms/RoomBuilder.ts`: aktif oda kaydı (`MODULES`, oda ekle/sil yalnız burada); zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma.
 - `Room00`: merkez halka, fener kaidesi, ışınlanma panosu (kurulu bilgisi `RoomBuilder` kaydından).
 - `Room01`: UV ile görünen şifre panosu.
@@ -65,7 +65,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
 - `Room22`: mühür arşivi, çekirdek resimleri.
 - `Room31`: zehirli sera.
-- `Room11_36`: temel hikâye odaları (11, 15-17, 21, 24-30, 32-36), çekirdek yuvaları ve final. Bulmaca bayrakları `game.openLocks`'ta tutulur.
+- `Room11_36`: temel hikâye odaları (11, 15-17, 21, 24-30, 32-36), çekirdek yuvaları, ayna zincirleri, gölge pozu geçmişi ve App tarafından çizilen kapsül finali. Bulmaca bayrakları `game.openLocks`'ta tutulur.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).

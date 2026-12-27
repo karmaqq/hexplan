@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { type RoomState, game } from '../Core/World';
-import type { Box, RoomModule, RoomRuntime } from './RoomKit';
+import { BENCH, type RoomState, game } from '../Core/World';
+import { beacon, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = 'workshop';
   group.position.set(room.center.x, 0, room.center.z);
 
+  const signal = beacon(group, BENCH.x, 1.85, BENCH.z);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const obstacles: Box[] = [];
@@ -100,6 +101,7 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
     },
     update: (dt, _uv, player) => {
       const built = game.crafted;
+      signal(dt, !game.crafted);
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
 

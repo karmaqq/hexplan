@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, ROOM_FOCUS, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
-import { createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomRuntime } from './RoomKit';
+import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const CONSOLE_ANGLE = (-Math.PI * 2) / 3;
 const SCREEN_ANGLE = -Math.PI / 3;
@@ -42,6 +42,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   hex(0.55, 1, theme.steel, 0, 0.55, 0.35, console3d, 0.45);
   hex(0.66, 0.14, theme.dark, 0, 1.08, 0.35, console3d);
   ring(0.36, amber, 0, 1.17, 0.45, console3d);
+  const signal = beacon(console3d, 0, 2, 0.5, "#ff785c");
   const buttonMat = theme.flat('#ff3b30', 0.2);
   const button = hex(0.2, 0.14, buttonMat, 0, 1.19, 0.45, console3d);
   const cos = Math.cos(CONSOLE_ANGLE);
@@ -142,6 +143,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     prompt: use.prompt,
     update: (dt, _uv, player) => {
       use.follow(player);
+      signal(dt, !game.openLocks.includes('kasa') && quarantine.left <= 0);
       time += dt;
       const done = game.openLocks.includes('kasa');
       const zone = ZONE_ROOMS.includes(player.roomId);

@@ -1,3 +1,4 @@
+import { departing, renderDeparture } from '../Rooms/Room11_36';
 import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
@@ -119,6 +120,7 @@ export class App {
       roomId: 0,
       noise: 0,
       impact: false,
+      body: () => this.player.body,
       position: this.player.group.position,
       yaw: this.player.yaw,
       cue: (name, rate) => this.sound.cue(name, rate),
@@ -416,6 +418,11 @@ export class App {
   private loop(): void {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
+    if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
+      this.player.cine = departing();
+      this.pausedTime += delta;
+      return;
+    }
     if (this.paused) {
       this.pausedTime += delta;
       if (CONFIG.debug.devPanel) this.player.refreshView();

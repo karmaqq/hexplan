@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, game, echoLesson } from '../Core/World';
-import { type Box, type RoomModule, type RoomRuntime, createLadder } from './RoomKit';
+import { beacon, type Box, type RoomModule, type RoomRuntime, createLadder } from './RoomKit';
 import { createItemModel } from '../Player/Inventory';
 
 const COLORS = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d', '#ff8a3d', '#ff3df0'].map((c) => new THREE.Color(c));
@@ -158,6 +158,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     }),
   );
 
+  const signal = beacon(group, PX, 2.32, PZ);
   let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
   let jumped = false, climbed = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
@@ -223,7 +224,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
           const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
           const t = THREE.MathUtils.clamp(((local.x - x0) * dx + (local.z - z0) * dz) / (len * len), 0, 1);
           const onPath = Math.hypot(local.x - x0 - dx * t, local.z - z0 - dz * t) < 1.2;
-          if (onPath && !inRing) {
+          if (onPath || inRing) {
             if (level === want) {
               progress = Math.min(1, progress + dist / (len * 0.65));
               wrong = 0;
@@ -234,9 +235,9 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
               player.cue('fail');
             }
           }
-          done = inRing && progress >= 0.5;
+          done = inRing && progress >= 0.5 && wrong < 0.2;
         } else {
-          if (impact) jumped = true;
+          if (impact || y > 0.35) jumped = true;
           if (y > 1.8) climbed = true;
           done = inRing && y < 0.3 && (step === 3 ? jumped : climbed);
         }
@@ -284,6 +285,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       open = THREE.MathUtils.clamp(open + (game.soundSolved ? dt / 1.6 : -dt), 0, 1);
       const lift = THREE.MathUtils.smoothstep(open, 0, 1);
       headset.visible = game.soundSolved && !game.headsetTaken;
+      signal(dt, headset.visible || (!up && !game.soundSolved));
       headset.position.set(PX, 1 + lift * 0.65 + Math.sin(clock * 2) * 0.05, PZ);
       headset.scale.setScalar(0.5 + lift * 1.7);
       headset.rotation.y += dt * 1.2;

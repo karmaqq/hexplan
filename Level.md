@@ -58,7 +58,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 0. Çekirdek (Kurulu)
 - **Kapılar:** 1 (açık), 2 (açık), 3 (açık), 4 (açık), 5 (açık), 6 (sapma)
-- **Kural:** Güvenli merkez, doğuş ve final. Takılan her çekirdek için platformda bir dilim yanar.
+- **Kural:** Güvenli merkez, doğuş ve final. Üç çekirdeği 29’a takıp merkez platformuna dönünce kapsül diğer peteklerin üzerinde yükselir.
 - **Kazanım:** UV feneri
 - **His:** Merak, sonra dönüş
 
@@ -136,7 +136,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 13. Balıklı Havuz (Kurulu)
 - **Kapılar:** 4 (açık), 14 (açık), 29 (kilit: Sal (13 tarafından))
-- **Kural:** 1. evre: salla 29 kapısına geç. 2. evre: 23'te vana çevrilince havuz boşalır, dipteki çekirdek yürüyerek alınır.
+- **Kural:** 1. evre: salla 29 kapısına geç. 2. evre: 23'te vana çevrilince su alçalır ve ışıklı geçitler yükselir. Merkezdeki kristal yuvadan çekirdek alınır.
 - **Kazanım:** Su Çekirdeği
 - **His:** Korku, sonra zafer
 
@@ -154,7 +154,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 16. Yankı Odası (Kurulu)
 - **Kapılar:** 5 (açık), 6 (açık), 15 (açık)
-- **Kural:** Adımlar 1 sn sonra tekrarlanır. Ölüm yok; 26'nın habercisi.
+- **Kural:** Oyun efektleri 0,36 sn arayla sönerek yankılanır. Ölüm yok; 26'nın habercisi.
 - **Kazanım:** Odun
 - **His:** Oyunbaz tedirginlik
 
@@ -214,7 +214,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 26. Gölge Odası (Kurulu)
 - **Kapılar:** 11 (açık), 25 (kilit: 26 tarafından)
-- **Kural:** Gölge 8 sn gecikmeyle seni izler; iki plakayı gölgenle aynı anda bas, değersen ölürsün. Kulaklıkta adımları önceden duyulur, zeminde soluk iz görünür. Tahliye kolu 25'i açar.
+- **Kural:** Gölge hareketlerini 1,65 sn gecikmeyle tekrarlar. Bir plakadan diğerine geç. Gölgenle iki plakaya aynı anda basınca Ses Çekirdeği açılır.
 - **Kazanım:** Ses Çekirdeği
 - **His:** Kendi geçmişinden kaçma
 
@@ -226,7 +226,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 28. Eşik Kolu (Kurulu)
 - **Kapılar:** 27 (kilit: 28 kolu), 29 (açık)
-- **Kural:** 29 tarafından girilir. Kol 27'ye döngüyü kapatır.
+- **Kural:** 29 tarafından girilir. Ortadaki basınç plakası 27’ye kestirmeyi açar.
 - **Kazanım:** Kestirme
 - **His:** Kısa soluk
 
@@ -238,7 +238,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 30. Gizli Katman (Kurulu)
 - **Kapılar:** 29 (kilit: Dişli (29 tarafından)), 31 (açık)
-- **Kural:** UV demetini aynalarla 31'in tavan kanalına yönlendir.
+- **Kural:** İki aynayı E ile 22,5° adımlarla çevirip ışını alıcıya ulaştır.
 - **Kazanım:** 1. ışın
 - **His:** Ustalık
 
@@ -256,7 +256,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 33. Dış Hücre (Kurulu)
 - **Kapılar:** 32 (açık), 34 (lazer)
-- **Kural:** Aynayı çevirip 2. ışını 32'ye gönder. Lazeri kolla. Duvarda kodun yarısı ve son not parçası.
+- **Kural:** İki aynayı ayarlayıp ikinci ışını 32’ye gönder. Lazeri kolla. Duvarda kodun yarısı ve son not parçası.
 - **Kazanım:** 2. ışın
 - **His:** Uzaklık
 

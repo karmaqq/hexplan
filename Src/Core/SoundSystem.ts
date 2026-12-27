@@ -54,6 +54,8 @@ const jitter = (amount: number): number => 1 + (Math.random() * 2 - 1) * amount;
 export class SoundSystem {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private send16!: GainNode;
+  private return16!: GainNode;
   private sfx!: GainNode;
   private ui!: GainNode;
   private reverb!: ConvolverNode;
@@ -148,6 +150,13 @@ export class SoundSystem {
     this.reverb.connect(this.master);
     this.reverbSend = gain(0, this.reverb);
     this.sfx.connect(this.reverbSend);
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.36;
+    this.send16 = gain(0, delay);
+    this.sfx.connect(this.send16);
+    this.return16 = gain(0, tame);
+    delay.connect(this.return16);
+    this.return16.connect(delay);
     this.buildImpulse();
 
     const shared = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -230,6 +239,8 @@ export class SoundSystem {
     set(this.sfx.gain, a.sfxVolume, 0.05);
     set(this.ui.gain, a.uiVolume, 0.05);
 
+    set(this.send16.gain, room.id === 16 ? 1 : 0, 0.01);
+    set(this.return16.gain, room.id === 16 ? 0.58 : 0, 0.015);
     const space = ROOMS[room.role];
     let echo = a.roomAcoustics ? (ROOM_ECHO[room.id] ?? space.echo) : 0.2;
     if (CONFIG.world.showCeiling && !OPEN_SKY.includes(room.id)) echo += 0.1;

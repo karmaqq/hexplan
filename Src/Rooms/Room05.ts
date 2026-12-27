@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { beacon, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { game, CONFIG, type RoomState } from '../Core/World';
 import { UV_CODE } from './Room01';
 
@@ -508,6 +508,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const decor = buildDecor(group, room.center.x, room.center.z, face, wallHeight, hidden);
   const obstacles = [...decor.obstacles];
 
+  const signal = beacon(group, hatchAt.x, 1.05, hatchAt.z);
   const hx = room.center.x + hatchAt.x;
   const hz = room.center.z + hatchAt.z;
   const hatch = createHatch(kit);
@@ -694,6 +695,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       return { title: open ? 'Aç' : 'Kilitli', at: new THREE.Vector3(hx, 0.7, hz), ready: open, go: open };
     },
     update: (dt, _uv, state) => {
+      signal(dt, !game.hatchOpen || game.pickups.some(p => p.room === 5 && p.item === 'fuse'));
       player = state;
       elapsed += dt;
       inside = state.roomId === room.id;

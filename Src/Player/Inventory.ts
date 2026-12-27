@@ -1,3 +1,4 @@
+import { beacon } from '../Rooms/RoomKit';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, bagFull, lampStandOffset } from '../Core/World';
@@ -186,7 +187,20 @@ function build(id: ItemId): THREE.Group {
     case 'coreSound':
     case 'coreLight': {
       const tone = id === 'coreWater' ? '#37c8ff' : id === 'coreSound' ? '#c07bff' : '#ffc83d';
-      add(new THREE.OctahedronGeometry(0.11), mat(tone, 0.2, 0.2, 1.2));
+      const glow = mat(tone, 0.28, 0.18, 1.6);
+      const gem = new THREE.OctahedronGeometry(0.118);
+      add(gem.scale(0.86, 1.45, 0.86), glow);
+      for (const tilt of [-1, 1]) {
+        add(ring(0.19, 0.013), brass, [0, 0, 0], [tilt * 0.68, 0.4, 0]);
+        add(ring(0.17, 0.006, 4.6), glow, [0, 0, 0], [tilt * 0.68, 0.4, tilt]);
+      }
+      const count = id === 'coreLight' ? 12 : id === 'coreSound' ? 8 : 6;
+      for (let i = 0; i < count; i++) {
+        const a = i * 2 * Math.PI / count;
+        const h = id === 'coreSound' ? 0.08 + 0.08 * (i % 2) : 0.06;
+        add(new THREE.OctahedronGeometry(0.028).scale(1, h / 0.028, 1), glow,
+          [0.234 * Math.sin(a), 0.234 * Math.cos(a), 0], [0, 0, -a]);
+      }
       break;
     }
     case 'stone':
@@ -381,6 +395,8 @@ export class ItemSystem {
   private show(s: Spawn): void {
     const model = createItemModel(s.item);
     model.scale.setScalar(1.6);
+    const pulse = beacon(model, 0, s.item.startsWith('core') ? 0.58 : s.item === 'boots' ? 0.24 : 0.46, 0, '#7ffff1');
+    model.userData.pulse = pulse;
     model.visible = false;
     this.scene.add(model);
     this.pickups.push({ ...s, model, source: s });
@@ -812,6 +828,7 @@ export class ItemSystem {
 
     const above = take.from.clone();
     above.y += 0.2 * lift;
+    take.model.userData.pulse?.(0, false);
     take.model.position.lerpVectors(above, hand, grab);
     const aim = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, this.player.group.rotation.y, 0, 'YXZ'));
     take.model.quaternion.slerpQuaternions(take.turn, aim, lift);
@@ -876,6 +893,7 @@ export class ItemSystem {
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
+      p.model.userData.pulse(dt, true);
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
         || (p.item === 'boots' && !game.openLocks.includes('disli'))
         || (p.item === 'valve' && !game.openLocks.includes('bolme'))
