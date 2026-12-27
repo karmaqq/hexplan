@@ -1,4 +1,4 @@
-import { departing, renderDeparture } from '../Rooms/Room11_36';
+import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
@@ -12,7 +12,7 @@ import { createDeathSystem, createElectricShock } from './Hazards';
 import { SoundSystem } from './SoundSystem';
 import { Director } from '../Story/Director';
 import { Intro } from '../Story/Intro';
-import type { Box, RoomPlayerState } from '../Rooms/RoomKit';
+import { panFrom, type Box, type RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
 
 const appearanceKey = (): string => {
@@ -147,9 +147,47 @@ export class App {
       fire: (level) => this.sound.fire(level),
     };
     this.player.onDeath = () => death.die();
+    stage.settle = () => {
+      const quiet = () => {};
+      this.roomBuilder.settle(
+        { active: false, origin: this.player.uvOrigin, direction: this.player.uvDirection },
+        {
+          ...this.roomState,
+          roomId: 0,
+          noise: 0,
+          impact: false,
+          position: new THREE.Vector3(this.world.rooms[0].center.x, 0, this.world.rooms[0].center.z),
+          cue: quiet,
+          device: quiet,
+          locate: quiet,
+          mechanical: quiet,
+          die: quiet,
+          maul: quiet,
+          act: quiet,
+          station: quiet,
+          teleport: quiet,
+          push: quiet,
+          electrocute: quiet,
+          fire: quiet,
+          melt: quiet,
+          breeze: quiet,
+          anomaly: quiet,
+          hold: quiet,
+          face: quiet,
+          levitate: quiet,
+          rest: quiet,
+        },
+      );
+    };
     this.mechanics = [
       createLockSystem({
         slam: () => this.sound.device("slam", 1),
+        clank: (name, x, z) => {
+          const dx = x - this.player.group.position.x;
+          const dz = z - this.player.group.position.z;
+          const gain = THREE.MathUtils.clamp(1.2 - Math.hypot(dx, dz) / 30, 0.25, 1);
+          this.sound.device(name, gain, panFrom(this.player.yaw, dx, dz));
+        },
         scene: this.scene,
         world: this.world,
         player: this.player,
@@ -188,6 +226,11 @@ export class App {
     cancelAnimationFrame(this.frameId);
     this.clock.start();
     this.loop();
+  }
+
+  replayFinale(): void {
+    playFinale(this.roomState);
+    this.player.cine = departing();
   }
 
   get isPaused(): boolean {

@@ -1,7 +1,7 @@
 import { beacon } from '../Rooms/RoomKit';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, bagFull, lampStandOffset } from '../Core/World';
+import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
 import { setChestOpen, showNotice, type Prompt } from '../UI/Hud';
@@ -230,6 +230,7 @@ export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
 const CHEST_REACH = 2.4;
+const UNMARKED: readonly ItemId[] = ['wood', 'nails', 'rope', 'coreSound', 'boots'];
 type Slot = { zone: 'bag' | 'chest'; i: number };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
@@ -395,8 +396,9 @@ export class ItemSystem {
   private show(s: Spawn): void {
     const model = createItemModel(s.item);
     model.scale.setScalar(1.6);
-    const pulse = beacon(model, 0, s.item.startsWith('core') ? 0.58 : s.item === 'boots' ? 0.24 : 0.46, 0, '#7ffff1');
-    model.userData.pulse = pulse;
+    model.userData.pulse = UNMARKED.includes(s.item) || (s.item === 'fuse' && s.room === 5)
+      ? () => {}
+      : beacon(model, 0, s.item.startsWith('core') ? 0.58 : 0.46, 0, '#7ffff1');
     model.visible = false;
     this.scene.add(model);
     this.pickups.push({ ...s, model, source: s });
@@ -534,8 +536,8 @@ export class ItemSystem {
     this.player.act('give');
     const to = this.benchSpot(this.placed.length);
     const model = createItemModel(item);
+    this.counts[item]++;
     this.fly(model, this.hand(), to, () => {
-      this.counts[item]++;
       this.placed.push(model);
     });
   }
@@ -889,14 +891,15 @@ export class ItemSystem {
     }
     for (const p of this.pickups) {
       const onStand = p.item === 'uvLamp';
-      const y = (onStand ? LAMP_FLOAT_Y : (p.y ?? 0.7)) + Math.sin(time * 2) * 0.06;
+      const lowered = p.item === 'valve' && p.room === 27;
+      const y = (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       p.model.rotation.y = time;
       p.model.userData.pulse(dt, true);
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
         || (p.item === 'boots' && !game.openLocks.includes('disli'))
-        || (p.item === 'valve' && !game.openLocks.includes('bolme'))
+        || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
         || (p.item === 'coreWater' && !game.openLocks.includes('drain'))
         || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));

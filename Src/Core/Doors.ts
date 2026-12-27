@@ -12,6 +12,7 @@ export type MechanicContext = {
   items: ItemSystem;
   cue: (name: "step" | "fail" | "solve", rate?: number) => void;
   slam?: () => void;
+  clank?: (name: "chain" | "clank" | "unlatch", x: number, z: number) => void;
 };
 
 export type Mechanic = {
@@ -255,11 +256,14 @@ type Door = {
   open: boolean;
   moat?: THREE.Group;
   bridge?: THREE.Group;
+  marker?: THREE.Group;
+  edge?: THREE.MeshBasicMaterial;
   from?: number;
   dungeon?: ReturnType<typeof createDungeonDoor>;
   style?: DoorStyle;
   pulled?: boolean;
   swing?: number;
+  lift?: number;
 };
 
 const RULES: Record<string, Rule> = {
@@ -277,6 +281,8 @@ const RULES: Record<string, Rule> = {
   kol28: { kind: "side", from: [28] },
   kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
 };
+
+const LIFT_TIME = 1.8;
 
 const ONE_WAY: Rule = { kind: "side" };
 
@@ -427,14 +433,25 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       for (const d of doors) {
-        if (d.flag && !d.open && game.openLocks.includes(d.flag)) d.open = true;
+        const unlocked = !!d.flag && !d.open && game.openLocks.includes(d.flag);
+        if (unlocked) d.open = true;
         const a = ctx.world.rooms[d.a].center;
         const b = ctx.world.rooms[d.b].center;
         const x = (a.x + b.x) / 2;
         const z = (a.z + b.z) / 2;
         const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-        d.group.position.set(x, 0, z);
         d.group.rotation.y = yaw;
+        if (unlocked && d.flag === "pres") {
+          d.lift = 0;
+          ctx.clank?.("chain", x, z);
+        }
+        if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
+        const rising = d.lift !== undefined && d.lift < 1;
+        if (rising) {
+          d.lift = Math.min(1, d.lift! + dt / LIFT_TIME);
+          if (d.lift >= 1) ctx.clank?.("clank", x, z);
+        }
+        d.group.position.set(x, (d.lift ?? 0) * CONFIG.world.doorHeight, z);
         if (d.dungeon) {
           const { x: px, z: pz } = ctx.player.group.position;
           const room = ctx.player.currentRoomId;
@@ -449,12 +466,18 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
         }
         const armed = d.flag === "kasa" && quarantine.armed;
-        const shut = d.dungeon ? (d.swing ?? 0) < 0.7 : !!d.flag && !d.open && !armed;
+        const shut = d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising;
         d.group.visible = !!d.dungeon || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);
           d.moat.rotation.y = yaw;
           d.bridge.visible = d.open;
+          if (d.marker && d.edge) {
+            d.marker.visible = !d.open;
+            const player = ctx.player.group.position;
+            const close = 1 - THREE.MathUtils.smoothstep(Math.hypot(player.x - x, player.z - z), 2.5, 8);
+            d.edge.opacity = 0.25 + close * (0.55 + Math.sin(now / 180) * 0.2);
+          }
         }
         if (!shut) continue;
         if (d.rule.kind === "raft") {
@@ -531,6 +554,8 @@ function createBarrier(kind: Kind): THREE.Group {
 function createMoat(scene: THREE.Scene): {
   moat: THREE.Group;
   bridge: THREE.Group;
+  marker: THREE.Group;
+  edge: THREE.MeshBasicMaterial;
 } {
   const moat = new THREE.Group();
   const water = new THREE.Mesh(
@@ -553,9 +578,41 @@ function createMoat(scene: THREE.Scene): {
     log.position.set(i * 0.3, 0.06, -1.25);
     bridge.add(log);
   }
-  moat.add(water, bridge);
+  const marker = new THREE.Group();
+  const edge = new THREE.MeshBasicMaterial({ color: "#ffd27a", transparent: true, opacity: 0.3, depthWrite: false });
+  for (const [w, d, px, pz] of [[1.9, 0.09, 0, -0.05], [1.9, 0.09, 0, -2.45], [0.09, 2.4, -0.95, -1.25], [0.09, 2.4, 0.95, -1.25]] as const) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), edge);
+    side.position.set(px, 0.1, pz);
+    marker.add(side);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "rgba(12,18,28,0.85)";
+    ctx.beginPath();
+    ctx.arc(64, 64, 62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d99a55";
+    for (let i = 0; i < 5; i++) ctx.fillRect(26 + i * 16, 48, 13, 52);
+    ctx.fillStyle = "#f6dfb8";
+    ctx.fillRect(22, 58, 84, 7);
+    ctx.fillRect(22, 84, 84, 7);
+    ctx.beginPath();
+    ctx.moveTo(64, 14);
+    ctx.lineTo(64, 44);
+    ctx.lineTo(90, 40);
+    ctx.fill();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+  icon.position.set(0, 3.2, -0.35);
+  icon.scale.setScalar(1.1);
+  marker.add(icon);
+  moat.add(water, bridge, marker);
   scene.add(moat);
-  return { moat, bridge };
+  return { moat, bridge, marker, edge };
 }
 
 export type DoorStyle = 'entry' | 'exit' | 'terrace';

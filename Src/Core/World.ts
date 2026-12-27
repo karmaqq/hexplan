@@ -1,6 +1,5 @@
 export const BOOTS_SPEED = 1.5;
 export const POISON_ROOM = 31;
-export const POISON_REACH = 0.85;
 
 export const CHEST_ROOMS: readonly number[] = [8, 12, 14, 18];
 export const BAG_SIZE = 2;
@@ -461,6 +460,7 @@ export const POOL_ROOMS = [13, 23];
 export const QUARANTINE_TIME = 20;
 export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
+export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
 export const quarantine = { left: 0, armed: false };
 export const POOL_DEPTH = 2.2;
@@ -517,6 +517,7 @@ const fresh = () => ({
   driftSolved: false,
   driftNodes: [false, false, false],
   listenStep: 0,
+  listenDone: [false, false, false],
   hatchOpen: false,
   digits: [0, 0, 0, 0],
   codeSolved: false,
@@ -558,7 +559,7 @@ function restoreLost(state: GameState): void {
     state.chest = state.chest.map((item) => (item === 'seal' ? null : item));
     state.pickups = state.pickups.filter((p) => p.item !== 'seal');
   }
-  if (!open('drain') && lost('valve')) respawn('valve');
+  if (!open('drain') && !open('vana') && lost('valve')) respawn('valve');
   (['coreWater', 'coreSound', 'coreLight'] as const).forEach((item, i) => {
     if (!open(`core${i}`) && lost(item)) respawn(item);
   });
@@ -575,6 +576,7 @@ function load(): GameState {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
     if (saved?.version === VERSION) {
       const state = { ...fresh(), ...saved };
+      if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0 });

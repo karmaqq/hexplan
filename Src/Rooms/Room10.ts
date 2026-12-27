@@ -89,6 +89,13 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     return { x: stand[0], z: stand[1], faceX: stand[0] + tx, faceZ: stand[1] + tz };
   };
 
+  const above = (x: number) => {
+    const depth = kit.face - 0.3;
+    return new THREE.Vector3(room.center.x + cos * depth - sin * x, 1.9, room.center.z + sin * depth + cos * x);
+  };
+  const socketSign = above(-1);
+  const leverSign = above(1);
+
   let inserting = -1;
   let throwing = -1;
   let held = false;
@@ -146,7 +153,10 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     obstacles: kit.obstacles,
     surface: 'metal',
     focus: ROOM_FOCUS[room.id],
-    prompt: use.prompt,
+    prompt: () => {
+      const shown = use.prompt();
+      return shown && { ...shown, at: game.fuseIn ? leverSign : socketSign };
+    },
     update: (dt, _uv, player) => {
       use.follow(player);
       signal(dt, !game.openLocks.includes('guc'));

@@ -15,8 +15,9 @@ const DEATHS = {
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
   golge: 'Kendi gölgene çarptın. Sekiz saniye önce nerede olduğunu unutma.',
-  gurultu: 'Fazla ses çıkardın. Burada eğilerek (C) yürümek gerek.',
+  gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
   pres: 'Presin altında kaldın. Ritmini bekle.',
+  cukur: 'Boş havuza düştün. Taş yoldan ayrılma.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;

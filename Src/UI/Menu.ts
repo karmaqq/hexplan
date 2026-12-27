@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
+import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig, game } from '../Core/World';
 import { CharacterModel } from '../Player/Character';
 import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
@@ -321,6 +321,7 @@ export class PauseMenu {
   private readonly resumeButton = el('button', 'pause-btn primary');
   private readonly resetButton = el('button', 'pause-btn');
   private readonly note = el('span', 'pause-note', DEFAULT_NOTE);
+  private readonly replayButton = el('button', 'pause-btn');
   private opened = false;
   private resetArmed = false;
   private resetTimer = 0;
@@ -343,6 +344,7 @@ export class PauseMenu {
   show(): void {
     if (this.opened) return;
     this.opened = true;
+    this.replayButton.style.display = game.openLocks.includes('final') ? '' : 'none';
     this.refresh();
     this.root.classList.add('open');
     this.app.setPaused(true);
@@ -450,7 +452,13 @@ export class PauseMenu {
     this.resumeButton.type = 'button';
     this.resumeButton.append('Devam et ', el('kbd', '', 'ESC'));
     this.resumeButton.addEventListener('click', () => this.hide());
-    foot.append(this.resetButton, this.note, this.resumeButton);
+    this.replayButton.type = 'button';
+    this.replayButton.textContent = 'Finali tekrar izle';
+    this.replayButton.addEventListener('click', () => {
+      this.hide();
+      this.app.replayFinale();
+    });
+    foot.append(this.resetButton, this.note, this.replayButton, this.resumeButton);
 
     panel.append(head, nav, body, foot);
     root.append(panel);

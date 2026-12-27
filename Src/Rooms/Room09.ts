@@ -120,17 +120,16 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       title: 'Karantina düğmesi',
       needs: [{ label: 'Güç', met: powered }],
       run: powered ? () => {
-        const x = room.center.x + cos * (kit.face - 1.05);
-        const z = room.center.z + sin * (kit.face - 1.05);
-        player.station(x, z, room.center.x + cos * kit.face, room.center.z + sin * kit.face, 0.4, () => {
-          if (quarantine.left > 0) return;
-          quarantine.left = QUARANTINE_TIME;
-          beat = QUARANTINE_TIME * 2;
-          pulse = 1;
-          player.act('press');
-          player.device('alarm', 1);
-          player.device('hiss', 1);
-        });
+        const x = room.center.x + cos * kit.face;
+        const z = room.center.z + sin * kit.face;
+        if (quarantine.left > 0) return;
+        quarantine.left = QUARANTINE_TIME;
+        beat = QUARANTINE_TIME * 2;
+        pulse = 1;
+        player.face?.(x, z);
+        player.act('press');
+        player.device('alarm', 1);
+        player.device('hiss', 1);
       } : undefined,
     };
   }, cos * (kit.face - 0.5), sin * (kit.face - 0.5));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { routeHeight } from '../Rooms/Room13_23';
 import { DOORS, CHEST_ROOMS, game, quarantine, type ItemId, type RoomState } from './World';
 
 export type Goal = { room: number; color: string };
@@ -43,11 +44,11 @@ export function goal(from: number): Goal | null {
   }
   if (!has('core0')) {
     if (has('drain')) return need('coreWater', 13, C.water, from);
-    return held('valve') ? to(23, C.water) : need('valve', 27, C.water, from);
+    return held('valve') || has('vana') ? to(23, C.water) : need('valve', 27, C.water, from);
   }
   if (!has('core2')) {
     if (!game.hasBoots) return to(17, C.light);
-    if (!has('ray1')) return to(30, C.light);
+    if (!has('ray1')) return to(has('ray30') ? 31 : 30, C.light);
     if (!has('ray2')) return to(33, C.light);
     return has('isik') ? need('coreLight', 32, C.light, from) : to(32, C.light);
   }
@@ -100,7 +101,9 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
         if (!dot.visible) return;
         const angle = room.edgeAngles[side];
         const r = 2.4 + i * 0.55;
-        dot.position.set(room.center.x + Math.cos(angle) * r, 0.04, room.center.z + Math.sin(angle) * r);
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        dot.position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
         dot.material.color.set(aim!.color);
         dot.material.opacity = 0.2 + 0.65 * Math.max(0, Math.sin(time * 3 - i * 0.7));
       });

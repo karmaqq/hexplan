@@ -68,10 +68,10 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
     ctx.font = 'bold 15px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Notu Oku (E)', w / 2, h / 2);
+    ctx.fillText('Notu oku (E)', w / 2, h / 2);
   });
   const hintAt = onWall(face, DOOR_20, -2.2, 0.04);
-  hint.position.set(hintAt.x, 1.07, hintAt.z);
+  hint.position.set(hintAt.x, 2.05, hintAt.z);
   hint.rotation.y = hintAt.rot;
   hint.visible = false;
 
@@ -154,10 +154,6 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       focalYaw: 0,
       interactRadius: 0,
       decisionKey: 'quiet_pass',
-    },
-    prompt: () => {
-      if (!nearBook() || sheet.classList.contains('on')) return null;
-      return { title: 'Notu oku', at: new THREE.Vector3(room.center.x + book.x, 1.9, room.center.z + book.z), ready: true };
     },
     update: (dt, _uv, player) => {
       reader = player;

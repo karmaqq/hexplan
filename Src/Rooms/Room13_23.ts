@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
-import { beacon, createRoomKit, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
+import { beacon, createRoomKit, drawPipe, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const STONE = 1.8;
 const STONE_H = 0.3;
@@ -13,6 +13,21 @@ const VALVE_ANGLE = Math.PI / 3;
 const ACID_Y = -0.45;
 const MELT_TIME = 3.8;
 const LEVER_TIME = 1.4;
+const TURN_TIME = 2.6;
+const TURN_SOUND = 3.1;
+const HINT_TIME = 7;
+const PIT_TIME = 1.2;
+const DRY_TOP = 0.025;
+
+const drainedAll = () => game.openLocks.includes('drain');
+
+export function routeHeight(room: RoomState, x: number, z: number): number {
+  if (!POOL_ROOMS.includes(room.id)) return 0.04;
+  if (room.id === 23) return 0.07;
+  if (Math.hypot(x, z) > poolRadius(CONFIG.world.hexRadius)) return 0.04;
+  if (drainedAll()) return 0.05;
+  return poolStones(room).some((s) => Math.hypot(s.x - x, s.y - z) < STONE / 2) ? STONE_H + 0.015 : 0.12;
+}
 
 const polar = (r: number, deg: number) => new THREE.Vector2(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r);
 
@@ -63,7 +78,10 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const wallGeo = new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true).translate(0, -POOL_DEPTH / 2, 0);
   const bottomGeo = new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
   const pitMat = new THREE.MeshStandardMaterial({ color: '#0b2a31', roughness: 1, side: THREE.DoubleSide });
-  group.add(new THREE.Mesh(wallGeo, pitMat), new THREE.Mesh(bottomGeo, pitMat));
+  const floorMat = new THREE.MeshBasicMaterial({ color: '#0b2a31' });
+  const wet = floorMat.color.clone();
+  const black = new THREE.Color('#020303');
+  group.add(new THREE.Mesh(wallGeo, pitMat), new THREE.Mesh(bottomGeo, floorMat));
 
   const shrine = new THREE.Group();
   const crown = new THREE.TorusGeometry(0.65, 0.035, 6, 12).rotateX(Math.PI / 2);
@@ -87,33 +105,37 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
 
   const obstacles: Box[] = [];
   const spans: Array<{ mesh: THREE.Mesh; box: Box }> = [];
-  const slab = new THREE.BoxGeometry(pool + 0.1, 0.12, 1.35);
-  const stripe = new THREE.BoxGeometry(pool, 0.016, 0.05);
+  const height = STONE_H + POOL_DEPTH;
+  const slab = new THREE.BoxGeometry(pool + 0.1, height, STONE);
+  const arms: number[] = [];
   room.edgeAngles.forEach((angle, i) => {
     if (room.neighbors[i] === null || !edgeAllowsPass(room.edges[i])) return;
+    arms.push(angle);
     const mesh = new THREE.Mesh(slab, stoneMat);
     mesh.rotation.y = -angle;
-    mesh.position.set(Math.cos(angle) * pool / 2, -POOL_DEPTH, Math.sin(angle) * pool / 2);
-    for (const side of [-1, 1]) {
-      const line = new THREE.Mesh(stripe, azure);
-      line.position.set(0, 0.061, side * 0.61);
-      mesh.add(line);
-    }
+    mesh.position.set(Math.cos(angle) * pool / 2, 0, Math.sin(angle) * pool / 2);
+    mesh.receiveShadow = true;
     group.add(mesh);
     const box = { x: room.center.x + mesh.position.x, z: room.center.z + mesh.position.z,
-      w: pool + 0.1, d: 1.35, rot: -angle, y0: -POOL_DEPTH, y1: -POOL_DEPTH };
+      w: pool + 0.1, d: STONE, rot: -angle, y0: -POOL_DEPTH, y1: -POOL_DEPTH };
     obstacles.push(box);
     spans.push({ mesh, box });
   });
   const stones: Array<{ mesh: THREE.Mesh; box: Box }> = [];
-  for (const { x, y: z } of poolStones(room)) {
+  const spots = poolStones(room);
+  for (const { x, y: z } of spots) {
+    const turn = x || z ? -Math.atan2(z, x) : 0;
     const stone = new THREE.Mesh(stoneGeo, stoneMat);
     stone.position.set(x, (STONE_H - POOL_DEPTH) / 2, z);
+    stone.rotation.y = turn;
     stone.castShadow = stone.receiveShadow = true;
     group.add(stone);
-    obstacles.push({ x: room.center.x + x, z: room.center.z + z, w: STONE, d: STONE, y0: -POOL_DEPTH, y1: STONE_H });
-    stones.push({ mesh: stone, box: obstacles[obstacles.length - 1] });
+    const box = { x: room.center.x + x, z: room.center.z + z, w: STONE, d: STONE, rot: turn, y0: -POOL_DEPTH, y1: STONE_H };
+    obstacles.push(box);
+    stones.push({ mesh: stone, box });
   }
+  const covered = (x: number, z: number) => spots.some((s) => Math.hypot(s.x - x, s.y - z) < STONE * 0.75 + 0.2)
+    || arms.some((a) => Math.cos(a) * x + Math.sin(a) * z > 0 && Math.abs(Math.cos(a) * z - Math.sin(a) * x) < STONE / 2 + 0.3);
 
   const from = pool - RAIL_REACH;
   const length = radius - from;
@@ -147,19 +169,45 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     const f = new THREE.Group();
     f.add(new THREE.Mesh(bodyGeo, fishMat), new THREE.Mesh(tailGeo, fishMat));
     group.add(f);
-    return { f, r: 0.8 + Math.random() * (pool - 1.2), a: Math.random() * Math.PI * 2, v: (i % 2 ? 1 : -1) * (0.25 + Math.random() * 0.4) };
+    const r = 1.9 + Math.random() * (pool - 2.4);
+    let lie = i * 2.4;
+    for (let n = 0; n < 90 && covered(Math.cos(lie) * r, Math.sin(lie) * r); n++) lie += 0.07;
+    const rest = new THREE.Vector3(Math.cos(lie) * r, -POOL_DEPTH + 0.09, Math.sin(lie) * r);
+    return { f, r, rest, a: Math.random() * Math.PI * 2, v: (i % 2 ? 1 : -1) * (0.25 + Math.random() * 0.4) };
   });
 
+  const low = -POOL_DEPTH - 0.05;
+  const pose = (surface: number) => {
+    const drained = THREE.MathUtils.smoothstep(-surface, 0, 1.2);
+    for (const { mesh, box } of stones) {
+      box.y1 = THREE.MathUtils.lerp(STONE_H, DRY_TOP, drained);
+      mesh.position.y = box.y1 - height / 2;
+    }
+    for (const { mesh, box } of spans) {
+      box.y1 = THREE.MathUtils.lerp(-POOL_DEPTH, DRY_TOP - 0.002, drained);
+      mesh.position.y = box.y1 - height / 2;
+    }
+    floorMat.color.copy(wet).lerp(black, drained);
+    water.visible = surface > -POOL_DEPTH + 0.04;
+    return drained;
+  };
   let time = 0;
-  let surface = 0.09;
+  let surface = drainedAll() ? low : 0.09;
   let struggle = 0;
+  let stuck = 0;
+  pose(surface);
+  if (drainedAll()) fish.forEach((s, i) => {
+    s.f.position.copy(s.rest);
+    s.f.rotation.set(0, i * 1.7, Math.PI / 2);
+  });
+  water.position.y = surface;
   const calm = new THREE.Color('#14606e');
   const bloody = new THREE.Color('#6e1f22');
   const goal = new THREE.Vector3();
   return {
     group,
     obstacles,
-    surface: 'water',
+    surface: drainedAll() ? 'floor' : 'water',
     focus: { roomId: room.id, focalLabel: 'Pirana Havuzu', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
     update: (dt, _uv, player) => {
       time += dt;
@@ -167,25 +215,30 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       const px = player.position.x - room.center.x;
       const py = player.position.y;
       const pz = player.position.z - room.center.z;
-      surface = THREE.MathUtils.damp(surface, game.openLocks.includes('drain') ? -POOL_DEPTH * 0.6 : 0.09, 1.15, dt);
-      const drained = THREE.MathUtils.smoothstep(-surface, 0, 1.2);
-      for (const { mesh, box } of stones) {
-        box.y1 = STONE_H * (1 - drained) + 0.025 * drained;
-        mesh.position.y = box.y1 - (STONE_H + POOL_DEPTH) / 2;
-      }
-      for (const { mesh, box } of spans) {
-        box.y1 = THREE.MathUtils.lerp(-POOL_DEPTH, 0.01, drained);
-        mesh.position.y = box.y1 - 0.06;
-      }
+      surface = THREE.MathUtils.damp(surface, drainedAll() ? low : 0.09, 1.15, dt);
+      const drained = pose(surface);
       shrine.position.y = 0.065;
       shrine.rotation.y = time * 0.35;
       shrine.scale.setScalar(drained);
-      const inWater = inside && py < -0.3 && Math.hypot(px, pz) < pool;
+      const dry = drainedAll();
+      const inPit = inside && py < -0.3 && Math.hypot(px, pz) < pool;
+      const inWater = inPit && !dry;
       if (inWater && struggle === 0) player.cue('fail', 1.4);
       struggle = inWater ? struggle + dt : 0;
+      stuck = inPit && dry && py < 0.2 - POOL_DEPTH ? stuck + dt : 0;
+      if (stuck > PIT_TIME) {
+        stuck = 0;
+        player.die?.('cukur');
+      }
 
+      const sunk = dry ? THREE.MathUtils.smoothstep(-surface, 0.5, POOL_DEPTH - 0.15) : 0;
       fish.forEach((s, i) => {
-        s.a += s.v * dt * (inside ? 2.4 : 1);
+        if (dry && surface < -POOL_DEPTH + 0.12) {
+          s.f.position.copy(s.rest);
+          s.f.rotation.set(0, i * 1.7, Math.PI / 2);
+          return;
+        }
+        s.a += s.v * dt * (inside ? 2.4 : 1) * (1 - sunk);
         if (inWater) {
           const a = i * 2.4 + time * (6 + (i % 5));
           const r = 0.25 + Math.abs(Math.sin(time * 9 + i)) * Math.max(0.15, 1.3 - struggle * 0.6);
@@ -193,10 +246,10 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
           s.f.position.lerp(goal, 1 - Math.exp(-(2 + struggle * 4) * dt));
           s.f.lookAt(room.center.x + px, py + 0.9, room.center.z + pz);
         } else {
-          const jump = inside ? Math.max(0, Math.sin(time * 1.7 + s.r * 9) - 0.93) * 6 : 0;
-          goal.set(Math.cos(s.a) * s.r, surface - 0.24 + jump, Math.sin(s.a) * s.r);
+          const jump = inside && !dry ? Math.max(0, Math.sin(time * 1.7 + s.r * 9) - 0.93) * 6 : 0;
+          goal.set(Math.cos(s.a) * s.r, Math.max(s.rest.y, surface - 0.24 + jump), Math.sin(s.a) * s.r).lerp(s.rest, sunk);
           s.f.position.lerp(goal, 1 - Math.exp(-5 * dt));
-          s.f.rotation.set(0, s.v > 0 ? -s.a : Math.PI - s.a, 0);
+          s.f.rotation.set(0, s.v > 0 ? -s.a : Math.PI - s.a, sunk * Math.PI / 2);
         }
       });
 
@@ -220,8 +273,8 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       }
     },
     dispose: () => {
-      [slab, stripe, crown, shard, railGeo, postGeo, waterGeo, rimGeo, stoneGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
-      [azure, railMat, waterMat, stoneMat, fishMat, pitMat, splashMat].forEach((m) => m.dispose());
+      [slab, crown, shard, railGeo, postGeo, waterGeo, rimGeo, stoneGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
+      [azure, railMat, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
     },
   };
 }
@@ -339,18 +392,44 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6), theme.flat('#c94b3c', 0.2), 0, 0.95, 0.36, valve);
   kit.add(new THREE.BoxGeometry(0.44, 0.05, 0.05), theme.pale, 0, 0, 0, wheel);
 
-  wheel.visible = game.openLocks.includes('drain');
+  const fitted = () => game.openLocks.includes('vana') || drainedAll();
+  wheel.visible = fitted();
+  const badge = kit.decal(0.42, 0.42, drawPipe);
+  badge.position.set(0, 0.5, 0.37);
+  valve.add(badge);
   kit.add(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 6).rotateX(Math.PI / 2), amber, 0, 0.95, 0.31, valve);
   kit.add(new THREE.BoxGeometry(0.16, 0.16, 0.04), theme.dark, 0, 0.95, 0.37, valve);
-  const slot = createUse(room, Math.cos(VALVE_ANGLE) * (pool + 1), Math.sin(VALVE_ANGLE) * (pool + 1), () => {
-    if (game.openLocks.includes('drain')) return null;
-    return {
-      title: 'Vana yuvası · Vana kolunu seç ve tak',
+  const hint = document.createElement('div');
+  hint.className = 'hud-card lesson';
+  hint.textContent = 'Balıklar artık susuz. Havuzun ortasına giden yol açıldı.';
+  document.getElementById('app')?.append(hint);
+  let turning = -1;
+  let fade = 0;
+  const slot = createUse(room, Math.cos(VALVE_ANGLE) * (pool + 1), Math.sin(VALVE_ANGLE) * (pool + 1), (player) => {
+    if (drainedAll() || turning >= 0) return null;
+    if (!fitted()) return {
+      title: 'Vana yuvası',
       run: game.slots[game.selected] === 'valve' ? () => {
         game.slots[game.selected] = null;
-        game.openLocks.push('drain');
+        game.openLocks.push('vana');
+        player.act('insert');
+        player.device('fuseIn', 0.8);
         saveGame();
       } : undefined,
+    };
+    return {
+      title: 'Vanayı çevir',
+      run: () => {
+        const cos = Math.cos(VALVE_ANGLE);
+        const sin = Math.sin(VALVE_ANGLE);
+        const x = room.center.x + cos * (pool + 1.1);
+        const z = room.center.z + sin * (pool + 1.1);
+        player.station(x, z, x + cos, z + sin, TURN_TIME, () => {
+          turning = 0;
+          player.act('valve');
+          player.device('valve', 1);
+        });
+      },
     };
   });
 
@@ -387,8 +466,19 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     update: (dt, _uv, player) => {
       use.follow(player);
       slot.follow(player);
-      wheel.visible = game.openLocks.includes('drain');
-      signal(dt, !game.openLocks.includes('drain'));
+      wheel.visible = fitted();
+      signal(dt, !drainedAll());
+      if (turning >= 0) {
+        turning += dt;
+        wheel.rotation.z = -THREE.MathUtils.smoothstep(turning / TURN_TIME, 0.08, 0.92) * Math.PI * 4;
+        if (turning >= TURN_SOUND) {
+          turning = -1;
+          if (!drainedAll()) game.openLocks.push('drain');
+          hint.classList.add('on');
+          fade = window.setTimeout(() => hint.classList.remove('on'), HINT_TIME * 1000);
+          saveGame();
+        }
+      }
       time += dt;
       const inside = player.roomId === room.id;
       const px = player.position.x - room.center.x;
@@ -468,6 +558,8 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     dispose: () => {
       use.dispose();
       slot.dispose();
+      window.clearTimeout(fade);
+      hint.remove();
       kit.dispose();
     },
   };

@@ -14,14 +14,17 @@ import { room22 } from './Room22';
 import { room13, room23 } from './Room13_23';
 import { room19 } from './Room19';
 import { room20 } from './Room20';
-import { room31 } from './Room31';
+import { soundRooms } from './Room24_25';
+import { room27 } from './Room27';
+import { room29 } from './Room29';
+import { lightRooms } from './Room30_33';
 import { chestRooms } from './Room08_12_14_18';
 import { storyRooms } from './Room11_36';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, room31, ...chestRooms, ...storyRooms];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, ...soundRooms, room27, room29, ...lightRooms, ...chestRooms, ...storyRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
@@ -128,6 +131,13 @@ export class RoomBuilder {
     }
     this.doors?.update(dt, player);
     this.glitchSix(dt);
+  }
+
+  settle(uv: RoomUvState, player: RoomPlayerState): void {
+    for (let i = 0; i < 6; i++) {
+      for (const entry of this.roomUpdaters) entry.run(1, uv, player);
+    }
+    this.activeRoomId = -1;
   }
 
   doorPrompt(): Prompt | null {
@@ -456,15 +466,18 @@ export class RoomBuilder {
     const ceiling = this.add(group, vent ? this.ventCeiling() : this.hexCeiling(), this.mats.ceiling);
     ceiling.position.y = height;
     ceiling.castShadow = false;
+    ceiling.userData.ceiling = true;
     if (vent) {
       const duct = this.geometry("duct", () => new THREE.CylinderGeometry(DUCT_RADIUS, DUCT_RADIUS, 0.6, 24, 1, true));
       const collar = this.add(group, duct, this.mats.trim);
       collar.position.y = height + 0.25;
       collar.castShadow = false;
+      collar.userData.ceiling = true;
       const lip = this.geometry("ductLip", () => new THREE.TorusGeometry(DUCT_RADIUS, 0.07, 8, 40).rotateX(Math.PI / 2));
       const rim = this.add(group, lip, this.mats.glow);
       rim.position.y = height - 0.03;
       rim.castShadow = false;
+      rim.userData.ceiling = true;
     }
     if (!ring) return;
 
@@ -475,6 +488,7 @@ export class RoomBuilder {
     );
     light.position.y = height - 0.012;
     light.castShadow = false;
+    light.userData.ceiling = true;
   }
 
   private addEdges(group: THREE.Group, room: RoomState): void {

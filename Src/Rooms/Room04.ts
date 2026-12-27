@@ -101,7 +101,7 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
     },
     update: (dt, _uv, player) => {
       const built = game.crafted;
-      signal(dt, !game.crafted);
+      signal(dt, !game.crafted && !Object.values(game.counts).some(Boolean));
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
 

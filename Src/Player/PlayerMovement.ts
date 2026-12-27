@@ -406,7 +406,13 @@ export abstract class PlayerMovement extends PlayerCamera {
 
   protected inWater(): boolean {
     const p = this.group.position;
-    return p.y < -0.3 && poolAt(p.x, p.z, this.world) !== null;
+    const pool = poolAt(p.x, p.z, this.world);
+    return p.y < -0.3 && pool !== null && !this.emptied(pool);
+  }
+
+  private emptied(pool: { x: number; z: number }): boolean {
+    const { center } = this.world.rooms[13];
+    return pool.x === center.x && pool.z === center.z && game.openLocks.includes('drain');
   }
 
   protected updateVertical(dt: number): void {
@@ -423,11 +429,13 @@ export abstract class PlayerMovement extends PlayerCamera {
           pos.x = near.x + (dx / d) * max;
           pos.z = near.z + (dz / d) * max;
         }
-        const bob = -1.35 + Math.sin(performance.now() / 130) * 0.22;
-        pos.y = THREE.MathUtils.damp(pos.y, Math.max(bob, -POOL_DEPTH), 3, dt);
-        this.velocityY = 0;
-        this.grounded = false;
-        return;
+        if (!this.emptied(near)) {
+          const bob = -1.35 + Math.sin(performance.now() / 130) * 0.22;
+          pos.y = THREE.MathUtils.damp(pos.y, Math.max(bob, -POOL_DEPTH), 3, dt);
+          this.velocityY = 0;
+          this.grounded = false;
+          return;
+        }
       }
     }
     const before = pos.y;

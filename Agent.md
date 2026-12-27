@@ -37,6 +37,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
+- `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme.
 - `Core/SoundBank.ts`: ses sentez tarifleri (ses dosyası yoktur). `Core/SoundSystem.ts`: çalma, karışım, yankı.
 
 **Player**
@@ -64,8 +65,12 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room19`: açık tavanlı teras, gökyüzü ve petek shader'ı.
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
 - `Room22`: mühür arşivi, çekirdek resimleri.
-- `Room31`: zehirli sera.
-- `Room11_36`: temel hikâye odaları (11, 15-17, 21, 24-30, 32-36), çekirdek yuvaları, ayna zincirleri, gölge pozu geçmişi ve App tarafından çizilen kapsül finali. Bulmaca bayrakları `game.openLocks`'ta tutulur.
+- `RoomShell`: basit odaların ortak kurucusu (`make`, `note`), çekirdek listesi, `has`/`set` bayrak yardımcıları.
+- `Room11_36`: küçük hikâye odaları (11, 15-17, 21, 26, 28, 34-36), gölge pozu geçmişi, terminal, sapma yarığı.
+- `Room24_25`: gürültü göstergesi, presler ve pres şalteri.
+- `Room27`: ters bakım istasyonu, UV izi, vana taşıyıcısı (`carrier`).
+- `Room29`: çekirdek kaideleri (nişanla seçim).
+- `Room30_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışık camı.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
@@ -118,7 +123,9 @@ Depo: https://github.com/karmaqq/hexplan
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
 - Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
-- Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.listenSolved` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
+- Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.hatchOpen` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
+- Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
+- `always` olmayan oda yalnız oyuncu odada ya da komşudayken güncellenir; kayıtlı durum `build` sırasında da doğru kurulmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.

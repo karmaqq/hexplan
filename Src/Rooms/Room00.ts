@@ -1,4 +1,4 @@
-import { finale } from './Room11_36';
+import { finale } from '../Story/Finale';
 import * as THREE from 'three';
 import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
 import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './RoomKit';

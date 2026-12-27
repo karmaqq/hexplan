@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { beacon, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
-import { game, CONFIG, type RoomState } from '../Core/World';
+import { game, saveGame, CONFIG, type RoomState } from '../Core/World';
 import { UV_CODE } from './Room01';
 
 export function onWall(face: number, deg: number, u: number, inset = 0): { x: number; z: number; rot: number } {
@@ -582,7 +582,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
 
   const COUNT = sources.length;
   let elapsed = 0;
-  let located = false;
+  const found = new Set<number>();
   let dwell = 0;
   let fleeT = 1;
   let nextPing = 0;
@@ -597,14 +597,18 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const last = new THREE.Vector2();
   const here = new THREE.Vector2();
 
-  const done = () => Math.min(COUNT, game.listenSolved ? COUNT : game.listenStep);
+  const solved = (i: number) => game.listenSolved || game.listenDone[i];
+  const done = () => sources.filter((_, i) => solved(i)).length;
+  const open = (i: number) => found.has(i) && !solved(i);
   const near = (p: THREE.Vector2, reach: number) => here.distanceTo(p) < reach;
-  const typing = () => inside && located && done() === 2 && near(sources[2].stand, USE_REACH);
+  const typing = () => inside && open(2) && near(sources[2].stand, USE_REACH);
+  const handle = () => [0, 1].find((i) => open(i) && near(sources[i].stand, USE_REACH));
   const hatchNear = () => inside && !game.hatchOpen && Math.hypot(here.x - hatchAt.x, here.y - hatchAt.z) < 2;
 
-  const finish = () => {
-    game.listenStep = done() + 1;
-    located = false;
+  const finish = (i: number) => {
+    game.listenDone[i] = true;
+    game.listenStep = done();
+    found.delete(i);
     if (game.listenStep >= COUNT) {
       game.listenSolved = true;
       player?.cue('solve');
@@ -614,6 +618,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       nextPing = 1;
       player?.locate('flee', 0.8, 0);
     }
+    saveGame();
   };
 
   const press = (key: string) => {
@@ -650,7 +655,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       return;
     }
     if (e.code !== 'KeyE' || e.repeat || !player || !inside) return;
-    if (located && working < 0 && done() < 2 && near(sources[done()].stand, USE_REACH)) use(done());
+    const i = handle();
+    if (working < 0 && i !== undefined) use(i);
     else if (game.listenSolved && hatchNear() && opening < 0) {
       player.station(player.position.x, player.position.z, hx, hz, 1);
       player.act('pull');
@@ -681,8 +687,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     },
     prompt: () => {
       if (!inside) return null;
-      const i = done();
-      if (located && working < 0 && i < 2 && near(sources[i].stand, USE_REACH)) {
+      const i = handle();
+      if (working < 0 && i !== undefined) {
         const at = sources[i].at;
         return {
           title: i === 0 ? 'Şalteri kaldır' : 'Vanayı çevir',
@@ -691,11 +697,11 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         };
       }
       if (!hatchNear() || opening >= 0) return null;
-      const open = game.listenSolved;
-      return { title: open ? 'Aç' : 'Kilitli', at: new THREE.Vector3(hx, 0.7, hz), ready: open, go: open };
+      const free = game.listenSolved;
+      return { title: free ? 'Aç' : 'Kilitli', at: new THREE.Vector3(hx, 0.7, hz), ready: free, go: free };
     },
     update: (dt, _uv, state) => {
-      signal(dt, !game.hatchOpen || game.pickups.some(p => p.room === 5 && p.item === 'fuse'));
+      signal(dt, !game.hatchOpen);
       player = state;
       elapsed += dt;
       inside = state.roomId === room.id;
@@ -711,10 +717,11 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         wait -= dt;
         if (wait <= 0) {
           if (working >= 0) {
+            const i = working;
             working = -1;
-            finish();
+            finish(i);
           } else {
-            if (verdict === 'ok') finish();
+            if (verdict === 'ok') finish(2);
             code = '';
             verdict = 'entry';
           }
@@ -737,11 +744,19 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       }
 
       if (fleeT < 1) fleeT = Math.min(1, fleeT + dt / FLEE_TIME);
-      const target = sources[Math.min(step, COUNT - 1)];
+      let aim = -1;
+      let dist = Number.POSITIVE_INFINITY;
+      sources.forEach((source, i) => {
+        const gap = Math.hypot(source.stand.x - px, source.stand.y - pz);
+        if (solved(i) || found.has(i) || gap >= dist) return;
+        aim = i;
+        dist = gap;
+      });
+      const target = sources[Math.max(0, aim)];
       const dx = target.stand.x - px;
       const dz = target.stand.y - pz;
-      const dist = Math.hypot(dx, dz);
-      const live = inside && worn && !located && fleeT >= 1;
+      if (aim < 0) dist = Math.hypot(dx, dz);
+      const live = inside && worn && aim >= 0 && fleeT >= 1;
 
       if (live && dist < LOCK_RADIUS && still) dwell = Math.min(DWELL, dwell + dt);
       else dwell = Math.max(0, dwell - dt * 2);
@@ -751,7 +766,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const pan = side * THREE.MathUtils.smoothstep(dist, 0.3, 2);
 
       if (live && dwell >= DWELL) {
-        located = true;
+        found.add(aim);
         dwell = 0;
         state.cue('step', 1 + step * 0.25);
         state.device('reveal', 0.9, pan);
@@ -768,11 +783,11 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
           if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
         }
       }
-      niches.forEach((niche, i) => niche.update(dt, i < step || (located && i === step), instant));
-      breaker.update(dt, step > 0 || working === 0, instant);
-      valve.update(dt, step > 1 || working === 1, instant);
+      niches.forEach((niche, i) => niche.update(dt, solved(i) || found.has(i), instant));
+      breaker.update(dt, solved(0) || working === 0, instant);
+      valve.update(dt, solved(1) || working === 1, instant);
 
-      const up = step > 2 || (located && step === 2);
+      const up = solved(2) || found.has(2);
       post.position.y = instant ? (up ? 0 : -2) : THREE.MathUtils.damp(post.position.y, up ? 0 : -2, 3, dt);
       post.visible = post.position.y > -1.9;
       postBox.y1 = post.visible ? 1.8 : 0;
@@ -783,7 +798,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         lid.mesh.position.x = sources[2].at.x + Math.cos(post.rotation.y) * shift;
         lid.mesh.position.z = sources[2].at.y - Math.sin(post.rotation.y) * shift;
       }
-      panel.show(step > 2 ? UV_CODE : code, step > 2 ? 'ok' : verdict);
+      panel.show(solved(2) ? UV_CODE : code, solved(2) ? 'ok' : verdict);
       entry.style.display = typing() ? 'block' : 'none';
       field.value = verdict === 'ok' ? 'CORRECT' : verdict === 'bad' ? 'WRONG' : code;
       field.style.color = verdict === 'ok' ? '#46ff9a' : verdict === 'bad' ? '#ff5a47' : '#7dffea';
