@@ -4,9 +4,8 @@ import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomMo
 import { createItemModel } from '../Player/Inventory';
 
 const PANEL_ANGLE = Math.PI / 3;
-const FILL_TIME = 10;
-const DRAIN_TIME = 4;
-const STILL_SPEED = 0.5;
+const LIMIT = 2;
+const STILL_SPEED = 0.08;
 const INSERT_TIME = 1.5;
 const LEVER_TIME = 1.4;
 const STAND = 0.95;
@@ -69,13 +68,30 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     hex(0.14, 0.06, material, -1.2 + i * 0.3, 2.42, 0.18, panel).rotation.x = Math.PI / 2;
     return material;
   });
-  kit.solid(cos * (kit.face - 0.1), sin * (kit.face - 0.1), 0.6, 0.6, 2.4);
+  kit.obstacles.push({
+    x:room.center.x+cos*(kit.face-0.14),z:room.center.z+sin*(kit.face-0.14),
+    w:4.56,d:0.52,y0:0,y1:2.74,rot:Math.PI/2-PANEL_ANGLE,
+  });
 
   const press = new THREE.Group();
   kit.group.add(press);
   hex(1.7, 0.5, theme.steel, 0, 0, 0, press);
   ring(1.72, red, 0, -0.2, 0, press, 0.07);
-  hex(0.45, 3, theme.dark, 0, 1.7, 0, press);
+  const glass = kit.mat('#95e9ff',0.15,0.15);
+  glass.transparent=true;
+  glass.opacity=0.24;
+  glass.depthWrite=false;
+  const shell = kit.add(new THREE.CylinderGeometry(0.89,0.89,2.35,32),glass,0,1.45,0,press);
+  shell.renderOrder=2;
+  const fluid=kit.add(new THREE.CylinderGeometry(0.82,0.82,1,32),steam,0,0.3,0,press);
+  for(const y of [0.33,2.58]) hex(1,0.14,theme.steel,0,y,0,press);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    hex(0.044,2.34,brass,Math.cos(a)*0.92,1.45,Math.sin(a)*0.92,press);
+    ring(0.9,brass,0,0.49+i*0.27,0,press,0.012);
+  }
+  hex(0.46,3,theme.dark,0,4.1,0,press);
+  let hit = 0;
   ring(1.9, amber, 0, 0.04, 0, undefined, 0.06);
   const plate = theme.flat('#3b3240', 0);
   hex(1.75, 0.03, plate, 0, 0.015, 0);
@@ -103,7 +119,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
 
   const signal = beacon(kit.group, cos * (kit.face - 0.65), 2.6, sin * (kit.face - 0.65));
   const use = createUse(room, cos * (kit.face - 1), sin * (kit.face - 1), (player) => {
-    if (game.openLocks.includes('guc') || inserting >= 0 || throwing >= 0) return null;
+    if (game.openLocks.includes('guc') || player.usingStation() || inserting >= 0 || throwing >= 0) return null;
     if (!game.fuseIn) {
       const slot = game.slots.indexOf('fuse');
       return {
@@ -142,11 +158,25 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     };
   }, cos * (kit.face - 0.3), sin * (kit.face - 0.3));
 
-  const last = new THREE.Vector2();
+  const timer = document.createElement('div');
+  timer.className = 'hud-card';
+  timer.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);display:none;padding:10px 18px;background:#180e17ee;text-align:center;min-width:95px;pointer-events:none;border:1px solid currentColor';
+  const digits = document.createElement('b');
+  digits.style.cssText = 'display:block;font:700 29px monospace';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'height:5px;background:currentColor;transform-origin:left;margin-top:7px';
+  timer.append(digits, bar);
+  const veil = document.createElement('div');
+  veil.className = 'danger-veil';
+  veil.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;transition:none';
+  document.getElementById('app')?.append(veil);
+  document.getElementById('app')?.append(timer);
+  const last = new THREE.Vector3();
+  let stillTime = 0;
   let pressure = 0;
   let inside = false;
   let time = 0;
-  let creak = 0;
+  let beat = 0;
 
   return {
     group: kit.group,
@@ -161,24 +191,37 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       use.follow(player);
       signal(dt, !game.openLocks.includes('guc'));
       time += dt;
-      const powered = game.openLocks.includes('guc');
+      let powered = game.openLocks.includes('guc');
       const here = player.roomId === room.id;
-      const speed = inside && dt > 0 ? Math.hypot(player.position.x - last.x, player.position.z - last.y) / dt : 0;
-      const still = inside && speed < STILL_SPEED && inserting < 0 && throwing < 0;
+      const free = here && !powered && !player.usingStation() && inserting < 0 && throwing < 0;
+      const moving = inside && player.position.distanceToSquared(last) > (STILL_SPEED * dt) ** 2;
+      last.copy(player.position);
       inside = here;
-      last.set(player.position.x, player.position.z);
-      if (!here || powered) pressure = 0;
-      else pressure = Math.min(1, Math.max(0, pressure + (still ? dt / FILL_TIME : speed > STILL_SPEED ? -dt / DRAIN_TIME : 0)));
-      if (pressure >= 1) {
-        pressure = 0;
-        player.device('spark', 1);
+      stillTime = free && !moving ? stillTime + dt : 0;
+      pressure = Math.min(1, stillTime / LIMIT);
+      hit = here && !powered ? Math.max(0,hit-dt) : 0;
+      if (stillTime >= LIMIT - 1e-8) {
+        hit = 0.16;
+        player.device('clank', 1);
+        player.device('slam', 1);
         player.die('basinc');
+        inside = false;
+        stillTime = pressure = 0;
       }
-      if (here && pressure > 0.35 && (creak -= dt) <= 0) {
-        creak = 2.4 - pressure * 1.6;
-        player.device('creak', pressure);
-        player.device('hiss', pressure * 0.6);
+      timer.style.display = pressure > 0 ? 'block' : 'none';
+      veil.style.opacity = String(pressure);
+      if (pressure > 0) {
+        veil.style.background = 'radial-gradient(ellipse at center, transparent '+(88-70*pressure)+'%, #cb0515e6 100%)';
+        digits.textContent = (Math.ceil((LIMIT - stillTime) * 10) / 10).toFixed(1).replace('.', ',') + ' sn';
+        timer.style.color = pressure > 0.65 ? '#ff5648' : '#ffcc61';
+        bar.style.transform = 'scaleX(' + pressure + ')';
       }
+      const stage = pressure > 0 ? 1 + Math.floor(pressure * 4) : 0;
+      if (stage > beat) {
+        player.device(stage === 1 ? 'hiss' : 'creak', 0.28 + pressure * 0.68);
+        if (stage >= 3) player.device('heartbeat', pressure);
+      }
+      beat = stage;
 
       let slide = 0;
       if (inserting >= 0) {
@@ -202,6 +245,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
         lift = THREE.MathUtils.smoothstep(throwing / LEVER_TIME, 0.3, 0.7);
         if (!powered && throwing > LEVER_TIME * 0.7) {
           game.openLocks.push('guc');
+          powered = true;
           player.device('powerUp', 1);
           player.device('spark', 0.8);
           player.cue('solve');
@@ -213,9 +257,9 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
 
       lamps[0].emissiveIntensity = game.fuseIn && !held ? 1.6 : 0.05;
       lamps[1].emissiveIntensity = powered ? 1.6 : 0.05;
-      const level = powered ? 1 : pressure;
+      const level = pressure;
       gauge.forEach((material, i) => {
-        const lit = i < Math.ceil(level * gauge.length);
+        const lit = powered || i < Math.ceil(level * gauge.length);
         material.color.set(powered || i < 5 ? '#35d07f' : i < 7 ? '#ffb020' : '#ff4a3d');
         material.emissive.copy(material.color);
         material.emissiveIntensity = lit ? 1.5 : 0.05;
@@ -224,9 +268,17 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       green.emissiveIntensity = powered ? 1 : 0.05;
 
       const shake = here && pressure > 0.5 ? (Math.random() - 0.5) * pressure * 0.06 : 0;
-      press.position.set(shake, 4.55 - pressure * 2.1, -shake);
+      fluid.scale.y=0.18+(hit?1:pressure)*1.96;
+      fluid.position.y=0.38+fluid.scale.y/2;
+      press.position.set(shake, hit ? 0.28 : 3.85 - pressure * 1.62, -shake);
       for (const tile of tiles) tile.mesh.position.y = 0.006 + (here && pressure > 0.4 ? Math.max(0, Math.sin(time * 18 + tile.dist * 3)) * pressure * 0.03 : 0);
-      for (const fill of pistons) if (fill) fill.scale.y = 0.55 + level * 0.45 + Math.sin(time * 6 + fill.id) * pressure * 0.05;
+      steam.color.set(powered ? '#35d07f' : pressure > 0.65 ? '#ff3b30' : '#ff9d35');
+      steam.emissive.copy(steam.color);
+      steam.emissiveIntensity = 0.32 + pressure;
+      for (const fill of pistons) if (fill) {
+        fill.scale.y = 0.035 + level * 1.33;
+        fill.position.y = 0.35 + 0.75 * fill.scale.y;
+      }
       plate.emissive.set(powered ? '#35d07f' : '#ff3b30');
       plate.emissiveIntensity = powered ? 0.4 : pressure * (0.6 + Math.sin(time * (4 + pressure * 14)) * 0.4);
       vapor.material.opacity = powered ? 0 : pressure * 0.7;
@@ -238,10 +290,12 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       });
     },
     dispose: () => {
+      veil.remove();
+      timer.remove();
       use.dispose();
       kit.dispose();
     },
   };
 }
 
-export const room10: RoomModule = { id: 10, build: buildPressureRoom };
+export const room10: RoomModule = { id: 10, always: true, build: buildPressureRoom };

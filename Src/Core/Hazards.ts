@@ -14,7 +14,7 @@ const DEATHS = {
   lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Koşarak geçmek lazımdı.',
-  golge: 'Kendi gölgene çarptın. Sekiz saniye önce nerede olduğunu unutma.',
+  golge: 'Kendi gölgene çarptın. 1,65 saniye önce nerede olduğunu unutma.',
   gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
   pres: 'Presin altında kaldın. Ritmini bekle.',
   cukur: 'Boş havuza düştün. Taş yoldan ayrılma.',
@@ -147,6 +147,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
   };
 
   const die = (cause: DeathCause = 'genel'): void => {
+    cleanAttack();
     const death = ctx.player.currentRoomId;
     const open = reachable(0, game.openLocks);
     const safe = game.visited.filter((id) => id !== death && !EXCLUDED.includes(id) && open.has(id));
@@ -154,10 +155,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     const options = chests.length ? chests : safe;
     const target = options[Math.floor(Math.random() * options.length)] ?? 0;
     const moved = ctx.items.scatter(target);
-    const c = ctx.world.rooms[0].center;
-    ctx.player.group.position.set(c.x, 0, c.z);
-    ctx.player.currentRoomId = 0;
-    ctx.player.velocityY = 0;
+    ctx.player.respawn();
     danger(0);
     const items = moved ? `Eşyaların şuraya saçıldı: Oda ${target} · ${ROOM_DEFS[target].label}` : 'Envanterin zaten boştu, kaybedecek bir şeyin yoktu.';
     notice.textContent = `${DEATHS[cause]}\n\n${items}`;
@@ -224,7 +222,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     bit.obj.rotation.z += bit.spin.z * dt;
   };
 
-  const finish = (): void => {
+  function cleanAttack(): void {
     if (!scene) return;
     const { attack, bits, hidden } = scene;
     scene = null;
@@ -235,8 +233,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     ctx.player.mauled = false;
     black.style.opacity = '0';
     attack.end();
-    die('bekci');
-  };
+  }
 
   const play = (dt: number): void => {
     const s = scene!;
@@ -286,7 +283,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
 
     danger(t < SEVER[2] ? 0.45 + Math.sin(t * 9) * 0.3 : Math.max(0, 1 - (t - SEVER[2]) / 1.5));
     black.style.opacity = String(THREE.MathUtils.clamp((t - (END - 1.1)) / 0.9, 0, 1));
-    if (t >= END) finish();
+    if (t >= END) die('bekci');
   };
 
   return {
@@ -294,6 +291,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     maul,
     danger,
     update(dt: number): Box[] {
+      if (scene && ctx.player.currentRoomId!==20) cleanAttack();
       if (scene) play(dt);
       visit(ctx.player.currentRoomId);
       noticeTime -= dt;
@@ -301,6 +299,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
       return [];
     },
     dispose(): void {
+      cleanAttack();
       veil.remove();
       black.remove();
       drop.dispose();

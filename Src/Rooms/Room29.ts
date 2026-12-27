@@ -19,7 +19,7 @@ function mechanism(p: Parts): void {
     p.kit.group.add(orb);
     p.theme.hex(0.64, 0.56, p.theme.steel, x, 0.28, 0);
     p.theme.ring(0.57, p.theme.flat(core.color, 1), x, 0.59, 0);
-    p.kit.solid(x, 0, 1.15, 1.15, 1.8);
+    p.kit.solid(x, 0, 1.15, 1.15, 0.59);
     p.tick((dt) => {
       orb.rotation.y += dt;
       orb.visible = has(core.flag);

@@ -14,6 +14,7 @@ const FRAG = `
 uniform float time;
 uniform float reveal;
 uniform float known;
+uniform vec3 traces;
 varying vec3 vDir;
 
 float hash(vec3 p) {
@@ -92,6 +93,15 @@ void main() {
     float glow = (0.042 + 0.38 * wave) * breathe;
     float fade = smoothstep(0.12, 0.45, h);
     sky += vec3(0.35, 0.8, 0.85) * line * glow * fade;
+    for(int i=0;i<3;i++){
+      float angle=float(i)*2.094395;
+      vec2 axis=vec2(cos(angle),sin(angle));
+      float along=dot(cell,axis);
+      float stripe=abs(dot(cell,vec2(-axis.y,axis.x)));
+      vec3 tone=i==0?vec3(0.12,0.72,1.0):i==1?vec3(0.76,0.31,1.0):vec3(1.0,0.68,0.14);
+      float path=step(0.6,along)*(1.0-smoothstep(0.42,0.9,stripe));
+      sky+=tone*traces[i]*path*(line+0.14)*(0.72+0.28*sin(time*3.0-along))*fade;
+    }
     float home = 1.0 - step(0.3, ring);
     sky += vec3(1.0, 0.72, 0.32) * home * (line * 0.9 + 0.13) * max(wave, known * 0.55) * fade;
   }
@@ -108,7 +118,7 @@ void main() {
 }`;
 
 export function createDome(size: number) {
-  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 } };
+  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 }, traces: { value: new THREE.Vector3() } };
   const geo = new THREE.SphereGeometry(size, 48, 32);
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false,
@@ -441,12 +451,17 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
       const inside = player.roomId === room.id;
       const resting = inside && player.resting();
 
-      dome.mesh.visible = far < radius * 2.2;
+      dome.mesh.visible = player.previewTime===undefined ? far < radius * 2.2 : player.previewTime>=0;
       looking = Math.max(0, looking - dt);
       const u = dome.uniforms;
       u.time.value = time;
       u.known.value = game.journalRead ? 1 : 0;
-      u.reveal.value = THREE.MathUtils.damp(u.reveal.value, looking > 0 ? 1 : resting ? 0.55 : 0, looking > 0 || resting ? 0.5 : 1.5, dt);
+      for(let i=0;i<3;i++) u.traces.value.setComponent(i,game.openLocks.includes('core'+i)?1:0);
+      if(player.previewTime!==undefined){
+        u.reveal.value=THREE.MathUtils.smoothstep(player.previewTime,0,1.55);
+        return;
+      }
+      u.reveal.value = THREE.MathUtils.damp(u.reveal.value, looking > 0 ? 1 : resting ? 0.55 : game.journalRead ? 0.7 : 0, looking > 0 || resting ? 0.5 : 1.5, dt);
 
       player.breeze(inside ? 1 : THREE.MathUtils.clamp(1 - (far - apothem) / 6, 0, 1) * 0.4);
 

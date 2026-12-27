@@ -33,6 +33,7 @@ Depo: https://github.com/karmaqq/hexplan
 
 **Core: çekirdek, mekanik, ses**
 - `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS.
+- `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
 - `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve zemindeki yol ışıkları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 7-20, 20-19, 19-7 kanatlı kapıları.
@@ -48,7 +49,8 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/Inventory.ts`: ortak eşya parçaları, UV fener, kulaklık ve diğer eşya modelleri; envanter (`ItemSystem`), al ve at, sandık, birleştirme, slot çubuğu (Q, 1-4, F).
 
 **Rooms**
-- `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), havada duran işaretler (beacon), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
+- `Rooms/RoomView.ts`: görünür oda kümesi, sabit altı ışık yuvası ve finalde tüm odaları açma.
+- `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), havada duran işaretler (beacon), ortak örneklemeli çizim (batchDecor), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
 - `Rooms/RoomBuilder.ts`: aktif oda kaydı (`MODULES`, oda ekle/sil yalnız burada); zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma.
 - `Room00`: merkez halka, fener kaidesi, ışınlanma panosu (kurulu bilgisi `RoomBuilder` kaydından).
 - `Room01`: UV ile görünen şifre panosu.
@@ -125,7 +127,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
 - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.hatchOpen` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
 - Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
-- `always` olmayan oda yalnız oyuncu odada ya da komşudayken güncellenir; kayıtlı durum `build` sırasında da doğru kurulmalı.
+- `always` olmayan oda RoomView içindeki yakın odalarda, ikinci kapıda ve devam eden düz görüş hatlarında güncellenir. Çıkılan oda son bir güncelleme alır; kayıtlı durum `build` sırasında da doğru kurulmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.

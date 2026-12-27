@@ -14,6 +14,11 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     roughness: 0.35,
   });
 
+  const circuits = ['#37c8ff','#c07bff','#ffc83d'].map((color,i)=>{
+    const ring=addRing(ctx,0.67+i*0.4,0.76+i*0.4,0.046,{color,emissive:new THREE.Color(color),emissiveIntensity:1.9});
+    ring.visible=false;
+    return ring;
+  });
   const stand = createLampStand(ctx);
 
   const cornerAngle = Math.PI / 6;
@@ -64,6 +69,12 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
       if (hit?.uv && hit.distance <= 14) aimed = roomAt(hit.uv);
     }
     panel.hover(aimed);
+    const ready=[0,1,2].every(i=>game.openLocks.includes('core'+i));
+    circuits.forEach((ring,i)=>{
+      const k=THREE.MathUtils.smoothstep(player.previewTime??3,i*0.43,i*0.43+0.42);
+      ring.visible=ready && k>0;
+      ring.scale.setScalar(0.4+0.6*k);
+    });
     stand.update(dt, player);
     if (player.roomId === room.id) finale(player, player.position.x - room.center.x, player.position.z - room.center.z);
   };

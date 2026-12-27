@@ -76,10 +76,6 @@ export const LESSONS: Lesson[] = [
     when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: () => game.headsetOn,
   },
   {
-    id: 'moving', title: 'Dikkat', text: 'Hareket etmezsen ölürsün.', keys: [], urgent: true, repeat: true, danger: true,
-    when: (c) => c.room === 10 && !game.openLocks.includes('guc'), done: () => false,
-  },
-  {
     id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], urgent: true,
     when: (c) => c.room === 20,
   },

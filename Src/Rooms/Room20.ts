@@ -379,6 +379,10 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   };
 
   const reset = (): void => {
+    keeper.root.position.set(NEST.x,0,NEST.z);
+    keeper.root.rotation.y=Math.PI;
+    keeper.update(0,{speed:0,alert:0,sniff:0});
+    red.intensity=22;
     mode = 'sleep';
     pos.set(NEST.x, NEST.z);
     goal.copy(pos);
@@ -546,7 +550,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       const was = inside;
       inside = player.roomId === room.id;
 
-      keeper.root.visible = inside;
+      keeper.root.visible = true;
       if (mode === 'maul') return;
       if (!inside) {
         if (was) reset();

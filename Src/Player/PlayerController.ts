@@ -254,6 +254,19 @@ export class PlayerController extends PlayerMovement {
     this.teleportToRoom(targetId);
   }
 
+  respawn():void {
+    this.releaseKeys();
+    this.station=null;
+    this.hover=this.hoverTarget=this.swimTime=0;
+    this.downTime=null;
+    this.intent.consume();
+    this.boosting=false;
+    this.trail.reset();
+    this.melt(0);
+    this.teleportToRoom(0);
+    this.prevPos.copy(this.group.position);
+  }
+
   teleportToRoom(roomId: number): void {
     const targetRoom = this.world.rooms[roomId];
     if (!targetRoom) return;

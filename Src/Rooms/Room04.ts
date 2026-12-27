@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BENCH, type RoomState, game } from '../Core/World';
-import { beacon, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+import { batchDecor, beacon, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
@@ -34,8 +34,8 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   const darkWood = mat('#5c4332');
   const steel = mat('#aab6c4', 0.85, 0.3);
 
-  const BX = -2.4;
-  const BZ = -1.6;
+  const BX = BENCH.x;
+  const BZ = BENCH.z;
   add(box(2.4, 0.12, 1), wood, BX, 0.84, BZ);
   add(box(2.1, 0.06, 0.8), darkWood, BX, 0.3, BZ);
   for (const sx of [-1.08, 1.08]) for (const sz of [-0.4, 0.4]) add(box(0.12, 0.78, 0.12), darkWood, BX + sx, 0.39, BZ + sz);
@@ -78,6 +78,60 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
     add(box(0.1, 0.18, 0.06), wood, x, 1.55, 0.08, wall);
   }
 
+  const copper=mat('#bd7544',0.62,0.35);
+  const flax=mat('#d2a568');
+  const enamel=mat('#1c484d',0.48,0.33);
+  const bulb=mat('#ffdc93');
+  bulb.emissive.set('#ffbf64');
+  bulb.emissiveIntensity=2;
+  const task=new THREE.PointLight('#ffbd74',18,7,1.7);
+  task.position.set(BX,2.88,BZ);
+  group.add(task);
+  add(new THREE.CylinderGeometry(0.02,0.02,1.7,8),steel,BX,4.18,BZ);
+  add(new THREE.CylinderGeometry(0.14,0.53,0.31,16),enamel,BX,3.2,BZ);
+  add(new THREE.CylinderGeometry(0.49,0.49,0.05,16),bulb,BX,3.04,BZ);
+  for(const side of [-1,1]){
+    add(box(2.42,0.14,0.04),copper,BX,0.81,BZ+side*0.5);
+    add(box(1.08,0.25,0.78),enamel,BX+side*0.55,0.6,BZ);
+    add(box(0.31,0.05,0.12),copper,BX+side*0.55,0.6,BZ+0.42);
+    for(const z of [-0.4,0.4]) add(box(0.17,0.11,0.17),steel,BX+side*1.08,0.06,BZ+z);
+  }
+  const chips=new THREE.Group();
+  const chipGeo=box(1,1,1);
+  geometries.push(chipGeo);
+  for(let i=0;i<28;i++){
+    const t=i*2.4;
+    const cut=new THREE.Mesh(chipGeo,i%2?flax:darkWood);
+    cut.position.set(BX+Math.sin(t),0.902,BZ+Math.cos(i*4)*0.44);
+    cut.scale.set(0.05+0.022*(i%5),0.005,0.012);
+    cut.rotation.y=t;
+    const chip=new THREE.Mesh(chipGeo,wood);
+    chip.position.set(BX+Math.sin(t)*1.3,0.012,BZ+0.7+0.36*Math.cos(t*2));
+    chip.rotation.y=t;
+    chip.scale.set(0.09,0.009,0.025);
+    chips.add(cut,chip);
+  }
+  const scraps=batchDecor(group,chips,new Set());
+  const jig=new THREE.Group();
+  group.add(jig);
+  jig.position.set(BX,0.36,BZ);
+  const spars=Array.from({length:5},(_,i)=>add(new THREE.CylinderGeometry(0.065,0.065,1.76,10).rotateZ(Math.PI/2),wood,0,0,(i-2)*0.145,jig));
+  const ties=[-0.58,0.58].map(x=>add(box(0.046,0.14,0.76),flax,x,0,0,jig));
+  const nails=[-0.58,0.58].flatMap(x=>[-0.26,0.26].map(z=>add(new THREE.CylinderGeometry(0.03,0.018,0.04,8),steel,x,0.08,z,jig)));
+  for(const x of [-1.88,1.88]) add(box(0.13,3.12,0.72),enamel,x,1.56,0.24,wall);
+  for(const y of [0.18,0.92,2.87]) add(box(3.8,0.1,0.74),wood,0,y,0.24,wall);
+  for(let i=0;i<7;i++){
+    add(box(0.4,0.34,0.59),i%2?darkWood:wood,-1.41+i*0.47,0.43,0.28,wall);
+    add(box(0.18,0.074,0.02),copper,-1.41+i*0.47,0.46,0.58,wall);
+  }
+  for(let i=0;i<6;i++) add(new THREE.TorusGeometry(0.31,0.031,7,22),flax,0.19,1.84,0.16+i*0.058,wall);
+  for(let i=0;i<4;i++){
+    const x=-1.43+i*0.27;
+    add(box(0.075,0.66,0.09),wood,x,1.6,0.15,wall);
+    add(box(0.17,0.22,0.068),steel,x,1.98,0.15,wall);
+  }
+  const rack=wall.localToWorld(new THREE.Vector3(0,0,0.24));
+  obstacles.push({x:rack.x,z:rack.z,w:3.9,d:0.75,y0:0,y1:3.12,rot:wall.rotation.y});
   let work = 0;
   let wasBuilt = game.crafted;
 
@@ -101,6 +155,10 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
     },
     update: (dt, _uv, player) => {
       const built = game.crafted;
+      jig.visible=!built;
+      for(const m of spars) m.visible=game.counts.wood>0;
+      for(const m of ties) m.visible=game.counts.rope>0 && game.counts.wood>0;
+      for(const m of nails) m.visible=game.counts.nails>0 && game.counts.wood>0;
       signal(dt, !game.crafted && !Object.values(game.counts).some(Boolean));
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
@@ -113,6 +171,8 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
       paint(chalk, built ? '#4dff9a' : '#7ce3ff', built ? 1 : 0.6);
     },
     dispose: () => {
+      scraps.dispose();
+      task.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
     },

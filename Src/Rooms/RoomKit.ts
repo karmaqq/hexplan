@@ -30,6 +30,7 @@ export type Maul = {
 };
 
 export type RoomPlayerState = {
+  previewTime?: number;
   body: () => THREE.Object3D;
   roomId: number;
   noise: NoiseLevel;
@@ -46,6 +47,7 @@ export type RoomPlayerState = {
   locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
   act: (name: Gesture) => void;
   device: (name: DeviceSound, gain: number, pan?: number) => void;
+  usingStation: () => boolean;
   station(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void;
   melt(amount: number): void;
   aim: () => THREE.Ray;
@@ -396,7 +398,9 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
   ): THREE.Mesh<THREE.BufferGeometry, M> => {
     const mesh = new THREE.Mesh(keep(geo), material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
+    const size = geo instanceof THREE.BoxGeometry ? geo.parameters : null;
+    mesh.castShadow = !(material instanceof THREE.MeshBasicMaterial) &&
+      (!size || Math.max(size.width,size.height,size.depth)>0.32);
     mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
@@ -482,23 +486,90 @@ export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, 
   };
 }
 
+export function batchDecor(parent:THREE.Group, source:THREE.Group, shadows:Set<THREE.Material>) {
+  const groups=new Map<string,THREE.Mesh[]>();
+  source.updateMatrixWorld(true);
+  source.traverse(node=>{
+    if(!(node instanceof THREE.Mesh)) return;
+    const key=node.geometry.uuid+node.material.uuid;
+    const list=groups.get(key)??[];
+    list.push(node);
+    groups.set(key,list);
+  });
+  const batches:THREE.InstancedMesh[]=[];
+  for(const list of groups.values()){
+    const {geometry,material}=list[0];
+    const mesh=new THREE.InstancedMesh(geometry,material,list.length);
+    mesh.castShadow=!Array.isArray(material) && shadows.has(material);
+    mesh.receiveShadow=true;
+    list.forEach((part,i)=>mesh.setMatrixAt(i,part.matrixWorld));
+    mesh.instanceMatrix.needsUpdate=true;
+    mesh.computeBoundingSphere();
+    parent.add(mesh);
+    batches.push(mesh);
+  }
+  return {dispose:()=>batches.forEach(mesh=>mesh.dispose())};
+}
+
 export function garden(kit: Kit, toxic: boolean) {
-  const pot = kit.mat('#334551', 0.4, 0.6);
-  const greens = (toxic ? ['#768d26', '#bfd440'] : ['#229877', '#75dc91']).map(c => kit.mat(c, 0.7, 0, 0.12));
-  const leaf = kit.keep(new THREE.OctahedronGeometry(1));
-  const planter = kit.keep(new THREE.CylinderGeometry(0.78, 0.54, 0.7, 8));
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3 + Math.PI / 6;
-    const x = Math.cos(a) * 4.8, z = Math.sin(a) * 4.8;
-    kit.add(planter, pot, x, 0.35, z);
-    kit.solid(x, z, 1.15, 1.15, 0.7);
-    for (let j = 0; j < 11; j++) {
-      const b = j * 2.4 + a, r = 0.66 - j * 0.05;
-      const m = kit.add(leaf, greens[j % 2], x + Math.sin(b) * r, 1 + j * 0.077, z + Math.cos(b) * r);
-      m.scale.set(0.22, 0.76 + j * 0.04, 0.09);
-      m.rotation.set(r * 1.75, b, 0, 'YXZ');
+  const source=new THREE.Group();
+  const part=(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number,parent=source)=>{
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const gardenLight=kit.light(toxic?'#aace68':'#ffdb9d');
+  const halo=kit.keep(new THREE.TorusGeometry(3.5,0.036,6,64));
+  for(const y of [4.38,4.62]) {
+    const loop=kit.add(halo,gardenLight,0,y,0);
+    loop.rotation.x=Math.PI/2;
+    loop.scale.setScalar(y===4.38?1:1.6);
+    loop.castShadow=false;
+  }
+  const clay=kit.mat(toxic?'#44624c':'#92b8af',0.42,0.18);
+  const rim=kit.mat('#c89c65',0.35,0.5);
+  const soil=kit.mat('#33293c');
+  const leaf=kit.keep(new THREE.SphereGeometry(1,9,6));
+  const greens=(toxic?['#407839','#a3b738','#74ae48']:['#146557','#5fbf83','#2b9676']).map(c=>kit.mat(c,0.54,0,0.12));
+  const bloom=(toxic?['#dee952','#9ed446']:['#ff9086','#ead5ff']).map(c=>kit.mat(c,0.5,0,0.48));
+  const pollen=kit.light('#ffd481');
+  const planter=kit.keep(new THREE.BoxGeometry(1.48,0.62,1.48));
+  const band=kit.keep(new THREE.BoxGeometry(1.54,0.06,1.54));
+  const stem=kit.keep(new THREE.CylinderGeometry(0.024,0.032,1,7));
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/3+Math.PI/6, r=i<6?4.8:8.6;
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    part(planter,clay,x,0.31,z);
+    for(const y of [0.1,0.62]) part(band,rim,x,y,z);
+    part(band,soil,x,0.64,z).scale.set(0.89,1,0.89);
+    kit.solid(x,z,1.54,1.54,0.67);
+    kit.solid(x,z,1.36,1.36,1.6);
+    kit.solid(x,z,0.67,0.67,2.27);
+    for(let j=0;j<15;j++){
+      const b=j*2.4+a;
+      const m=part(leaf,greens[j%3],x+Math.sin(b)*0.42,0.95+j*0.035,z+Math.cos(b)*0.42);
+      m.scale.set(0.19,0.07,0.49);
+      m.rotation.set(-0.36-j*0.04,b,0,'YXZ');
+    }
+    for(let j=-1;j<=1;j++){
+      const h=j===0?1.54:0.98+j*0.12;
+      const px=x+j*0.45,pz=z-j*0.28;
+      part(stem,greens[0],px,0.67+h/2,pz).scale.y=h;
+      const flower=new THREE.Group();
+      source.add(flower);
+      flower.position.set(px,0.67+h,pz);
+      flower.rotation.set(-0.65,a+i*0.35+j*2,0,'YXZ');
+      part(leaf,pollen,0,0,0.055,flower).scale.setScalar(0.084);
+      for(let n=0;n<6;n++){
+        const b=n*Math.PI/3;
+        const petal=part(leaf,bloom[(i+j+1)%2],Math.cos(b)*0.139,Math.sin(b)*0.139,0,flower);
+        petal.scale.set(0.145,0.077,0.052);
+        petal.rotation.z=b;
+      }
     }
   }
+  kit.keep(batchDecor(kit.group,source,new Set([clay,greens[0]])));
 }
 
 export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z) {
@@ -560,6 +631,8 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
     const size = 0.72;
     const materials = colors.map((c) => flat(c));
     const geo = kit.keep(new THREE.CylinderGeometry(size - 0.05, size - 0.05, 0.012, 6));
+    const source=new THREE.Group();
+    const dynamic=room.id===9 || room.id===10;
     const tiles: Array<{ mesh: THREE.Mesh; base: THREE.Material; dist: number }> = [];
     for (let q = -10; q <= 10; q++) {
       for (let row = -10; row <= 10; row++) {
@@ -571,11 +644,26 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
         const mesh = new THREE.Mesh(geo, base);
         mesh.position.set(x, 0.006, z);
         mesh.receiveShadow = true;
-        kit.group.add(mesh);
+        (dynamic?kit.group:source).add(mesh);
         tiles.push({ mesh, base, dist });
       }
     }
+    if(!dynamic) kit.keep(batchDecor(kit.group,source,new Set()));
     return tiles;
+  };
+
+  const shared=new Map<string,THREE.BufferGeometry>();
+  const combine=(group:THREE.Group)=>{
+    const source=new THREE.Group();
+    for(const m of [...group.children]) {
+      if(!(m instanceof THREE.Mesh)) continue;
+      const geo=m.geometry;
+      const key=geo.type+JSON.stringify(geo.parameters);
+      if(!shared.has(key)) shared.set(key,geo);
+      m.geometry=shared.get(key)!;
+      source.add(m);
+    }
+    kit.keep(batchDecor(group,source,new Set([steel,dark])));
   };
 
   const hive = (angle: number, accent: THREE.Material, offset = 0, y = 2.9) => {
@@ -586,6 +674,7 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
       cell.rotation.x = Math.PI / 2;
       if (i % 3 === 0) hex(0.16, 0.04, accent, offset + cx * 0.66, y + cy * 0.66, 0.2, group).rotation.x = Math.PI / 2;
     });
+    combine(group);
     return group;
   };
 
@@ -597,17 +686,20 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
     hex(0.55, 0.22, dark, 0, 3.4, 0, group);
     hex(0.2, 0.3, accent, 0, 3.66, 0, group, 0.02);
     kit.solid(group.position.x, group.position.z, 1.1, 1.1, 3.5);
+    combine(group);
     return group;
   };
 
   const drums = (angle: number, r: number, accent: THREE.Material) => {
     const group = at(angle, r);
     for (const [x, z, h] of [[-0.55, 0, 1.15], [0.55, 0.1, 0.85], [0, 0.7, 0.55]]) {
+      const at=new THREE.Vector3(x,0,z).applyQuaternion(group.quaternion).add(group.position);
+      kit.obstacles.push({x:room.center.x+at.x,z:room.center.z+at.z,w:0.87,d:0.94,y0:0,y1:h+0.08,rot:group.rotation.y});
       hex(0.48, h, steel, x, h / 2, z, group);
       ring(0.49, accent, x, h * 0.7, z, group);
       hex(0.36, 0.08, dark, x, h + 0.04, z, group);
     }
-    kit.solid(group.position.x, group.position.z, 1.6, 1.6, 1.1);
+    combine(group);
     return group;
   };
 
@@ -633,6 +725,7 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
     for (let x = -length / 2 + 0.6; x < length / 2; x += 1.8) {
       hex(0.19, 0.14, accent, x, y, 0, group).rotation.z = Math.PI / 2;
     }
+    combine(group);
     return group;
   };
 

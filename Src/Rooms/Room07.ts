@@ -76,7 +76,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   hint.visible = false;
 
   const sheet = document.createElement('div');
-  sheet.className = 'hud-card lesson';
+  sheet.className = 'hud-card lesson journal-sheet';
   const head = document.createElement('b');
   head.textContent = NOTE[0];
   const body = document.createElement('span');

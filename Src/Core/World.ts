@@ -466,11 +466,18 @@ export const quarantine = { left: 0, armed: false };
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 
+export function basinExtent(x: number, z: number): number {
+  return Math.max(Math.abs(x), (Math.abs(x) + Math.sqrt(3) * Math.abs(z)) / 2);
+}
+
 export function poolAt(x: number, z: number, world: WorldState): { x: number; z: number; r: number } | null {
   const r = poolRadius(world.radius);
   for (const id of POOL_ROOMS) {
     const c = world.rooms[id].center;
-    if (Math.hypot(x - c.x, z - c.z) < r) return { x: c.x, z: c.z, r };
+    if (id === 13) {
+      const face = world.radius * Math.sqrt(3) / 2;
+      if (basinExtent(x - c.x, z - c.z) < face) return { x: c.x, z: c.z, r: face };
+    } else if (Math.hypot(x - c.x, z - c.z) < r) return { x: c.x, z: c.z, r };
   }
   return null;
 }

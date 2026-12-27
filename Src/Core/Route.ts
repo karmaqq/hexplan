@@ -100,7 +100,7 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
         dot.visible = side >= 0;
         if (!dot.visible) return;
         const angle = room.edgeAngles[side];
-        const r = 2.4 + i * 0.55;
+        const r = id === 13 ? 1.6 + i * (next === 29 ? 0.72 : 0.95) : 2.4 + i * 0.55;
         const x = Math.cos(angle) * r;
         const z = Math.sin(angle) * r;
         dot.position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);

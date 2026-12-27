@@ -1,6 +1,6 @@
 import { cursorMode } from "../UI/Hud";
 import * as THREE from 'three';
-import { BOOTS_SPEED, game, CONFIG, POOL_DEPTH, poolAt } from '../Core/World';
+import { BOOTS_SPEED, game, CONFIG, POOL_DEPTH, basinExtent, poolAt } from '../Core/World';
 import { type Box, type NoiseLevel, orientedPush, orientedTouches, findLadder, ladderPath, ladderTime, LADDER_PART, type Ladder, type Point } from '../Rooms/RoomKit';
 import type { Surface } from '../Core/SoundSystem';
 import { PlayerCamera } from './PlayerCamera';
@@ -47,6 +47,10 @@ class JumpIntent {
 const STATION_WALK = 2.4;
 
 export abstract class PlayerMovement extends PlayerCamera {
+  get usingStation(): boolean {
+    return this.station !== null;
+  }
+
   useStation(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void {
     this.station = { x, z, faceX, faceZ, time, walk: 0, arrive };
   }
@@ -423,7 +427,8 @@ export abstract class PlayerMovement extends PlayerCamera {
       if (near) {
         const dx = pos.x - near.x;
         const dz = pos.z - near.z;
-        const d = Math.hypot(dx, dz);
+        const center = this.world.rooms[13].center;
+        const d = near.x === center.x && near.z === center.z ? basinExtent(dx, dz) : Math.hypot(dx, dz);
         const max = near.r - CONFIG.player.radius;
         if (d > max) {
           pos.x = near.x + (dx / d) * max;

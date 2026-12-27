@@ -118,7 +118,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 10. Basınç Panosu (Kurulu)
 - **Kapılar:** 2 (lazer), 3 (açık), 9 (kilit: Güç (10 tarafından, sigorta)), 11 (kilit: Mühür), 24 (kilit: Güç (10 tarafından, sigorta))
-- **Kural:** Durdukça basınç dolar. Sigortayı tak, kolu indir.
+- **Kural:** Güç kapalıyken iki saniye kesintisiz durmak öldürür. Hareket sayacı sıfırlar. Sigorta ve şalterin zorunlu animasyonlarında sayaç durur.
 - **Kazanım:** Güç, çivi
 - **His:** Baskı, sonra güç dalgası
 
@@ -136,7 +136,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 13. Balıklı Havuz (Kurulu)
 - **Kapılar:** 4 (açık), 14 (açık), 29 (kilit: Sal (13 tarafından))
-- **Kural:** 1. evre: salla 29 kapısına geç (geçitte sal simgesi ve yerleştirme çerçevesi). 2. evre: 23'te vana çevrilince su tamamen çekilir, balıklar dipte ölür ve taşlarla aynı yükseklikte yol çıkar. Boş çukura düşen ölür. Merkez taştan çekirdek alınır.
+- **Kural:** Kıyısız havuzda zıplama ve eğilme parkuru isteğe bağlıdır. 1. evre: salla 29 kapısına geç (geçitte sal simgesi ve yerleştirme çerçevesi). 2. evre: 23'te vana çevrilince su tamamen çekilir, balıklar dipte ölür ve taşlarla aynı yükseklikte yol çıkar. Boş çukura düşen ölür. Merkez taştan çekirdek alınır.
 - **Kazanım:** Su Çekirdeği
 - **His:** Korku, sonra zafer
 

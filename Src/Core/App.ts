@@ -1,4 +1,5 @@
 import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
+import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
@@ -32,6 +33,7 @@ export class App {
   readonly pause: PauseMenu;
   readonly sound = new SoundSystem();
 
+  private readonly outcome = new OutcomeCamera();
   private readonly items: ItemSystem;
   private guide?: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
@@ -47,7 +49,7 @@ export class App {
   private fpsSince = performance.now();
   private paused = false;
   private look = appearanceKey();
-  private pausedTime = 0;
+  private gameTime = 0;
 
   constructor() {
     const container = document.getElementById("app");
@@ -128,6 +130,7 @@ export class App {
         name === "pulse" ? this.sound.beacon(gain, pan, rate) : this.sound.beaconFlee(pan, gain),
       act: (name) => this.player.act(name),
       device: (name, gain, pan) => this.sound.device(name, gain, pan),
+      usingStation: () => this.player.usingStation,
       station: (x, z, faceX, faceZ, time, arrive) => this.player.useStation(x, z, faceX, faceZ, time, arrive),
       melt: (amount) => this.player.melt(amount),
       aim: () => this.player.aimRay(),
@@ -239,6 +242,7 @@ export class App {
 
   setPaused(on: boolean): void {
     if (this.paused === on) return;
+    if(on) this.outcome.cancel(this);
     this.paused = on;
     this.sound.setPaused(on);
     this.player.releaseKeys();
@@ -386,6 +390,8 @@ export class App {
   private bindEvents(): void {
     window.addEventListener("pagehide", () => this.save());
     window.addEventListener("resize", () => {
+      const ratio=Math.min(window.devicePixelRatio,CONFIG.render.pixelRatioCap);
+      if(ratio!==this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -396,7 +402,7 @@ export class App {
     game.room = this.player.currentRoomId;
   }
 
-  private save(): void {
+  save(): void {
     if (this.items.busy) return;
     game.room = this.player.currentRoomId;
     saveGame();
@@ -415,6 +421,13 @@ export class App {
     this.fpsSince = now;
   }
 
+  previewRoom(id:number,dt:number,previewTime:number):void {
+    this.prompts.update([],this.player.group.position);
+    this.roomBuilder.preview(id,dt,{
+      active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
+    },{...this.roomState,previewTime});
+  }
+
   private step(dt: number): void {
     const list = this.obstacles;
     list.length = 0;
@@ -423,6 +436,7 @@ export class App {
       const boxes = m.update?.(dt);
       if (boxes) for (const b of boxes) list.push(b);
     }
+    this.outcome.look(this,dt);
     this.player.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
@@ -439,10 +453,12 @@ export class App {
       },
       room,
     );
-    this.items.update(this.clock.elapsedTime - this.pausedTime);
+    this.gameTime+=dt;
+    this.items.update(this.gameTime);
     this.guide ??= createGuide(this.scene, this.world.rooms);
     this.guide.update(dt, this.player.currentRoomId);
     this.intro?.update(dt);
+    this.outcome.observe(this,!!this.intro?.phase || departing());
     this.prompts.update(
       this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
@@ -462,15 +478,22 @@ export class App {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
     if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
+      this.outcome.cancel(this);
       this.player.cine = departing();
-      this.pausedTime += delta;
       return;
     }
     if (this.paused) {
-      this.pausedTime += delta;
       if (CONFIG.debug.devPanel) this.player.refreshView();
     } else {
-      this.step(Math.min(delta, 0.05));
+      if(this.outcome.render(this,Math.min(delta,0.08))){
+        return;
+      }
+      const span=Math.min(delta,0.25);
+      const slices=Math.max(1,Math.ceil(span/0.05));
+      for(let i=0;i<slices;i++){
+        this.step(span/slices);
+        if(this.outcome.active || departing() || this.paused) break;
+      }
     }
     this.hud.update(this.player.currentRoomId, this.world);
     const here = this.player.currentRoomId;

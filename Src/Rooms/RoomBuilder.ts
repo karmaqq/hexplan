@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
+import { batchDecor, type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
+import { RoomView } from './RoomView';
 import { room00 } from './Room00';
 import { room01 } from './Room01';
 import { room02 } from './Room02';
@@ -85,7 +86,9 @@ export class RoomBuilder {
   private readonly roomGroups3d: THREE.Group[] = [];
   private readonly roomDisposers: Array<() => void> = [];
   private readonly roomUpdaters: Array<{ roomId: number; run: NonNullable<RoomRuntime["update"]>; always: boolean }> = [];
+  private shell = new THREE.Group();
   private pillars: THREE.Vector2[] = [];
+  private view?: RoomView;
   private activeRoomId = -1;
   private doors: DoorSystem | null = null;
   private gridAngle = 0;
@@ -109,34 +112,52 @@ export class RoomBuilder {
 
       this.addFloor(group, room);
       this.addEdges(group, room);
-      this.addPillars(group, room);
+      this.addPillars(this.shell, room);
+      const batch=batchDecor(group,this.shell,new Set([this.mats.wall,this.mats.plinth,this.mats.locked]));
+      this.roomDisposers.push(batch.dispose);
+      this.shell=new THREE.Group();
       if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling, room.id === 0);
 
       this.roomGroups.set(room.id, group);
       this.scene.add(group);
       this.addRoomOverride(room);
     }
+    this.view=new RoomView(this.scene,this.world,this.roomGroups,this.roomOverrideGroups);
     this.indexNamed();
   }
 
   update(dt: number, uv: RoomUvState, player: RoomPlayerState): void {
-    const changed = player.roomId !== this.activeRoomId;
+    const old=this.activeRoomId;
+    const changed = player.roomId !== old;
     this.activeRoomId = player.roomId;
-    if (changed) this.syncRoomLights(player.roomId);
-    const room = this.world.rooms[player.roomId];
-    for (const entry of this.roomUpdaters) {
-      if (entry.always || entry.roomId === player.roomId || (room?.neighbors.includes(entry.roomId) ?? false)) {
-        entry.run(dt, uv, player);
+    if(changed) this.view?.select(player.roomId);
+    for(const entry of this.roomUpdaters){
+      if(entry.always || this.view?.live.has(entry.roomId) || (changed && old===entry.roomId)){
+        entry.run(dt,uv,player);
       }
     }
+    this.view?.refresh();
     this.doors?.update(dt, player);
     this.glitchSix(dt);
+  }
+
+  preview(id:number,dt:number,uv:RoomUvState,player:RoomPlayerState):void {
+    if(this.activeRoomId!==id) this.view?.select(id);
+    this.activeRoomId=id;
+    this.roomUpdaters.find(entry=>entry.roomId===id)?.run(dt,uv,player);
+    this.view?.refresh();
+  }
+
+  endPreview(id:number):void {
+    this.activeRoomId=id;
+    this.view?.select(id);
   }
 
   settle(uv: RoomUvState, player: RoomPlayerState): void {
     for (let i = 0; i < 6; i++) {
       for (const entry of this.roomUpdaters) entry.run(1, uv, player);
     }
+    this.view?.select(0,true);
     this.activeRoomId = -1;
   }
 
@@ -177,27 +198,6 @@ export class RoomBuilder {
     if (result.prompt) this.roomPrompts.push(result.prompt);
     if (result.update) this.roomUpdaters.push({ roomId: room.id, run: result.update, always: !!getRoomModule(room.id)?.always });
     this.scene.add(result.group);
-  }
-
-  private syncRoomLights(activeRoomId: number): void {
-    const room = this.world.rooms[activeRoomId];
-    const live = new Set<number>([activeRoomId, ...(room?.neighbors.filter((n): n is number => n !== null) ?? [])]);
-    const apply = (id: number, group: THREE.Group): void => {
-      const on = live.has(id);
-      group.traverse((obj) => {
-        const light = obj as THREE.PointLight;
-        if (!(light as any).isPointLight && !(light as any).isSpotLight) return;
-        if (on) {
-          const base = light.userData.baseIntensity;
-          if (typeof base === 'number') light.intensity = base;
-        } else {
-          if (light.userData.baseIntensity === undefined) light.userData.baseIntensity = light.intensity;
-          light.intensity = 0;
-        }
-      });
-    };
-    for (const [id, group] of this.roomGroups) apply(id, group);
-    for (const [id, group] of this.roomOverrideGroups) apply(id, group);
   }
 
   private six: { mat: THREE.MeshBasicMaterial; time: number; shown: string } | null = null;
@@ -322,6 +322,8 @@ export class RoomBuilder {
   }
 
   private clear(): void {
+    this.view?.dispose();
+    this.activeRoomId=-1;
     for (const group of this.roomGroups.values()) {
       this.scene.remove(group);
     }
@@ -402,6 +404,7 @@ export class RoomBuilder {
     const isSpawn = room.id === CONFIG.player.spawnRoom;
     const base = room.id % 3 === 0 ? this.mats.floorAlt : this.mats.floor;
 
+    if (room.id === 13) return;
     if (POOL_ROOMS.includes(room.id)) {
       const holed = this.geometry("holedFloor", () => {
         const shape = new THREE.Shape();
@@ -882,10 +885,10 @@ export class RoomBuilder {
     x: number,
     y: number,
   ): void {
-    const geo = this.geometry(
-      `box:${w}:${h}:${d}`,
-      () => new THREE.BoxGeometry(w, h, d),
-    );
-    this.add(parent, geo, mat).position.set(x, y, 0);
+    const geo=this.geometry('unit-wall',()=>new THREE.BoxGeometry(1,1,1));
+    const block=this.add(this.shell,geo,mat);
+    block.position.set(x,y,0).applyQuaternion(parent.quaternion).add(parent.position);
+    block.quaternion.copy(parent.quaternion);
+    block.scale.set(w,h,d);
   }
 }

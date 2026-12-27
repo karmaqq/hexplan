@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
+import { CONFIG, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
 import { beacon, createRoomKit, drawPipe, createUse, createTheme, createMotes, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const STONE = 1.8;
 const STONE_H = 0.3;
-const GAP_STEP = 2.9;
+const STEPS = [[6.5,3.75,2,2],[0,6.75,8.4,2],[-6.35,3.8,2,2],[-7,0,2,2],[-6,-3.65,2,2]];
 const RAIL_H = 1.6;
-const RAIL_REACH = 3;
 const ARM_W = 1.3;
 const SWITCH_ANGLE = (Math.PI * 2) / 3;
 const VALVE_ANGLE = Math.PI / 3;
@@ -21,12 +20,8 @@ const DRY_TOP = 0.025;
 
 const drainedAll = () => game.openLocks.includes('drain');
 
-export function routeHeight(room: RoomState, x: number, z: number): number {
-  if (!POOL_ROOMS.includes(room.id)) return 0.04;
-  if (room.id === 23) return 0.07;
-  if (Math.hypot(x, z) > poolRadius(CONFIG.world.hexRadius)) return 0.04;
-  if (drainedAll()) return 0.05;
-  return poolStones(room).some((s) => Math.hypot(s.x - x, s.y - z) < STONE / 2) ? STONE_H + 0.015 : 0.12;
+export function routeHeight(room: RoomState, _x: number, _z: number): number {
+  return POOL_ROOMS.includes(room.id) ? 0.07 : 0.04;
 }
 
 const polar = (r: number, deg: number) => new THREE.Vector2(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r);
@@ -45,13 +40,10 @@ export function poolStones(room: RoomState): THREE.Vector2[] {
     return bridgePaths(room).flatMap(({ points }) =>
       points.slice(1).flatMap((to, i) => [0.25, 0.5, 0.75, 1].map((t) => points[i].clone().lerp(to, t))));
   }
-  const pool = poolRadius(CONFIG.world.hexRadius);
-  const count = Math.floor((pool - STONE / 2) / GAP_STEP);
-  const stones = [new THREE.Vector2(0, 0)];
-  room.edges.forEach((mode, k) => {
-    if (room.neighbors[k] === null || !edgeAllowsPass(mode)) return;
-    const a = room.edgeAngles[k];
-    for (let i = 1; i <= count; i++) stones.push(new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(i * GAP_STEP));
+  const stones = [new THREE.Vector2()];
+  room.edgeAngles.forEach((a,i)=>{
+    if(room.neighbors[i]!==null && edgeAllowsPass(room.edges[i]))
+      for(const r of [2,4,6,7.2]) stones.push(new THREE.Vector2(Math.cos(a)*r,Math.sin(a)*r));
   });
   return stones;
 }
@@ -60,23 +52,19 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = `piranha-pool-${room.id}`;
   group.position.set(room.center.x, 0, room.center.z);
-  const pool = poolRadius(radius);
+  const pool = radius * Math.cos(Math.PI/6);
 
-  const waterGeo = new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2);
+  const waterGeo = new THREE.CircleGeometry(radius, 6, Math.PI/6).rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
     color: '#14606e', roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide,
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = 0.09;
-  const rimGeo = new THREE.TorusGeometry(pool, 0.09, 8, 64).rotateX(Math.PI / 2);
-  const stoneGeo = new THREE.BoxGeometry(STONE, STONE_H + POOL_DEPTH, STONE);
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#77706a', roughness: 0.95 });
-  const rim = new THREE.Mesh(rimGeo, stoneMat);
-  rim.position.y = 0.05;
-  group.add(water, rim);
+  const stoneMat = new THREE.MeshStandardMaterial({color:'#415960', roughness:0.58,metalness:0.28});
+  group.add(water);
 
-  const wallGeo = new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true).translate(0, -POOL_DEPTH / 2, 0);
-  const bottomGeo = new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
+  const wallGeo = new THREE.CylinderGeometry(radius, radius, POOL_DEPTH, 6, 1, true).translate(0, -POOL_DEPTH / 2, 0);
+  const bottomGeo = new THREE.CircleGeometry(radius, 6, Math.PI/6).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
   const pitMat = new THREE.MeshStandardMaterial({ color: '#0b2a31', roughness: 1, side: THREE.DoubleSide });
   const floorMat = new THREE.MeshBasicMaterial({ color: '#0b2a31' });
   const wet = floorMat.color.clone();
@@ -104,63 +92,76 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   group.add(splash);
 
   const obstacles: Box[] = [];
-  const spans: Array<{ mesh: THREE.Mesh; box: Box }> = [];
   const height = STONE_H + POOL_DEPTH;
-  const slab = new THREE.BoxGeometry(pool + 0.1, height, STONE);
-  const arms: number[] = [];
-  room.edgeAngles.forEach((angle, i) => {
-    if (room.neighbors[i] === null || !edgeAllowsPass(room.edges[i])) return;
-    arms.push(angle);
-    const mesh = new THREE.Mesh(slab, stoneMat);
-    mesh.rotation.y = -angle;
-    mesh.position.set(Math.cos(angle) * pool / 2, 0, Math.sin(angle) * pool / 2);
+  const slab = new THREE.BoxGeometry(1, 1, 1);
+  const brass = new THREE.MeshStandardMaterial({ color: '#d38549', metalness: 0.56, roughness: 0.38 });
+  const amber = new THREE.MeshBasicMaterial({ color: '#ffc369' });
+  function block(parent: THREE.Object3D, m: THREE.Material, x: number,y: number,z: number,w: number,h: number,d: number) {
+    const mesh = new THREE.Mesh(slab, m);
+    mesh.scale.set(w,h,d);
+    mesh.position.set(x,y,z);
     mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+  function bounds(x: number,z: number,w: number,d: number,rot: number,y1: number) {
+    const box = { x: room.center.x+x, z: room.center.z+z,w,d,rot,y0:-POOL_DEPTH,y1 };
+    obstacles.push(box);
+    return box;
+  }
+  const stones = STEPS.map(([x,z,w,d]) => {
+    const mesh = new THREE.Group();
+    mesh.position.set(x,0,z);
     group.add(mesh);
-    const box = { x: room.center.x + mesh.position.x, z: room.center.z + mesh.position.z,
-      w: pool + 0.1, d: STONE, rot: -angle, y0: -POOL_DEPTH, y1: -POOL_DEPTH };
-    obstacles.push(box);
-    spans.push({ mesh, box });
+    block(mesh,stoneMat,0,-height/2,0,w,height,d);
+    for (const side of [-1,1]) {
+      block(mesh,brass,0,-0.1,side*d/2,w,0.19,0.025);
+      for(const end of [-1,1]) block(mesh,amber,end*(w/2-0.26),0.005,side*(d/2-0.12),0.34,0.01,0.055);
+    }
+    return {mesh,box:bounds(x,z,w,d,0,STONE_H)};
   });
-  const stones: Array<{ mesh: THREE.Mesh; box: Box }> = [];
-  const spots = poolStones(room);
-  for (const { x, y: z } of spots) {
-    const turn = x || z ? -Math.atan2(z, x) : 0;
-    const stone = new THREE.Mesh(stoneGeo, stoneMat);
-    stone.position.set(x, (STONE_H - POOL_DEPTH) / 2, z);
-    stone.rotation.y = turn;
-    stone.castShadow = stone.receiveShadow = true;
-    group.add(stone);
-    const box = { x: room.center.x + x, z: room.center.z + z, w: STONE, d: STONE, rot: turn, y0: -POOL_DEPTH, y1: STONE_H };
-    obstacles.push(box);
-    stones.push({ mesh: stone, box });
+  const pump = new THREE.Group();
+  group.add(pump);
+  const clearance = STONE_H + 1.52;
+  pump.position.set(0,clearance,6.75);
+  const pumpBox = bounds(0,6.75,1.36,3,0,CONFIG.world.wallHeight);
+  block(pump,stoneMat,0,2,0,1.36,4,3);
+  block(pump,brass,0,0.12,0,1.4,0.24,3.02);
+  for(const side of [-1,1]) {
+    for(let i=-4;i<=4;i++) block(pump,amber,side*0.704,0.12,i*0.32,0.015,0.24,0.12).rotation.x=0.5;
+    for(const sign of [-1,1]) block(pump,amber,side*0.69,0.56,sign*0.18,0.02,0.09,0.46).rotation.x=-sign*0.6;
   }
-  const covered = (x: number, z: number) => spots.some((s) => Math.hypot(s.x - x, s.y - z) < STONE * 0.75 + 0.2)
-    || arms.some((a) => Math.cos(a) * x + Math.sin(a) * z > 0 && Math.abs(Math.cos(a) * z - Math.sin(a) * x) < STONE / 2 + 0.3);
-
-  const from = pool - RAIL_REACH;
-  const length = radius - from;
-  const railGeo = new THREE.BoxGeometry(length, 0.08, 0.08);
-  const postGeo = new THREE.BoxGeometry(0.1, RAIL_H, 0.1);
-  const railMat = new THREE.MeshStandardMaterial({ color: '#39424f', metalness: 0.7, roughness: 0.4 });
-  for (const edgeAngle of room.edgeAngles) {
-    const a = edgeAngle + Math.PI / 6;
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    for (const y of [RAIL_H * 0.5, RAIL_H - 0.04]) {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(cos * (from + length / 2), y, sin * (from + length / 2));
-      rail.rotation.y = -a;
-      group.add(rail);
+  const arms: number[] = [];
+  const spans: {mesh:THREE.Mesh;box:Box}[] = [];
+  let raft!: Box;
+  room.edgeAngles.forEach((a,i)=>{
+    const id = room.neighbors[i];
+    if(id===null || !edgeAllowsPass(room.edges[i])) return;
+    arms.push(a);
+    const strip = (start:number,end:number,width:number,top:number,mat: THREE.Material) => {
+      const r = (start+end)/2, x = r*Math.cos(a), z = r*Math.sin(a);
+      const mesh=block(group,mat,x,top-height/2,z,end-start,height,width);
+      mesh.rotation.y=-a;
+      const box=bounds(x,z,end-start,width,-a,top);
+      return {mesh,box};
+    };
+    const dock=id===29;
+    const end=pool-(dock?2.4:0);
+    strip(0,end,1.38,0.014+i*0.001,stoneMat);
+    strip(end-1.94,end,dock?3.05:2.55,0.03,brass);
+    spans.push(strip(0,end,STONE,-POOL_DEPTH,stoneMat));
+    if(dock) {
+      raft=bounds(Math.cos(a)*(pool-1.2),Math.sin(a)*(pool-1.2),2.4,1.5,-a,0.04);
+      const dockMark=new THREE.Group();
+      group.add(dockMark);
+      dockMark.rotation.y=-a;
+      for(const side of [-1,1]) for(const r of [end-1.23,end-0.66])
+        block(dockMark,amber,r,0.036,side*0.29,0.095,0.01,0.72).rotation.y=side*0.54;
     }
-    for (let r = from; r <= radius; r += 1.2) {
-      const post = new THREE.Mesh(postGeo, railMat);
-      post.position.set(cos * r, RAIL_H / 2, sin * r);
-      group.add(post);
-    }
-    for (let r = from; r <= radius; r += 0.2) {
-      obstacles.push({ x: room.center.x + cos * r, z: room.center.z + sin * r, w: 0.25, d: 0.25, y0: -POOL_DEPTH, y1: RAIL_H });
-    }
-  }
+  });
+  block(group,stoneMat,0,0.04-height/2,0,2.5,height,2.5);
+  bounds(0,0,2.5,2.5,0,0.04);
+  const covered = (x:number,z:number) => arms.some(a=> Math.cos(a)*x+Math.sin(a)*z>0 && Math.abs(Math.cos(a)*z-Math.sin(a)*x)<1.74);
 
   const bodyGeo = new THREE.SphereGeometry(0.16, 10, 8).scale(0.55, 0.8, 1.6);
   const tailGeo = new THREE.ConeGeometry(0.12, 0.2, 4).rotateX(Math.PI / 2).translate(0, 0, -0.34);
@@ -178,10 +179,12 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
 
   const low = -POOL_DEPTH - 0.05;
   const pose = (surface: number) => {
-    const drained = THREE.MathUtils.smoothstep(-surface, 0, 1.2);
+    const drained = THREE.MathUtils.smoothstep(-surface, 0.15, 1.9);
+    raft.y1=game.openLocks.includes('sal')?0.04:-POOL_DEPTH;
+    pumpBox.y0=pump.position.y=clearance+drained*3;
     for (const { mesh, box } of stones) {
-      box.y1 = THREE.MathUtils.lerp(STONE_H, DRY_TOP, drained);
-      mesh.position.y = box.y1 - height / 2;
+      box.y1 = THREE.MathUtils.lerp(STONE_H, -POOL_DEPTH, drained);
+      mesh.position.y = box.y1;
     }
     for (const { mesh, box } of spans) {
       box.y1 = THREE.MathUtils.lerp(-POOL_DEPTH, DRY_TOP - 0.002, drained);
@@ -192,7 +195,8 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     return drained;
   };
   let time = 0;
-  let surface = drainedAll() ? low : 0.09;
+  let surface = drainedAll() ? low : -0.12;
+  let flop = drainedAll()?1:0;
   let struggle = 0;
   let stuck = 0;
   pose(surface);
@@ -215,13 +219,13 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       const px = player.position.x - room.center.x;
       const py = player.position.y;
       const pz = player.position.z - room.center.z;
-      surface = THREE.MathUtils.damp(surface, drainedAll() ? low : 0.09, 1.15, dt);
+      surface = THREE.MathUtils.damp(surface, drainedAll() ? low : -0.12, 1.15, dt);
       const drained = pose(surface);
       shrine.position.y = 0.065;
       shrine.rotation.y = time * 0.35;
       shrine.scale.setScalar(drained);
       const dry = drainedAll();
-      const inPit = inside && py < -0.3 && Math.hypot(px, pz) < pool;
+      const inPit = inside && py < -0.3 && basinExtent(px, pz) < pool;
       const inWater = inPit && !dry;
       if (inWater && struggle === 0) player.cue('fail', 1.4);
       struggle = inWater ? struggle + dt : 0;
@@ -232,10 +236,13 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       }
 
       const sunk = dry ? THREE.MathUtils.smoothstep(-surface, 0.5, POOL_DEPTH - 0.15) : 0;
+      if(dry && surface < -POOL_DEPTH+0.12) flop=Math.min(1,flop+dt*1.45);
       fish.forEach((s, i) => {
         if (dry && surface < -POOL_DEPTH + 0.12) {
           s.f.position.copy(s.rest);
-          s.f.rotation.set(0, i * 1.7, Math.PI / 2);
+          const kick = Math.sin(flop*17+i)*(1-flop);
+          s.f.position.y+=Math.abs(kick)*0.16;
+          s.f.rotation.set(kick*0.35, i * 1.7, Math.PI / 2+kick*0.65);
           return;
         }
         s.a += s.v * dt * (inside ? 2.4 : 1) * (1 - sunk);
@@ -273,8 +280,8 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       }
     },
     dispose: () => {
-      [slab, crown, shard, railGeo, postGeo, waterGeo, rimGeo, stoneGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
-      [azure, railMat, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
+      [slab, crown, shard, waterGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
+      [azure, amber, brass, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
     },
   };
 }
@@ -295,7 +302,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   acidDeep.side = THREE.DoubleSide;
 
   kit.add(new THREE.CylinderGeometry(pool, pool, POOL_DEPTH, 48, 1, true), acidDeep, 0, -POOL_DEPTH / 2, 0);
-  kit.add(new THREE.CircleGeometry(pool, 48).rotateX(-Math.PI / 2), acidDeep, 0, -POOL_DEPTH, 0);
+  kit.add(new THREE.CircleGeometry(radius, 6, Math.PI/6).rotateX(-Math.PI / 2), acidDeep, 0, -POOL_DEPTH, 0);
   const surfaceGeo = new THREE.RingGeometry(0.01, pool - 0.02, 48, 14).rotateX(-Math.PI / 2);
   const surface = kit.add(surfaceGeo, acid, 0, ACID_Y, 0);
   surface.castShadow = false;

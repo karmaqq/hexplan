@@ -321,7 +321,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     },
   );
 
-  let last = performance.now();
 
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
@@ -427,11 +426,9 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         needs,
       };
     },
-    update(): Box[] {
+    update(dt:number): Box[] {
       const boxes: Box[] = [];
       const now = performance.now();
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
       for (const d of doors) {
         const unlocked = !!d.flag && !d.open && game.openLocks.includes(d.flag);
         if (unlocked) d.open = true;
@@ -445,6 +442,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           d.lift = 0;
           ctx.clank?.("chain", x, z);
         }
+        if(unlocked && (d.flag==="kol34" || d.flag==="guc")) d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
@@ -558,24 +556,14 @@ function createMoat(scene: THREE.Scene): {
   edge: THREE.MeshBasicMaterial;
 } {
   const moat = new THREE.Group();
-  const water = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 0.03, 2.2),
-    new THREE.MeshStandardMaterial({
-      color: COLORS.raft,
-      roughness: 0.1,
-      transparent: true,
-      opacity: 0.85,
-    }),
-  );
-  water.position.set(0, 0.02, -1.25);
   const bridge = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({
     color: "#8a6240",
     roughness: 0.9,
   });
   for (let i = -2; i <= 2; i++) {
-    const log = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.4), wood);
-    log.position.set(i * 0.3, 0.06, -1.25);
+    const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.08, 2.42), wood);
+    log.position.set(i * 0.3, 0, -1.2);
     bridge.add(log);
   }
   const marker = new THREE.Group();
@@ -610,7 +598,18 @@ function createMoat(scene: THREE.Scene): {
   icon.position.set(0, 3.2, -0.35);
   icon.scale.setScalar(1.1);
   marker.add(icon);
-  moat.add(water, bridge, marker);
+  for(const side of [-1,1]) {
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.17,2.65),wood);
+    runner.position.set(side*1.12,-0.07,-1.35);
+    runner.rotation.x=-0.14;
+    moat.add(runner);
+    for(let i=0;i<4;i++){
+      const band=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.18,0.09),edge);
+      band.position.z=i*0.56-1;
+      runner.add(band);
+    }
+  }
+  moat.add(bridge, marker);
   scene.add(moat);
   return { moat, bridge, marker, edge };
 }

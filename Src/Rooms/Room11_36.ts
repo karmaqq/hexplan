@@ -106,7 +106,9 @@ function terminal(p: Parts): void {
   kit.add(new THREE.BoxGeometry(0.8, 0.05, 0.28), theme.dark, 0, 0.94, -0.08);
   kit.add(new THREE.BoxGeometry(0.14, 0.34, 0.1), theme.dark, 0, 1.08, -0.5);
   kit.add(new THREE.BoxGeometry(1.34, 0.86, 0.1), theme.dark, 0, 1.6, -0.5);
-  kit.solid(0, -0.3, 1.8, 0.8, 1.2);
+  kit.solid(0,-0.3,1.8,0.8,0.91);
+  kit.solid(0,-0.5,0.14,0.1,1.25);
+  kit.obstacles.push({x:p.room.center.x,z:p.room.center.z-0.5,w:1.34,d:0.1,y0:1.17,y1:2.03});
   const canvas = document.createElement('canvas');
   canvas.width = 384;
   canvas.height = 228;
@@ -199,7 +201,7 @@ export const storyRooms: RoomModule[] = [
   make(15, '#4f8a55', (p) => {
     garden(p.kit, false);
     note(p, 0, 0, 'Burada otururduk. Işık sönmeden önce.');
-  }),
+  }, true),
   make(16, '#5f7896', () => {}),
   make(17, '#9a7b45', p => {
     const trim = p.theme.flat('#ffc264', 0.6);

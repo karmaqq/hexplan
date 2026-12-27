@@ -67,7 +67,11 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
   box(1.2, 0.1, 0.72, wood, 0, 0.18, 0.53, lid);
   for (const x of [-0.72, 0.72]) box(0.08, 0.17, 1.11, brass, x, 0.07, 0.53, lid);
   box(0.14, 0.16, 0.05, brass, 0, 0.03, 1.09, lid);
-  solid(0, -BACK, 1.55, 1.1, 0.85);
+  solid(0,-BACK,1.55,1.1,0.91);
+  const bodyBox=kit.obstacles[kit.obstacles.length-1];
+  solid(0,-BACK-0.52,1.54,0.16,0.68);
+  const lidBox=kit.obstacles[kit.obstacles.length-1];
+  lidBox.y0=0.68;
 
   const flame = light('#ffd27a');
   for (const deg of [30, -30, 150, -150]) {
@@ -82,10 +86,11 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
   for (const side of [-1, 1]) {
     for (const [dx, y, dz, s] of [[0, 0.45, 0, 0.9], [0, 0.45, 1, 0.9], [0.05, 1.22, 0.45, 0.62]]) {
       const x = side * (6.6 + dx);
+      solid(x, -1 + dz, s * 1.04, s * 1.04, y + s / 2);
+      kit.obstacles[kit.obstacles.length - 1].y0 = y - s / 2;
       const crate = box(s, s, s, wood, x, y, -1 + dz, group);
       for (const h of [-0.3, 0.3]) box(1.04, 0.08, 1.04, dark, 0, h * s, 0, crate).scale.setScalar(s);
     }
-    solid(side * 6.6, -0.5, 0.95, 1.95, 1.55);
   }
 
   const glow = keep(new THREE.PointLight('#ffcf80', 14, 13, 1.6));
@@ -108,6 +113,12 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
     update: (dt) => {
       open = THREE.MathUtils.damp(open, chest.userData.open ? 1 : 0, 7, dt);
       lid.rotation.x = -open * 1.85;
+      const dz=Math.cos(lid.rotation.x)*0.53+Math.sin(lid.rotation.x)*0.07;
+      bodyBox.y1=0.68+0.23*(1-open);
+      lidBox.x=room.center.x+(-BACK-0.52+dz)*Math.sin(yaw);
+      lidBox.z=room.center.z+(-BACK-0.52+dz)*Math.cos(yaw);
+      lidBox.d=1.08*Math.abs(Math.cos(lid.rotation.x))+0.14*Math.abs(Math.sin(lid.rotation.x));
+      lidBox.y1=0.68+1.08*Math.abs(Math.sin(lid.rotation.x))+0.14*Math.abs(Math.cos(lid.rotation.x));
     },
     dispose: kit.dispose,
   };

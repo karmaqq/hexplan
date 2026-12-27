@@ -911,7 +911,19 @@ export class BootTrail {
     }
   }
 
+  reset():void {
+    this.owed=0;
+    this.object.visible=false;
+    for(const spark of this.sparks) spark.life=0;
+  }
+
   update(dt: number, active: boolean, position: THREE.Vector3): void {
+    if(!active && !this.sparks.some(s=>s.life>0)){
+      this.object.visible=false;
+      this.last.copy(position);
+      return;
+    }
+    this.object.visible=true;
     const dx = position.x - this.last.x;
     const dz = position.z - this.last.z;
     const gap = Math.hypot(dx, dz);
