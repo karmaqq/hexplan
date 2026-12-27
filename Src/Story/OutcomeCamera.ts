@@ -7,8 +7,8 @@ const flags = () => new Set([
   ...(game.hatchOpen ? ['hatch'] : []), ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
 ]);
 const cores = ['core0','core1','core2'];
-const doorFlags = ['sal','guc','muhur','kol11','kol21','ses_cek','pres','kol28','disli','kol34'];
-const events: Array<[string, number]> = [['drain',13],['journal',19],['bolme',27],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
+const doorFlags = ['guc','ses_cek','pres','kol28','kol34'];
+const events: Array<[string, number]> = [['drain',13],['journal',19],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
 
 export class OutcomeCamera {
   private seen = flags();

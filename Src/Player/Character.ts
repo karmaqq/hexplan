@@ -25,8 +25,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'dig' | 'hang';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, dig: 3.2, hang: 3 };
 
 interface Leg {
   hip: THREE.Group;
@@ -120,7 +120,7 @@ export class CharacterModel {
     }
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
-      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert'
+      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'dig' || this.gesture === 'hang'
         ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
         : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
@@ -152,6 +152,32 @@ export class CharacterModel {
         set(right.shoulder, back ? 0.9 : -2.1, -0.35);
         set(right.elbow, back ? -1.8 : -0.15);
         this.spine.rotation.y += (back ? -0.5 : 0.35) * w;
+        break;
+      }
+      case 'dig': {
+        this.hips.position.y -= 0.46 * w;
+        this.spine.rotation.x += 0.75 * w;
+        for (const leg of this.legs) {
+          set(leg.hip, -0.2);
+          set(leg.knee, 1.95);
+          set(leg.ankle, 0.5);
+        }
+        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
+          const scoop = Math.sin(this.gestureTime * 7 + (s > 0 ? 0 : Math.PI));
+          set(arm.shoulder, -0.95 + scoop * 0.35, -s * 0.08);
+          set(arm.elbow, -0.55 - scoop * 0.4);
+        }
+        break;
+      }
+      case 'hang': {
+        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
+          set(arm.shoulder, -2.75, -s * 0.22);
+          set(arm.elbow, -0.35);
+        }
+        for (const [i, leg] of this.legs.entries()) {
+          set(leg.hip, i ? -0.5 : -0.8);
+          set(leg.knee, i ? 0.9 : 1.4);
+        }
         break;
       }
       case 'lever': {

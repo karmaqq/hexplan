@@ -14,7 +14,7 @@ export type RoomUvState = {
 
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
-export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
+export type DeviceSound = 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
@@ -32,6 +32,7 @@ export type Maul = {
 export type RoomPlayerState = {
   previewTime?: number;
   body: () => THREE.Object3D;
+  mauled?: boolean;
   roomId: number;
   noise: NoiseLevel;
   impact: boolean;
@@ -281,8 +282,8 @@ export function ladderPath(t: number, from: Point, l: Ladder): Point {
     return { x: mix(from.x, l.x, snap), y: mix(from.y, hand, t / LADDER_PART), z: mix(from.z, l.z, snap) };
   }
   const u = (t - LADDER_PART) / (1 - LADDER_PART);
-  const forward = smooth((u - 0.4) / 0.6);
-  return { x: mix(l.x, l.exitX, forward), y: mix(hand, l.top, smooth(u / 0.65)), z: mix(l.z, l.exitZ, forward) };
+  const forward = smooth((u - 0.62) / 0.38);
+  return { x: mix(l.x, l.exitX, forward), y: mix(hand, l.top, smooth(u / 0.6)), z: mix(l.z, l.exitZ, forward) };
 }
 
 const STAND = 0.4;

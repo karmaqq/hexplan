@@ -208,6 +208,11 @@ function lightPocket(p: Parts) {
   for (const y of [0.15, 2.35]) p.theme.ring(0.63, p.theme.flat('#ffcf78', 1), 0, y, 0, glass);
   p.theme.ring(0.8, p.theme.flat('#ffcf78', 1), 0, 0.08, 0);
   const plasma = createMotes(p.kit, 90, '#ffe08a', 0.09, 0.9);
+  const core = new THREE.Group();
+  p.kit.group.add(core);
+  const heart = p.kit.add(new THREE.IcosahedronGeometry(0.2, 2), p.theme.flat('#fff6d0', 3), 0, 0, 0, core);
+  const cage = p.kit.add(new THREE.IcosahedronGeometry(0.34, 1), new THREE.MeshBasicMaterial({ color: '#7fe8ff', wireframe: true, transparent: true, opacity: 0.6 }), 0, 0, 0, core);
+  const orbits = ['#ff7ad9', '#7fe8ff', '#ffd45e'].map((color) => p.kit.add(new THREE.TorusGeometry(0.46, 0.012, 6, 48), p.theme.flat(color, 2), 0, 0, 0, core));
   const wall: Box = { x: p.room.center.x, z: p.room.center.z, w: 1.15, d: 1.15, y0: 0, y1: 2.35 };
   p.kit.obstacles.push(wall);
   let time = 0;
@@ -225,6 +230,11 @@ function lightPocket(p: Parts) {
     wall.y0 = has('isik') ? -2 : 0;
     wall.y1 = has('isik') ? -1 : 2.35;
     plasma.points.visible = has('ray1') || has('ray2');
+    core.visible = plasma.points.visible;
+    core.position.y = lift + 1.5;
+    heart.scale.setScalar(1 + Math.sin(time * 7) * 0.12);
+    cage.rotation.set(time * 0.7, time, 0);
+    orbits.forEach((o, i) => o.rotation.set(time * (1.1 + i * 0.4) + i * 2, time * 0.8 + i, 0));
     plasma.place((i) => {
       const t = (time * 0.6 + i * 0.0413) % 1;
       const a = i * 2.4 + time * (i % 2 ? 2.2 : -1.6);

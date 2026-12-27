@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type WorldState, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
 import type { PlayerController } from '../Player/PlayerController';
-import { type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
+import { createItemModel, type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
 import type { Prompt, Requirement } from '../UI/Hud';
 import { type Box, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomKit';
 
@@ -25,7 +25,7 @@ const FRAME_W = 0.12;
 const PANEL_THICKNESS = 0.16;
 const LASER_THICKNESS = 0.06;
 const BODY_CONTACT = 0.05;
-const LASER_COLORS = { open: "#2dff6a", warn: "#ffd21f", shut: "#ff2d2d" };
+const LASER_COLORS = { open: "#00ff3c", warn: "#ffd000", shut: "#ff0000" };
 
 export type Opening = {
   cx: number;
@@ -139,8 +139,9 @@ export class DoorSystem {
       emissiveIntensity: 0.15,
       transparent: true,
       opacity: 0.9,
+      toneMapped: false,
     });
-    const beamGeo = new THREE.BoxGeometry(inner, 0.03, 0.03);
+    const beamGeo = new THREE.BoxGeometry(inner, 0.06, 0.06);
     this.disposables.push(beamGeo, mat);
     for (const h of LASER_HEIGHTS) {
       const beam = new THREE.Mesh(beamGeo, mat);
@@ -212,8 +213,8 @@ export class DoorSystem {
       const color = on ? LASER_COLORS.shut : warn ? LASER_COLORS.warn : LASER_COLORS.open;
       laser.mat.color.set(color);
       laser.mat.emissive.set(color);
-      laser.mat.emissiveIntensity = on ? 3 : warn ? (flicker ? 2.4 : 0.3) : 1.1;
-      laser.mat.opacity = on || warn ? 0.9 : 0.55;
+      laser.mat.emissiveIntensity = on ? 2 : warn ? (flicker ? 2 : 0.4) : 1.6;
+      laser.mat.opacity = on || warn ? 1 : 0.85;
       if (!on) continue;
       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
       const top = p.y + CONFIG.player.height;
@@ -535,14 +536,13 @@ function createBarrier(kind: Kind): THREE.Group {
       bar(0.07, height, 0.07, x, height / 2);
   } else if (kind !== "raft" && kind !== "hatch") {
     bar(width, height, 0.12, 0, height / 2);
-    const emblem = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.05, 8, kind === "gear" ? 8 : 6),
-      new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
-    );
-    emblem.position.set(0, 1.3, 0);
-    for (const z of [-0.08, 0.08]) {
-      const face = emblem.clone();
-      face.position.z = z;
+    for (const side of [-1, 1]) {
+      const face = kind === "gear" ? createItemModel("gear") : new THREE.Mesh(
+        new THREE.TorusGeometry(0.28, 0.05, 8, 6),
+        new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
+      );
+      if (kind === "gear") face.scale.setScalar(2.4);
+      face.position.set(0, 1.3, side * 0.11);
       group.add(face);
     }
   }
@@ -563,7 +563,7 @@ function createMoat(scene: THREE.Scene): {
   });
   for (let i = -2; i <= 2; i++) {
     const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.08, 2.42), wood);
-    log.position.set(i * 0.3, 0, -1.2);
+    log.position.set(i * 0.3, 0.035, -1.4);
     bridge.add(log);
   }
   const marker = new THREE.Group();
@@ -571,6 +571,7 @@ function createMoat(scene: THREE.Scene): {
   for (const [w, d, px, pz] of [[1.9, 0.09, 0, -0.05], [1.9, 0.09, 0, -2.45], [0.09, 2.4, -0.95, -1.25], [0.09, 2.4, 0.95, -1.25]] as const) {
     const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), edge);
     side.position.set(px, 0.1, pz);
+    side.position.z -= 0.2;
     marker.add(side);
   }
   const canvas = document.createElement("canvas");

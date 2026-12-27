@@ -146,7 +146,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
   };
 
-  const die = (cause: DeathCause = 'genel'): void => {
+  const finish = (cause: DeathCause): void => {
     cleanAttack();
     const death = ctx.player.currentRoomId;
     const open = reachable(0, game.openLocks);
@@ -163,6 +163,69 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     noticeTime = NOTICE_TIME;
     ctx.cue('fail', 0.35);
   };
+
+  type Chunk = { mesh: THREE.Mesh; v: THREE.Vector3 };
+  let doom: { cause: DeathCause; t: number; chunks: Chunk[] } | null = null;
+  const chunkGeo = new THREE.IcosahedronGeometry(0.05, 0);
+  const gore = new THREE.MeshBasicMaterial({ color: '#8d1016' });
+
+  function die(cause: DeathCause = 'genel'): void {
+    if (doom) return;
+    if (cause !== 'pres' && cause !== 'gurultu') return finish(cause);
+    cleanAttack();
+    doom = { cause, t: 0, chunks: [] };
+    ctx.player.mauled = true;
+    ctx.player.body.visible = true;
+    const at = ctx.player.group.position.clone();
+    at.y += cause === 'pres' ? 0.15 : 1.65;
+    if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
+    for (let i = 0; i < 45; i++) {
+      const mesh = new THREE.Mesh(chunkGeo, gore);
+      mesh.position.copy(at);
+      mesh.scale.setScalar(0.4 + Math.random());
+      ctx.scene.add(mesh);
+      const v = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(5);
+      v.y = cause === 'pres' ? Math.random() : 1 + Math.random() * 3;
+      doom.chunks.push({ mesh, v });
+    }
+  }
+
+  const collapse = (dt: number): void => {
+    const d = doom!;
+    d.t += dt;
+    const body = ctx.player.body;
+    const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
+    if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
+    else {
+      body.rotation.x = (-Math.PI / 2) * k * k;
+      body.position.y = 0.18 * k;
+    }
+    for (const c of d.chunks) {
+      c.v.y -= 9.8 * dt;
+      c.mesh.position.addScaledVector(c.v, dt);
+      if (c.mesh.position.y < 0.03) {
+        c.mesh.position.y = 0.03;
+        c.v.set(0, 0, 0);
+      }
+    }
+    black.style.opacity = String(THREE.MathUtils.clamp(d.t - 1.6, 0, 1));
+    if (d.t < 2.6) return;
+    endDoom();
+    finish(d.cause);
+  };
+
+  function endDoom(): void {
+    if (!doom) return;
+    doom.chunks.forEach((c) => c.mesh.removeFromParent());
+    doom = null;
+    const body = ctx.player.body;
+    body.scale.set(1, 1, 1);
+    body.rotation.set(0, 0, 0);
+    body.position.y = 0;
+    ctx.player.detachables()[2].visible = true;
+    ctx.player.mauled = false;
+    black.style.opacity = '0';
+  }
 
   const SEVER = [1.9, 2.7, 3.6];
   const GRIP = 0.35;
@@ -293,12 +356,14 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     update(dt: number): Box[] {
       if (scene && ctx.player.currentRoomId!==20) cleanAttack();
       if (scene) play(dt);
+      if (doom) collapse(dt);
       visit(ctx.player.currentRoomId);
       noticeTime -= dt;
       if (noticeTime <= 0) notice.style.display = 'none';
       return [];
     },
     dispose(): void {
+      endDoom();
       cleanAttack();
       veil.remove();
       black.remove();

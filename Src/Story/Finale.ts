@@ -1,3 +1,4 @@
+import { resetGame } from '../Core/World';
 import * as THREE from 'three';
 import { showNotice } from '../UI/Hud';
 import type { RoomPlayerState } from '../Rooms/RoomKit';
@@ -185,6 +186,7 @@ export function playFinale(player: RoomPlayerState): void {
     document.body.classList.remove('cinematic');
     if (replay) return;
     set('final');
+    window.setTimeout(resetGame, 5000);
     showNotice('Döngü tamamlandı. Başka bir petekte biri uyanıyor.');
   };
 

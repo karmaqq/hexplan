@@ -74,14 +74,24 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
   lidBox.y0=0.68;
 
   const flame = light('#ffd27a');
-  for (const deg of [30, -30, 150, -150]) {
-    const a = THREE.MathUtils.degToRad(deg);
-    const x = Math.sin(a) * 7;
-    const z = Math.cos(a) * 7;
-    add(new THREE.CylinderGeometry(0.09, 0.14, 2.2, 8), dark, x, 1.1, z);
-    add(new THREE.OctahedronGeometry(0.22), flame, x, 2.42, z);
-    add(new THREE.ConeGeometry(0.3, 0.18, 6), brass, x, 2.75, z);
-    solid(x, z, 0.34, 0.34, 2.4);
+  const corners = room.edgeAngles.map((edge) => {
+    const v = edge + Math.PI / 6;
+    const wx = Math.cos(v) * 7;
+    const wz = Math.sin(v) * 7;
+    return { x: wx * Math.cos(yaw) - wz * Math.sin(yaw), z: wx * Math.sin(yaw) + wz * Math.cos(yaw) };
+  }).filter((c) => Math.abs(c.x) < 5);
+  for (const { x, z } of corners) {
+    add(new THREE.CylinderGeometry(0.24, 0.3, 0.18, 6), stone, x, 0.09, z);
+    add(new THREE.CylinderGeometry(0.05, 0.08, 2, 8), dark, x, 1.18, z);
+    add(new THREE.CylinderGeometry(0.22, 0.1, 0.12, 6), brass, x, 2.2, z);
+    add(new THREE.OctahedronGeometry(0.16), flame, x, 2.46, z).scale.y = 1.4;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      add(new THREE.BoxGeometry(0.025, 0.46, 0.025), brass, x + Math.cos(a) * 0.2, 2.48, z + Math.sin(a) * 0.2);
+    }
+    add(new THREE.ConeGeometry(0.32, 0.22, 6), brass, x, 2.82, z);
+    add(new THREE.SphereGeometry(0.05, 8, 6), brass, x, 2.97, z);
+    solid(x, z, 0.4, 0.4, 2.9);
   }
   for (const side of [-1, 1]) {
     for (const [dx, y, dz, s] of [[0, 0.45, 0, 0.9], [0, 0.45, 1, 0.9], [0.05, 1.22, 0.45, 0.62]]) {

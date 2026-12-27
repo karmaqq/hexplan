@@ -1,3 +1,4 @@
+import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
 import { DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
@@ -134,7 +135,7 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const aim = goal(id);
       const next = aim ? nextRoom(id, aim.room) : null;
       const room = rooms[id];
-      const side = next === null ? -1 : room.neighbors.indexOf(next);
+      const side = next === null || (id === 3 && dust.thick) ? -1 : room.neighbors.indexOf(next);
       dots.forEach((dot, i) => {
         dot.visible = side >= 0;
         if (!dot.visible) return;

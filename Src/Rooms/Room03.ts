@@ -2,9 +2,6 @@ import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../Core/World';
 import { ZONE, setZone, type RoomModule, type RoomRuntime } from './RoomKit';
 
-const TRAIL_STEPS = 9;
-const REVEAL_START = 3;
-const REVEAL_END = 7;
 
 function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
@@ -86,27 +83,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     return [{ geo, motes, cos: Math.cos(angle), sin: Math.sin(angle) }];
   });
 
-  const locked = room.neighbors.indexOf(11);
-  const trail: THREE.MeshBasicMaterial[] = [];
-  if (locked >= 0) {
-    const angle = room.edgeAngles[locked];
-    const from = 1;
-    const span = (apothem - 0.6 - from) / TRAIL_STEPS;
-    const dashGeo = new THREE.BoxGeometry(span * 0.55, 0.01, 0.07);
-    geometries.push(dashGeo);
-    for (let i = 0; i < TRAIL_STEPS; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: '#ff8a80', transparent: true, opacity: 0, depthWrite: false });
-      const dash = new THREE.Mesh(dashGeo, mat);
-      const d = from + span * (i + 0.5);
-      dash.position.set(Math.cos(angle) * d, 0.022, Math.sin(angle) * d);
-      dash.rotation.y = -angle;
-      materials.push(mat);
-      trail.push(mat);
-      group.add(dash);
-    }
-  }
 
-  let still = 0;
   let elapsed = 0;
   let haze = 0;
   let storm = 0;
@@ -208,13 +185,8 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
         attr.needsUpdate = true;
       }
 
-      if (!inside || player.impact) still = 0;
-      else if (player.noise === 0 && speed < 0.4) still = Math.min(REVEAL_END, still + dt);
-      else still = Math.max(0, still - dt * 4);
-      const reveal = THREE.MathUtils.clamp((still - REVEAL_START) / (REVEAL_END - REVEAL_START), 0, 1) * (1 - haze);
-      trail.forEach((mat, i) => {
-        mat.opacity = THREE.MathUtils.clamp(reveal * TRAIL_STEPS - i, 0, 1) * 0.75;
-      });
+      dust.thick = haze > 0.08;
+
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());
@@ -223,5 +195,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     },
   };
 }
+
+export const dust = { thick: false };
 
 export const room03: RoomModule = { always: true, id: 3, build: buildRoom03Dust };

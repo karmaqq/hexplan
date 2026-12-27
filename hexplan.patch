@@ -1,0 +1,1102 @@
+diff --git a/Src/Core/Doors.ts b/Src/Core/Doors.ts
+index cdfc40e..6f4a744 100644
+--- a/Src/Core/Doors.ts
++++ b/Src/Core/Doors.ts
+@@ -1,7 +1,7 @@
+ import * as THREE from 'three';
+ import { type WorldState, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
+ import type { PlayerController } from '../Player/PlayerController';
+-import { type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
++import { createItemModel, type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
+ import type { Prompt, Requirement } from '../UI/Hud';
+ import { type Box, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomKit';
+ 
+@@ -25,7 +25,7 @@ const FRAME_W = 0.12;
+ const PANEL_THICKNESS = 0.16;
+ const LASER_THICKNESS = 0.06;
+ const BODY_CONTACT = 0.05;
+-const LASER_COLORS = { open: "#2dff6a", warn: "#ffd21f", shut: "#ff2d2d" };
++const LASER_COLORS = { open: "#00ff3c", warn: "#ffd000", shut: "#ff0000" };
+ 
+ export type Opening = {
+   cx: number;
+@@ -139,8 +139,9 @@ export class DoorSystem {
+       emissiveIntensity: 0.15,
+       transparent: true,
+       opacity: 0.9,
++      toneMapped: false,
+     });
+-    const beamGeo = new THREE.BoxGeometry(inner, 0.03, 0.03);
++    const beamGeo = new THREE.BoxGeometry(inner, 0.06, 0.06);
+     this.disposables.push(beamGeo, mat);
+     for (const h of LASER_HEIGHTS) {
+       const beam = new THREE.Mesh(beamGeo, mat);
+@@ -212,8 +213,8 @@ export class DoorSystem {
+       const color = on ? LASER_COLORS.shut : warn ? LASER_COLORS.warn : LASER_COLORS.open;
+       laser.mat.color.set(color);
+       laser.mat.emissive.set(color);
+-      laser.mat.emissiveIntensity = on ? 3 : warn ? (flicker ? 2.4 : 0.3) : 1.1;
+-      laser.mat.opacity = on || warn ? 0.9 : 0.55;
++      laser.mat.emissiveIntensity = on ? 2 : warn ? (flicker ? 2 : 0.4) : 1.6;
++      laser.mat.opacity = on || warn ? 1 : 0.85;
+       if (!on) continue;
+       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
+       const top = p.y + CONFIG.player.height;
+@@ -535,14 +536,13 @@ function createBarrier(kind: Kind): THREE.Group {
+       bar(0.07, height, 0.07, x, height / 2);
+   } else if (kind !== "raft" && kind !== "hatch") {
+     bar(width, height, 0.12, 0, height / 2);
+-    const emblem = new THREE.Mesh(
+-      new THREE.TorusGeometry(0.28, 0.05, 8, kind === "gear" ? 8 : 6),
+-      new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
+-    );
+-    emblem.position.set(0, 1.3, 0);
+-    for (const z of [-0.08, 0.08]) {
+-      const face = emblem.clone();
+-      face.position.z = z;
++    for (const side of [-1, 1]) {
++      const face = kind === "gear" ? createItemModel("gear") : new THREE.Mesh(
++        new THREE.TorusGeometry(0.28, 0.05, 8, 6),
++        new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
++      );
++      if (kind === "gear") face.scale.setScalar(2.4);
++      face.position.set(0, 1.3, side * 0.11);
+       group.add(face);
+     }
+   }
+@@ -563,7 +563,7 @@ function createMoat(scene: THREE.Scene): {
+   });
+   for (let i = -2; i <= 2; i++) {
+     const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.08, 2.42), wood);
+-    log.position.set(i * 0.3, 0, -1.2);
++    log.position.set(i * 0.3, 0.035, -1.4);
+     bridge.add(log);
+   }
+   const marker = new THREE.Group();
+@@ -571,6 +571,7 @@ function createMoat(scene: THREE.Scene): {
+   for (const [w, d, px, pz] of [[1.9, 0.09, 0, -0.05], [1.9, 0.09, 0, -2.45], [0.09, 2.4, -0.95, -1.25], [0.09, 2.4, 0.95, -1.25]] as const) {
+     const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), edge);
+     side.position.set(px, 0.1, pz);
++    side.position.z -= 0.2;
+     marker.add(side);
+   }
+   const canvas = document.createElement("canvas");
+diff --git a/Src/Core/Hazards.ts b/Src/Core/Hazards.ts
+index 5117fc6..be9f24b 100644
+--- a/Src/Core/Hazards.ts
++++ b/Src/Core/Hazards.ts
+@@ -146,7 +146,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
+   };
+ 
+-  const die = (cause: DeathCause = 'genel'): void => {
++  const finish = (cause: DeathCause): void => {
+     cleanAttack();
+     const death = ctx.player.currentRoomId;
+     const open = reachable(0, game.openLocks);
+@@ -164,6 +164,69 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     ctx.cue('fail', 0.35);
+   };
+ 
++  type Chunk = { mesh: THREE.Mesh; v: THREE.Vector3 };
++  let doom: { cause: DeathCause; t: number; chunks: Chunk[] } | null = null;
++  const chunkGeo = new THREE.IcosahedronGeometry(0.05, 0);
++  const gore = new THREE.MeshBasicMaterial({ color: '#8d1016' });
++
++  function die(cause: DeathCause = 'genel'): void {
++    if (doom) return;
++    if (cause !== 'pres' && cause !== 'gurultu') return finish(cause);
++    cleanAttack();
++    doom = { cause, t: 0, chunks: [] };
++    ctx.player.mauled = true;
++    ctx.player.body.visible = true;
++    const at = ctx.player.group.position.clone();
++    at.y += cause === 'pres' ? 0.15 : 1.65;
++    if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
++    for (let i = 0; i < 45; i++) {
++      const mesh = new THREE.Mesh(chunkGeo, gore);
++      mesh.position.copy(at);
++      mesh.scale.setScalar(0.4 + Math.random());
++      ctx.scene.add(mesh);
++      const v = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(5);
++      v.y = cause === 'pres' ? Math.random() : 1 + Math.random() * 3;
++      doom.chunks.push({ mesh, v });
++    }
++  }
++
++  const collapse = (dt: number): void => {
++    const d = doom!;
++    d.t += dt;
++    const body = ctx.player.body;
++    const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
++    if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
++    else {
++      body.rotation.x = (-Math.PI / 2) * k * k;
++      body.position.y = 0.18 * k;
++    }
++    for (const c of d.chunks) {
++      c.v.y -= 9.8 * dt;
++      c.mesh.position.addScaledVector(c.v, dt);
++      if (c.mesh.position.y < 0.03) {
++        c.mesh.position.y = 0.03;
++        c.v.set(0, 0, 0);
++      }
++    }
++    black.style.opacity = String(THREE.MathUtils.clamp(d.t - 1.6, 0, 1));
++    if (d.t < 2.6) return;
++    endDoom();
++    finish(d.cause);
++  };
++
++  function endDoom(): void {
++    if (!doom) return;
++    doom.chunks.forEach((c) => c.mesh.removeFromParent());
++    doom = null;
++    const body = ctx.player.body;
++    body.scale.set(1, 1, 1);
++    body.rotation.set(0, 0, 0);
++    body.position.y = 0;
++    ctx.player.detachables()[2].visible = true;
++    ctx.player.mauled = false;
++    black.style.opacity = '0';
++  }
++
+   const SEVER = [1.9, 2.7, 3.6];
+   const GRIP = 0.35;
+   const END = 8;
+@@ -293,12 +356,14 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+     update(dt: number): Box[] {
+       if (scene && ctx.player.currentRoomId!==20) cleanAttack();
+       if (scene) play(dt);
++      if (doom) collapse(dt);
+       visit(ctx.player.currentRoomId);
+       noticeTime -= dt;
+       if (noticeTime <= 0) notice.style.display = 'none';
+       return [];
+     },
+     dispose(): void {
++      endDoom();
+       cleanAttack();
+       veil.remove();
+       black.remove();
+diff --git a/Src/Core/Route.ts b/Src/Core/Route.ts
+index 499447f..1c29b6c 100644
+--- a/Src/Core/Route.ts
++++ b/Src/Core/Route.ts
+@@ -1,3 +1,4 @@
++import { dust } from '../Rooms/Room03';
+ import * as THREE from 'three';
+ import { routeHeight } from '../Rooms/Room13_23';
+ import { DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
+@@ -134,7 +135,7 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
+       const aim = goal(id);
+       const next = aim ? nextRoom(id, aim.room) : null;
+       const room = rooms[id];
+-      const side = next === null ? -1 : room.neighbors.indexOf(next);
++      const side = next === null || (id === 3 && dust.thick) ? -1 : room.neighbors.indexOf(next);
+       dots.forEach((dot, i) => {
+         dot.visible = side >= 0;
+         if (!dot.visible) return;
+diff --git a/Src/Core/SoundBank.ts b/Src/Core/SoundBank.ts
+index c1a15bd..71767f6 100644
+--- a/Src/Core/SoundBank.ts
++++ b/Src/Core/SoundBank.ts
+@@ -330,6 +330,17 @@ export const RECIPES = {
+   crunch: recipe(5, 0.25, 0.35, (l) => {
+     for (let i = 0; i < 6; i++) l.noise(rand(0, 0.09), 0.001, rand(0.003, 0.01), 'bandpass', rand(1400, 3600), rand(0.3, 1), 3);
+   }),
++  crush: recipe(1, 1.2, 0.9, (l) => {
++    l.mode(0, 55, 0.25, 1, 0.7).noise(0, 0.002, 0.12, 'lowpass', 900, 1.5)
++      .noise(0.03, 0.002, 0.05, 'bandpass', 2200, 0.8, 3).noise(0.09, 0.002, 0.08, 'bandpass', 1400, 0.7, 2)
++      .noise(0.14, 0.02, 0.4, 'lowpass', 500, 0.8);
++  }),
++  tinnitus: recipe(1, 3, 0.6, (l) => {
++    l.mode(0, 4100, 2.6, 0.5).mode(0.05, 4180, 2.4, 0.35).noise(0, 0.005, 0.15, 'lowpass', 300, 1.5);
++  }),
++  dig: recipe(3, 0.6, 0.7, (l) => {
++    l.noise(0, 0.03, 0.16, 'bandpass', 1100, 0.7, 2).noise(0.18, 0.04, 0.2, 'lowpass', 700, 0.9);
++  }),
+   slam: recipe(1, 1.6, 0.8, (l) => {
+     l.mode(0, 48, 0.3, 1, 0.8).noise(0, 0.002, 0.09, 'lowpass', 600, 2)
+       .mode(0.01, 420, 0.25, 0.14).mode(0.01, 977, 0.35, 0.08).mode(0.02, 1540, 0.2, 0.05)
+diff --git a/Src/Core/World.ts b/Src/Core/World.ts
+index 9ea4f57..aab91f4 100644
+--- a/Src/Core/World.ts
++++ b/Src/Core/World.ts
+@@ -493,7 +493,7 @@ export const SPAWNS: readonly Spawn[] = [
+   { item: 'rope', room: 19, x: 0, z: 0 },
+   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
+   { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
+-  { item: 'gear', room: 25, x: 0, z: 0 },
++  { item: 'gear', room: 25, x: 4.2, z: 2.4 },
+   { item: 'boots', room: 17, x: 0, z: 0.75 },
+   { item: 'valve', room: 27, x: 0, z: -1.5 },
+   { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
+@@ -590,6 +590,7 @@ function load(): GameState {
+       }
+       fitStorage(state);
+       for (const p of state.pickups) if (p.item === 'seal' && p.room === 22 && p.x === 0 && p.z === 1) p.y = 1.55;
++      for (const p of state.pickups) if (p.item === 'gear' && p.room === 25 && p.x === 0 && p.z === 0) Object.assign(p, { x: 4.2, z: 2.4 });
+       for (const p of state.pickups) if (p.item === 'boots' && p.room === 17 && p.x === 0 && p.z === 0) p.z = 0.75;
+       restoreLost(state);
+       return state;
+diff --git a/Src/Player/Character.ts b/Src/Player/Character.ts
+index 0cc33d9..cb36cf5 100644
+--- a/Src/Player/Character.ts
++++ b/Src/Player/Character.ts
+@@ -25,8 +25,8 @@ export interface CharacterMotion {
+   ladder?: number | null;
+ }
+ 
+-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert';
+-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5 };
++export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'dig' | 'hang';
++const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, dig: 3.2, hang: 3 };
+ 
+ interface Leg {
+   hip: THREE.Group;
+@@ -120,7 +120,7 @@ export class CharacterModel {
+     }
+     const w = this.gesture === 'take'
+       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
+-      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert'
++      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'dig' || this.gesture === 'hang'
+         ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
+         : Math.sin(Math.PI * t);
+     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
+@@ -154,6 +154,32 @@ export class CharacterModel {
+         this.spine.rotation.y += (back ? -0.5 : 0.35) * w;
+         break;
+       }
++      case 'dig': {
++        this.hips.position.y -= 0.46 * w;
++        this.spine.rotation.x += 0.75 * w;
++        for (const leg of this.legs) {
++          set(leg.hip, -0.2);
++          set(leg.knee, 1.95);
++          set(leg.ankle, 0.5);
++        }
++        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
++          const scoop = Math.sin(this.gestureTime * 7 + (s > 0 ? 0 : Math.PI));
++          set(arm.shoulder, -0.95 + scoop * 0.35, -s * 0.08);
++          set(arm.elbow, -0.55 - scoop * 0.4);
++        }
++        break;
++      }
++      case 'hang': {
++        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
++          set(arm.shoulder, -2.75, -s * 0.22);
++          set(arm.elbow, -0.35);
++        }
++        for (const [i, leg] of this.legs.entries()) {
++          set(leg.hip, i ? -0.5 : -0.8);
++          set(leg.knee, i ? 0.9 : 1.4);
++        }
++        break;
++      }
+       case 'lever': {
+         const up = THREE.MathUtils.smoothstep(t, 0.3, 0.7);
+         for (const [arm, s] of [[left, 1], [right, -1]] as const) {
+diff --git a/Src/Player/Inventory.ts b/Src/Player/Inventory.ts
+index 043baf6..d3a5e5e 100644
+--- a/Src/Player/Inventory.ts
++++ b/Src/Player/Inventory.ts
+@@ -905,7 +905,7 @@ export class ItemSystem {
+       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
+         || (p.item === 'boots' && !game.openLocks.includes('disli'))
+         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
+-        || (p.item === 'coreWater' && !game.openLocks.includes('drain'))
++        || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
+         || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
+         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
+       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
+diff --git a/Src/Player/PlayerController.ts b/Src/Player/PlayerController.ts
+index c84fda8..4947406 100644
+--- a/Src/Player/PlayerController.ts
++++ b/Src/Player/PlayerController.ts
+@@ -123,7 +123,7 @@ export class PlayerController extends PlayerMovement {
+ 
+   act(name: Gesture): void {
+     this.model.play(name);
+-    this.sound?.action(name);
++    if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
+   }
+ 
+   constructor(
+diff --git a/Src/Rooms/Room03.ts b/Src/Rooms/Room03.ts
+index 6f587d4..dd50888 100644
+--- a/Src/Rooms/Room03.ts
++++ b/Src/Rooms/Room03.ts
+@@ -2,9 +2,6 @@ import * as THREE from 'three';
+ import { CONFIG, type RoomState } from '../Core/World';
+ import { ZONE, setZone, type RoomModule, type RoomRuntime } from './RoomKit';
+ 
+-const TRAIL_STEPS = 9;
+-const REVEAL_START = 3;
+-const REVEAL_END = 7;
+ 
+ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
+   const group = new THREE.Group();
+@@ -86,27 +83,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
+     return [{ geo, motes, cos: Math.cos(angle), sin: Math.sin(angle) }];
+   });
+ 
+-  const locked = room.neighbors.indexOf(11);
+-  const trail: THREE.MeshBasicMaterial[] = [];
+-  if (locked >= 0) {
+-    const angle = room.edgeAngles[locked];
+-    const from = 1;
+-    const span = (apothem - 0.6 - from) / TRAIL_STEPS;
+-    const dashGeo = new THREE.BoxGeometry(span * 0.55, 0.01, 0.07);
+-    geometries.push(dashGeo);
+-    for (let i = 0; i < TRAIL_STEPS; i++) {
+-      const mat = new THREE.MeshBasicMaterial({ color: '#ff8a80', transparent: true, opacity: 0, depthWrite: false });
+-      const dash = new THREE.Mesh(dashGeo, mat);
+-      const d = from + span * (i + 0.5);
+-      dash.position.set(Math.cos(angle) * d, 0.022, Math.sin(angle) * d);
+-      dash.rotation.y = -angle;
+-      materials.push(mat);
+-      trail.push(mat);
+-      group.add(dash);
+-    }
+-  }
+ 
+-  let still = 0;
+   let elapsed = 0;
+   let haze = 0;
+   let storm = 0;
+@@ -208,13 +185,8 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
+         attr.needsUpdate = true;
+       }
+ 
+-      if (!inside || player.impact) still = 0;
+-      else if (player.noise === 0 && speed < 0.4) still = Math.min(REVEAL_END, still + dt);
+-      else still = Math.max(0, still - dt * 4);
+-      const reveal = THREE.MathUtils.clamp((still - REVEAL_START) / (REVEAL_END - REVEAL_START), 0, 1) * (1 - haze);
+-      trail.forEach((mat, i) => {
+-        mat.opacity = THREE.MathUtils.clamp(reveal * TRAIL_STEPS - i, 0, 1) * 0.75;
+-      });
++      dust.thick = haze > 0.08;
++
+     },
+     dispose: () => {
+       geometries.forEach((g) => g.dispose());
+@@ -224,4 +196,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
+   };
+ }
+ 
++export const dust = { thick: false };
++
+ export const room03: RoomModule = { always: true, id: 3, build: buildRoom03Dust };
+diff --git a/Src/Rooms/Room08_12_14_18.ts b/Src/Rooms/Room08_12_14_18.ts
+index 44418ae..ad2f808 100644
+--- a/Src/Rooms/Room08_12_14_18.ts
++++ b/Src/Rooms/Room08_12_14_18.ts
+@@ -74,14 +74,24 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
+   lidBox.y0=0.68;
+ 
+   const flame = light('#ffd27a');
+-  for (const deg of [30, -30, 150, -150]) {
+-    const a = THREE.MathUtils.degToRad(deg);
+-    const x = Math.sin(a) * 7;
+-    const z = Math.cos(a) * 7;
+-    add(new THREE.CylinderGeometry(0.09, 0.14, 2.2, 8), dark, x, 1.1, z);
+-    add(new THREE.OctahedronGeometry(0.22), flame, x, 2.42, z);
+-    add(new THREE.ConeGeometry(0.3, 0.18, 6), brass, x, 2.75, z);
+-    solid(x, z, 0.34, 0.34, 2.4);
++  const corners = room.edgeAngles.map((edge) => {
++    const v = edge + Math.PI / 6;
++    const wx = Math.cos(v) * 7;
++    const wz = Math.sin(v) * 7;
++    return { x: wx * Math.cos(yaw) - wz * Math.sin(yaw), z: wx * Math.sin(yaw) + wz * Math.cos(yaw) };
++  }).filter((c) => Math.abs(c.x) < 5);
++  for (const { x, z } of corners) {
++    add(new THREE.CylinderGeometry(0.24, 0.3, 0.18, 6), stone, x, 0.09, z);
++    add(new THREE.CylinderGeometry(0.05, 0.08, 2, 8), dark, x, 1.18, z);
++    add(new THREE.CylinderGeometry(0.22, 0.1, 0.12, 6), brass, x, 2.2, z);
++    add(new THREE.OctahedronGeometry(0.16), flame, x, 2.46, z).scale.y = 1.4;
++    for (let i = 0; i < 6; i++) {
++      const a = (i * Math.PI) / 3;
++      add(new THREE.BoxGeometry(0.025, 0.46, 0.025), brass, x + Math.cos(a) * 0.2, 2.48, z + Math.sin(a) * 0.2);
++    }
++    add(new THREE.ConeGeometry(0.32, 0.22, 6), brass, x, 2.82, z);
++    add(new THREE.SphereGeometry(0.05, 8, 6), brass, x, 2.97, z);
++    solid(x, z, 0.4, 0.4, 2.9);
+   }
+   for (const side of [-1, 1]) {
+     for (const [dx, y, dz, s] of [[0, 0.45, 0, 0.9], [0, 0.45, 1, 0.9], [0.05, 1.22, 0.45, 0.62]]) {
+diff --git a/Src/Rooms/Room13_23.ts b/Src/Rooms/Room13_23.ts
+index a7ff8ee..40001f2 100644
+--- a/Src/Rooms/Room13_23.ts
++++ b/Src/Rooms/Room13_23.ts
+@@ -1,6 +1,7 @@
++import { createItemModel } from '../Player/Inventory';
+ import * as THREE from 'three';
+ import { CONFIG, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
+-import { beacon, createRoomKit, drawPipe, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
++import { beacon, createRoomKit, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+ 
+ const BREAK_AT = 0.75;
+ const STONE = 1.8;
+@@ -18,6 +19,7 @@ const TURN_SOUND = 3.1;
+ const HINT_TIME = 7;
+ const DRY_TOP = 0.025;
+ 
++const DIG_TIME = 3;
+ const drainedAll = () => game.openLocks.includes('drain');
+ 
+ export function routeHeight(room: RoomState, _x: number, _z: number): number {
+@@ -138,6 +140,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+   const arms: number[] = [];
+   const spans: {mesh:THREE.Object3D;box:Box}[] = [];
+   let raft!: Box;
++  let barrier: { mesh: THREE.Group; box: Box } | undefined;
+   room.edgeAngles.forEach((a,i)=>{
+     const id = room.neighbors[i];
+     if(id===null || !edgeAllowsPass(room.edges[i])) return;
+@@ -163,7 +166,17 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+     strip(end-1.94,end,dock?3.05:2.55,0.03,brass);
+     spans.push(strip(0,end,STONE,-POOL_DEPTH,stoneMat));
+     if(dock) {
+-      raft=bounds(Math.cos(a)*(pool-1.2),Math.sin(a)*(pool-1.2),2.4,1.5,-a,0.04);
++      raft=bounds(Math.cos(a)*(pool-1.4),Math.sin(a)*(pool-1.4),2.4,1.5,-a,0.075);
++      const gate=new THREE.Group();
++      gate.position.set(Math.cos(a)*(pool-1.4),0,Math.sin(a)*(pool-1.4));
++      gate.rotation.y=-a;
++      group.add(gate);
++      const drop=new THREE.Group();
++      gate.add(drop);
++      block(drop,brass,0,0.16,0,0.3,0.32,3.2);
++      for(let k=-3;k<=3;k++) block(drop,amber,0,-0.03,k*0.45,0.34,0.08,0.16);
++      for(const z of [-1.5,1.5]) block(drop,stoneMat,0,2.3,z,0.14,4,0.14);
++      barrier={mesh:drop,box:bounds(gate.position.x,gate.position.z,0.3,3.2,-a,CONFIG.world.wallHeight)};
+       const dockMark=new THREE.Group();
+       group.add(dockMark);
+       dockMark.rotation.y=-a;
+@@ -189,6 +202,13 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+   for (let y = -POOL_DEPTH + 0.3; y < 0; y += 0.3) block(steps, stoneMat, 0, y, 0, 0.14, 0.08, 0.8);
+   for (const z of [-0.45, 0.45]) block(steps, brass, 0, (0.7 - POOL_DEPTH) / 2, z, 0.1, POOL_DEPTH + 0.7, 0.1);
+   Object.assign(ladder, { base: -POOL_DEPTH, active: true });
++  const pillar = (lx: number, lz: number, w: number, d: number) => {
++    const x = lx * Math.cos(way) - lz * Math.sin(way);
++    const z = lx * Math.sin(way) + lz * Math.cos(way);
++    bounds(x, z, w, d, -way, -0.21).y0 = -POOL_DEPTH;
++  };
++  for (const x of [-1.05, 1.05]) for (const z of [-1.05, 1.05]) pillar(x, z, 0.18, 0.18);
++  pillar(1.34, 0, 0.14, 1);
+   ladder.x += room.center.x; ladder.exitX += room.center.x;
+   ladder.z += room.center.z; ladder.exitZ += room.center.z;
+ 
+@@ -282,7 +302,9 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+   const low = -POOL_DEPTH - 0.05;
+   const pose = (surface: number) => {
+     const drained = THREE.MathUtils.smoothstep(-surface, 0.15, 1.9);
+-    raft.y1=game.openLocks.includes('sal')?0.04:-POOL_DEPTH;
++    const rafted=game.openLocks.includes('sal');
++    raft.y1=rafted?0.075:-POOL_DEPTH;
++    if(barrier) barrier.box.y0=barrier.mesh.position.y=rafted?1.45:0.45;
+     pumpBox.y0=pump.position.y=clearance+drained*3;
+     for (const { mesh, box } of stones) {
+       box.y1 = THREE.MathUtils.lerp(STONE_H, -POOL_DEPTH, drained);
+@@ -313,6 +335,72 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+     s.f.rotation.set(0, i * 1.7, Math.PI / 2);
+   });
+   water.position.y = surface;
++  const spot = { x: Math.cos(way + Math.PI / 6) * 2.6, z: Math.sin(way + Math.PI / 6) * 2.6 };
++  const cache = new THREE.Group();
++  cache.position.set(spot.x, -POOL_DEPTH, spot.z);
++  cache.rotation.y = -way;
++  group.add(cache);
++  const timber = new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.85 });
++  const gilt = new THREE.MeshStandardMaterial({ color: '#e0b341', roughness: 0.3, metalness: 0.8, emissive: '#5a3d00' });
++  const grain = new THREE.MeshStandardMaterial({ color: '#c9a869', roughness: 1 });
++  const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D) => {
++    const mesh = new THREE.Mesh(geo, mat);
++    mesh.position.set(x, y, z);
++    parent.add(mesh);
++    return mesh;
++  };
++  const mound = piece(new THREE.SphereGeometry(0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), grain, 0, 0, 0, cache);
++  const coin = piece(new THREE.BoxGeometry(0.14, 0.09, 0.14), gilt, 0.1, 0.5, 0, mound);
++  coin.rotation.set(0.5, 0.6, 0.3);
++  const chest = new THREE.Group();
++  cache.add(chest);
++  piece(new THREE.BoxGeometry(0.62, 0.28, 0.42), timber, 0, 0.14, 0, chest);
++  for (const x of [-0.22, 0.22]) piece(new THREE.BoxGeometry(0.06, 0.3, 0.44), gilt, x, 0.14, 0, chest);
++  const lid = new THREE.Group();
++  lid.position.set(0, 0.28, -0.21);
++  chest.add(lid);
++  piece(new THREE.CylinderGeometry(0.21, 0.21, 0.62, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), timber, 0, 0, 0.21, lid);
++  piece(new THREE.BoxGeometry(0.1, 0.12, 0.04), gilt, 0, 0, 0.43, lid);
++  const gem = createItemModel('coreWater');
++  gem.position.set(0, 0.34, 0);
++  chest.add(gem);
++  const flag = beacon(cache, 0, 1.3, 0, '#37c8ff');
++  const buried = () => game.pickups.find((p) => p.item === 'coreWater' && p.room === room.id && p.y === 1);
++  let dug = 0;
++  let digging = false;
++  let beat = 0;
++  const dig = createUse(room, spot.x, spot.z, (player) => {
++    const find = buried();
++    if (!find || !drainedAll() || digging) return null;
++    if (dug === 0) return {
++      title: 'Kaz',
++      run: () => {
++        const x = room.center.x + spot.x;
++        const z = room.center.z + spot.z;
++        player.station(x - Math.cos(way) * 0.8, z - Math.sin(way) * 0.8, x, z, DIG_TIME, () => {
++          digging = true;
++          player.act('dig');
++          beat = 0;
++        });
++      },
++    };
++    return {
++      title: 'Su Çekirdeğini al',
++      run: () => {
++        const free = game.slots.indexOf(null);
++        if (free < 0) {
++          player.device('wrong', 0.7);
++          return;
++        }
++        game.slots[free] = 'coreWater';
++        game.pickups.splice(game.pickups.indexOf(find), 1);
++        player.act('reach');
++        player.device('correct', 0.9);
++        saveGame();
++      },
++    };
++  });
++  dig.at.y = -POOL_DEPTH + 0.9;
+   const calm = new THREE.Color('#14606e');
+   const bloody = new THREE.Color('#6e1f22');
+   const goal = new THREE.Vector3();
+@@ -322,7 +410,32 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+     ladders: [ladder],
+     surface: drainedAll() ? 'floor' : 'water',
+     focus: { roomId: room.id, focalLabel: 'Pirana Havuzu', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
++    prompt: () => dig.prompt(),
+     update: (dt, _uv, player) => {
++      dig.follow(player);
++      const find = buried();
++      if (!find) dug = 1;
++      flag(dt, drainedAll() && !!find && !digging);
++      if (digging) {
++        dug = Math.min(1, dug + dt / DIG_TIME);
++        if ((beat -= dt) <= 0) {
++          beat = 0.55;
++          player.device('dig', 0.9);
++        }
++        if (dug >= 1) {
++          digging = false;
++          player.device('creak', 0.8);
++          player.device('reveal', 0.9);
++        }
++      }
++      mound.scale.set(1 - dug * 0.3, Math.max(0.05, 0.6 * (1 - dug)), 1 - dug * 0.3);
++      mound.visible = dug < 1;
++      chest.visible = dug > 0 || !find;
++      chest.position.y = -0.3 + 0.3 * dug;
++      if (!find) chest.position.y = 0;
++      lid.rotation.x = THREE.MathUtils.damp(lid.rotation.x, dug >= 1 || !find ? -1.9 : 0, 5, dt);
++      gem.visible = dug >= 1 && !!find;
++      gem.rotation.y += dt;
+       time += dt;
+       const inside = player.roomId === room.id;
+       const px = player.position.x - room.center.x;
+@@ -428,6 +541,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
+       }
+     },
+     dispose: () => {
++      dig.dispose();
+       artMap.dispose();
+       shells.dispose();
+       [slab, crown, shard, shellGeo, signGeo, bellyGeo, jawGeo, toothGeo, finGeo, eyeGeo, waterGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
+@@ -545,15 +659,12 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
+   for (const x of [-0.17, 0.17]) kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
+   hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
+   const valve = post(VALVE_ANGLE, pool + 2);
+-  const signal = beacon(valve, 0, 1.85, 0.4);
++  const signal = beacon(valve, 0, 1.5, 0.36);
+   const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6), theme.flat('#c94b3c', 0.2), 0, 0.95, 0.36, valve);
+   kit.add(new THREE.BoxGeometry(0.44, 0.05, 0.05), theme.pale, 0, 0, 0, wheel);
+ 
+   const fitted = () => game.openLocks.includes('vana') || drainedAll();
+   wheel.visible = fitted();
+-  const badge = kit.decal(0.42, 0.42, drawPipe);
+-  badge.position.set(0, 0.5, 0.37);
+-  valve.add(badge);
+   kit.add(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 6).rotateX(Math.PI / 2), amber, 0, 0.95, 0.31, valve);
+   kit.add(new THREE.BoxGeometry(0.16, 0.16, 0.04), theme.dark, 0, 0.95, 0.37, valve);
+   const hint = document.createElement('div');
+@@ -562,7 +673,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
+   document.getElementById('app')?.append(hint);
+   let turning = -1;
+   let fade = 0;
+-  const slot = createUse(room, Math.cos(VALVE_ANGLE) * (pool + 1), Math.sin(VALVE_ANGLE) * (pool + 1), (player) => {
++  const slot = createUse(room, Math.cos(VALVE_ANGLE) * (pool + 1.6), Math.sin(VALVE_ANGLE) * (pool + 1.6), (player) => {
+     if (drainedAll() || turning >= 0) return null;
+     if (!fitted()) return {
+       title: 'Vana yuvası',
+diff --git a/Src/Rooms/Room24_25.ts b/Src/Rooms/Room24_25.ts
+index ac6a6f9..930b326 100644
+--- a/Src/Rooms/Room24_25.ts
++++ b/Src/Rooms/Room24_25.ts
+@@ -13,31 +13,70 @@ const HIGH = 3.6;
+ const LOW = 0.4;
+ const HEAD = 0.4;
+ const CRUSH = 1.7;
++const SIZE = 0.65;
++const LX = -4.2;
++const LZ = -2.4;
+ 
+ function noiseRoom(p: Parts): void {
+-  const bars = Array.from({ length: 8 }, (_, i) => p.disc(-1.75 + i * 0.5, 0, 0.2, '#ff5a4f', 0.08));
+-  const meter = p.overlay('q-timer');
+-  const label = document.createElement('b');
+-  const line = document.createElement('i');
+-  meter.append(label, line);
+-  const lesson = p.overlay('hud-card lesson danger');
++  const canvas = document.createElement('canvas');
++  canvas.width = 512;
++  canvas.height = 320;
++  const ctx = canvas.getContext('2d')!;
++  const texture = new THREE.CanvasTexture(canvas);
++  texture.colorSpace = THREE.SRGBColorSpace;
++  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, toneMapped: false }));
++  sign.scale.set(1.9, 1.19, 1);
++  sign.position.set(0, 2.35, 0);
++  p.kit.group.add(sign);
++  let shown = -1;
++  const draw = (value: number) => {
++    const step = Math.ceil(value * 15);
++    if (step === shown) return;
++    shown = step;
++    const color = step < 6 ? '#00ff5a' : step < 11 ? '#ffd000' : '#ff2020';
++    ctx.fillStyle = '#10151c';
++    ctx.fillRect(0, 0, 512, 320);
++    ctx.lineWidth = 10;
++    ctx.strokeStyle = color;
++    ctx.strokeRect(5, 5, 502, 310);
++    ctx.fillStyle = color;
++    ctx.textAlign = 'center';
++    ctx.font = '700 64px sans-serif';
++    ctx.fillText('Sessiz ol', 256, 85);
++    for (let i = 0; i < 15; i++) {
++      const h = 40 + i * 10;
++      ctx.fillStyle = i >= step ? '#2a333f' : i < 5 ? '#00ff5a' : i < 10 ? '#ffd000' : '#ff2020';
++      ctx.fillRect(34 + i * 30, 290 - h, 22, h);
++    }
++    texture.needsUpdate = true;
++  };
++  draw(0);
++  const rings = Array.from({ length: 7 }, (_, i) => {
++    const mat = p.theme.flat('#8fdcff', 0.15);
++    const mesh = p.theme.ring(1 + i * 0.6, mat, 0, 0.03, 0, undefined, 0.05);
++    return { mesh, mat, at: 1 - i / 7, home: mesh.position.clone() };
++  });
++  let travel = 0;
+   let level = 0;
+   p.tick((dt, player, inside) => {
+     const loud = player.noise >= 2;
+     const rate = !loud ? -0.35 : player.noise === 2 ? 0.25 : 0.5;
+     level = inside ? Math.max(0, level + dt * rate) : 0;
+-    bars.forEach((b, i) => (b.visible = level * 8 > i));
+-    meter.classList.toggle('on', inside);
+-    lesson.classList.toggle('on', inside);
++    draw(Math.min(1, level));
++    const stage = level < 0.33 ? 0 : level < 0.66 ? 1 : 2;
++    const before = travel;
++    travel = level > 0 ? (travel + dt * [0.45, 0.9, 1.8][stage]) % 1 : 0;
++    rings.forEach(({ mesh, mat, at, home }) => {
++      const hit = level > 0 ? Math.max(0, 1 - Math.abs(at - travel) * 5) : 0;
++      const shake = hit * (0.02 + stage * 0.025);
++      mesh.position.set(home.x + Math.sin(travel * 260 + at * 9) * shake, home.y + hit * 0.02, home.z + Math.cos(travel * 310 + at * 7) * shake);
++      mat.emissiveIntensity = 0.15 + hit * (0.8 + stage * 0.8);
++    });
++    if (inside && level > 0 && travel < before) player.device('hiss', 0.4 + stage * 0.3);
+     if (!inside) return;
+-    label.textContent = loud ? 'Gürültü yükseliyor' : 'Gürültü';
+-    line.style.width = `${Math.min(1, level) * 100}%`;
+-    line.style.background = level < 0.4 ? '#46d97a' : level < 0.7 ? '#ffc53d' : '#ff4a3d';
+-    lesson.textContent = loud ? 'Çok ses çıkarıyorsun. C tuşuyla eğil.' : 'Sessiz oda: C ile eğilerek yürü.';
+-    if (level < 1) return;
++    if (level < 1 || player.mauled) return;
+     level = 0;
+-    meter.classList.remove('on');
+-    lesson.classList.remove('on');
++    player.device('tinnitus', 1);
+     player.die('gurultu');
+   });
+ }
+@@ -45,22 +84,27 @@ function noiseRoom(p: Parts): void {
+ function covered(x: number, z: number): boolean {
+   return [0, 1, 2].every((i) => {
+     const a = Math.PI / 6 + (i * Math.PI) / 3;
+-    return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < 0.98;
++    return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < 0.98 * SIZE;
+   });
+ }
+ 
+ function pressRoom(p: Parts): void {
+   const { theme, room } = p;
+-  const presses = [0, 1, 2].map((i) => {
+-    const a = room.edgeAngles[0] + (i * Math.PI * 2) / 3;
+-    const x = Math.cos(a) * 3;
+-    const z = Math.sin(a) * 3;
+-    p.disc(x, z, 1, '#8a3b32');
+-    const alarm = theme.flat('#ff3b30', 0.1);
+-    theme.ring(1.04, alarm, x, 0.08, z, undefined, 0.05);
+-    const head = theme.hex(1, HEAD * 2, theme.steel, x, HIGH, z);
++  const layout = [[0, 2.5], [60, 2.5], [120, 2.5], [180, 2.5], [240, 2.5], [300, 2.5], [90, 4.7], [270, 4.7], [330, 4.7]] as const;
++  const presses = layout.map(([deg, radius]) => {
++    const a = THREE.MathUtils.degToRad(deg);
++    const x = Math.cos(a) * radius;
++    const z = Math.sin(a) * radius;
++    const head = theme.hex(SIZE, HEAD * 2, theme.steel, x, HIGH, z);
+     const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
+-    return { x, z, head, rod, alarm, last: 0 };
++    const glow = theme.flat('#00ff3c', 1);
++    theme.hex(SIZE + 0.04, 0.14, glow, 0, -HEAD + 0.12, 0, head);
++    for (let n = 0; n < 7; n++) {
++      const spread = n ? 0.38 : 0;
++      const tooth = p.kit.add(new THREE.ConeGeometry(0.09, 0.2, 6), theme.pale, Math.cos(n) * spread, -HEAD - 0.09, Math.sin(n) * spread, head);
++      tooth.rotation.x = Math.PI;
++    }
++    return { x, z, head, rod, glow, last: 0 };
+   });
+   const height = (t: number) => {
+     if (t < WARN) return HIGH;
+@@ -73,13 +117,16 @@ function pressRoom(p: Parts): void {
+   p.tick((dt, player, inside, px, pz) => {
+     time += dt;
+     presses.forEach((s, i) => {
+-      const t = (time + i) % CYCLE;
++      const t = (time + (i * CYCLE) / presses.length) % CYCLE;
++      const threat = t >= DROP - 0.15 && t < LIFT ? '#ff0000' : t >= WARN - 0.8 && t < LIFT ? '#ffd000' : '#00ff3c';
++      s.glow.color.set(threat);
++      s.glow.emissive.set(threat);
++      s.glow.emissiveIntensity = threat === '#00ff3c' ? 0.8 : 1.6 + Math.sin(t * 24) * 0.7;
+       const y = height(t);
+       s.head.position.y = y;
+       const reach = CONFIG.world.wallHeight - y - HEAD;
+       s.rod.scale.y = reach;
+       s.rod.position.y = HEAD + reach / 2;
+-      s.alarm.emissiveIntensity = t >= WARN && t < LIFT ? 1.2 + Math.sin(t * 30) * 0.8 : 0.1;
+       const crossed = (at: number) => s.last < at && t >= at;
+       if (inside) {
+         const dx = p.room.center.x + s.x - player.position.x;
+@@ -88,26 +135,35 @@ function pressRoom(p: Parts): void {
+         const pan = panFrom(player.yaw, dx, dz);
+         if (crossed(WARN)) player.device('hiss', gain * 0.6, pan);
+         if (crossed(HIT)) player.device('slam', gain, pan);
+-        if (t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) player.die('pres');
++        if (!player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
++          player.device('crush', 1);
++          player.die('pres');
++        }
+       }
+       s.last = t;
+     });
+   });
+ 
+-  theme.hex(0.55, 0.1, theme.dark, 0, 0.05, 0);
+-  theme.hex(0.34, 1.1, theme.steel, 0, 0.6, 0, undefined, 0.28);
+-  p.kit.solid(0, 0, 0.6, 0.6, 1.2);
++  theme.hex(0.55, 0.1, theme.dark, LX, 0.05, LZ);
++  theme.hex(0.34, 1.1, theme.steel, LX, 0.6, LZ, undefined, 0.28);
++  p.kit.solid(LX, LZ, 0.6, 0.6, 1.2);
+   const lever = new THREE.Group();
+-  lever.position.set(0, 1.18, 0.26);
++  lever.position.set(LX, 1.18, LZ + 0.26);
+   p.kit.group.add(lever);
+   const knob = theme.flat('#ff9f1a', 0.6);
+   for (const x of [-0.17, 0.17]) p.kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
+   theme.hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
++  p.kit.add(new THREE.BoxGeometry(0.62, 0.5, 0.3), theme.dark, LX, 1.15, LZ + 0.12);
++  for (const x of [-0.11, 0.11]) p.kit.add(new THREE.BoxGeometry(0.035, 0.36, 0.02), theme.pale, LX + x, 1.15, LZ + 0.28);
++  const lamp = theme.flat('#ff2d2d', 1.6);
++  p.kit.add(new THREE.SphereGeometry(0.055, 12, 8), lamp, LX + 0.24, 1.33, LZ + 0.28);
++  p.kit.add(new THREE.SphereGeometry(0.09, 16, 12), theme.flat('#e8261c', 0.5), 0, 0.5, 0, lever);
+   let throwing = -1;
+-  p.watch(createUse(room, 0, 0, (player) => (has('pres') || throwing >= 0 ? null : {
++  p.watch(createUse(room, LX, LZ, (player) => (has('pres') || throwing >= 0 ? null : {
+     title: 'Pres şalteri',
+     run: () => {
+-      const { x, z } = room.center;
++      const x = room.center.x + LX;
++      const z = room.center.z + LZ;
+       player.station(x, z + 0.95, x, z, LEVER_TIME, () => {
+         throwing = 0;
+         player.act('lever');
+@@ -115,9 +171,11 @@ function pressRoom(p: Parts): void {
+       });
+     },
+   })));
+-  const mark = beacon(p.kit.group, 0, 2.2, 0, '#ff9662');
++  const mark = beacon(p.kit.group, LX, 2.2, LZ, '#ff9662');
+   p.tick((dt) => {
+     mark(dt, !has('pres'));
++    lamp.color.set(has('pres') ? '#00ff3c' : '#ff2d2d');
++    lamp.emissive.set(lamp.color);
+     let up = has('pres') ? 1 : 0;
+     if (throwing >= 0) {
+       throwing += dt;
+diff --git a/Src/Rooms/Room27.ts b/Src/Rooms/Room27.ts
+index 1e3d55d..502a625 100644
+--- a/Src/Rooms/Room27.ts
++++ b/Src/Rooms/Room27.ts
+@@ -1,7 +1,6 @@
+ import * as THREE from 'three';
+ import { createItemModel } from '../Player/Inventory';
+-import { carrier, game } from '../Core/World';
+-import { drawPipe } from './RoomKit';
++import { CONFIG, carrier, game } from '../Core/World';
+ import { has, make, set, type Parts } from './RoomShell';
+ 
+ const DROP_X = 0;
+@@ -19,7 +18,7 @@ function invertedRoom(p: Parts): void {
+   const red = theme.flat('#c94b3c', 0.2);
+ 
+   const bench = new THREE.Group();
+-  bench.position.set(-2.8, 5, -0.6);
++  bench.position.set(-2.8, CONFIG.world.wallHeight, -0.6);
+   bench.rotation.z = Math.PI;
+   kit.group.add(bench);
+   box(2.2, 0.12, 1, 0, 0.9, 0, wood, bench);
+@@ -31,8 +30,8 @@ function invertedRoom(p: Parts): void {
+   box(0.5, 0.08, 0.5, 0, 0.55, 1.1, wood, bench);
+   for (const x of [-0.18, 0.18]) for (const z of [0.92, 1.28]) box(0.06, 0.55, 0.06, x, 0.27, z, theme.steel, bench);
+   for (const [x, z, length] of [[2.4, 0.4, 1.6], [2.9, -0.8, 1.1], [1.7, -2.6, 0.8]] as const) {
+-    box(0.03, length, 0.03, x, 5 - length / 2, z, theme.dark);
+-    theme.hex(0.24, 0.3, theme.steel, x, 5 - length - 0.15, z);
++    box(0.03, length, 0.03, x, CONFIG.world.wallHeight - length / 2, z, theme.dark);
++    theme.hex(0.24, 0.3, theme.steel, x, CONFIG.world.wallHeight - length - 0.15, z);
+   }
+ 
+   const violet = new THREE.MeshBasicMaterial({ color: '#b36bff', transparent: true, opacity: 0.85 });
+@@ -43,61 +42,94 @@ function invertedRoom(p: Parts): void {
+   for (let y = 0.4; y < TOP - 0.3; y += 0.5) box(0.05, 0.2, 0.05, DROP_X + 0.75, y, DROP_Z, violet, trail);
+   kit.add(new THREE.TorusGeometry(0.75, 0.03, 4, 6).rotateX(Math.PI / 2), violet, DROP_X, 0.04, DROP_Z, trail);
+ 
+-  box(1.5, 0.12, 1.5, DROP_X, 4.94, DROP_Z, theme.dark);
+-  for (const s of [-1, 1]) {
+-    box(0.08, 0.5, 1.5, DROP_X + s * 0.75, 4.7, DROP_Z, theme.steel);
+-    box(1.5, 0.5, 0.08, DROP_X, 4.7, DROP_Z + s * 0.75, theme.steel);
+-  }
+-  const doors = [-1, 1].map((s) => {
+-    const hinge = new THREE.Group();
+-    hinge.position.set(DROP_X + s * 0.75, 4.45, DROP_Z);
+-    kit.group.add(hinge);
+-    box(0.74, 0.06, 1.48, -s * 0.37, 0, 0, theme.steel, hinge);
+-    return { hinge, s };
+-  });
+-  const sign = kit.decal(0.6, 0.6, drawPipe);
+-  sign.position.set(DROP_X, 4.72, DROP_Z + 0.8);
+-
+-  const tray = new THREE.Group();
+-  tray.position.set(DROP_X, 0, DROP_Z);
+-  kit.group.add(tray);
+-  theme.hex(0.5, 0.08, theme.steel, 0, 0, 0, tray);
+-  for (const s of [-1, 1]) box(0.025, 4.5, 0.025, s * 0.44, 2.25, 0, theme.dark, tray);
+-  const badge = kit.decal(0.34, 0.34, drawPipe);
+-  badge.position.set(0, -0.2, 0.46);
+-  tray.add(badge);
++  const top = CONFIG.world.wallHeight;
++  box(1.4, 0.16, 1.4, DROP_X, top - 0.08, DROP_Z, wood);
++  for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) box(0.1, 0.6, 0.1, DROP_X + x, top - 0.46, DROP_Z + z, wood);
++  const rope = new THREE.Group();
++  rope.position.set(DROP_X, 0, DROP_Z);
++  kit.group.add(rope);
++  const fibre = theme.flat('#c9a46a', 0.15);
++  kit.add(new THREE.CylinderGeometry(0.03, 0.03, top - 1.6, 8), fibre, 0, (top + 1.9) / 2, 0, rope);
++  kit.add(new THREE.SphereGeometry(0.08, 10, 8), fibre, 0, 2.15, 0, rope);
+   const prop = createItemModel('valve');
+   prop.scale.setScalar(1.6);
+   kit.group.add(prop);
+ 
+-  p.use(0, 2, () => (has('bolme') ? null : {
+-    title: 'Gizli bölme',
+-    needs: [{ label: 'UV feneri açık (F)', met: game.lampOut }],
+-    run: game.lampOut ? () => {
+-      set('bolme');
+-      opening = 0;
+-      sound = true;
+-    } : undefined,
++  const seals = ([[2, 1.5], [-1.6, 2.2], [0.4, -2.8]] as const).map(([x, z], i) => {
++    const mat = new THREE.MeshBasicMaterial({ color: '#b36bff', transparent: true, opacity: 0.9, depthWrite: false });
++    kit.keep(mat);
++    const group = new THREE.Group();
++    group.position.set(x, 0.045, z);
++    kit.group.add(group);
++    kit.add(new THREE.TorusGeometry(0.45, 0.035, 4, 6).rotateX(Math.PI / 2), mat, 0, 0, 0, group);
++    for (let n = 0; n <= i; n++) kit.add(new THREE.CylinderGeometry(0.07, 0.07, 0.01, 6), mat, (n - i / 2) * 0.2, 0, 0, group);
++    return { x, z, group, mat };
++  });
++  let found = has('bolme') ? seals.length : 0;
++  let standing = -1;
++  let clock = 0;
++
++  p.use(DROP_X, DROP_Z, () => (has('bolme') || found < seals.length ? null : {
++    title: 'İpi çek',
++    run: () => { pull = true; },
+   }));
+ 
++  let pull = false;
++  const start = (player: Parameters<Parameters<typeof p.tick>[0]>[1]) => {
++      const x = p.room.center.x + DROP_X;
++      const z = p.room.center.z + DROP_Z;
++      player.station(x, z + 0.25, x, z, OPEN_TIME + DROP_TIME, () => {
++        opening = 0;
++        sound = true;
++        player.act('hang');
++      });
++  };
++
+   let opening = has('bolme') ? OPEN_TIME + DROP_TIME : -1;
+   let sound = false;
+   carrier.y = opening < 0 ? TOP : REST;
+   p.tick((dt, player) => {
++    if (pull) {
++      pull = false;
++      start(player);
++    }
+     if (sound) {
+       sound = false;
+-      player.device('hatch', 1);
++      player.device('creak', 1);
+       player.device('chain', 0.9);
+     }
+     const before = opening;
+     if (opening >= 0) opening = Math.min(OPEN_TIME + DROP_TIME, opening + dt);
+-    if (before < OPEN_TIME + DROP_TIME && opening >= OPEN_TIME + DROP_TIME) player.device('fuseIn', 0.8);
+-    const swing = THREE.MathUtils.smoothstep(opening, 0, OPEN_TIME);
+-    const fall = THREE.MathUtils.smoothstep(opening, OPEN_TIME * 0.6, OPEN_TIME + DROP_TIME);
++    if (before < OPEN_TIME + DROP_TIME && opening >= OPEN_TIME + DROP_TIME) player.device('slam', 0.8);
++    const fall = THREE.MathUtils.clamp((opening - OPEN_TIME) / DROP_TIME, 0, 1) ** 2;
++    const hang = opening >= 0 && opening < OPEN_TIME + DROP_TIME ? Math.sin((opening / (OPEN_TIME + DROP_TIME)) * Math.PI) : 0;
++    if (before >= 0 && before < OPEN_TIME + DROP_TIME) player.body().position.y = hang * 0.55;
++    clock += dt;
++    const lift = (seals.length - found) * 0.7;
++    rope.position.y = THREE.MathUtils.damp(rope.position.y, lift - hang * 0.5, 6, dt);
++    const px = player.position.x - p.room.center.x;
++    const pz = player.position.z - p.room.center.z;
++    const on = player.roomId === p.room.id && game.lampOut ? seals.findIndex((o) => Math.hypot(px - o.x, pz - o.z) < 0.45) : -1;
++    if (on >= 0 && on !== standing && on >= found && found < seals.length) {
++      if (on === found) {
++        found++;
++        player.device(found === seals.length ? 'reveal' : 'correct', 0.8);
++        player.device('chain', 0.6);
++      } else {
++        found = 0;
++        player.device('wrong', 0.8);
++      }
++    }
++    standing = on;
++    seals.forEach((o, i) => {
++      o.group.visible = game.lampOut && !has('bolme');
++      o.mat.color.set(i < found ? '#5dffb0' : '#b36bff');
++      o.mat.opacity = i < found ? 0.95 : 0.6 + Math.sin(clock * 3 + i) * 0.25;
++    });
++    if (before >= 0 && before < OPEN_TIME) {
++      if (opening >= OPEN_TIME) set('bolme');
++    }
+     carrier.y = THREE.MathUtils.lerp(TOP, REST, fall);
+-    for (const { hinge, s } of doors) hinge.rotation.z = s * swing * 1.5;
+-    tray.visible = opening >= 0;
+-    tray.position.y = carrier.y - 0.28;
+     prop.visible = opening >= 0 && carrier.y > 0.75 && game.pickups.some((s) => s.item === 'valve' && s.room === p.room.id);
+     prop.position.set(DROP_X, carrier.y, DROP_Z);
+     prop.rotation.y += dt;
+diff --git a/Src/Rooms/Room30_33.ts b/Src/Rooms/Room30_33.ts
+index a1a2ca9..5ad3b4f 100644
+--- a/Src/Rooms/Room30_33.ts
++++ b/Src/Rooms/Room30_33.ts
+@@ -208,6 +208,11 @@ function lightPocket(p: Parts) {
+   for (const y of [0.15, 2.35]) p.theme.ring(0.63, p.theme.flat('#ffcf78', 1), 0, y, 0, glass);
+   p.theme.ring(0.8, p.theme.flat('#ffcf78', 1), 0, 0.08, 0);
+   const plasma = createMotes(p.kit, 90, '#ffe08a', 0.09, 0.9);
++  const core = new THREE.Group();
++  p.kit.group.add(core);
++  const heart = p.kit.add(new THREE.IcosahedronGeometry(0.2, 2), p.theme.flat('#fff6d0', 3), 0, 0, 0, core);
++  const cage = p.kit.add(new THREE.IcosahedronGeometry(0.34, 1), new THREE.MeshBasicMaterial({ color: '#7fe8ff', wireframe: true, transparent: true, opacity: 0.6 }), 0, 0, 0, core);
++  const orbits = ['#ff7ad9', '#7fe8ff', '#ffd45e'].map((color) => p.kit.add(new THREE.TorusGeometry(0.46, 0.012, 6, 48), p.theme.flat(color, 2), 0, 0, 0, core));
+   const wall: Box = { x: p.room.center.x, z: p.room.center.z, w: 1.15, d: 1.15, y0: 0, y1: 2.35 };
+   p.kit.obstacles.push(wall);
+   let time = 0;
+@@ -225,6 +230,11 @@ function lightPocket(p: Parts) {
+     wall.y0 = has('isik') ? -2 : 0;
+     wall.y1 = has('isik') ? -1 : 2.35;
+     plasma.points.visible = has('ray1') || has('ray2');
++    core.visible = plasma.points.visible;
++    core.position.y = lift + 1.5;
++    heart.scale.setScalar(1 + Math.sin(time * 7) * 0.12);
++    cage.rotation.set(time * 0.7, time, 0);
++    orbits.forEach((o, i) => o.rotation.set(time * (1.1 + i * 0.4) + i * 2, time * 0.8 + i, 0));
+     plasma.place((i) => {
+       const t = (time * 0.6 + i * 0.0413) % 1;
+       const a = i * 2.4 + time * (i % 2 ? 2.2 : -1.6);
+diff --git a/Src/Rooms/RoomKit.ts b/Src/Rooms/RoomKit.ts
+index 4ccb8b0..0e66a76 100644
+--- a/Src/Rooms/RoomKit.ts
++++ b/Src/Rooms/RoomKit.ts
+@@ -14,7 +14,7 @@ export type RoomUvState = {
+ 
+ export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
+ 
+-export type DeviceSound = 'lever' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
++export type DeviceSound = 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
+   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
+ 
+ export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
+@@ -32,6 +32,7 @@ export type Maul = {
+ export type RoomPlayerState = {
+   previewTime?: number;
+   body: () => THREE.Object3D;
++  mauled?: boolean;
+   roomId: number;
+   noise: NoiseLevel;
+   impact: boolean;
+@@ -281,8 +282,8 @@ export function ladderPath(t: number, from: Point, l: Ladder): Point {
+     return { x: mix(from.x, l.x, snap), y: mix(from.y, hand, t / LADDER_PART), z: mix(from.z, l.z, snap) };
+   }
+   const u = (t - LADDER_PART) / (1 - LADDER_PART);
+-  const forward = smooth((u - 0.4) / 0.6);
+-  return { x: mix(l.x, l.exitX, forward), y: mix(hand, l.top, smooth(u / 0.65)), z: mix(l.z, l.exitZ, forward) };
++  const forward = smooth((u - 0.62) / 0.38);
++  return { x: mix(l.x, l.exitX, forward), y: mix(hand, l.top, smooth(u / 0.6)), z: mix(l.z, l.exitZ, forward) };
+ }
+ 
+ const STAND = 0.4;
+diff --git a/Src/Story/Finale.ts b/Src/Story/Finale.ts
+index 13846f4..3b838d3 100644
+--- a/Src/Story/Finale.ts
++++ b/Src/Story/Finale.ts
+@@ -1,3 +1,4 @@
++import { resetGame } from '../Core/World';
+ import * as THREE from 'three';
+ import { showNotice } from '../UI/Hud';
+ import type { RoomPlayerState } from '../Rooms/RoomKit';
+@@ -185,6 +186,7 @@ export function playFinale(player: RoomPlayerState): void {
+     document.body.classList.remove('cinematic');
+     if (replay) return;
+     set('final');
++    window.setTimeout(resetGame, 5000);
+     showNotice('Döngü tamamlandı. Başka bir petekte biri uyanıyor.');
+   };
+ 
+diff --git a/Src/Story/OutcomeCamera.ts b/Src/Story/OutcomeCamera.ts
+index a8b1265..758bb2a 100644
+--- a/Src/Story/OutcomeCamera.ts
++++ b/Src/Story/OutcomeCamera.ts
+@@ -7,8 +7,8 @@ const flags = () => new Set([
+   ...(game.hatchOpen ? ['hatch'] : []), ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
+ ]);
+ const cores = ['core0','core1','core2'];
+-const doorFlags = ['sal','guc','muhur','kol11','kol21','ses_cek','pres','kol28','disli','kol34'];
+-const events: Array<[string, number]> = [['drain',13],['journal',19],['bolme',27],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
++const doorFlags = ['guc','ses_cek','pres','kol28','kol34'];
++const events: Array<[string, number]> = [['drain',13],['journal',19],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
+ 
+ export class OutcomeCamera {
+   private seen = flags();

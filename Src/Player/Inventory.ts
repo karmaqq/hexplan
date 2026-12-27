@@ -905,7 +905,7 @@ export class ItemSystem {
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
         || (p.item === 'boots' && !game.openLocks.includes('disli'))
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
-        || (p.item === 'coreWater' && !game.openLocks.includes('drain'))
+        || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
         || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;

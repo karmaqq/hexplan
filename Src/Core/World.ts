@@ -493,7 +493,7 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'rope', room: 19, x: 0, z: 0 },
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
   { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
-  { item: 'gear', room: 25, x: 0, z: 0 },
+  { item: 'gear', room: 25, x: 4.2, z: 2.4 },
   { item: 'boots', room: 17, x: 0, z: 0.75 },
   { item: 'valve', room: 27, x: 0, z: -1.5 },
   { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
@@ -590,6 +590,7 @@ function load(): GameState {
       }
       fitStorage(state);
       for (const p of state.pickups) if (p.item === 'seal' && p.room === 22 && p.x === 0 && p.z === 1) p.y = 1.55;
+      for (const p of state.pickups) if (p.item === 'gear' && p.room === 25 && p.x === 0 && p.z === 0) Object.assign(p, { x: 4.2, z: 2.4 });
       for (const p of state.pickups) if (p.item === 'boots' && p.room === 17 && p.x === 0 && p.z === 0) p.z = 0.75;
       restoreLost(state);
       return state;

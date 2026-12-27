@@ -330,6 +330,17 @@ export const RECIPES = {
   crunch: recipe(5, 0.25, 0.35, (l) => {
     for (let i = 0; i < 6; i++) l.noise(rand(0, 0.09), 0.001, rand(0.003, 0.01), 'bandpass', rand(1400, 3600), rand(0.3, 1), 3);
   }),
+  crush: recipe(1, 1.2, 0.9, (l) => {
+    l.mode(0, 55, 0.25, 1, 0.7).noise(0, 0.002, 0.12, 'lowpass', 900, 1.5)
+      .noise(0.03, 0.002, 0.05, 'bandpass', 2200, 0.8, 3).noise(0.09, 0.002, 0.08, 'bandpass', 1400, 0.7, 2)
+      .noise(0.14, 0.02, 0.4, 'lowpass', 500, 0.8);
+  }),
+  tinnitus: recipe(1, 3, 0.6, (l) => {
+    l.mode(0, 4100, 2.6, 0.5).mode(0.05, 4180, 2.4, 0.35).noise(0, 0.005, 0.15, 'lowpass', 300, 1.5);
+  }),
+  dig: recipe(3, 0.6, 0.7, (l) => {
+    l.noise(0, 0.03, 0.16, 'bandpass', 1100, 0.7, 2).noise(0.18, 0.04, 0.2, 'lowpass', 700, 0.9);
+  }),
   slam: recipe(1, 1.6, 0.8, (l) => {
     l.mode(0, 48, 0.3, 1, 0.8).noise(0, 0.002, 0.09, 'lowpass', 600, 2)
       .mode(0.01, 420, 0.25, 0.14).mode(0.01, 977, 0.35, 0.08).mode(0.02, 1540, 0.2, 0.05)

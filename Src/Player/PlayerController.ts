@@ -123,7 +123,7 @@ export class PlayerController extends PlayerMovement {
 
   act(name: Gesture): void {
     this.model.play(name);
-    this.sound?.action(name);
+    if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
   }
 
   constructor(
