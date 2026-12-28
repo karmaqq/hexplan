@@ -183,8 +183,8 @@ export function orientedPush(
   return { x: px * c + pz * s, z: -px * s + pz * c };
 }
 
-export const ZONE = { dust: 0, boiler: 1, drift: 2, scratch: 3, sky: 4, lair: 5, poison: 6 } as const;
-const COUNT = 7;
+export const ZONE = { dust: 0, boiler: 1, drift: 2, scratch: 3, sky: 4, lair: 5, poison: 6, cell: 7 } as const;
+const COUNT = 8;
 
 const area = new Float32Array(COUNT * 4);
 const haze = new Float32Array(COUNT * 4);

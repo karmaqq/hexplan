@@ -39,17 +39,17 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const coreRings = [0.95, 1.35].map((r) => ring(r, red, 0, 4.1, 0));
 
   const console3d = at(CONSOLE_ANGLE, kit.face);
-  hex(0.95, 0.12, theme.dark, 0, 0.06, 0.35, console3d);
-  hex(0.55, 1, theme.steel, 0, 0.55, 0.35, console3d, 0.45);
-  hex(0.66, 0.14, theme.dark, 0, 1.08, 0.35, console3d);
-  ring(0.36, amber, 0, 1.17, 0.45, console3d);
-  const signal = beacon(console3d, 0, 2, 0.5, "#ff785c");
+  hex(0.95, 0.12, theme.dark, 0, 0.06, 1.05, console3d);
+  hex(0.55, 1, theme.steel, 0, 0.55, 1.05, console3d, 0.45);
+  hex(0.66, 0.14, theme.dark, 0, 1.08, 1.05, console3d);
+  ring(0.36, amber, 0, 1.17, 1.15, console3d);
+  const signal = beacon(console3d, 0, 2, 1.2, "#ff785c");
   const buttonMat = theme.flat('#ff3b30', 0.2);
-  const button = hex(0.2, 0.14, buttonMat, 0, 1.19, 0.45, console3d);
+  const button = hex(0.2, 0.14, buttonMat, 0, 1.19, 1.15, console3d);
   const cos = Math.cos(CONSOLE_ANGLE);
   const sin = Math.sin(CONSOLE_ANGLE);
-  const bx = room.center.x + cos * (kit.face - 0.45);
-  const bz = room.center.z + sin * (kit.face - 0.45);
+  const bx = room.center.x + cos * (kit.face - 1.15);
+  const bz = room.center.z + sin * (kit.face - 1.15);
   kit.obstacles.push({ x: bx, z: bz, w: 1.12, d: 0.62, y0: 0, y1: 1.15, rot: console3d.rotation.y });
 
   const canvas = document.createElement('canvas');
@@ -126,7 +126,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   let heart = 0;
   let lastTick = -1;
 
-  const use = createUse(room, cos * (kit.face - 1.3), sin * (kit.face - 1.3), (player) => {
+  const use = createUse(room, cos * (kit.face - 2), sin * (kit.face - 2), (player) => {
     if (game.openLocks.includes('kasa') || quarantine.left > 0 || press >= 0 || player.usingStation()) return null;
     const powered = game.openLocks.includes('guc');
     return {
@@ -141,7 +141,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         });
       } : undefined,
     };
-  }, cos * (kit.face - 0.5), sin * (kit.face - 0.5), 1.84);
+  }, cos * (kit.face - 1.2), sin * (kit.face - 1.2), 1.84);
 
   return {
     group: kit.group,

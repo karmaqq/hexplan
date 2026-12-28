@@ -150,7 +150,7 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number, las
     title: last ? 'Bekçinin son notu' : 'Bekçinin üçüncü notu',
     run: () => showNotice(last
       ? 'MAVİ IŞINI SEYİR CEBİNDEKİ İKİNCİ AYNAYA DÜŞÜRDÜM. SARI IŞINI DA AYNI ODAYA GÖNDERİNCE CAM KALKTI.'
-      : 'MÜHRÜ ARŞİVDEN ÇIKARDIM. ÜZERİNDEKİ İŞARETİ ON BİRİNCİ ODANIN KAPISINDA DA GÖRDÜM.'),
+      : 'GÖZ GÖZÜ GÖRMESE BİLE BU MÜHÜR BİR ANAHTAR!'),
   }));
 }
 

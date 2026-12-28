@@ -57,7 +57,7 @@ export function buildDecor(
         if (hidden.some(([a, at]) => a === deg && at === side * u)) continue;
         const p = onWall(face, deg, side * u, 0.03);
         put(mats.plate, box(1.3, 2.9, 0.06), p.x, 1.55, p.z, p.rot);
-        put(mats.hazard, box(1.3, 0.09, 0.08), p.x, 0.12, p.z, p.rot);
+        put(mats.hazard, box(1.316, 0.09, 0.08), p.x, 0.12, p.z, p.rot);
         for (const y of [0.35, 2.75]) {
           for (const dx of [-0.55, 0.55]) {
             const b = onWall(face, deg, side * u + dx, 0.075);
@@ -419,8 +419,8 @@ export function createHatch(kit: Kit) {
 
   kit.box(group, wall, w, 0.05, d, 0, -depth, 0);
   for (const s of [-1, 1]) {
-    kit.box(group, wall, 0.05, depth, d, s * (w / 2 + 0.025), -depth / 2, 0);
-    kit.box(group, wall, w, depth, 0.05, 0, -depth / 2, s * (d / 2 + 0.025));
+    kit.box(group, wall, 0.048, depth - 0.008, d, s * (w / 2 + 0.025), -depth / 2 - 0.004, 0);
+    kit.box(group, wall, w, depth - 0.008, 0.048, 0, -depth / 2 - 0.004, s * (d / 2 + 0.025));
     kit.box(group, hazard, w + 0.3, 0.07, 0.12, 0, 0.035, s * (d / 2 + 0.06));
     kit.box(group, steel, 0.12, 0.08, d, s * (w / 2 + 0.06), 0.04, 0);
   }

@@ -43,7 +43,7 @@ export function goal(from: number): number | null {
   const tour = (...rooms: number[]) => rooms.find(unseen) ?? null;
   if (has('final')) return null;
   if (quarantine.left > 0) return quarantine.armed ? 22 : 23;
-  if (!game.hasBoots && has('exposed')) return 17;
+  if (!game.hasBoots && has('exposed')) return has('gassed') ? 17 : 31;
   if (!game.hasUv) return 0;
   if (unseen(1)) return 1;
   if (!game.headsetTaken) return 2;

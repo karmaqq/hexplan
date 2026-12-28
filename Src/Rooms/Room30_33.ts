@@ -12,7 +12,7 @@ const GLASS_LIFT = 1.6;
 
 const lit30 = () => has('ray30') || has('ray1');
 
-function toward(p: Parts, neighbor: number): THREE.Vector2 {
+export function toward(p: Parts, neighbor: number): THREE.Vector2 {
   const a = p.room.edgeAngles[p.room.neighbors.indexOf(neighbor)];
   return new THREE.Vector2(Math.cos(a), Math.sin(a));
 }
@@ -126,6 +126,7 @@ function firstLine(p: Parts) {
     rays[2](start, direction, through ? p.kit.apothem - start.dot(out) : wallGap(p, start, direction));
     if (inside && through && !lit30()) {
       set('ray30');
+      set('exposed');
       player.cue('solve');
       showNotice('Işın sera kapısından geçti.');
     }
@@ -219,26 +220,23 @@ function greenhouse(p: Parts) {
     incoming(lit ? door : null, into, p.kit.apothem);
     outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction));
     turner.pose(index, lit);
-    if (inside && !game.hasBoots && !has('exposed')) {
-      set('exposed');
-      showNotice('Zehirlendin! 17. odadaki koruyucu botları al.');
-    }
     const sprint = CONFIG.player.speed * CONFIG.player.sprintMultiplier;
-    const limit = game.hasBoots ? 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95 : 0.85;
+    const limit = 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95;
     dose = inside ? dose + dt : 0;
-    if (inside && through && !locked()) {
+    if (inside && through && !locked() && game.hasBoots) {
       set('ray1');
       player.cue('solve');
       showNotice('Ayna kilitlendi. Seradan çık.');
     }
     if (dose >= limit && !CONFIG.debug.god) {
       dose = 0;
-      player.die('sera');
+      if (!game.hasBoots) set('gassed');
+      player.die(game.hasBoots ? 'seraBot' : 'sera');
     }
     dose = Math.min(limit, dose);
     const left = limit - dose;
     timer.classList.toggle('on', inside && dose > 0);
-    label.textContent = game.hasBoots ? `Zehir · ${left.toFixed(1).replace('.', ',')} sn` : `Koruyucu bot gerekli · ${Math.ceil(left)}`;
+    label.textContent = `Zehir · ${left.toFixed(1).replace('.', ',')} sn`;
     line.style.width = `${(1-dose / limit) * 100}%`;
     line.style.background = left > limit * 0.65 ? '#8fd14f' : left > limit * 0.32 ? '#ffc53d' : '#ff4a3d';
     veil.style.opacity = String(inside ? Math.min(1, dose / limit) : 0);

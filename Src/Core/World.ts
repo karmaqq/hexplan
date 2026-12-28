@@ -244,7 +244,7 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 18, label: 'Sandık D', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 19, label: 'Açık Tavan', role: 'sanctuary', note: 'Dış hava/ışık' },
   { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Tek kapılı kapan' },
-  { id: 21, label: 'Sessiz Çeper', role: 'empty', note: 'Sessiz çeper' },
+  { id: 21, label: 'Terkedilmiş Hücre', role: 'empty', note: 'Zindan geçidi' },
   { id: 22, label: 'Mühür Arşivi', role: 'mechanic', note: 'Kilitli kayıt' },
   { id: 23, label: 'Vana Köprüsü', role: 'danger', note: 'Yüksek risk' },
   { id: 24, label: 'Gürültü Odası', role: 'danger', note: 'Gürültü cezası' },
@@ -610,7 +610,7 @@ function load(): GameState {
         state.openLocks = state.openLocks.map(f => f === 'sal' ? 'bridge' : f)
           .filter(f => f !== 'kol34' || [0,1,2].every(i => state.openLocks.includes('core'+i)));
       }
-      if (state.visited.includes(31) && !state.openLocks.includes('exposed')) state.openLocks.push('exposed');
+      if (state.openLocks.includes('ray30') && !state.openLocks.includes('exposed')) state.openLocks.push('exposed');
       if (state.hasBoots && !state.openLocks.includes('suited')) state.openLocks.push('suited');
       if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');

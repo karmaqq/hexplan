@@ -247,7 +247,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **Kazanım:** Hikâye
 - **His:** Dehşet, sonra acıma
 
-### 21. Sessiz Çeper (Kurulu)
+### 21. Terkedilmiş Hücre (Kurulu)
 - **Kapılar:** 8 (kilit: 21 kolu), 22 (açık)
 - **Kural:** Bulmaca yok; duvarda ekibin gün çetelesi. Kol 8'e kestirme açar.
 - **Kazanım:** Kestirme

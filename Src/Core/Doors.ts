@@ -312,6 +312,14 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const dungeon = style ? createDungeonDoor(style) : undefined;
       const group = dungeon?.group ?? createBarrier(rule.kind);
       ctx.scene.add(group);
+      if (d.flag === 'kol21') {
+        const plate = new THREE.Mesh(
+          new THREE.BoxGeometry(CONFIG.world.doorWidth - 0.08, CONFIG.world.doorHeight - 0.06, 0.137),
+          new THREE.MeshStandardMaterial({ color: '#4a3128', metalness: 0.6, roughness: 0.75 }),
+        );
+        plate.position.y = (CONFIG.world.doorHeight - 0.06) / 2;
+        group.add(plate);
+      }
       return {
         a: flip ? d.b : d.a,
         b: flip ? d.a : d.b,

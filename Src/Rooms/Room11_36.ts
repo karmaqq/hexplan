@@ -1,3 +1,4 @@
+import { room21 } from './Room21';
 import * as THREE from 'three';
 import { game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
@@ -15,7 +16,7 @@ export const riftPreview = {
 const BEND_TIME = 650;
 
 function shadowStudy(p: Parts): void {
-  note(p, 0, 2, 'GÖLGEM DÖRT SANİYE ÖNCE ATTIĞIM ADIMLARI TEKRARLIYOR. GERİ DÖNERSEM ÇARPIŞIYORUZ.', true);
+  note(p, 0, 2, 'İNSANIN EN İYİ DOSTU KENDİSİDİR. EVET KENDİSİ.', true);
 }
 
 function shadowRoom(p: Parts): void {
@@ -383,7 +384,7 @@ export const storyRooms: RoomModule[] = [
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),
-  make(21, '#4a5368', (p) => note(p, 0, 0, 'ARŞİVDEN ÇIKARKEN KOLU İNDİRDİM. SEKİZİNCİ ODADAKİ SANDIĞA ARTIK BURADAN ULAŞABİLİRİZ.')),
+  room21,
   make(26, '#5c4a7d', shadowRoom),
   make(28, '#5a6e62', p => {
     const plate = p.disc(0, 0, 0.95, '#8b95a5', 0.12);
