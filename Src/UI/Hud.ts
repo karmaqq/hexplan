@@ -125,6 +125,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const regain = (e: Event): void => {
+  if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
   if (cursorMode() !== 'play' || isCursorLocked()) return;
   if (e instanceof KeyboardEvent && (e.code === 'Escape' || e.repeat || e.altKey || e.metaKey)) return;
   lock();
@@ -468,10 +469,8 @@ export class Hud {
   }
 
   update(roomId: number, world: WorldState): void {
-    const debug = CONFIG.debug;
-    const active = [debug.fly && 'UÇUŞ (BOŞLUK ↑ / C ↓)', debug.ghost && 'HAYALET', debug.god && 'ÖLÜMSÜZ'].filter(Boolean);
-    this.warning.style.display = active.length ? 'block' : 'none';
-    const text = '⚠ DEBUG · ' + active.join(' · ');
+    this.warning.style.display = CONFIG.debug.god ? 'block' : 'none';
+    const text = '⚠ god-mode | Space ↑ | C ↓ |';
     if (this.warning.textContent !== text) this.warning.textContent = text;
     const showRoom = CONFIG.debug.showRoomInfo;
     const showStats = CONFIG.debug.showFps;
@@ -773,9 +772,15 @@ export class GuiPanel {
 
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
-    f.add(CONFIG.debug, 'fly').name('Uçuş · Boşluk / C');
-    f.add(CONFIG.debug, 'ghost').name('Hayalet · çarpışmasız');
-    f.add(CONFIG.debug, 'god').name('Ölümsüzlük');
+    f.add(CONFIG.debug, 'god').name('god-mode').onChange((on: boolean) => {
+      if (this.batching || !on) return;
+      this.gui.close();
+      if (this.app.isPaused) this.app.pause.hide();
+      else {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        lock();
+      }
+    });
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
     f.add(CONFIG.debug, 'showRoomInfo').name('Oda bilgisi (sağ alt)');
     f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');
@@ -832,7 +837,12 @@ export class GuiPanel {
     try {
       const stored = localStorage.getItem(GUI_STORAGE_KEY);
       if (stored) {
-        this.batch(() => this.gui.load(JSON.parse(stored)));
+        const saved = JSON.parse(stored);
+        const debug = saved?.folders?.Debug?.controllers;
+        if (debug && !('god-mode' in debug)) {
+          debug['god-mode'] = ['Uçuş · Boşluk / C', 'Hayalet · çarpışmasız', 'Ölümsüzlük'].some(key => debug[key] === true);
+        }
+        this.batch(() => this.gui.load(saved));
       }
     } catch (error) {
       console.warn('Kayıtlı ayarlar okunamadı', error);

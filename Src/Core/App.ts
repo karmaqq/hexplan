@@ -150,9 +150,9 @@ export class App {
       die: (cause) => death.die(cause),
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
-      teleport: (roomId, offset) => { if (!CONFIG.debug.ghost) this.player.teleportToRoom(roomId, offset); },
+      teleport: (roomId, offset) => { if (!CONFIG.debug.god) this.player.teleportToRoom(roomId, offset); },
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
-      push: (x, z) => { if (!CONFIG.debug.ghost) this.player.push(x, z); },
+      push: (x, z) => { if (!CONFIG.debug.god) this.player.push(x, z); },
       electrocute: (time) => shock.start(time),
       fire: (level) => this.sound.fire(level),
     };
@@ -471,6 +471,7 @@ export class App {
     }
     this.outcome.look(this,dt);
     this.player.update(dt);
+    this.player.seals.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
     room.mauled = this.player.mauled;
@@ -497,9 +498,9 @@ export class App {
     this.intro?.update(dt);
     if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
-    this.prompts.bench(introducing || this.player.mauled ? null : this.items.benchPrompt(true));
+    this.prompts.bench(introducing || this.player.mauled || this.player.seals.active ? null : this.items.benchPrompt(true));
     this.prompts.update(
-      introducing || this.player.mauled ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+      introducing || this.player.mauled || this.player.seals.active ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(

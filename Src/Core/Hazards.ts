@@ -1,22 +1,22 @@
 import * as THREE from 'three';
-import { CONFIG, QUARANTINE_TIME, game, visit, reachable } from './World';
+import { CONFIG, game, visit, reachable } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import type { Mechanic, MechanicContext } from './Doors';
 import { LASER_HEIGHTS, type Box, type Maul } from '../Rooms/RoomKit';
 
 const DEATHS = {
-  imha: `Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. ${QUARANTINE_TIME} saniye derken şaka yapmıyormuş.`,
+  imha: '{oyuncu}, gaz hattını zamanında kapatamadın. 23’te şalteri indir, 22’de mührü yuvaya bastır.',
   zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
   asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
-  basinc: 'İki saniye durdun, Atlas. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
+  basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
   vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
   bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
-  lazer: 'Atlas, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
+  lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
   golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
-  gurultu: 'Seni üst kattan bile duydum, Atlas. Biraz daha sessiz olalım. C ile eğil.',
+  gurultu: 'Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.',
   pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
@@ -285,7 +285,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();
     danger(0);
-    message = DEATHS[cause];
+    message = DEATHS[cause].replace('{oyuncu}', () => CONFIG.player.name.trim() || 'NOVA');
     notice.textContent = '';
     const number = document.createElement('b');
     number.style.color = '#ff912f';

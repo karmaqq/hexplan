@@ -147,7 +147,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected updateMovement(dt: number): void {
-    if (CONFIG.debug.fly) {
+    if (CONFIG.debug.god) {
       this.crouch = this.down = this.velocityY = 0;
       this.downTime = null;
       this.grounded = false;
@@ -168,15 +168,13 @@ export abstract class PlayerMovement extends PlayerCamera {
     }
 
     const sprint = this.isSprinting();
-    if (CONFIG.debug.fly && !this.station && !this.stunned && cursorMode() === 'play') {
-      move.y = Number(!!this.keys.Space) - Number(!!this.keys.KeyC);
+    if (CONFIG.debug.god) {
+      if (!this.station && !this.stunned && cursorMode() === 'play') {
+        move.y = Number(!!this.keys.Space) - Number(!!this.keys.KeyC);
+      }
       this.velocity.copy(move.normalize()).multiplyScalar(CONFIG.player.speed * (sprint ? 4 : 1.6));
       this.group.position.addScaledVector(this.velocity, dt);
-      if (!CONFIG.debug.ghost) {
-        this.group.position.y = Math.max(0, this.group.position.y);
-        this.resolveCollisions();
-        this.resolveObstacles();
-      }
+      this.velocity.y = 0;
       return;
     }
     const speed =
@@ -206,10 +204,8 @@ export abstract class PlayerMovement extends PlayerCamera {
     const vx = this.velocity.x;
     const vz = this.velocity.z;
     this.group.position.addScaledVector(this.velocity, dt);
-    if (!CONFIG.debug.ghost) {
-      this.resolveCollisions();
-      this.resolveObstacles();
-    }
+    this.resolveCollisions();
+    this.resolveObstacles();
     if (dt > 0) {
       this.velocity.set(
         (this.group.position.x - x) / dt,
@@ -229,6 +225,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected tryJump(): void {
+    if (this.station) { this.intent.consume(); return; }
     if (this.keys["Space"] && !this.climb && this.downTime === null && this.inWater() && this.grabLadder()) return;
     if (
       this.keys["Space"] && cursorMode() !== "chest" &&
@@ -388,8 +385,10 @@ export abstract class PlayerMovement extends PlayerCamera {
     return dx * dx + dz * dz < radius * radius;
   }
 
-  protected pitAt(pos: THREE.Vector3): Box | undefined {
-    return this.obstacles.find(b => b.pit && Math.abs(pos.x - b.x) < b.w / 2 && Math.abs(pos.z - b.z) < b.d / 2);
+  protected pitAt(pos: THREE.Vector3, height = pos.y): Box | undefined {
+    const support = height < -0.01 ? 0 : CONFIG.player.radius * 0.9;
+    return this.obstacles.find(b => b.pit && Math.abs(pos.x - b.x) + support < b.w / 2 &&
+      Math.abs(pos.z - b.z) + support < b.d / 2);
   }
 
   protected resolveObstacles(): void {
@@ -438,7 +437,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected inWater(): boolean {
-    if (CONFIG.debug.ghost || CONFIG.debug.fly) return false;
+    if (CONFIG.debug.god) return false;
     const p = this.group.position;
     const pool = poolAt(p.x, p.z, this.world);
     return p.y < -0.3 && pool !== null && !this.emptied(pool);
@@ -451,12 +450,6 @@ export abstract class PlayerMovement extends PlayerCamera {
 
   protected updateVertical(dt: number): void {
     const pos = this.group.position;
-    if (CONFIG.debug.ghost) {
-      this.velocityY = 0;
-      this.grounded = true;
-      pos.y = 0;
-      return;
-    }
     const pool = poolAt(pos.x, pos.z, this.world);
     if (pos.y < -0.3) {
       const near = pool ?? poolAt(this.prevPos.x, this.prevPos.z, this.world);
@@ -501,7 +494,7 @@ export abstract class PlayerMovement extends PlayerCamera {
         this.velocityY = 0;
       }
     }
-    const groundPit = this.pitAt(pos);
+    const groundPit = this.pitAt(pos, before);
     let ground = groundPit?.pit ? -groundPit.pit : pool ? -POOL_DEPTH : 0;
     for (const b of this.obstacles) {
       if (!this.touches(b, CONFIG.player.radius * 0.7)) continue;

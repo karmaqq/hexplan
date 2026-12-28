@@ -10,10 +10,10 @@ export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 const TABLE = `
 0-1A 0-2A 0-3A 0-4A 0-5A 0-6S
 1-2A 1-6A 1-7A 1-8P 1-18A 2-3A 2-8P 2-10L
-3-4A 3-10A 3-11K:muhur 3-12A 4-5A 4-13A 4-14A
+3-4A 3-10A 3-11K:muhur3 3-12A 4-5A 4-13A 4-14A
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
-9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26A 12-27P
+9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 10-24K:guc 11-12K:kol11 11-26A 12-27P
 13-14A 13-29K:bridge 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
 21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
@@ -176,8 +176,6 @@ export const CONFIG = {
   },
   debug: {
     god: false,
-    ghost: false,
-    fly: false,
     showGridHelper: false,
     showAxes: false,
     showFps: true,
@@ -234,7 +232,7 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 6, label: 'Sapma Halkası', role: 'drift', note: 'İlk numara kayması' },
   { id: 7, label: 'Tırmalama Boşluğu', role: 'empty', note: 'Sahte şüphe' },
   { id: 8, label: 'Sandık A', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 9, label: 'Karantina', role: 'mechanic', note: '14 saniyelik karantina ve tahliye şalteri' },
+  { id: 9, label: 'Karantina', role: 'mechanic', note: '12 saniyelik gaz sayacı ve tahliye şalteri' },
   { id: 10, label: 'Basınç Panosu', role: 'danger', note: 'Durulamayan oda' },
   { id: 11, label: 'Mühür Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
   { id: 12, label: 'Sandık B', role: 'chest', note: 'Paylaşımlı sandık ağı' },
@@ -459,12 +457,13 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
 };
 
 export const POOL_ROOMS = [13, 23];
-export const QUARANTINE_TIME = 14;
+export const QUARANTINE_TIME = 12;
 export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
-export const quarantine = { left: 0, armed: false };
+export const quarantine = { left: 0, armed: false, catching: false, impact: -1, result: 0, hold: 0 };
+export const SEAL_SITE = { x: 0, z: 1 };
 export const BRIDGE_BAY={landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
@@ -499,13 +498,12 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'nails', room: 10, x: 2.5, z: 2 },
   { item: 'rope', room: 19, x: 0, z: 0 },
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
-  { item: 'seal', room: 22, x: 0, z: 1, y: 1.55 },
   { item: 'gear', room: 25, x: 4.2, z: 2.4 },
   { item: 'boots', room: 17, x: 0, z: 0.75 },
   { item: 'valve', room: 27, x: 0, z: -1.5 },
   { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
   { item: 'coreSound', room: 26, x: 0, z: 0 },
-  { item: 'coreLight', room: 32, x: 0, z: 0 },
+  { item: 'coreLight', room: 32, x: 0, z: 0, y: 1.26 },
 ];
 
 const SAVE_KEY = 'hexplan-save';
@@ -525,6 +523,7 @@ const fresh = () => ({
   headsetTaken: false,
   headsetOn: false,
   hasBoots: false,
+  hasSeal: false,
   hasUv: false,
   lampOut: false,
   soundSolved: false,
@@ -568,13 +567,13 @@ function restoreLost(state: GameState): void {
   const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
   if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
   if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
-  if (!open('muhur') && lost('seal')) respawn('seal');
   if (open('muhur')) {
-    state.slots = state.slots.map((item) => (item === 'seal' ? null : item));
-    state.chest = state.chest.map((item) => (item === 'seal' ? null : item));
-    state.pickups = state.pickups.filter((p) => p.item !== 'seal');
+    for (const key of ['muhur3', 'muhur10']) if (!open(key)) state.openLocks.push(key);
   }
-  if (!open('drain') && !open('vana') && lost('valve')) respawn('valve');
+  state.hasSeal = !open('muhur') && (state.hasSeal || open('kasa') || !lost('seal'));
+  state.slots = state.slots.map(item => item === 'seal' ? null : item);
+  state.chest = state.chest.map(item => item === 'seal' ? null : item);
+  state.pickups = state.pickups.filter(p => p.item !== 'seal');
   (['coreWater', 'coreSound', 'coreLight'] as const).forEach((item, i) => {
     if (!open(`core${i}`) && lost(item)) respawn(item);
   });
@@ -619,9 +618,9 @@ function load(): GameState {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0.75 });
       }
       fitStorage(state);
-      for (const p of state.pickups) if (p.item === 'seal' && p.room === 22 && p.x === 0 && p.z === 1) p.y = 1.55;
       for (const p of state.pickups) if (p.item === 'gear' && p.room === 25 && p.x === 0 && p.z === 0) Object.assign(p, { x: 4.2, z: 2.4 });
       for (const p of state.pickups) if (p.item === 'boots' && p.room === 17 && p.x === 0 && p.z === 0) p.z = 0.75;
+      for (const p of state.pickups) if (p.item === 'coreLight' && p.room === 32 && p.x === 0 && p.z === 0) p.y = 1.26;
       restoreLost(state);
       return state;
     }
@@ -661,6 +660,9 @@ export function resetRun(): void {
   Object.assign(game, initial, { slots, chest, counts, introDone: true });
   quarantine.left = 0;
   quarantine.armed = false;
+  quarantine.catching = false;
+  quarantine.impact = -1;
+  quarantine.result = quarantine.hold = 0;
   echoLesson.step = -1;
   bagFull.at = Number.NEGATIVE_INFINITY;
   carrier.y = 0.7;

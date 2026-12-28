@@ -176,7 +176,7 @@ function build(id: ItemId): THREE.Group {
       add(rod(0.085, 0.085, 0.025, 6), brass);
       add(ring(0.058, 0.008), dark, [0, 0, 0.016]);
       add(new THREE.OctahedronGeometry(0.035), mat('#ff6f6f', 0.2, 0.2, 1.2), [0, 0, 0.025]);
-      add(ring(0.022, 0.006), brass, [0, 0.1, 0]);
+      for (const s of [-1, 1]) add(ring(0.078, 0.005), mat('#ffba62', 0.3, 0.2, 1.4), [0, 0, s * 0.014]);
       break;
     case 'gear':
       add(ring(0.085, 0.028), brass);
@@ -940,7 +940,7 @@ export class ItemSystem {
         p.model.position.copy(this.at(17, 0, 0.47, -0.05));
         p.model.rotation.y = 0;
       } else p.model.rotation.y = time;
-      const available = !mounted && (p.item !== 'boots' || game.openLocks.includes('exposed'));
+      const available = !mounted && !(p.item === 'boots' && p.room === 17);
       p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
       const sealed = (mounted && !game.hatchOpen)
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
@@ -959,7 +959,7 @@ export class ItemSystem {
     const heldKey = `${item}:${first}`;
     const carry = item === 'gear' || item === 'bridge' || item === 'wood' || item === 'bag';
     const parent: THREE.Object3D = first ? this.camera : carry ? this.player.carryAnchor : this.player.handAnchor;
-    if (this.held) this.held.visible = this.chestId === null && !this.player.mauled;
+    if (this.held) this.held.visible = this.chestId === null && !this.player.mauled && !this.player.seals.active;
     if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) return;
     this.heldKey = heldKey;
     this.held?.removeFromParent();
@@ -990,7 +990,7 @@ export class ItemSystem {
         this.held.rotation.x = upright ? 0 : Math.PI / 2;
       }
     }
-    this.held.visible = this.chestId === null && !this.player.mauled;
+    this.held.visible = this.chestId === null && !this.player.mauled && !this.player.seals.active;
     parent.add(this.held);
     if (item === 'uvLamp') this.player.lamp = this.held;
   }

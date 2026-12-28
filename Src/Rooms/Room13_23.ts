@@ -1,7 +1,7 @@
 import { createItemModel } from '../Player/Inventory';
 import * as THREE from 'three';
 import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
-import { batchDecor, beacon, createRoomKit, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
+import { batchDecor, beacon, breakerHandle, createRoomKit, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const BREAK_AT = 0.75;
 const STONE_H = 0.3;
@@ -34,7 +34,10 @@ function bridgePaths(room: RoomState): Array<{ points: THREE.Vector2[]; width: n
   const arms = room.edgeAngles
     .filter((_, k) => room.neighbors[k] !== null && edgeAllowsPass(room.edges[k]))
     .map((a) => ({ points: [center, new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(reach)], width: ARM_W }));
-  return [...arms, { points: [center, polar(2.8, 90), polar(4.8, 135), polar(reach, 120)], width: 1 }];
+  return [...arms,
+    { points: [center, polar(2.1, 120)], width: 1.4 },
+    { points: [polar(5.1, 120), polar(reach, 120)], width: 1.4 },
+  ];
 }
 
 export function poolStones(room: RoomState): THREE.Vector2[] {
@@ -440,7 +443,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     prompt: () => {
       const prompt = dig.prompt();
       if (prompt) prompt.at = (lidOpen > 0.75 ? gem : chest).getWorldPosition(new THREE.Vector3()).add(
-        new THREE.Vector3(0, lidOpen > 0.75 ? 0.24 : dug > 0 ? 0.56 : 0.85, 0),
+        new THREE.Vector3(0, lidOpen > 0.75 ? 0.81 : dug > 0 ? 0.56 : 0.85, 0),
       );
       return prompt;
     },
@@ -714,12 +717,22 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
     return group;
   };
   const switchPost = post(SWITCH_ANGLE, pool + 2);
-  const lever = new THREE.Group();
-  lever.position.set(0, 1.18, 0.26);
-  switchPost.add(lever);
-  const knob = kit.mat('#ff9f1a', 0.5, 0.2);
-  for (const x of [-0.17, 0.17]) kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
-  hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
+  const moveBreaker = breakerHandle(kit, theme, switchPost);
+  const switchMark = beacon(switchPost, 0, 2.1, 0.12);
+  for (const r of [2.45, 4.75]) {
+    const at = polar(r, 120);
+    kit.add(new THREE.BoxGeometry(0.12, 0.045, 1.4), amber, at.x, 0.044, at.y).rotation.y = -SWITCH_ANGLE;
+  }
+  const landing = polar(3.6, 120);
+  const bypass = new THREE.Group();
+  bypass.position.set(landing.x, -0.66, landing.y);
+  bypass.rotation.y = -SWITCH_ANGLE;
+  kit.group.add(bypass);
+  kit.add(new THREE.BoxGeometry(2.2, 0.14, 1.4), theme.steel, 0, -0.07, 0, bypass);
+  const safeEdge = theme.flat('#6cff9a', 0.85);
+  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(2.2, 0.025, 0.06), safeEdge, 0, 0.012, side * 0.63, bypass);
+  const returnDeck = { x: room.center.x + landing.x, z: room.center.z + landing.y, w: 2.2, d: 1.4, rot: -SWITCH_ANGLE, y0: -3, y1: -3 };
+  kit.obstacles.push(returnDeck);
   const valve = post(VALVE_ANGLE, pool + 2);
   const signal = beacon(valve, 0, 1.65, 0);
   const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6).rotateX(Math.PI / 2), theme.flat('#c94b3c', 0.2), 0, 1.26, 0, valve);
@@ -773,7 +786,8 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
 
   let throwing = -1;
   const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
-    if (quarantine.armed || quarantine.left <= 0 || throwing >= 0) return null;
+    if (quarantine.armed || quarantine.left <= 0 || throwing >= 0 || player.usingStation() ||
+        Math.abs(player.position.y) > 0.12 || Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z) < pool) return null;
     return {
       title: 'Karantina şalteri',
       run: () => {
@@ -783,12 +797,11 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
         const z = room.center.z + sin * (pool + 1.1);
         player.station(x, z, x + cos, z + sin, LEVER_TIME, () => {
           throwing = 0;
-          player.act('lever');
-          player.device('breaker', 1);
+          player.act('lower');
         });
       },
     };
-  }, Math.cos(SWITCH_ANGLE) * (pool + 1.8), Math.sin(SWITCH_ANGLE) * (pool + 1.8));
+  }, Math.cos(SWITCH_ANGLE) * (pool + 1.8), Math.sin(SWITCH_ANGLE) * (pool + 1.8), 1.86);
 
   let time = 0;
   let burn = 0;
@@ -805,7 +818,8 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
       use.follow(player);
       slot.follow(player);
       wheel.visible = fitted();
-      signal(dt, !drainedAll());
+      signal(dt, !drainedAll() && quarantine.left <= 0);
+      switchMark(dt, quarantine.left > 0 && !quarantine.armed && throwing < 0);
       if (turning >= 0) {
         turning += dt;
         wheel.rotation.y = -THREE.MathUtils.smoothstep(turning / TURN_TIME, 0.08, 0.92) * Math.PI * 4;
@@ -837,15 +851,24 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
           fittingSlot = -1;
         }
       }
-      let up = quarantine.armed ? 1 : 0;
+      const secured = game.openLocks.includes('kasa');
+      if (quarantine.left <= 0) throwing = -1;
+      let up = quarantine.armed || secured ? 1 : 0;
       if (throwing >= 0) {
         throwing += dt;
         up = THREE.MathUtils.smoothstep(throwing / LEVER_TIME, 0.3, 0.7);
-        if (throwing > LEVER_TIME * 0.6 && quarantine.left > 0) quarantine.armed = true;
+        if (!quarantine.armed && throwing >= LEVER_TIME * 0.7) {
+          quarantine.armed = true;
+          player.device('breaker', 0.52);
+        }
         if (throwing > LEVER_TIME) throwing = -1;
       }
-      lever.rotation.x = THREE.MathUtils.lerp(2.4, 0.5, up);
-      knob.emissiveIntensity = quarantine.left > 0 && !quarantine.armed ? 1.4 : 0;
+      moveBreaker(up, quarantine.left > 0);
+      const safe = quarantine.armed || secured;
+      bypass.position.y = THREE.MathUtils.damp(bypass.position.y, safe ? 0.025 : -0.66, 13, dt);
+      bypass.visible = bypass.position.y > -0.5;
+      returnDeck.y1 = safe && bypass.position.y > -0.03 ? 0 : -3;
+      returnDeck.y0 = returnDeck.y1 - 0.14;
 
       const position = surfaceGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < position.count; i++) {

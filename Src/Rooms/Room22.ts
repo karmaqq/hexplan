@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { archivePage } from './RoomShell';
-import { type RoomState, ROOM_FOCUS, game } from '../Core/World';
+import { type RoomState, ROOM_FOCUS, game, quarantine, SEAL_SITE as SEAL } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, type RoomModule, type RoomRuntime } from './RoomKit';
 
-const SEAL = { x: 0, z: 1 };
 
 const CORES: Array<{ title: string; color: string; shape: 'water' | 'sound' | 'light' }> = [
   { title: 'SU', color: '#37c8ff', shape: 'water' },
@@ -99,16 +98,21 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   hex(1.5, 0.1, theme.dark, 0, 0.05, 0, dais);
   hex(1.1, 0.12, theme.steel, 0, 0.16, 0, dais);
   ring(1.45, gold, 0, 0.11, 0, dais, 0.04);
-  hex(0.62, 0.2, theme.dark, 0, 0.32, 0, dais);
-  hex(0.4, 0.55, theme.steel, 0, 0.69, 0, dais, 0.24);
-  hex(0.3, 0.14, theme.dark, 0, 1.03, 0, dais, 0.5);
-  hex(0.52, 0.06, gold, 0, 1.13, 0, dais);
-  ring(0.34, rose, 0, 1.18, 0, dais, 0.025);
+  const plinth = new THREE.Group();
+  dais.add(plinth);
+  hex(0.62, 0.2, theme.dark, 0, 0.32, 0, plinth);
+  hex(0.4, 0.55, theme.steel, 0, 0.69, 0, plinth, 0.24);
+  hex(0.3, 0.14, theme.dark, 0, 1.03, 0, plinth, 0.5);
+  hex(0.52, 0.06, gold, 0, 1.13, 0, plinth);
+  ring(0.34, rose, 0, 1.18, 0, plinth, 0.025);
+  const socket = theme.flat('#ffa551', 1.3);
+  ring(0.24, socket, 0, 0.24, 0, dais, 0.022);
+  hex(0.15, 0.025, theme.dark, 0, 0.236, 0, dais);
   const halos = [0.62, 0.8, 0.98].map((r, i) => ring(r, i === 1 ? gold : rose, 0, 0.6 + i * 0.6, 0, dais, 0.022));
   const claws = Array.from({ length: 3 }, (_, i) => {
     const claw = new THREE.Group();
     claw.rotation.y = (i * Math.PI * 2) / 3;
-    dais.add(claw);
+    plinth.add(claw);
     kit.add(new THREE.BoxGeometry(0.1, 0.8, 0.14), theme.steel, 0, 0.75, 0.72, claw).rotation.x = -0.25;
     hex(0.11, 0.26, rose, 0, 1.24, 0.58, claw, 0.01);
     return claw;
@@ -117,7 +121,8 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   const column = kit.add(new THREE.CylinderGeometry(0.42, 0.42, 3.8, 6, 1, true), beam, 0, 3, 0, dais);
   column.castShadow = false;
   beam.side = THREE.DoubleSide;
-  kit.solid(SEAL.x, SEAL.z, 1, 1, 1.15);
+  const block = { x: room.center.x + SEAL.x, z: room.center.z + SEAL.z, w: 1, d: 1, y0: 0, y1: 1.15 };
+  kit.obstacles.push(block);
   const page = archivePage(kit, room, -4.9, -2.1, false);
   const sparks = createMotes(kit, 90, '#ffd9a0', 0.07);
 
@@ -134,8 +139,14 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
     update: (dt, _uv, player) => {
       page.follow(player);
       time += dt;
-      const taken = !game.pickups.some((p) => p.item === 'seal' && p.room === room.id);
-      calm = THREE.MathUtils.damp(calm, taken ? 1 : 0, 1.5, dt);
+      const taken = game.hasSeal || game.openLocks.includes('muhur');
+      const lower = taken || quarantine.catching;
+      calm = THREE.MathUtils.damp(calm, lower ? 1 : 0, 8, dt);
+      plinth.scale.y = 1 - calm * 0.995;
+      block.y1 = lower ? -1 : 1.15;
+      block.y0 = lower ? -2 : 0;
+      socket.color.set(taken ? '#78ffad' : '#ffa551');
+      socket.emissive.copy(socket.color);
       halos.forEach((halo, i) => {
         halo.rotation.y += dt * (i % 2 ? -0.8 : 0.6) * (1 - calm * 0.85);
         halo.position.y = THREE.MathUtils.lerp(0.6 + i * 0.6 + Math.sin(time * 1.4 + i * 2) * 0.08, 0.2 + i * 0.04, calm);

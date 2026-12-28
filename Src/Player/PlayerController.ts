@@ -5,6 +5,7 @@ import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
 import type { Gesture } from './Character';
 import type { SoundSystem } from '../Core/SoundSystem';
+import { SealSequence } from './Seal';
 import { PlayerMovement } from './PlayerMovement';
 
 const MOUSE_SPIKE = 300;
@@ -12,6 +13,15 @@ const REST_PITCH = 1.12;
 const REST_HEAD = 1.55;
 
 export class PlayerController extends PlayerMovement {
+  readonly seals = new SealSequence(this);
+
+  get sealRig() { return this.model.sealRig; }
+
+  sealClick(): void {
+    this.sound?.device('unlatch', 0.7);
+    this.sound?.device('correct', 0.68);
+  }
+
   headsetSound(on: boolean): void {
     this.sound?.headset(on);
   }
@@ -178,7 +188,8 @@ export class PlayerController extends PlayerMovement {
 
   act(name: Gesture): void {
     this.model.play(name);
-    if (name === 'tap') this.sound?.action('press');
+    if (name === 'lower') this.sound?.action('lever');
+    else if (name === 'tap') this.sound?.action('press');
     else if (name === 'placeTop') this.sound?.action('insert');
     else if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
   }
@@ -322,6 +333,7 @@ export class PlayerController extends PlayerMovement {
   }
 
   respawn():void {
+    this.seals.reset();
     this.releaseKeys();
     this.station=null;
     this.hover=this.hoverTarget=this.swimTime=0;
@@ -422,7 +434,7 @@ export class PlayerController extends PlayerMovement {
     this.prevPos.copy(this.group.position);
     this.moveHeading = null;
     const { x, z } = this.group.position;
-    const free = CONFIG.debug.fly || CONFIG.debug.ghost;
+    const free = CONFIG.debug.god;
     const floating = !free && this.currentRoomId === 6 && this.downTime === null && !this.stunned;
     if (!floating) this.hover = this.hoverTarget = 0;
     this.hover = THREE.MathUtils.damp(this.hover, Math.min(1, this.hoverTarget * 1.8), 3.8, dt);

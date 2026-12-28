@@ -522,7 +522,7 @@ export class SoundSystem {
 
   private prepareAlarm(): void {
     this.preparedAlarm = true;
-    const queue: SoundName[] = ['alarm', 'heartbeat', 'hiss'];
+    const queue: SoundName[] = ['alarm', 'heartbeat', 'breaker', 'hiss'];
     let index = 0;
     const next = () => {
       const name = queue[0];

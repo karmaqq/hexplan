@@ -269,7 +269,8 @@ type Door = {
 };
 
 const RULES: Record<string, Rule> = {
-  muhur: { kind: "seal", item: "seal" },
+  muhur3: { kind: "seal", item: "seal", keep: true },
+  muhur10: { kind: "seal", item: "seal", keep: true },
   guc: { kind: "side", from: [10], manual: "Basınç panosundan güç ver" },
   kasa: { kind: "side", from: [9, 23], needs: "guc", manual: "Karantina şalteri" },
   bridge: { kind: "bridge", item: "bridge", from: [13] },
@@ -328,7 +329,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
 
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
-    if (e.code === "KeyE" && !e.repeat) tryOpen();
+    if (e.code === "KeyE" && !e.repeat && !ctx.player.locked && !ctx.player.mauled && !ctx.player.usingStation) tryOpen();
   };
   window.addEventListener("keydown", onKey);
 
@@ -381,7 +382,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     }
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (item) {
-      const have = ctx.items.has(item) ? 1 : 0;
+      const have = (item === 'seal' ? game.hasSeal : ctx.items.has(item)) ? 1 : 0;
       list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
     }
     if (manual) list.push({ label: manual, met: false });
@@ -409,6 +410,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     ctx.player.faceTowards(door.group.position.x, door.group.position.z);
     if (!requirements(door).every((r) => r.met)) {
       ctx.cue("fail");
+      return;
+    }
+    if (door.rule.kind === 'seal') {
+      ctx.player.seals.unlock(door.group, door.flag!);
       return;
     }
     const { item, keep } = door.rule;
@@ -442,7 +447,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const needs = requirements(door);
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : "Kapı",
+        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mührü bastır" : "Kapı",
         at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
         ready: needs.every((r) => r.met),
         needs,
@@ -473,7 +478,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         if (unlocked && d.flag === "pres") {
           d.lift = -0.18;
         }
-        if(unlocked && !d.dungeon && d.rule.kind!=="bridge" && d.flag!=="pres") d.lift=0;
+        if(unlocked && !d.dungeon && d.rule.kind!=="bridge" && d.flag!=="pres" && d.flag!=="kasa") d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
@@ -530,7 +535,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       for (const d of doors) {
         ctx.scene.remove(d.group);
         d.moat?.removeFromParent();
-        if (d.latch) {
+        if (d.latch || d.rule.kind === 'seal') {
           const owned = new Set<THREE.Material | THREE.BufferGeometry>();
           d.group.traverse(node => {
             if (!(node instanceof THREE.Mesh)) return;
@@ -582,7 +587,37 @@ function createBarrier(kind: Kind): THREE.Group {
     mesh.position.set(x, y, 0);
     group.add(mesh);
   };
-  if (kind === "side") {
+  if (kind === 'seal') {
+    mat.color.set('#29303f');
+    mat.emissive.set('#281626');
+    mat.metalness = 0.72;
+    mat.roughness = 0.32;
+    const brass = new THREE.MeshStandardMaterial({ color: '#daaa5e', metalness: 0.65, roughness: 0.32 });
+    const glow = new THREE.MeshBasicMaterial({ color: '#ff715c' });
+    group.userData.sealGlow = glow;
+    bar(width, height, 0.12, 0, height / 2);
+    for (const s of [-1, 1]) {
+      const face = new THREE.Group();
+      face.position.set(0, 1.24, s * 0.085);
+      face.rotation.y = s < 0 ? Math.PI : 0;
+      group.add(face);
+      const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+        const mesh = new THREE.Mesh(g, m);
+        mesh.position.set(x, y, z);
+        face.add(mesh);
+        return mesh;
+      };
+      for (const side of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.046, height - 0.16, 0.055), brass, side * 0.7, -0.14, 0);
+        add(new THREE.BoxGeometry(0.018, height - 0.29, 0.02), glow, side * 0.62, -0.14, 0.01);
+        for (const y of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.51, 0.04), brass, side * 0.44, y * 0.38, 0.02).rotation.z = side * y * 0.79;
+      }
+      for (const r of [0.38, 0.31, 0.16]) add(new THREE.TorusGeometry(r, 0.022, 6, 6), r === 0.31 ? glow : brass, 0, 0, 0.038);
+      add(new THREE.OctahedronGeometry(0.092), glow, 0, 0, 0.05);
+      for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.024, 0.095 - Math.abs(i - 1.5) * 0.016, 0.014), glow, (i - 1.5) * 0.041, 0.217, 0.03);
+    }
+    group.userData.pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);
+  } else if (kind === "side") {
     for (let i = 0; i <= 6; i++) bar(0.07, height, 0.07, width * (i / 6 - 0.5), height / 2);
     for (const y of [0.057, height - 0.057]) bar(width + 0.08, 0.114, 0.135, 0, y);
     const pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);

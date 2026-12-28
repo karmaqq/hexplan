@@ -42,6 +42,7 @@ function need(item: ItemId, at: number, from: number): number {
 export function goal(from: number): number | null {
   const tour = (...rooms: number[]) => rooms.find(unseen) ?? null;
   if (has('final')) return null;
+  if (quarantine.left > 0) return quarantine.armed ? 22 : 23;
   if (!game.hasBoots && has('exposed')) return 17;
   if (!game.hasUv) return 0;
   if (unseen(1)) return 1;
@@ -74,14 +75,17 @@ export function goal(from: number): number | null {
     return need('fuse', 5, from);
   }
   if (!has('muhur')) {
-    if (held('seal')) {
+    if (game.hasSeal) {
+      if (has('muhur3') || has('muhur10')) {
+        const remaining = has('muhur3') ? 10 : 3;
+        return from === remaining ? 11 : remaining;
+      }
       if (!has('kol21')) return 21;
       return tour(8) ?? 11;
     }
-    if (stored('seal')) return need('seal', 22, from);
     if (!has('kasa') && quarantine.left <= 0) return 9;
     if (!has('kasa') && !quarantine.armed) return 23;
-    return need('seal', 22, from);
+    return 22;
   }
   const cores = [['coreWater', 'core0'], ['coreSound', 'core1'], ['coreLight', 'core2']] as const;
   const carryingCore = cores.some(([item, flag]) => held(item) && !has(flag));
@@ -111,7 +115,6 @@ export function goal(from: number): number | null {
     return need('valve', 27, from);
   }
   if (!has('ray1') || !game.hasBoots) return has('ray30') ? 31 : 30;
-  if (!has('relay32') && !has('isik')) return 32;
   if (!has('ray2')) return 33;
   return need('coreLight', 32, from);
 }
@@ -120,7 +123,7 @@ function passable(flag: string | undefined, at: number): boolean {
   if (!flag || has(flag)) return true;
   if (flag === 'ekip') return game.driftSolved && game.hasBoots;
   if (flag === 'bridge') return at === 13 && held('bridge');
-  if (flag === 'muhur') return held('seal');
+  if (flag === 'muhur3' || flag === 'muhur10') return game.hasSeal;
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
   const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26 };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { batchDecor, beacon, createUse, garden, type RoomModule } from './RoomKit';
 import { CORES, has, make, note, set, type Parts } from './RoomShell';
@@ -321,7 +322,7 @@ export const storyRooms: RoomModule[] = [
     p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
     p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
     p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
-    note(p, 0, 0, 'SERA SOĞUYUNCA KALAN ODUNLARI 16. ODAYA TAŞIDIK. BİRİNİ BURADA, BANKIN YANINDA BIRAKTIM.');
+    note(p, 0, 0, 'DOĞAYI ÖZLEDİM, TEMİZ HAVAYI.. Bİ DAKİKA BENİM BURNUM YOK Kİ.');
   }, true),
   make(16, '#5f7896', () => {}),
   make(17, '#9a7b45', p => {
@@ -358,6 +359,8 @@ export const storyRooms: RoomModule[] = [
       p.kit.add(new THREE.BoxGeometry(0.05,0.36,0.1),trim,-side*0.94,1.22,0.06,hinge);
       return {hinge,side};
     });
+    const lockerMark = beacon(p.kit.group, 0, 2.91, -0.08, '#20ff68');
+    p.tick((dt, _player, inside) => lockerMark(dt, inside && has('exposed') && !game.hasBoots));
     let opened=has('exposed')?1:0;
     p.tick((dt,player)=>{
       if(player.previewTime!==undefined){

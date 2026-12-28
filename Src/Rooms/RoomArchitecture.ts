@@ -250,7 +250,7 @@ export function dressRoom(
   function update(_dt?: number, _uv?: RoomUvState, player?: RoomPlayerState) {
     const state = id===2 || id===16 ? (player?.roomId === id && !player.mauled ? (player.impact ? 4 : player.noise) : 0)
       : id===29 || id===0 ? Number(has('core0'))+2*Number(has('core1'))+4*Number(has('core2'))
-      : id===32 ? Number(has('relay32') || has('isik'))+2*Number(has('ray2'))
+      : id===32 ? Number(has('ray1') || has('isik'))+2*Number(has('ray2'))
       : id===9 ? Number(quarantine.left>0)
       : id===10 ? Number(has('guc'))
       : id===17 ? Number(has('exposed'))

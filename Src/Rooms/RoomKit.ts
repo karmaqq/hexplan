@@ -722,6 +722,31 @@ export function createTheme(kit: Kit, room: RoomState, radius: number) {
   return { flat, dark, steel, pale, hex, ring, at, corners, freeWalls, floor, hive, pillar, drums, tank, pipes };
 }
 
+export function breakerHandle(kit: Kit, theme: ReturnType<typeof createTheme>, post: THREE.Group) {
+  const lever = new THREE.Group();
+  lever.position.set(0, 1.18, 0.32);
+  post.add(lever);
+  const lamp = theme.flat('#ff493e', 1.2);
+  const grip = theme.flat('#ed532c', 0.38);
+  kit.add(new THREE.BoxGeometry(0.71, 0.94, 0.28), theme.dark, 0, 1.18, 0.14, post);
+  kit.add(new THREE.BoxGeometry(0.61, 0.84, 0.048), theme.steel, 0, 1.18, 0.29, post);
+  for (const x of [-0.17, 0.17]) {
+    kit.add(new THREE.BoxGeometry(0.09, 0.69, 0.02), theme.dark, x, 1.18, 0.32, post);
+    kit.add(new THREE.BoxGeometry(0.055, 0.46, 0.065), theme.pale, x, 0.23, 0, lever);
+    for (const y of [0.81, 1.55]) kit.add(new THREE.CylinderGeometry(0.024, 0.024, 0.035, 6), theme.pale, x, y, 0.32, post).rotation.x = Math.PI / 2;
+  }
+  theme.hex(0.072, 0.52, theme.steel, 0, 0, 0, lever).rotation.z = Math.PI / 2;
+  theme.hex(0.068, 0.54, grip, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
+  for (const x of [-0.24, 0.24]) theme.hex(0.08, 0.045, theme.dark, x, 0.45, 0, lever).rotation.z = Math.PI / 2;
+  kit.add(new THREE.BoxGeometry(0.32, 0.056, 0.05), lamp, 0, 1.7, 0.15, post);
+  kit.add(new THREE.BoxGeometry(0.46, 0.14, 0.24), theme.dark, 0, 1.68, 0.04, post);
+  return (down: number, active: boolean) => {
+    lever.rotation.x = THREE.MathUtils.lerp(0.5, 2.4, down);
+    lamp.color.set(down >= 1 ? '#67ff97' : active ? '#ffb22b' : '#ff493e');
+    lamp.emissive.copy(lamp.color);
+  };
+}
+
 export function createMotes(kit: Kit, count: number, color: string, size: number, opacity = 0.8) {
   const geo = kit.keep(new THREE.BufferGeometry());
   const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);

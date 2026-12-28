@@ -66,8 +66,8 @@ export class OutcomeCamera {
       return;
     }
     if(next.has('armed') && !previous.has('armed') && id===23){
-      const from=app.world.rooms[23].center, to=app.world.rooms[22].center;
-      this.turn={x:(from.x+to.x)/2,z:(from.z+to.z)/2,time:0,from:p.yaw,pitch:p.pitch,id};
+      const hub=app.world.rooms[23].center;
+      this.turn={x:hub.x,z:hub.z,time:0,from:p.yaw,pitch:p.pitch,id};
     }
     for(const key of [...doorFlags, ...events.map(([name])=>name), ...cores]) if(fresh(key)) this.queue.push(key);
     if(arrivedAtStands) this.queue.unshift('kaideGoruldu');

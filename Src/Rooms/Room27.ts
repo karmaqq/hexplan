@@ -114,7 +114,10 @@ function invertedRoom(p: Parts): void {
   const scanRay = new THREE.Vector3();
   let found = has('bolme') ? seals.length : 0;
   let standing = -1;
-  const signal = beacon(kit.group, DROP_X, 2.2, DROP_Z);
+  const pointer = new THREE.Group();
+  knot.add(pointer);
+  pointer.rotation.z = Math.PI;
+  const signal = beacon(pointer, 0, 0.23, 0);
   p.tick((dt, _player, inside) => signal(dt, inside && !has('bolme') && found === seals.length && opening < 0));
 
   p.watch(createUse(p.room,DROP_X,DROP_Z, player => (has('bolme') || found < seals.length || opening>=0 || player.usingStation() ? null : {

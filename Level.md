@@ -58,13 +58,13 @@ Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi
 | Ses parkuru bitti, kulaklık kaidede | 2’de kal. E ile alındığında sıradaki hedefe geç. |
 | Köprü malzemesi elde | 4’e dön. Çivi en yakın ortak sandıktan alınır. |
 | Köprü kuruldu, 29 henüz görülmedi | 13’ten karşıya geç. Sigorta zaten eldeyse 10’a git. |
-| Karantina başladı | 14 saniyelik karantinada üst uyarı 23. odaya, şaltere ve 22. odaya sırayla yönlendirir. Süre biterse yeni deneme 9’dan başlar. |
+| Karantina başladı | 12 saniye içinde 23’teki asit boşluğunu atla, şalteri indir ve 22’deki mühre koş. Gaz akışı mühür yuvaya değdiğinde kesilir. |
 | Ses Çekirdeği elde | Boş yuva varsa 25’te dişliyi de al. İki yuva doluysa önce 29’a teslim et. |
 | Oyuncu 31’e botsuz girdi | Hemen 17’deki botları göster. Botsuz 32’ye geçiş kapalıdır. |
 | Vana başa düştü | 27’ye dön. Yerdeki kolu alıp 23’e götür. Tak ve ayrıca çevir. |
 | Su çekildi | Doğrudan 13’teki hazineye git. Kazdıktan sonra çekirdeği 29’a taşı. |
 | Eşya ölümde yere düştü | Kayıttaki güncel odayı kullan. Sandığa bırakılan eşya için erişilebilir ortak sandığı göster. |
-| İkinci ışın 32’ye ulaştı | Mavi ayna hizalıysa birleşme çekimi başlar. Çekirdeği 32’den alıp 29’a götür. |
+| İkinci ışın 32’ye ulaştı | İki ışın birleşince cam yükselir. Çekirdeği 32’den alıp 29’a götür. |
 | Üç çekirdek takıldı | 34’teki terminali kullanarak 0’a kapsül çağır. |
 | Üç çekirdek takılıyken terminal 34’te çalıştı | 35’te yarığı aç ve içinden geç. Merkezde platformun ortasına yaklaş. |
 
@@ -176,7 +176,8 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 9. Karantina (Kurulu)
 - **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 22 (kilit: Karantina (9/23, güç gerekir)), 23 (açık)
-- **Kural:** Güç varken düğmeye basınca 14 saniyelik geri sayım başlar. Durunca sayaç 1,8 kat hızlanır. 9. odada 5 saniye hareketsiz kalmak zehirlenmeye yol açar. Hareket ettikçe gazın etkisi azalır. Süre bitmeden 23. odadaki şalteri açıp 22. odaya geç.
+- **Kural:** Güç verildikten sonra düğme 9, 23 ve 22’nin ortak zehirli gaz hattını 12 saniyeliğine geri sayıma alır. Şalter arşive geçişi açar. Mühür zamanında basılmazsa bu odalara gaz salınır. Durmak sayacı hızlandırmaz.
+- **Süre hesabı** Yaklaşık 62,7 m koşu, 1,4 sn şalter, 0,94 sn mühür ve yaklaşık 0,45 sn hızlanma payı. Botsuz koşu 7,7 m/sn ile 10,9 sn, yürüyüş 4,4 m/sn ile 17 sn sürer. Bunlar rota tahminidir.
 - **Kazanım:** Kasa kapıları
 - **His:** Telaş
 
@@ -188,7 +189,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 11. Mühür Eşiği (Kurulu)
 - **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (açık)
-- **Kural:** Mühürle girilir. Sürgü 12’ye geçişi açar. Not, ileride oyuncuyu takip eden gölgeye çarpmaması gerektiğini söyler.
+- **Kural:** 3 ve 10 tarafındaki kapılar sol avuçla ayrı ayrı açılır. İkinci okuyucu mührü tüketir. Sürgü 12’ye geçişi açar. Not, ileride oyuncuyu takip eden gölgeye çarpmaması gerektiğini söyler.
 - **Kazanım:** Kestirme, ders
 - **His:** Ürperti
 
@@ -254,13 +255,13 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 22. Mühür Arşivi (Kurulu)
 - **Kapılar:** 9 (kilit: Karantina (9/23, güç gerekir)), 21 (açık), 23 (kilit: Karantina (9/23, güç gerekir))
-- **Kural:** Üç çekirdek resimle anlatılır; mühür kaidede. Bekçinin üçüncü notu ayrı bir kürsüde okunur.
+- **Kural:** Mühre yaklaşınca karakter sıçrar, mührü yakalar ve yere inerken yuvaya bastırır. Kalan süre 2,6 saniye ekranda kalır. Mühür sol avuca bağlanır. Üç çekirdek resimle anlatılır. Bekçinin üçüncü notu ayrı bir kürsüde okunur.
 - **Kazanım:** Mühür, hedef
 - **His:** Aydınlanma
 
 ### 23. Vana Köprüsü (Kurulu)
 - **Kapılar:** 9 (açık), 22 (kilit: Karantina (9/23, güç gerekir)), 24 (lazer)
-- **Kural:** Dar köprüler, düşen ölür. Karantina şalteri; sonradan vana kolu yuvaya takılır, ardından vana ayrıca çevrilir ve 13 boşalır.
+- **Kural:** Şalter önündeki boşluğu atla. Şalter inince dönüş köprüsü yükselir ve 22 açılır. Sonradan vana kolunu takıp vanayı çevirerek 13’ü boşalt.
 - **Kazanım:** 13'ün 2. evresi
 - **His:** Dönüş, ustalık
 
@@ -314,7 +315,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 32. Seyir Cebi (Kurulu)
 - **Kapılar:** 31 (bot gerekli), 33 (açık)
-- **Kural:** Mavi ışını çaprazdaki sabit yansıtıcıya gönder. Işınlar ortadaki ışık camında toplanır; ilk ışınla plazma belirir, ikisi birleşince cam yükselir.
+- **Kural:** 31 ve 33’ten gelen ışınlar doğrudan merkezde birleşir. Cam yükselince ışık çekirdeği alınabilir.
 - **Kazanım:** Işık Çekirdeği
 - **His:** Hayranlık, kalma isteği
 

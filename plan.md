@@ -127,4 +127,18 @@ Turn down the digging sound a little.
 
 ### ✅ 25. Debug mode
 
-Add fly, ghost and god mode for debugging: I must be able to fly freely everywhere and pass through everything. Add it to the GUI panel. Show a warning on screen while it is active.
+The Debug panel has one `god-mode` switch for flight, collision-free movement and invulnerability. Mouse look stays active during flight. The HUD shows a warning while the mode is active.
+
+## Ek düzenlemeler
+
+### ✅ 26. Sigorta kuyusu ve basınç odası
+Kenar desteği, tüp camları, metal kafes ve güç göstergeleri güncellendi.
+
+### ✅ 27. Karantina ve şalterler
+Sabit sayaç, gaz uyarısı, atlama parkuru, dönüş köprüsü ve 23 ile 25’in ortak şalter animasyonu eklendi.
+
+### ✅ 28. Mühür ve kapılar
+Otomatik yakalama, zemine basma, kalan süre, sol avuç, iki bağımsız okuyucu ve mühür tüketimi eklendi.
+
+### ✅ 29. Etkileşim işaretleri ve ölüm mesajları
+İp, su çekirdeği, ekipman dolabı, ışık çekirdeği ve oyuncu adına göre ölüm metinleri düzenlendi.

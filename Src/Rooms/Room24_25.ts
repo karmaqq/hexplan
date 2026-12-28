@@ -1,7 +1,7 @@
 import { echoFloor } from './Room02';
 import * as THREE from 'three';
 import { CONFIG } from '../Core/World';
-import { batchDecor, beacon, createUse, panFrom } from './RoomKit';
+import { batchDecor, beacon, breakerHandle, createUse, panFrom } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
 const LEVER_TIME = 1.4;
@@ -206,26 +206,16 @@ function pressRoom(p: Parts): void {
   console.position.set(LX, 0, LZ);
   console.rotation.y = Math.atan2(face.x, face.y);
   p.kit.group.add(console);
-  const lever = new THREE.Group();
-  lever.position.set(0, 1.18, 0.26);
-  console.add(lever);
-  const knob = theme.flat('#ff9f1a', 0.6);
-  for (const x of [-0.17, 0.17]) p.kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
-  theme.hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
-  p.kit.add(new THREE.BoxGeometry(0.62, 0.5, 0.3), theme.dark, 0, 1.15, 0.12, console);
-  for (const x of [-0.11, 0.11]) p.kit.add(new THREE.BoxGeometry(0.035, 0.36, 0.02), theme.pale, x, 1.15, 0.28, console);
-  const lamp = theme.flat('#ff2d2d', 1.6);
-  p.kit.add(new THREE.SphereGeometry(0.055, 12, 8), lamp, 0.24, 1.33, 0.28, console);
-  p.kit.add(new THREE.SphereGeometry(0.09, 16, 12), theme.flat('#e8261c', 0.5), 0, 0.5, 0, lever);
+  const moveBreaker = breakerHandle(p.kit, theme, console);
   let throwing = -1;
-  p.watch(createUse(room, LX, LZ, (player) => (has('pres') || throwing >= 0 ? null : {
-    title: 'Pres şalteri',
+  p.watch(createUse(room, LX, LZ, (player) => (has('pres') || throwing >= 0 || player.usingStation() ? null : {
+    title: 'Pres şalterini indir',
     run: () => {
       const x = room.center.x + LX;
       const z = room.center.z + LZ;
       player.station(x + face.x * 0.95, z + face.y * 0.95, x, z, LEVER_TIME, () => {
         throwing = 0;
-        player.act('lever');
+        player.act('lower');
         player.device('breaker', 1);
       });
     },
@@ -233,15 +223,13 @@ function pressRoom(p: Parts): void {
   const mark = beacon(p.kit.group, LX, 2.2, LZ, '#ff9662');
   p.tick((dt) => {
     mark(dt, !has('pres'));
-    lamp.color.set(has('pres') ? '#00ff3c' : '#ff2d2d');
-    lamp.emissive.set(lamp.color);
     let up = has('pres') ? 1 : 0;
     if (throwing >= 0) {
       throwing += dt;
       up = THREE.MathUtils.smoothstep(throwing / LEVER_TIME, 0.3, 0.7);
       if (throwing >= LEVER_TIME) { throwing = -1; set('pres'); }
     }
-    lever.rotation.x = THREE.MathUtils.lerp(2.4, 0.5, up);
+    moveBreaker(up, !has('pres'));
   });
 }
 

@@ -25,8 +25,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'tap' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, tap: 0.54, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'tap' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'lower' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, tap: 0.54, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, lower: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
 
 interface Leg {
   hip: THREE.Group;
@@ -127,7 +127,7 @@ export class CharacterModel {
     }
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
-      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'placeTop' || this.gesture === 'dig' || this.gesture === 'hang'
+      : this.gesture === 'lower' || this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'placeTop' || this.gesture === 'dig' || this.gesture === 'hang'
         ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
         : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
@@ -190,8 +190,10 @@ export class CharacterModel {
         }
         break;
       }
+      case 'lower':
       case 'lever': {
-        const up = THREE.MathUtils.smoothstep(t, 0.3, 0.7);
+        const swing = THREE.MathUtils.smoothstep(t, 0.3, 0.7);
+        const up = this.gesture === 'lower' ? 1 - swing : swing;
         for (const [arm, s] of [[left, 1], [right, -1]] as const) {
           set(arm.shoulder, lerp(-0.8, -2.2, up), s * 0.05);
           set(arm.elbow, lerp(-0.5, -0.25, up));
@@ -297,6 +299,10 @@ export class CharacterModel {
     this.leftGrip.lerp(this.rightGrip, 0.5);
     this.carryGrip.position.copy(this.chest.worldToLocal(this.leftGrip));
     return this.carryGrip;
+  }
+
+  get sealRig() {
+    return { hips: this.hips, spine: this.spine, arms: this.arms, legs: this.legs, head: this.head };
   }
 
   get handAnchor(): THREE.Group {

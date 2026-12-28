@@ -28,7 +28,14 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   const heat = theme.flat('#842c22', 0.35);
   const hotEdge = theme.flat('#f7602a', 0.72);
   const pistons = theme.corners.map((angle, i) => {
-    if (i % 2) return theme.tank(angle, radius * 0.8, steam).fill;
+    if (i % 2) {
+      const side = theme.tank(angle, radius * 0.8, steam);
+      const window = kit.mat('#b5efff', 0.08, 0.12);
+      Object.assign(window, { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+      kit.add(new THREE.CylinderGeometry(0.68, 0.68, 2.16, 32, 1, true), window, 0, 1.41, 0, side.group).castShadow = false;
+      for (const y of [0.36, 2.44]) ring(0.69, theme.steel, 0, y, 0, side.group, 0.045);
+      return side.fill;
+    }
     theme.pillar(angle, radius * 0.82, amber);
     return null;
   });
@@ -42,7 +49,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   kit.add(new THREE.BoxGeometry(3.8, 2.3, 0.16), theme.dark, 0, 1.4, 0.06, panel);
   kit.add(new THREE.BoxGeometry(4.4, 0.16, 0.4), theme.steel, 0, 2.66, 0.12, panel);
 
-  hex(0.48, 0.12, theme.steel, -1, 1.2, 0.18, panel).rotation.x = Math.PI / 2;
+  const socketFace = theme.flat('#596772', 0.18, 0.45);
+  hex(0.48, 0.12, socketFace, -1, 1.2, 0.18, panel).rotation.x = Math.PI / 2;
   const alertRed = new THREE.Color('#ff271c');
   const socketGlow = theme.flat('#ff4a3d', 0.8);
   ring(0.42, socketGlow, -1, 1.2, 0.26, panel).rotation.x = Math.PI / 2;
@@ -90,6 +98,13 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   glass.side = THREE.DoubleSide;
   const shell = kit.add(new THREE.CylinderGeometry(0.89,0.89,1.96,32,1,true),glass,0,1.12,0,tank);
   shell.renderOrder=2;
+  shell.castShadow = false;
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    const rib = kit.add(new THREE.BoxGeometry(0.085, 1.98, 0.1), theme.steel, Math.sin(a) * 0.94, 1.1, Math.cos(a) * 0.94, tank);
+    rib.rotation.y = a;
+  }
+  for (const y of [0.32, 1.87]) kit.add(new THREE.TorusGeometry(0.92, 0.035, 6, 32), theme.steel, 0, y, 0, tank).rotation.x = Math.PI / 2;
   const fluid=kit.add(new THREE.CylinderGeometry(0.82,0.82,1,32),steam,0,0.3,0,tank);
   hex(1,0.14,theme.steel,0,0.09,0);
   hex(1,0.14,theme.steel,0,2.1,0,tank);
@@ -289,7 +304,10 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       fuse.visible = game.fuseIn && !held;
       fuse.position.set(-1, 1.2, 0.36 + slide * 0.22);
       const pulse = 0.5 + 0.5 * Math.sin(time * 7);
-      socketGlow.color.copy(theme.dark.color).lerp(alertRed, pulse);
+      socketFace.color.set(powered ? '#68ff95' : '#596772');
+      socketFace.emissive.copy(socketFace.color);
+      if (powered) socketGlow.color.set('#68ff95');
+      else socketGlow.color.copy(theme.dark.color).lerp(alertRed, pulse);
       socketGlow.emissive.copy(socketGlow.color);
 
       let lift = powered ? 1 : 0;
@@ -313,7 +331,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       leverSignal(dt, guide && game.fuseIn && inserting < 0);
       lamps.forEach((lamp, i) => {
         const armed = game.fuseIn && !held;
-        lamp.color.set(powered || (armed && i === 0) ? '#35ed8a' : armed ? '#ffcf32' : '#ff241a');
+        lamp.color.set(powered || (armed && i === 0) ? '#68ff95' : armed ? '#ffcf32' : '#ff241a');
         if (!armed && !powered) lamp.color.multiplyScalar(0.05 + 0.95 * pulse);
         lamp.emissive.copy(lamp.color);
         lamp.emissiveIntensity = armed || powered ? 1.35 : pulse;
@@ -321,7 +339,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       const level = pressure;
       gauge.forEach((material, i) => {
         const lit = powered || i < Math.ceil(level * gauge.length);
-        material.color.set(powered || i < 3 ? '#35d07f' : i < 6 ? '#ffb020' : '#ff4a3d');
+        material.color.set(powered || i < 3 ? '#68ff95' : i < 6 ? '#ffb020' : '#ff4a3d');
         material.emissive.copy(material.color);
         material.emissiveIntensity = lit ? 1.5 : 0.05;
         if (!lit) material.color.set('#222a38');

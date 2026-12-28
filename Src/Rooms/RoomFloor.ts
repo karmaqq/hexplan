@@ -271,7 +271,7 @@ function signal(room: number, player: RoomPlayerState, uv: RoomUvState) {
     case 25: return 0.18;
     case 28: return Number(has('kol28'));
     case 30: return Number(has('ray30') || has('ray1'));
-    case 32: return (Number(has('relay32') || has('isik')) + Number(has('ray2'))) / 2;
+    case 32: return (Number(has('ray1') || has('isik')) + Number(has('ray2'))) / 2;
     case 33: return Number(has('ray2'));
     case 34: return Number(has('kol34'));
     default: return 0.15;

@@ -47,6 +47,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/PlayerMovement.ts`: zıplama tamponu, hareket, duruş, merdiven tırmanışı, çarpışma, gürültü.
 - `Player/PlayerController.ts`: girdi, `update` döngüsü, dinlenme, ışınlanma, elektrik çarpması kamerası, bot izi (`BootTrail`), dışa açık arayüz. Kalıtım: `PlayerCamera` → `PlayerMovement` → `PlayerController`.
 - `Player/Character.ts`: prosedürel karakter, animasyon, jestler.
+- `Player/Seal.ts`: Mührü yakalama, sol avuç ve iki kapının okuyucu animasyonları. Temas anı `quarantine.impact` ile 9. odanın sayacına aktarılır.
 - `Player/Inventory.ts`: ortak eşya parçaları, UV fener, kulaklık ve diğer eşya modelleri; envanter (`ItemSystem`), al ve at, sandık, birleştirme, slot çubuğu (Q, 1-4, F).
 
 **Rooms**
@@ -117,7 +118,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Tırmanma yalnız odanın `ladders` dizisindeki merdivenlerden yapılır (önünde Boşluk, W çıkar, S iner; tepede merdiven ağzında S); kutu kenarına tırmanılmaz, asılınmaz. Kapalı merdivende `active: false` olur.
 - Odanın etkileşim yazısı `RoomRuntime.prompt()` ile verilir.
 - `RoomModule.openSky` tavanı kaldırır ve dış kenarları korkuluk yapar (yankı listesi: `SoundSystem` `OPEN_SKY`); `unlitCeiling` tavan ışık halkasını kurmaz.
-- Kilit sistemi kuralında `manual` varsa kapı E ile açılmaz; bayrağı oda `game.openLocks`'a yazar (`manual` metni kapıda ipucu olarak görünür). Karantinanın geçici durumu `World.ts` `quarantine` nesnesidir, kayda girmez.
+- Kilit sistemi kuralında `manual` varsa kapı E ile açılmaz; bayrağı oda `game.openLocks`'a yazar (`manual` metni kapıda ipucu olarak görünür). Mühürlü geçitler `muhur3` ve `muhur10` ile ayrı kaydedilir. İkisi de açıldığında `muhur` tamamlanır ve `hasSeal` kapanır. Karantinanın geçici durumu `World.ts` `quarantine` nesnesidir, kayda girmez.
 - Yeni odalar `RoomKit.createTheme` (petek, düz renk) parçalarıyla kurulur; gerçekçi doku kullanılmaz. `station` karakteri yürütür, varınca `arrive` çağrılır.
 - Odadaki E düzenekleri `RoomKit.createUse` ile kurulur.
 - `RoomPlayerState.hold()` envanter dışı nesneyi ele verir; `game.selected = -1` yapılmalıdır. `rest()` oyuncuyu yatırır (kamera göğe bakar).
@@ -130,9 +131,9 @@ Depo: https://github.com/karmaqq/hexplan
 - Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
 - Köprü tarifi World.BRIDGE_COST içindedir. 4. sürüm 3. sürüm kayıtlarını yüklerken eski eşya ve geçit adlarını dönüştürür.
 - Sera teması exposed ile 17’deki dolabı açar. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. kol34 hem kapsül inişini hem dönüş yarığını açar.
-- Debug menüsünde fly (Boşluk/C), ghost (çarpışmasız geçiş) ve god (ölümsüzlük) bağımsızdır.
+- Debug menüsünde tek `god-mode` anahtarı (`debug.god`) uçuşu (Boşluk/C), çarpışmasız geçişi ve ölümsüzlüğü birlikte açar. Fare normal bakış ayarlarını kullanır.
 - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.hatchOpen` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
-- Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), relay32 (mavi yansıtıcı), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
+- Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
 - `always` olmayan oda RoomView içindeki yakın odalarda, ikinci kapıda ve devam eden düz görüş hatlarında güncellenir. Çıkılan oda son bir güncelleme alır; kayıtlı durum `build` sırasında da doğru kurulmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.

@@ -290,17 +290,8 @@ function lightPocket(p: Parts) {
   observatory(p);
   const source = toward(p, 31);
   const start = source.clone().multiplyScalar(p.kit.apothem);
-  const bend = source.clone().multiplyScalar(4);
   const incoming = source.clone().negate();
-  const target = new THREE.Vector2(-2, 2);
-  const diagonal = target.clone().sub(bend).normalize();
-  const home = target.clone().negate().normalize();
-  const aligned = () => has('relay32') || has('isik');
-  const answer = solution(incoming, diagonal, 12);
-  const relay = mirror(p, bend, CYAN, 12, (answer + 8) % 12, 'Mavi ayna', aligned, () => has('ray1'));
-  const fixed = mirror(p, target, CYAN, 12, 0, 'Yansıtıcı', () => true, aligned);
-  const fixedAngle = solution(diagonal, home, 12);
-  const blue = beam(p, CYAN), reflected = beam(p, CYAN), focused = beam(p, CYAN);
+  const blue = beam(p, CYAN);
   const amber = beam(p, AMBER);
   const opposite = toward(p, 33);
   const amberStart = opposite.clone().multiplyScalar(p.kit.apothem);
@@ -324,24 +315,12 @@ function lightPocket(p: Parts) {
   p.kit.obstacles.push(wall);
   let time = 0;
   let lift = has('isik') ? GLASS_LIFT : 0;
-  p.tick((dt, player, inside) => {
+  p.tick((dt, player) => {
     time += dt;
     const lit = has('ray1');
-    const index = aligned() ? answer : relay.state.index;
-    const direction = reflect(incoming,index,relay.count);
-    const connected = lit && direction.dot(diagonal) > 0.999;
-    relay.pose(index,lit);
-    fixed.pose(fixedAngle,connected);
-    blue(lit ? start : null, incoming, start.distanceTo(bend));
-    reflected(lit ? bend : null, direction, connected ? bend.distanceTo(target) : wallGap(p,bend,direction));
-    focused(connected ? target : null,home,target.length());
+    blue(lit ? start : null, incoming, p.kit.apothem);
     amber(has('ray2') ? amberStart : null, amberDir, p.kit.apothem);
-    if (inside && connected && !aligned()) {
-      set('relay32');
-      player.device('correct',0.7);
-      if (!has('ray2')) showNotice('Mavi ışın merkezde. Sarı ışın için 33. odaya geç.');
-    }
-    if (!has('isik') && aligned() && has('ray2')) {
+    if (!has('isik') && lit && has('ray2')) {
       set('isik');
       player.cue('solve');
       player.device('powerUp', 0.8);
@@ -350,9 +329,9 @@ function lightPocket(p: Parts) {
     glass.position.y = lift;
     wall.y0 = has('isik') ? -2 : 0;
     wall.y1 = has('isik') ? -1 : 2.35;
-    plasma.points.visible = aligned() || has('ray2');
+    plasma.points.visible = (lit || has('ray2')) && !has('isik');
     core.visible = plasma.points.visible;
-    core.position.y = lift + 1.5;
+    core.position.y = 1.5;
     heart.scale.setScalar(1 + Math.sin(time * 7) * 0.12);
     cage.rotation.set(time * 0.7, time, 0);
     orbits.forEach((o, i) => o.rotation.set(time * (1.1 + i * 0.4) + i * 2, time * 0.8 + i, 0));
@@ -388,7 +367,7 @@ function secondLine(p: Parts) {
     turner.pose(index, true);
     if (inside && through && !locked()) {
       set('ray2');
-      if (has('ray1') && has('relay32')) { set('isik'); player.device('powerUp', 0.8); }
+      if (has('ray1') && !has('isik')) { set('isik'); player.device('powerUp', 0.8); }
       player.cue('solve');
       showNotice('Işın 32. odaya ulaştı.');
     }
