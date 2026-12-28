@@ -3,12 +3,12 @@ import { DOORS, game, quarantine } from '../Core/World';
 import type { App } from '../Core/App';
 
 const flags = () => new Set([
-  ...game.openLocks, ...(quarantine.armed ? ['armed'] : []), ...(game.journalRead ? ['journal'] : []),
-  ...(game.hatchOpen ? ['hatch'] : []), ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
+  ...game.openLocks, ...(quarantine.armed ? ['armed'] : []),
+  ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
 ]);
 const cores = ['core0','core1','core2'];
-const doorFlags = ['guc','ses_cek','pres','kol28','kol34'];
-const events: Array<[string, number]> = [['drain',13],['journal',19],['hatch',5],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
+const doorFlags = ['guc','pres','kol28','kol34'];
+const events: Array<[string, number]> = [['drain',13],['disli',17],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
 
 export class OutcomeCamera {
   private seen = flags();
@@ -126,6 +126,9 @@ export class OutcomeCamera {
     if(this.door){
       cam.position.copy(this.door.eye).lerp(this.door.look,t*0.18);
       cam.lookAt(this.door.look);
+    }else if(id===17){
+      cam.position.set(x+1.4-1.1*t,1.85,z+4.3-0.8*t);
+      cam.lookAt(x,1.23,z);
     }else if(id===13){
       cam.position.set(x+3.8-t,4.45,z+5.8-1.5*t);
       cam.lookAt(x-0.6,-0.25+0.66*t,z-0.45);

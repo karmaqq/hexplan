@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { POISON_ROOM, game } from '../Core/World';
+import { CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
-import { createMotes, createUse, garden, setZone, ZONE, type Box, type RoomModule } from './RoomKit';
-import { has, make, set, type Parts } from './RoomShell';
+import { beacon, createMotes, createUse, garden, setZone, ZONE, type Box, type RoomModule } from './RoomKit';
+import { archivePage, has, make, set, type Parts } from './RoomShell';
 
 const BEAM_Y = 1.9;
 const POISON_TIME = 6;
@@ -184,16 +184,58 @@ function greenhouse(p: Parts) {
       dose = 0;
       player.die('sera');
     }
-    const left = POISON_TIME - dose;
+    const left = (POISON_TIME - dose)/(game.hasBoots?1:3);
     timer.classList.toggle('on', inside && dose > 0);
-    label.textContent = `Zehir · ${Math.ceil(left)}`;
-    line.style.width = `${(left / POISON_TIME) * 100}%`;
+    label.textContent = game.hasBoots ? `Zehir · ${Math.ceil(left)}` : `Koruyucu bot gerekli · ${Math.ceil(left)}`;
+    line.style.width = `${(1-dose / POISON_TIME) * 100}%`;
     line.style.background = left > 3 ? '#8fd14f' : left > 1.5 ? '#ffc53d' : '#ff4a3d';
     veil.style.opacity = String(inside ? Math.min(1, dose / POISON_TIME) : 0);
   });
 }
 
+export const DOME_RADIUS = 5.4;
+
+function observatory(p: Parts) {
+  if (!CONFIG.world.showCeiling) return;
+  const roof = new THREE.Group();
+  roof.userData.ceiling = true;
+  roof.position.y = CONFIG.world.wallHeight;
+  p.kit.group.add(roof);
+  const r = DOME_RADIUS;
+  const glass = p.kit.mat('#65b3cf', 0.09, 0.38, 0.24);
+  glass.transparent = true;
+  glass.opacity = 0.29;
+  glass.side = THREE.DoubleSide;
+  glass.depthWrite = false;
+  const shell = p.kit.add(new THREE.SphereGeometry(r, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 0, 0, roof);
+  shell.scale.y = 0.61;
+  shell.castShadow = false;
+  const gold = p.kit.mat('#bd8d56', 0.32, 0.68, 0.16);
+  const sky = p.kit.light('#8deaff');
+  const ring = (radius: number, y: number, width: number, material: THREE.Material) => {
+    const arc = p.kit.add(new THREE.TorusGeometry(radius, width, 6, 64), material, 0, y, 0, roof);
+    arc.rotation.x = Math.PI / 2;
+    arc.castShadow = false;
+  };
+  ring(r, 0, 0.14, p.theme.steel);
+  ring(r - 0.13, -0.045, 0.022, sky);
+  for (const t of [0.48, 0.82, 0.98]) ring(r * Math.sqrt(1 - t * t), r * 0.61 * t, 0.048, gold);
+  const rib = new THREE.TorusGeometry(r, 0.066, 6, 32, Math.PI);
+  for (let i = 0; i < 6; i++) {
+    const arch = p.kit.add(rib, p.theme.steel, 0, 0, 0, roof);
+    arch.rotation.y = i * Math.PI / 6;
+    arch.scale.y = 0.61;
+    arch.castShadow = false;
+  }
+  const lens = p.kit.add(new THREE.CylinderGeometry(0.48, 0.65, 0.14, 6), sky, 0, r * 0.61, 0, roof);
+  p.tick(() => {
+    sky.color.set(has('ray1') && has('ray2') ? '#fff2c1' : has('ray2') ? AMBER : CYAN);
+    lens.visible = has('ray1') || has('ray2');
+  });
+}
+
 function lightPocket(p: Parts) {
+  observatory(p);
   const lines = ([[31, 'ray1', CYAN], [33, 'ray2', AMBER]] as const).map(([neighbor, flag, tone]) => {
     const from = toward(p, neighbor);
     return { flag, ray: beam(p, tone), door: from.clone().multiplyScalar(p.kit.apothem), into: from.clone().negate() };
@@ -255,6 +297,7 @@ function drawShift(ctx: CanvasRenderingContext2D, width: number, height: number)
 }
 
 function secondLine(p: Parts) {
+  p.watch(archivePage(p.kit, p.room, -4.9, -2.1, true));
   const out = toward(p, 32);
   const center = new THREE.Vector2();
   const origin = new THREE.Vector2(0, 3.6);
@@ -293,12 +336,16 @@ function secondLine(p: Parts) {
   p.kit.add(new THREE.BoxGeometry(1.14, 0.9, 0.06), lime, 0, 0, -0.04, board);
   const digits = p.kit.decal(1.04, 0.8, drawShift);
   board.add(digits);
+  const mark = beacon(p.kit.group, x, 2.35, z);
+  p.tick((dt, _player, inside, px, pz) => {
+    mark(dt, inside && locked() && !has('kod33') && !has('kol34') && Math.hypot(px - x, pz - z) > 2.4);
+  });
   p.kit.solid(x, z, 0.8, 0.8, 1.9);
   p.watch(createUse(p.room, x, z, () => ({
     title: 'Duvar yazısı',
     run: () => {
       set('kod33');
-      showNotice('Terminal kuralı: Sapan tabela bir sonraki sayıyı gösterir, halkanın son odası başa döner. Yan odadaki yedek terminal artık çalışır.');
+      showNotice(has('kol34') ? 'Yedek terminal zaten çalışıyor.' : 'Kod çözüldü. 34’teki yedek terminal hazır.');
     },
   })));
 }

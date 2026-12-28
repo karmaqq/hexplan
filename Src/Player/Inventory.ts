@@ -211,6 +211,9 @@ function build(id: ItemId): THREE.Group {
         add(box(0.11, 0.18, 0.12), dark, [x, 0.07, -0.03]);
         add(box(0.12, 0.07, 0.24), dark, [x, -0.04, 0.03]);
         add(box(0.13, 0.025, 0.26), brass, [x, -0.09, 0.03]);
+        add(box(0.122, 0.032, 0.138), brass, [x, 0.14, -0.03]);
+        add(box(0.124, 0.045, 0.084), steel, [x, -0.035, 0.119]);
+        for (const y of [0.015, 0.052, 0.089]) add(box(0.085, 0.012, 0.016), rope, [x, y, 0.032]);
       }
       break;
     case 'bag':
@@ -230,7 +233,7 @@ export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
 type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
 const CHEST_REACH = 2.4;
-const UNMARKED: readonly ItemId[] = ['wood', 'nails', 'rope', 'coreSound', 'boots'];
+const UNMARKED: readonly ItemId[] = ['nails', 'raft', 'coreSound', 'boots'];
 type Slot = { zone: 'bag' | 'chest'; i: number };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
@@ -398,7 +401,7 @@ export class ItemSystem {
     model.scale.setScalar(1.6);
     model.userData.pulse = UNMARKED.includes(s.item) || (s.item === 'fuse' && s.room === 5)
       ? () => {}
-      : beacon(model, 0, s.item.startsWith('core') ? 0.58 : 0.46, 0, '#7ffff1');
+      : beacon(model, 0, s.item.startsWith('core') ? 0.58 : 0.46, 0, s.item === 'wood' || s.item === 'rope' ? undefined : '#7ffff1');
     model.visible = false;
     this.scene.add(model);
     this.pickups.push({ ...s, model, source: s });
@@ -443,11 +446,6 @@ export class ItemSystem {
     if (this.busy) return;
     const found = this.nearestPickup();
     if (found) {
-      if (found.item === 'gear' && this.slots.some(Boolean)) {
-        showNotice('Dişli iki elle taşınır. Elindekini sandığa bırak.');
-        this.player.refuse();
-        return;
-      }
       if (!this.fits(found.item)) {
         bagFull.at = performance.now();
         this.player.refuse();
@@ -484,7 +482,12 @@ export class ItemSystem {
     const me = this.player.group.position;
     const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
     return this.pickups
-      .filter((p) => p.model.visible && this.near(p.model.position))
+      .filter((p) => {
+        if (!p.model.visible || !this.near(p.model.position)) return false;
+        if (p.item !== 'boots' || p.room !== 17) return true;
+        return game.openLocks.includes('disli') && me.z > p.model.position.z + 0.44
+          && Math.abs(me.x - p.model.position.x) < 1.05;
+      })
       .sort((a, b) => gap(a) - gap(b))[0];
   }
 
@@ -900,10 +903,12 @@ export class ItemSystem {
       const y = (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
-      p.model.rotation.y = time;
+      if (p.item === 'boots' && p.room === 17) {
+        p.model.position.copy(this.at(17, 0, 0.47, -0.05));
+        p.model.rotation.y = 0;
+      } else p.model.rotation.y = time;
       p.model.userData.pulse(dt, true);
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
-        || (p.item === 'boots' && !game.openLocks.includes('disli'))
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
         || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
@@ -919,7 +924,7 @@ export class ItemSystem {
     const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
     const heldKey = `${item}:${first}`;
-    const parent: THREE.Object3D = first ? this.camera : this.player.handAnchor;
+    const parent: THREE.Object3D = first ? this.camera : item==='gear' ? this.player.group : this.player.handAnchor;
     if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) {
       this.poseFirstPersonLamp(item, first);
       return;
@@ -929,7 +934,11 @@ export class ItemSystem {
     this.player.lamp = null;
     this.held = item ? createItemModel(item) : null;
     if (!this.held) return;
-    if (first) {
+    if(item==='gear'){
+      this.held.scale.setScalar(first?1.24:2.12);
+      this.held.position.set(0,first?-0.22:1.16,first?-0.61:0.43);
+      this.held.rotation.x=first?-0.38:0.2;
+    } else if (first) {
       this.held.position.set(0.28, -0.24, -0.55);
       this.held.rotation.y = Math.PI;
     } else {

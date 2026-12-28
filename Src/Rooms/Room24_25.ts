@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../Core/World';
-import { beacon, createUse, panFrom } from './RoomKit';
+import { batchDecor, beacon, createUse, panFrom } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
 const LEVER_TIME = 1.4;
@@ -17,67 +17,99 @@ const SIZE = 0.65;
 const LX = -4.2;
 const LZ = -2.4;
 
-function noiseRoom(p: Parts): void {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d')!;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, toneMapped: false }));
-  sign.scale.set(1.9, 1.19, 1);
-  sign.position.set(0, 2.35, 0);
-  p.kit.group.add(sign);
-  let shown = -1;
-  const draw = (value: number) => {
-    const step = Math.ceil(value * 15);
-    if (step === shown) return;
-    shown = step;
-    const color = step < 6 ? '#00ff5a' : step < 11 ? '#ffd000' : '#ff2020';
-    ctx.fillStyle = '#10151c';
-    ctx.fillRect(0, 0, 512, 320);
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = color;
-    ctx.strokeRect(5, 5, 502, 310);
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.font = '700 64px sans-serif';
-    ctx.fillText('Sessiz ol', 256, 85);
-    for (let i = 0; i < 15; i++) {
-      const h = 40 + i * 10;
-      ctx.fillStyle = i >= step ? '#2a333f' : i < 5 ? '#00ff5a' : i < 10 ? '#ffd000' : '#ff2020';
-      ctx.fillRect(34 + i * 30, 290 - h, 22, h);
-    }
-    texture.needsUpdate = true;
+function noiseRoom(p:Parts):void {
+  const {kit,theme}=p;
+  const felt=kit.mat('#162635',0.95);
+  const metal=kit.mat('#886d52',0.43,0.52);
+  const idle=new THREE.Color('#6ee9ce'),warn=new THREE.Color('#ffbb64'),danger=new THREE.Color('#ff5954');
+  const glow=theme.flat('#6ee9ce',0.8);
+  const face=kit.face;
+  const ribs=new THREE.Group();
+  const panel=kit.keep(new THREE.BoxGeometry(1,1,1));
+  const add=(parent:THREE.Group,mat:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>{
+    const mesh=new THREE.Mesh(panel,mat);
+    mesh.position.set(x,y,z);
+    mesh.scale.set(w,h,d);
+    parent.add(mesh);
+    return mesh;
   };
-  draw(0);
-  const rings = Array.from({ length: 7 }, (_, i) => {
-    const mat = p.theme.flat('#8fdcff', 0.15);
-    const mesh = p.theme.ring(1 + i * 0.6, mat, 0, 0.03, 0, undefined, 0.05);
-    return { mesh, mat, at: 1 - i / 7, home: mesh.position.clone() };
+  for(const a of theme.freeWalls){
+    const wall=new THREE.Group();
+    wall.position.set(Math.cos(a)*face,0,Math.sin(a)*face);
+    wall.rotation.y=Math.atan2(-Math.cos(a),-Math.sin(a));
+    ribs.add(wall);
+    add(wall,felt,0,2.46,0.05,10.6,4.84,0.11);
+    for(let n=-14;n<=14;n++){
+      const x=n*0.35,h=0.25+Math.abs(Math.cos(n*0.83)*Math.cos(n*0.17))*2.4;
+      add(wall,metal,x,2.42,0.2,0.084,4.52,0.18);
+      add(wall,glow,x+0.12,2.42,0.18,0.036,h,0.064);
+    }
+    kit.obstacles.push({x:p.room.center.x+Math.cos(a)*(face-0.15),z:p.room.center.z+Math.sin(a)*(face-0.15),w:10.6,d:0.3,y0:0,y1:4.9,rot:wall.rotation.y});
+  }
+  for(const a of theme.corners){
+    const x=8.4*Math.cos(a),z=8.4*Math.sin(a);
+    const tower=new THREE.Group();
+    tower.position.set(x,0,z);
+    tower.rotation.y=Math.atan2(-x,-z);
+    ribs.add(tower);
+    add(tower,felt,0,2,0,1.36,4,1.06);
+    for(let i=0;i<9;i++) add(tower,metal,0,0.27+i*0.43,0.55,1.28,0.07,0.09);
+    for(const s of [-1,1]) add(tower,glow,s*0.646,2,0.55,0.028,3.92,0.055);
+    kit.obstacles.push({x:p.room.center.x+x,z:p.room.center.z+z,w:1.36,d:1.17,y0:0,y1:4,rot:tower.rotation.y});
+  }
+  kit.keep(batchDecor(kit.group,ribs,new Set([felt])));
+  const bands=Array.from({length:9},(_,i)=>{
+    const mat=theme.flat('#284252',0.12);
+    const r=1.15+i*0.81;
+    theme.ring(r,mat,0,0.012,0,undefined,0.027);
+    const overhead=theme.ring(r,mat,0,4.67,0,undefined,0.05);
+    return {mat,overhead};
   });
-  let travel = 0;
-  let level = 0;
-  p.tick((dt, player, inside) => {
-    const loud = player.noise >= 2;
-    const rate = !loud ? -0.35 : player.noise === 2 ? 0.25 : 0.5;
-    level = inside ? Math.max(0, level + dt * rate) : 0;
-    draw(Math.min(1, level));
-    const stage = level < 0.33 ? 0 : level < 0.66 ? 1 : 2;
-    const before = travel;
-    travel = level > 0 ? (travel + dt * [0.45, 0.9, 1.8][stage]) % 1 : 0;
-    rings.forEach(({ mesh, mat, at, home }) => {
-      const hit = level > 0 ? Math.max(0, 1 - Math.abs(at - travel) * 5) : 0;
-      const shake = hit * (0.02 + stage * 0.025);
-      mesh.position.set(home.x + Math.sin(travel * 260 + at * 9) * shake, home.y + hit * 0.02, home.z + Math.cos(travel * 310 + at * 7) * shake);
-      mat.emissiveIntensity = 0.15 + hit * (0.8 + stage * 0.8);
+  const wave=theme.ring(1,glow,0,0.056,0,undefined,0.014);
+  const gauge=p.overlay('sound-gauge');
+  gauge.style.cssText='display:none;position:absolute;bottom:13%;left:50%;transform:translateX(-50%);padding:8px 16px;background:#071522dc;border:1px solid currentColor;border-radius:18px;align-items:center;gap:4px;pointer-events:none;font:600 13px system-ui;letter-spacing:1px';
+  const ticks=Array.from({length:15},(_,i)=>{
+    const tick=document.createElement('i');
+    tick.style.cssText='width:4px;border-radius:3px;background:currentColor;height:'+(6+i)+'px';
+    gauge.append(tick);
+    return tick;
+  });
+  const hint=document.createElement('span');
+  hint.style.marginLeft='10px';
+  gauge.append(hint);
+  const shade=new THREE.Color('#1b3b48');
+  let level=0, phase=0;
+  p.tick((dt,player,inside,x,z)=>{
+    const here=inside && !player.mauled && player.previewTime===undefined;
+    const rate=player.noise<2?-0.35:player.noise===2?0.25:0.5;
+    level=here?THREE.MathUtils.clamp(level+rate*dt,0,1):0;
+    const last=phase;
+    phase=(phase+dt*(0.43+level*1.6))%1;
+    glow.color.copy(idle).lerp(warn,THREE.MathUtils.smoothstep(level,0.15,0.6)).lerp(danger,THREE.MathUtils.smoothstep(level,0.58,0.91));
+    glow.emissive.copy(glow.color);
+    glow.emissiveIntensity=0.4+level*1.2;
+    wave.visible=here && level>0;
+    wave.position.set(x,0.057,z);
+    wave.scale.setScalar(0.18+phase*(1.6+level*1.5));
+    bands.forEach(({mat,overhead},i)=>{
+      const lit=THREE.MathUtils.clamp(level*9-i,0,1);
+      mat.color.copy(shade).lerp(glow.color,lit);
+      mat.emissive.copy(mat.color);
+      mat.emissiveIntensity=0.18+lit*(1.15+Math.sin(phase*6.28-i)*0.4);
+      overhead.position.y=4.67-lit*0.17;
     });
-    if (inside && level > 0 && travel < before) player.device('hiss', 0.4 + stage * 0.3);
-    if (!inside) return;
-    if (level < 1 || player.mauled) return;
-    level = 0;
-    player.device('tinnitus', 1);
-    player.die('gurultu');
+    gauge.style.display=here?'flex':'none';
+    if(!here) return;
+    gauge.style.color='#'+glow.color.getHexString();
+    hint.textContent=player.noise===1?'SESSİZ':'C · EĞİL';
+    ticks.forEach((tick,i)=>tick.style.opacity=level*15>i?'1':'0.18');
+    if(level>0 && phase<last) player.device('hiss',0.25+level*0.55);
+    if(level>=1){
+      level=0;
+      gauge.style.display='none';
+      player.device('tinnitus',1);
+      player.die('gurultu');
+    }
   });
 }
 
@@ -106,6 +138,16 @@ function pressRoom(p: Parts): void {
     }
     return { x, z, head, rod, glow, last: 0 };
   });
+  const dangerRadius = 0.98 * SIZE / Math.cos(Math.PI / 6);
+  const footprint = p.kit.keep(new THREE.RingGeometry(dangerRadius - 0.072, dangerRadius, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2));
+  const warnings = p.kit.keep(new THREE.InstancedMesh(footprint, p.kit.light('#ffffff'), presses.length));
+  const matrix = new THREE.Matrix4();
+  const warning = new THREE.Color();
+  presses.forEach((s, i) => {
+    warnings.setMatrixAt(i, matrix.makeTranslation(s.x, 0.024, s.z));
+    warnings.setColorAt(i, warning.set('#385049'));
+  });
+  p.kit.group.add(warnings);
   const height = (t: number) => {
     if (t < WARN) return HIGH;
     if (t < DROP) return HIGH - 0.3 * ((t - WARN) / (DROP - WARN)) + Math.sin(t * 70) * 0.04;
@@ -119,6 +161,7 @@ function pressRoom(p: Parts): void {
     presses.forEach((s, i) => {
       const t = (time + (i * CYCLE) / presses.length) % CYCLE;
       const threat = t >= DROP - 0.15 && t < LIFT ? '#ff0000' : t >= WARN - 0.8 && t < LIFT ? '#ffd000' : '#00ff3c';
+      warnings.setColorAt(i, warning.set(threat === '#00ff3c' ? '#385049' : threat));
       s.glow.color.set(threat);
       s.glow.emissive.set(threat);
       s.glow.emissiveIntensity = threat === '#00ff3c' ? 0.8 : 1.6 + Math.sin(t * 24) * 0.7;
@@ -142,6 +185,7 @@ function pressRoom(p: Parts): void {
       }
       s.last = t;
     });
+    if (warnings.instanceColor) warnings.instanceColor.needsUpdate = true;
   });
 
   theme.hex(0.55, 0.1, theme.dark, LX, 0.05, LZ);
@@ -180,11 +224,10 @@ function pressRoom(p: Parts): void {
     if (throwing >= 0) {
       throwing += dt;
       up = THREE.MathUtils.smoothstep(throwing / LEVER_TIME, 0.3, 0.7);
-      if (throwing > LEVER_TIME * 0.7) set('pres');
-      if (throwing > LEVER_TIME) throwing = -1;
+      if (throwing >= LEVER_TIME) { throwing = -1; set('pres'); }
     }
     lever.rotation.x = THREE.MathUtils.lerp(2.4, 0.5, up);
   });
 }
 
-export const soundRooms = [{ ...make(24, '#a34b45', noiseRoom), always: true }, make(25, '#7d5a3c', pressRoom)];
+export const soundRooms = [{ ...make(24, '#283846', noiseRoom,true), always: true }, make(25, '#7d5a3c', pressRoom)];

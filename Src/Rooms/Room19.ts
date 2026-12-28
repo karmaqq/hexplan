@@ -322,6 +322,8 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   const bulbGeo = keep(new THREE.SphereGeometry(0.055, 8, 6));
   const bulbMat = light('#ffd58a');
   const wireMat = keep(new THREE.LineBasicMaterial({ color: '#2a2430' }));
+  const strands: THREE.Vector3[] = [];
+  const sockets: THREE.Vector3[] = [];
   for (const [from, to, sag] of [[330, 30, 0.9], [30, 90, 0.9], [270, 330, 0.9], [270, 30, 1.5], [330, 90, 1.5], [150, 270, 1.1]]) {
     const a = corner(from);
     const b = corner(to);
@@ -331,9 +333,15 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
       p.y -= Math.sin(Math.PI * t) * sag;
       return p;
     });
-    group.add(new THREE.Line(keep(new THREE.BufferGeometry().setFromPoints(points)), wireMat));
-    for (let i = 1; i < 24; i += 2) add(bulbGeo, bulbMat, points[i].x, points[i].y - 0.07, points[i].z).castShadow = false;
+    for (let i = 1; i < points.length; i++) strands.push(points[i - 1], points[i]);
+    for (let i = 1; i < points.length; i += 2) sockets.push(points[i]);
   }
+  group.add(new THREE.LineSegments(keep(new THREE.BufferGeometry().setFromPoints(strands)), wireMat));
+  const bulbs = keep(new THREE.InstancedMesh(bulbGeo, bulbMat, sockets.length));
+  const lampPose = new THREE.Matrix4();
+  sockets.forEach((point, i) => bulbs.setMatrixAt(i, lampPose.makeTranslation(point.x, point.y - 0.07, point.z)));
+  bulbs.computeBoundingSphere();
+  group.add(bulbs);
 
   const lanternMat = light('#ffbf6b', 0.92);
   for (const [x, z] of [[8.6, -2.3], [8.6, 2.3], [5.3, -4.6], [-1.6, 6.6], [6.0, 5.2]]) {

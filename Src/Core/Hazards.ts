@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import { CONFIG, game, visit, reachable, ROOM_DEFS } from './World';
+import { CONFIG, QUARANTINE_TIME, game, visit, reachable, ROOM_DEFS } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import type { Mechanic, MechanicContext } from './Doors';
 import type { Box, Maul } from '../Rooms/RoomKit';
 
 const DEATHS = {
-  imha: 'Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. 20 saniye derken şaka yapmıyormuş.',
+  imha: `Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. ${QUARANTINE_TIME} saniye derken şaka yapmıyormuş.`,
   zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
   asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
   basinc: 'Sen durdun, basınç durmadı. Oda seni düdüklü tencerede pişirdi. Burada yürümek bedava.',
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
+  vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
   bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
   lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
-  golge: 'Kendi gölgene çarptın. 1,65 saniye önce nerede olduğunu unutma.',
+  golge: 'Kendi gölgene çarptın. 4 saniye önce nerede olduğunu unutma.',
   gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
   pres: 'Presin altında kaldın. Ritmini bekle.',
   cukur: 'Boş havuza düştün. Taş yoldan ayrılma.',
@@ -171,7 +172,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
 
   function die(cause: DeathCause = 'genel'): void {
     if (doom) return;
-    if (cause !== 'pres' && cause !== 'gurultu') return finish(cause);
+    if (cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
     cleanAttack();
     doom = { cause, t: 0, chunks: [] };
     ctx.player.mauled = true;
@@ -179,6 +180,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     const at = ctx.player.group.position.clone();
     at.y += cause === 'pres' ? 0.15 : 1.65;
     if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
+    if(cause==='vana') return;
     for (let i = 0; i < 45; i++) {
       const mesh = new THREE.Mesh(chunkGeo, gore);
       mesh.position.copy(at);
@@ -195,7 +197,13 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     d.t += dt;
     const body = ctx.player.body;
     const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
-    if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
+    if(d.cause==='vana'){
+      const snap=Math.sin(Math.PI*Math.min(1,d.t/0.24));
+      body.scale.y=1-snap*0.21;
+      body.rotation.x=-1.46*THREE.MathUtils.smoothstep(d.t,0.13,0.78);
+      body.rotation.z=0.18*Math.sin(d.t*16)*(1-k);
+      body.position.y=0.17*k;
+    }else if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
     else {
       body.rotation.x = (-Math.PI / 2) * k * k;
       body.position.y = 0.18 * k;

@@ -171,11 +171,12 @@ export class CharacterModel {
       }
       case 'hang': {
         for (const [arm, s] of [[left, 1], [right, -1]] as const) {
-          set(arm.shoulder, -2.75, -s * 0.22);
-          set(arm.elbow, -0.35);
+          const pull=Math.sin(Math.PI*THREE.MathUtils.smoothstep(t,0.16,0.65));
+          set(arm.shoulder,-2.98+pull*0.59,-s*(0.26+pull*0.07));
+          set(arm.elbow,-0.19-pull*0.87);
         }
         for (const [i, leg] of this.legs.entries()) {
-          set(leg.hip, i ? -0.5 : -0.8);
+          set(leg.hip,(i?-0.5:-0.8)+Math.sin(t*15+i*Math.PI)*0.24);
           set(leg.knee, i ? 0.9 : 1.4);
         }
         break;

@@ -24,7 +24,9 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   const brass = theme.flat('#e3b341', 0.15, 0.55);
   const green = theme.flat('#35d07f', 0.05);
 
-  const tiles = theme.floor(['#2a2f3c', '#323848', '#262b37'], 0.56, 1);
+  const tiles = theme.floor(['#212d39', '#2b3742', '#202a34'], 0.56, 1);
+  const heat = theme.flat('#842c22', 0.35);
+  const hotEdge = theme.flat('#f7602a', 0.72);
   const pistons = theme.corners.map((angle, i) => {
     if (i % 2) return theme.tank(angle, radius * 0.8, steam).fill;
     theme.pillar(angle, radius * 0.82, amber);
@@ -271,7 +273,12 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       fluid.scale.y=0.18+(hit?1:pressure)*1.96;
       fluid.position.y=0.38+fluid.scale.y/2;
       press.position.set(shake, hit ? 0.28 : 3.85 - pressure * 1.62, -shake);
-      for (const tile of tiles) tile.mesh.position.y = 0.006 + (here && pressure > 0.4 ? Math.max(0, Math.sin(time * 18 + tile.dist * 3)) * pressure * 0.03 : 0);
+      const front = radius * 0.56 * (1 - pressure);
+      for (const tile of tiles) {
+        const hot = pressure > 0 && tile.dist > front;
+        tile.mesh.material = hot ? (tile.dist < front + 0.78 ? hotEdge : heat) : tile.base;
+        tile.mesh.position.y = 0.006 + (here && pressure > 0.4 ? Math.max(0, Math.sin(time * 18 + tile.dist * 3)) * pressure * 0.03 : 0);
+      }
       steam.color.set(powered ? '#35d07f' : pressure > 0.65 ? '#ff3b30' : '#ff9d35');
       steam.emissive.copy(steam.color);
       steam.emissiveIntensity = 0.32 + pressure;

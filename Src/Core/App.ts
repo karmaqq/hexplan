@@ -440,6 +440,7 @@ export class App {
     this.player.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
+    room.mauled = this.player.mauled;
     room.noise = this.player.noise.level;
     room.impact = this.player.noise.impact;
     room.yaw = this.player.yaw;

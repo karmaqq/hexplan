@@ -232,15 +232,15 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 6, label: 'Sapma Halkası', role: 'drift', note: 'İlk numara kayması' },
   { id: 7, label: 'Tırmalama Boşluğu', role: 'empty', note: 'Sahte şüphe' },
   { id: 8, label: 'Sandık A', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 9, label: 'Karantina', role: 'mechanic', note: '30 sn imha riski' },
+  { id: 9, label: 'Karantina', role: 'mechanic', note: '12 saniyelik karantina ve tahliye şalteri' },
   { id: 10, label: 'Basınç Panosu', role: 'danger', note: 'Durulamayan oda' },
   { id: 11, label: 'Mühür Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
   { id: 12, label: 'Sandık B', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 13, label: 'Balıklı Havuz', role: 'mechanic', note: 'Sal ile geçiş' },
   { id: 14, label: 'Sandık C', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 15, label: 'Sera', role: 'sanctuary', note: 'Sığınak adayı' },
+  { id: 15, label: 'Sera', role: 'sanctuary', note: 'Botanik dinlenme alanı' },
   { id: 16, label: 'Yankı Odası', role: 'empty', note: 'Yankı odası' },
-  { id: 17, label: 'Ekip Dolabı', role: 'mechanic', note: '+2 slot çanta' },
+  { id: 17, label: 'Ekip Dolabı', role: 'mechanic', note: 'Zehirli sera için koruyucu botlar' },
   { id: 18, label: 'Sandık D', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 19, label: 'Açık Tavan', role: 'sanctuary', note: 'Dış hava/ışık' },
   { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Tek kapılı kapan' },
@@ -254,7 +254,7 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 28, label: 'Eşik Kolu', role: 'mechanic', note: 'Görev kilitli' },
   { id: 29, label: 'Ana Mekanizma', role: 'mechanic', note: 'Çoklu sinerji' },
   { id: 30, label: 'Gizli Katman', role: 'drift', note: 'Gizli katman' },
-  { id: 31, label: 'Solmuş Sera', role: 'sanctuary', note: 'Bozulmuş sığınak' },
+  { id: 31, label: 'Solmuş Sera', role: 'sanctuary', note: 'Zehir altında ayna yönlendirme' },
   { id: 32, label: 'Seyir Cebi', role: 'sanctuary', note: 'Çıkmak istememe' },
   { id: 33, label: 'Dış Hücre', role: 'empty', note: 'Dış hücre' },
   { id: 34, label: 'Yedek Terminal', role: 'mechanic', note: 'Kısmi harita' },
@@ -457,12 +457,13 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
 };
 
 export const POOL_ROOMS = [13, 23];
-export const QUARANTINE_TIME = 20;
+export const QUARANTINE_TIME = 12;
 export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
 export const quarantine = { left: 0, armed: false };
+export const RAFT_BAY={landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 
@@ -558,6 +559,7 @@ function restoreLost(state: GameState): void {
   const open = (flag: string) => state.openLocks.includes(flag);
   const lost = (item: ItemId) => !state.slots.includes(item) && !state.chest.includes(item) && !state.pickups.some((p) => p.item === item);
   const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
+  if(open('golge') && !open('ses_cek')) state.openLocks.push('ses_cek');
   if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
   if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
   if (!open('muhur') && lost('seal')) respawn('seal');
@@ -572,7 +574,12 @@ function restoreLost(state: GameState): void {
   });
   if (!open('disli') && lost('gear')) respawn('gear');
   if (!state.crafted) {
-    for (const item of ['wood', 'nails', 'rope'] as const) if (!state.counts[item] && lost(item)) respawn(item);
+    for (const item of ['wood', 'rope'] as const) if (!state.counts[item] && lost(item)) respawn(item);
+    if (!state.counts.nails && lost('nails')) {
+      const free = state.chest.indexOf(null);
+      if (free >= 0) state.chest[free] = 'nails';
+      else respawn('nails');
+    }
   } else if (!open('sal') && lost('raft')) {
     state.pickups.push({ item: 'raft', room: 4, x: -2.4, z: -1.6, y: 1.2 });
   }

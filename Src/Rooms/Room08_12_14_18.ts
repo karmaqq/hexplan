@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { type RoomState, CHEST_ROOMS } from '../Core/World';
-import { createRoomKit, type RoomModule, type RoomRuntime } from './RoomKit';
+import { type RoomState, game, CHEST_ROOMS } from '../Core/World';
+import { beacon, createRoomKit, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const BACK = 2;
 
@@ -49,6 +49,8 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
   chest.name = `chest-${room.id}`;
   chest.position.set(0, 0.08, -BACK);
   group.add(chest);
+  const mark=beacon(group,0,1.85,-BACK);
+  mark(0,false);
   box(1.5, 0.08, 1.05, dark, 0, 0.04, 0, chest);
   for (const z of [-0.49, 0.49]) box(1.5, 0.52, 0.07, wood, 0, 0.34, z, chest);
   for (const x of [-0.715, 0.715]) box(0.07, 0.52, 0.91, wood, x, 0.34, 0, chest);
@@ -120,7 +122,8 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
       interactRadius: 0,
       decisionKey: 'quiet_pass',
     },
-    update: (dt) => {
+    update: (dt,_uv,player) => {
+      mark(dt,room.id===14 && player.roomId===14 && !game.lessons.includes('chest') && !chest.userData.open && !game.crafted && !game.counts.nails);
       open = THREE.MathUtils.damp(open, chest.userData.open ? 1 : 0, 7, dt);
       lid.rotation.x = -open * 1.85;
       const dz=Math.cos(lid.rotation.x)*0.53+Math.sin(lid.rotation.x)*0.07;

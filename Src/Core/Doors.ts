@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type WorldState, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
+import { type WorldState, RAFT_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import { createItemModel, type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
 import type { Prompt, Requirement } from '../UI/Hud';
@@ -265,6 +265,7 @@ type Door = {
   pulled?: boolean;
   swing?: number;
   lift?: number;
+  latch?: (t: number) => void;
 };
 
 const RULES: Record<string, Rule> = {
@@ -314,6 +315,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         type: d.type,
         rule,
         group,
+        latch: d.flag === 'kol11' || d.flag === 'kol21' ? installLatch(group, d.flag === 'kol11') : undefined,
         dungeon,
         style,
         open: !!d.flag && game.openLocks.includes(d.flag),
@@ -338,7 +340,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
         Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
-          (d.rule.kind === "raft" ? 3.4 : 2.2),
+          (d.rule.kind === "raft" ? RAFT_BAY.landing+RAFT_BAY.length+1.05 : 2.2),
     );
   }
 
@@ -397,8 +399,13 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     const { item, keep } = door.rule;
     if (item && !keep) ctx.items.consume(item);
     game.openLocks.push(door.flag!);
-    for (const d of doors) if (d.flag === door.flag) d.open = true;
-    ctx.cue("solve");
+    if(door.flag==='kol11' || door.flag==='kol21') {
+      ctx.player.act('push');
+      ctx.clank?.('unlatch',door.group.position.x,door.group.position.z);
+    }else if(door.flag!=='disli'){
+      for(const d of doors) if(d.flag===door.flag) d.open=true;
+    }
+    if(door.flag!=='kol11' && door.flag!=='kol21') ctx.cue("solve");
   }
 
   return {
@@ -440,17 +447,19 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const yaw = Math.atan2(b.x - a.x, b.z - a.z);
         d.group.rotation.y = yaw;
         if (unlocked && d.flag === "pres") {
-          d.lift = 0;
+          d.lift = -0.18;
           ctx.clank?.("chain", x, z);
         }
-        if(unlocked && !d.dungeon && d.rule.kind!=="raft") d.lift=0;
+        if(unlocked && !d.dungeon && d.rule.kind!=="raft" && d.flag!=="pres") d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
           d.lift = Math.min(1, d.lift! + dt / LIFT_TIME);
           if (d.lift >= 1) ctx.clank?.("clank", x, z);
         }
-        d.group.position.set(x, (d.lift ?? 0) * CONFIG.world.doorHeight, z);
+        const lift = d.lift ?? 0;
+        d.latch?.(THREE.MathUtils.smoothstep(lift, 0, 0.23));
+        d.group.position.set(x, THREE.MathUtils.smoothstep(lift, d.latch ? 0.23 : 0, 1) * CONFIG.world.doorHeight, z);
         if (d.dungeon) {
           const { x: px, z: pz } = ctx.player.group.position;
           const room = ctx.player.currentRoomId;
@@ -479,23 +488,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           }
         }
         if (!shut) continue;
-        if (d.rule.kind === "raft") {
-          for (let i = -3; i <= 3; i++) {
-            for (let j = 0; j < 5; j++) {
-              const t = i * 0.45;
-              const lz = -0.35 - j * 0.45;
-              boxes.push({
-                x: x + Math.cos(yaw) * t + Math.sin(yaw) * lz,
-                z: z - Math.sin(yaw) * t + Math.cos(yaw) * lz,
-                w: 0.5,
-                d: 0.5,
-                y0: 0,
-                y1: CONFIG.world.wallHeight,
-              });
-            }
-          }
-          continue;
-        }
         for (let i = -2; i <= 2; i++) {
           const t = (i * CONFIG.world.doorWidth) / 5;
           boxes.push({
@@ -512,9 +504,44 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     },
     dispose(): void {
       window.removeEventListener("keydown", onKey);
-      for (const d of doors) ctx.scene.remove(d.group);
+      for (const d of doors) {
+        ctx.scene.remove(d.group);
+        if (d.latch) {
+          const owned = new Set<THREE.Material | THREE.BufferGeometry>();
+          d.group.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            owned.add(node.geometry);
+            owned.add(node.material);
+          });
+          owned.forEach(resource => resource.dispose());
+        }
+      }
     },
   };
+}
+
+function installLatch(group: THREE.Group, slide: boolean) {
+  const steel = new THREE.MeshStandardMaterial({color: '#465262', metalness: 0.7, roughness: 0.4});
+  const brass = new THREE.MeshStandardMaterial({color: '#edab52', metalness: 0.52, roughness: 0.32, emissive: '#804210'});
+  const part = (w: number, h: number, d: number, x: number, y: number, z: number, parent = group, material = steel) => {
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    piece.position.set(x, y, z);
+    parent.add(piece);
+  };
+  const pivot = new THREE.Group();
+  group.add(pivot);
+  pivot.position.set(0, 1.14, -0.18);
+  part(1.63, 0.17, 0.1, 0, 1.14, -0.04);
+  if (slide) {
+    for (const x of [-0.52, 0.32, 0.74]) part(0.13, 0.28, 0.23, x, 1.14, -0.16);
+    part(1.08, 0.105, 0.1, 0.32, 0, 0, pivot, brass);
+    part(0.09, 0.26, 0.1, 0.1, -0.1, -0.07, pivot, brass);
+    return (t: number) => { pivot.position.x = -0.39 * t; };
+  }
+  part(0.36, 0.92, 0.11, 0, 1.14, -0.11);
+  part(0.075, 0.48, 0.08, 0, 0.21, 0, pivot, brass);
+  part(0.39, 0.105, 0.13, 0, 0.43, -0.04, pivot, brass);
+  return (t: number) => { pivot.rotation.x = -2.65 * (1 - t); };
 }
 
 function createBarrier(kind: Kind): THREE.Group {
@@ -556,22 +583,22 @@ function createMoat(scene: THREE.Scene): {
   edge: THREE.MeshBasicMaterial;
 } {
   const moat = new THREE.Group();
+  const mid=-RAFT_BAY.landing-RAFT_BAY.length/2;
   const bridge = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({
     color: "#8a6240",
     roughness: 0.9,
   });
   for (let i = -2; i <= 2; i++) {
-    const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.08, 2.42), wood);
-    log.position.set(i * 0.3, 0.035, -1.4);
+    const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.1, RAFT_BAY.length-0.014), wood);
+    log.position.set(i * 0.3,-0.015,mid);
     bridge.add(log);
   }
   const marker = new THREE.Group();
   const edge = new THREE.MeshBasicMaterial({ color: "#ffd27a", transparent: true, opacity: 0.3, depthWrite: false });
-  for (const [w, d, px, pz] of [[1.9, 0.09, 0, -0.05], [1.9, 0.09, 0, -2.45], [0.09, 2.4, -0.95, -1.25], [0.09, 2.4, 0.95, -1.25]] as const) {
+  for (const [w,d,px,pz] of [[1.9,0.09,0,-RAFT_BAY.landing],[1.9,0.09,0,mid-RAFT_BAY.length/2],[0.09,RAFT_BAY.length,-0.95,mid],[0.09,RAFT_BAY.length,0.95,mid]] as const) {
     const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), edge);
     side.position.set(px, 0.1, pz);
-    side.position.z -= 0.2;
     marker.add(side);
   }
   const canvas = document.createElement("canvas");
@@ -596,12 +623,12 @@ function createMoat(scene: THREE.Scene): {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
-  icon.position.set(0, 3.2, -0.35);
+  icon.position.set(0,2.4,mid-0.9);
   icon.scale.setScalar(1.1);
   marker.add(icon);
   for(const side of [-1,1]) {
     const runner = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.17,2.65),wood);
-    runner.position.set(side*1.12,-0.07,-1.35);
+    runner.position.set(side*1.12,-0.23,mid);
     runner.rotation.x=-0.14;
     moat.add(runner);
     for(let i=0;i<4;i++){

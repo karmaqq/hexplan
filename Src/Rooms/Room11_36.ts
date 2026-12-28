@@ -1,11 +1,70 @@
 import * as THREE from 'three';
 import { showNotice } from '../UI/Hud';
-import { beacon, createUse, garden, type RoomModule, type RoomPlayerState } from './RoomKit';
+import { batchDecor, beacon, createUse, garden, type RoomModule, type RoomPlayerState } from './RoomKit';
 import { CORES, has, make, note, set, type Parts } from './RoomShell';
 
 const RIFT_Z = -1;
 const RIFT_HALF = 0.85;
 const BEND_TIME = 650;
+
+function shadowStudy(p: Parts) {
+  note(p, 0, 2, 'Duvar anılarını üç saniye tutar. Öteki odada gölgen dört saniye geriden gelir.', true);
+  const angle = p.theme.freeWalls[0];
+  if (angle === undefined) return;
+  const wall = p.theme.at(angle, p.kit.face);
+  const frame = p.kit.mat('#765745', 0.4, 0.6);
+  const glow = p.kit.light('#c69878');
+  const ink = p.kit.light('#302132');
+  p.kit.add(new THREE.BoxGeometry(5.9, 3.4, 0.12), frame, 0, 2.02, 0.27, wall);
+  p.kit.add(new THREE.PlaneGeometry(5.65, 3.16), glow, 0, 2.02, 0.339, wall);
+  const shape = new THREE.Group();
+  shape.visible = false;
+  wall.add(shape);
+  const circle = new THREE.CircleGeometry(1, 16);
+  p.kit.add(circle, ink, 0, 1.68, 0, shape).scale.set(0.235, 0.252, 1);
+  p.kit.add(circle, ink, 0, 1.13, 0, shape).scale.set(0.31, 0.47, 1);
+  const limbs = [-1, 1].map(side => {
+    const arm = new THREE.Group(), leg = new THREE.Group();
+    shape.add(arm, leg);
+    arm.position.set(side * 0.22, 1.4, 0);
+    leg.position.set(side * 0.11, 0.84, 0);
+    p.kit.add(circle, ink, 0, -0.31, 0, arm).scale.set(0.096, 0.405, 1);
+    p.kit.add(circle, ink, 0, -0.36, 0, leg).scale.set(0.119, 0.46, 1);
+    return { arm, leg, side };
+  });
+  const samples: Array<{ t: number; x: number; y: number; stride: number }> = [];
+  let clock = 0, distance = 0, lastX = 0, lastZ = 0;
+  p.tick((dt, player, inside, x, z) => {
+    if (!inside || player.mauled) {
+      samples.length = 0;
+      clock = distance = 0;
+      shape.visible = false;
+      return;
+    }
+    const step = clock ? Math.hypot(x - lastX, z - lastZ) : 0;
+    distance += step;
+    lastX = x;
+    lastZ = z;
+    clock += dt;
+    if (!samples.length || clock - samples[samples.length - 1].t >= 1 / 40) {
+      samples.push({ t: clock, x: (x * Math.sin(angle) - z * Math.cos(angle)) * 0.185,
+        y: 0.54 + Math.min(1, Math.max(0, player.position.y)) * 0.8,
+        stride: Math.sin(distance * 3.8) * Math.min(1, step / Math.max(dt, 0.001)) });
+    }
+    const target = clock - 3;
+    while (samples.length > 1 && samples[1].t <= target) samples.shift();
+    const a = samples[0], b = samples[1];
+    if (!b || a.t > target) return;
+    shape.visible = true;
+    const f = (target - a.t) / (b.t - a.t);
+    shape.position.set(THREE.MathUtils.lerp(a.x, b.x, f), THREE.MathUtils.lerp(a.y, b.y, f), 0.355);
+    const stride = THREE.MathUtils.lerp(a.stride, b.stride, f);
+    for (const {arm, leg, side} of limbs) {
+      arm.rotation.z = side * (0.25 + stride * 0.42);
+      leg.rotation.z = side * (0.09 - stride * 0.45);
+    }
+  });
+}
 
 function shadowRoom(p: Parts): void {
   const plates = [-2.6, 2.6].map(x => ({
@@ -13,7 +72,7 @@ function shadowRoom(p: Parts): void {
     mark: beacon(p.kit.group, x, 1.12, 1.5, '#deb3ff'),
     border: p.theme.ring(0.83, p.theme.flat('#8bffdc', 1), x, 0.064, 1.5),
   }));
-  const delay = 1.65;
+  const delay = 4;
   const ghost = new THREE.Group();
   p.kit.group.add(ghost);
   ghost.visible = false;
@@ -197,9 +256,27 @@ function riftRoom(p: Parts): void {
 }
 
 export const storyRooms: RoomModule[] = [
-  make(11, '#8c5a5a', (p) => note(p, 0, 2, 'Gölgen seni 1,65 saniye geriden izler. Onu yalnız bırakma, ama dokunma.', true)),
+  make(11, '#8c5a5a', shadowStudy),
   make(15, '#4f8a55', (p) => {
     garden(p.kit, false);
+    const timber = p.kit.mat('#ad6940', 0.68);
+    const enamel = p.kit.mat('#234f48', 0.42, 0.35);
+    const slat = new THREE.BoxGeometry(2.42, 0.072, 0.154);
+    const frame = new THREE.Group();
+    for (let i = 0; i < 4; i++) p.kit.add(slat, timber, 0, 0.52, -3.56 + i * 0.17, frame);
+    for (let i = 0; i < 3; i++) {
+      p.kit.add(slat, timber, 0, 0.72 + i * 0.18, -3.65 - i * 0.032, frame).rotation.x = 1.39;
+    }
+    const leg = new THREE.BoxGeometry(0.1, 0.5, 0.1);
+    const rail = new THREE.BoxGeometry(0.105, 0.09, 0.72);
+    for (const x of [-0.97, 0.97]) {
+      for (const z of [-3.55, -3.05]) p.kit.add(leg, enamel, x, 0.25, z, frame);
+      p.kit.add(rail, enamel, x, 0.445, -3.3, frame);
+      p.kit.add(leg, enamel, x, 0.78, -3.71, frame).scale.y = 1.54;
+    }
+    p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
+    p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
+    p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
     note(p, 0, 0, 'Burada otururduk. Işık sönmeden önce.');
   }, true),
   make(16, '#5f7896', () => {}),
@@ -215,6 +292,37 @@ export const storyRooms: RoomModule[] = [
     for (const y of [0.22, 1.34, 2.5]) board(2.2, 0.12, 1.1, 0, y, -0.15);
     for (let i = -3; i <= 3; i++) board(0.18, 0.048, 0.05, i * 0.27, 1.34, 0.41, trim);
     p.kit.solid(0, -0.15, 2.3, 1.1, 2.55);
+    board(1.94, 0.045, 0.065, 0, 2.31, -0.12, trim);
+    const hook = p.kit.add(new THREE.TorusGeometry(0.085, 0.016, 6, 18, 4.6), trim, 0, 2.25, -0.075);
+    hook.rotation.z = -1.58;
+    for (const side of [-1, 1]) {
+      board(0.51, 0.048, 0.054, side * 0.23, 2.05, -0.075, trim).rotation.z = -side * 0.46;
+    }
+    board(0.91, 0.03, 0.04, 0, 1.94, -0.075, trim);
+    board(0.84, 0.026, 0.42, 0, 0.293, -0.045, p.theme.dark);
+    board(0.76, 0.016, 0.02, 0, 0.31, 0.158, trim);
+    const glass=p.kit.mat('#74c7df',0.19,0.25);
+    glass.transparent=true;
+    glass.opacity=0.33;
+    glass.depthWrite=false;
+    const panels=[-1,1].map(side=>{
+      const hinge=new THREE.Group();
+      p.kit.group.add(hinge);
+      hinge.position.set(side*1.1,0,0.47);
+      p.kit.add(new THREE.BoxGeometry(1.08,2.24,0.048),glass,-side*0.55,1.36,0,hinge);
+      p.kit.add(new THREE.BoxGeometry(0.06,2.28,0.08),p.theme.steel,-side*1.065,1.36,0,hinge);
+      p.kit.add(new THREE.BoxGeometry(0.05,0.36,0.1),trim,-side*0.94,1.22,0.06,hinge);
+      return {hinge,side};
+    });
+    let opened=has('disli')?1:0;
+    p.tick((dt,player)=>{
+      if(player.previewTime!==undefined){
+        const t=player.previewTime;
+        opened=THREE.MathUtils.smoothstep(t,0.23,1.65);
+        if(t>=0.23 && t-dt<0.23) player.device('creak',0.8);
+      }else opened=THREE.MathUtils.damp(opened,has('disli')?1:0,5,dt);
+      for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
+    });
   }),
   make(21, '#4a5368', (p) => note(p, 0, 0, 'Duvarda günler sayılmış. Sayım 212’de kesiliyor.')),
   make(26, '#5c4a7d', shadowRoom),

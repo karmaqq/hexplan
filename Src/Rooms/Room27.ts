@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createItemModel } from '../Player/Inventory';
 import { CONFIG, carrier, game } from '../Core/World';
+import { createUse } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
 const DROP_X = 0;
@@ -45,6 +46,16 @@ function invertedRoom(p: Parts): void {
   const top = CONFIG.world.wallHeight;
   box(1.4, 0.16, 1.4, DROP_X, top - 0.08, DROP_Z, wood);
   for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) box(0.1, 0.6, 0.1, DROP_X + x, top - 0.46, DROP_Z + z, wood);
+  const flaps=[-1,1].map(side=>{
+    const pivot=new THREE.Group();
+    pivot.position.set(DROP_X+side*0.65,top-0.75,DROP_Z);
+    kit.group.add(pivot);
+    box(0.65,0.08,1.29,-side*0.325,0,0,wood,pivot);
+    box(0.12,0.1,1.31,-side*0.12,0,0,theme.steel,pivot);
+    box(0.075,0.65,1.28,DROP_X+side*0.65,top-0.43,DROP_Z,wood);
+    box(1.29,0.65,0.075,DROP_X,top-0.43,DROP_Z+side*0.65,wood);
+    return {pivot,side};
+  });
   const rope = new THREE.Group();
   rope.position.set(DROP_X, 0, DROP_Z);
   kit.group.add(rope);
@@ -69,16 +80,16 @@ function invertedRoom(p: Parts): void {
   let standing = -1;
   let clock = 0;
 
-  p.use(DROP_X, DROP_Z, () => (has('bolme') || found < seals.length ? null : {
+  p.watch(createUse(p.room,DROP_X,DROP_Z, player => (has('bolme') || found < seals.length || opening>=0 || player.usingStation() ? null : {
     title: 'İpi çek',
     run: () => { pull = true; },
-  }));
+  })));
 
   let pull = false;
   const start = (player: Parameters<Parameters<typeof p.tick>[0]>[1]) => {
       const x = p.room.center.x + DROP_X;
       const z = p.room.center.z + DROP_Z;
-      player.station(x, z + 0.25, x, z, OPEN_TIME + DROP_TIME, () => {
+      player.station(x, z + 0.17, x, z, OPEN_TIME + DROP_TIME, () => {
         opening = 0;
         sound = true;
         player.act('hang');
@@ -100,10 +111,14 @@ function invertedRoom(p: Parts): void {
     }
     const before = opening;
     if (opening >= 0) opening = Math.min(OPEN_TIME + DROP_TIME, opening + dt);
-    if (before < OPEN_TIME + DROP_TIME && opening >= OPEN_TIME + DROP_TIME) player.device('slam', 0.8);
-    const fall = THREE.MathUtils.clamp((opening - OPEN_TIME) / DROP_TIME, 0, 1) ** 2;
-    const hang = opening >= 0 && opening < OPEN_TIME + DROP_TIME ? Math.sin((opening / (OPEN_TIME + DROP_TIME)) * Math.PI) : 0;
-    if (before >= 0 && before < OPEN_TIME + DROP_TIME) player.body().position.y = hang * 0.55;
+    if (player.roomId===p.room.id && before < OPEN_TIME + DROP_TIME && opening >= OPEN_TIME + DROP_TIME) player.device('slam', 0.8);
+    const hang=opening<0?0:THREE.MathUtils.smoothstep(opening,0.18,0.8)*(1-THREE.MathUtils.smoothstep(opening,1.58,2.25));
+    const live=player.roomId===p.room.id && !player.mauled;
+    const release=THREE.MathUtils.smoothstep(opening,1.43,1.94);
+    for(const {pivot,side} of flaps) pivot.rotation.z=side*release*1.87;
+    if(live && opening>=0 && opening<2.32) player.body().position.y=hang*(0.42+0.045*Math.sin(opening*11));
+    if(live && before<1.43 && opening>=1.43) player.device('unlatch',0.95);
+    rope.rotation.z=hang*0.04*Math.sin(opening*7);
     clock += dt;
     const lift = (seals.length - found) * 0.7;
     rope.position.y = THREE.MathUtils.damp(rope.position.y, lift - hang * 0.5, 6, dt);
@@ -126,13 +141,21 @@ function invertedRoom(p: Parts): void {
       o.mat.color.set(i < found ? '#5dffb0' : '#b36bff');
       o.mat.opacity = i < found ? 0.95 : 0.6 + Math.sin(clock * 3 + i) * 0.25;
     });
-    if (before >= 0 && before < OPEN_TIME) {
-      if (opening >= OPEN_TIME) set('bolme');
+    const impact=2.35;
+    const fall=THREE.MathUtils.clamp((opening-1.76)/(impact-1.76),0,1);
+    const bounce=THREE.MathUtils.clamp((opening-impact)/0.65,0,1);
+    carrier.y=opening<impact ? THREE.MathUtils.lerp(TOP,1.83,fall*fall) :
+      THREE.MathUtils.lerp(1.83,REST,bounce)+Math.sin(bounce*Math.PI)*0.46;
+    if(before>=0 && before<impact && opening>=impact && live && !has('bolme')){
+      set('bolme');
+      player.body().position.y=0;
+      player.device('clank',1);
+      player.device('slam',1);
+      player.die('vana');
     }
-    carrier.y = THREE.MathUtils.lerp(TOP, REST, fall);
-    prop.visible = opening >= 0 && carrier.y > 0.75 && game.pickups.some((s) => s.item === 'valve' && s.room === p.room.id);
-    prop.position.set(DROP_X, carrier.y, DROP_Z);
-    prop.rotation.y += dt;
+    prop.visible=opening>=0 && carrier.y>0.75 && game.pickups.some(s=>s.item==='valve' && s.room===p.room.id);
+    prop.position.set(DROP_X,carrier.y,DROP_Z+0.17*Math.sin(fall*Math.PI/2)*(1-bounce));
+    prop.rotation.set(1.3*fall+bounce*4,opening*2,0.38*bounce);
     trail.visible = game.lampOut && !has('bolme');
   });
 }

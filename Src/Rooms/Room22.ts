@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { archivePage } from './RoomShell';
 import { type RoomState, ROOM_FOCUS, game } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, type RoomModule, type RoomRuntime } from './RoomKit';
 
@@ -65,7 +66,6 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   const rose = theme.flat('#ff8a80', 0.8);
   const violet = theme.flat('#8f6bff', 0.5);
 
-  theme.floor(['#2d2a40', '#35314a', '#282538']);
   theme.freeWalls.forEach((angle, i) => {
     const core = CORES[i % CORES.length];
     const wall = theme.at(angle, kit.face);
@@ -118,6 +118,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   column.castShadow = false;
   beam.side = THREE.DoubleSide;
   kit.solid(SEAL.x, SEAL.z, 1, 1, 1.15);
+  const page = archivePage(kit, room, -4.9, -2.1, false);
   const sparks = createMotes(kit, 90, '#ffd9a0', 0.07);
 
   let time = 0;
@@ -129,7 +130,9 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
     obstacles: kit.obstacles,
     surface: 'metal',
     focus: ROOM_FOCUS[room.id],
+    prompt: page.prompt,
     update: (dt, _uv, player) => {
+      page.follow(player);
       time += dt;
       const taken = !game.pickups.some((p) => p.item === 'seal' && p.room === room.id);
       calm = THREE.MathUtils.damp(calm, taken ? 1 : 0, 1.5, dt);
@@ -153,7 +156,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
         player.device('sealHum', 0.7);
       }
     },
-    dispose: kit.dispose,
+    dispose: () => { page.dispose(); kit.dispose(); },
   };
 }
 

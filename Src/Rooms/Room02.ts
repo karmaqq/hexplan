@@ -163,11 +163,15 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   let jumped = false, climbed = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
   const promptAt = new THREE.Vector3(room.center.x + PX, 1.4, room.center.z + PZ);
+  const canTake = () => game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x-PX,local.z-PZ)<2.2;
+  let collect=false;
   const canStart = () => inside && !up && rise === 0 && flight >= 1 && (!game.soundSolved || taken) && Math.hypot(local.x - PX, local.z - PZ) < 1.9;
   const last = new THREE.Vector3(), local = new THREE.Vector3();
   let toggle = false, shown = 0, shownFor = 0;
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'KeyE' && !e.repeat && canStart()) toggle = true;
+    if(e.code!=='KeyE'||e.repeat) return;
+    if(canTake()) collect=true;
+    else if(canStart()) toggle=true;
   };
   window.addEventListener('keydown', onKey);
 
@@ -179,7 +183,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     obstacles,
     ladders: [ladder],
     prompt: () =>
-      canStart()
+      canTake() ? {title:'Kulaklığı al',at:promptAt,ready:true} : canStart()
         ? { title: 'Parkuru başlat', at: promptAt, ready: true }
         : null,
     surface: 'floor',
@@ -253,11 +257,12 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
           } else player.cue('step', 1 + step * 0.14);
         }
       }
-      if (game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x - PX, local.z - PZ) < 2.2) {
+      if (collect && canTake()) {
         game.headsetTaken = true;
         player.act('reach');
         player.device('reveal', 0.8);
       }
+      collect=false;
       if (up && step === WANT.length && taken && flight >= 1) up = false;
 
       if (up && !inside) {

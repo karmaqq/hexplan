@@ -42,8 +42,6 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
       const prompts: Array<NonNullable<RoomRuntime['prompt']>> = [];
       const cleanup: Array<() => void> = [];
       if (!bare) {
-        theme.floor([color, '#232b3a']);
-        theme.freeWalls.forEach((a) => theme.hive(a, theme.flat(color, 0.6)));
         decorate(id, color, kit, theme, radius);
       }
       setup({
@@ -100,10 +98,8 @@ function decorate(id: number, color: string, kit: Kit, theme: Parts['theme'], ra
   const posts = (step: number) => corners.forEach((a, i) => i % step === 0 && theme.pillar(a, radius * 0.82, accent));
   if ([11, 26, 29, 32].includes(id)) {
     posts(id === 29 ? 1 : 2);
-    [2.2, 3.1].forEach((r) => theme.ring(r, accent, 0, 0.03, 0));
-    [2.4, 3.2].forEach((r, i) => theme.ring(r, i ? theme.steel : accent, 0, 4.4 - i * 0.4, 0, undefined, 0.07));
+    if (id !== 29) [2.2, 3.1].forEach((r) => theme.ring(r, accent, 0, 0.03, 0));
   } else if ([24, 25, 28, 30, 33, 34].includes(id)) {
-    theme.freeWalls.forEach((a) => theme.pipes(a, accent));
     corners.forEach((a, i) => i % 2 && theme.drums(a, radius * 0.78, accent));
   } else if ([16, 35, 36].includes(id)) {
     posts(2);
@@ -123,6 +119,39 @@ function decorate(id: number, color: string, kit: Kit, theme: Parts['theme'], ra
       for (let i = 0; i < 20; i++) theme.hex(0.03, 0.45, accent, -2 + i * 0.21, 1.7 + (i % 5 === 4 ? 0.3 : 0), 0.14, wall);
     });
   }
+}
+
+export function archivePage(kit: Kit, room: RoomState, x: number, z: number, last: boolean) {
+  const stand = new THREE.Group();
+  stand.position.set(x, 0, z);
+  stand.rotation.y = Math.atan2(-x, -z);
+  kit.group.add(stand);
+  const brass = kit.mat('#b88442', 0.38, 0.62);
+  const black = kit.mat('#263141', 0.42, 0.55);
+  kit.add(new THREE.CylinderGeometry(0.29, 0.42, 0.14, 6), black, 0, 0.07, 0, stand);
+  kit.add(new THREE.CylinderGeometry(0.095, 0.16, 1.04, 6), brass, 0, 0.64, 0, stand);
+  const tray = kit.add(new THREE.BoxGeometry(0.84, 0.08, 0.82), black, 0, 1.16, 0, stand);
+  tray.rotation.x = 0.49;
+  kit.add(new THREE.BoxGeometry(0.78, 0.028, 0.76), brass, 0, 0.05, 0, tray);
+  const paper = kit.add(new THREE.BoxGeometry(0.53, 0.022, 0.65), kit.mat('#ffdda1', 0.9, 0, 0.36), 0, 0.08, 0, tray);
+  paper.rotation.y = -0.08;
+  const ink = kit.decal(0.49, 0.61, (ctx, w, h) => {
+    ctx.fillStyle = '#723725';
+    ctx.font = 'bold ' + Math.floor(h * 0.12) + 'px serif';
+    ctx.fillText(last ? 'IV' : 'III', w * 0.11, h * 0.19);
+    for (let i = 0; i < 7; i++) ctx.fillRect(w * 0.12, h * (0.27 + i * 0.077), w * (i === 6 ? 0.4 : 0.74 - i % 3 * 0.055), h * 0.014);
+  });
+  ink.rotation.x = -Math.PI / 2;
+  ink.position.y = 0.013;
+  paper.add(ink);
+  kit.add(new THREE.CylinderGeometry(0.06, 0.068, 0.03, 8), kit.mat('#ac292d', 0.44, 0, 0.28), 0.18, 0.025, 0.24, paper);
+  kit.solid(x, z, 0.91, 0.91, 1.39);
+  return createUse(room, x, z, () => ({
+    title: last ? 'Bekçinin son notu' : 'Bekçinin üçüncü notu',
+    run: () => showNotice(last
+      ? 'Kapsülüm yükselirken aşağı baktım. Biri çoktan yerime inmişti. Dolapta ona bir çift bot bıraktım.'
+      : '212. gün. Her sabah boş askının altında aynı ıslak izler var. Bugün izleri takip ettim. Camın altında sona eriyorlar.'),
+  }));
 }
 
 export function note(p: Parts, x: number, z: number, text: string, turns = false) {

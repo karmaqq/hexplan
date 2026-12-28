@@ -68,12 +68,20 @@ export const LESSONS: Lesson[] = [
   echo(4, 'Tırmanmak', 'Merdivene tırman, halkaya atla.', [SPACE]),
   {
     id: 'ladder', title: 'Merdiven', text: 'BOŞLUK ile tırmanabilirsin.', keys: [SPACE],
-    when: (c) => c.ladders.some((l) => l.active && Math.hypot(l.x - c.position.x, l.z - c.position.z) < 1.8),
+    when: (c) => c.room !== 13 && c.ladders.some((l) => l.active && Math.hypot(l.x - c.position.x, l.z - c.position.z) < 1.8),
     done: (c) => c.position.y > 1.4,
+  },
+  {
+    id: 'takeHeadset', title: 'Kulaklığı al', text: 'Kaideye yaklaş ve E’ye bas.', keys: [E],
+    when: (c) => c.room === 2 && game.soundSolved && !game.headsetTaken, done: () => game.headsetTaken,
   },
   {
     id: 'headset', title: 'Kulaklık', text: 'Q ile tak. Kulaklıkla başka sesler duyulur.', keys: [key('Q', 'KeyQ')],
     when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved, done: () => game.headsetOn,
+  },
+  {
+    id:'uvRope', title:'Ters yüz', text:'F ile UV fenerini aç. Zemindeki izlere nokta sırasıyla bas.', keys:[key('F','KeyF')], urgent:true,
+    when:c=>c.room===27 && !game.openLocks.includes('bolme'), done:()=>game.lampOut,
   },
   {
     id: 'sneak', title: 'Sessiz ol', text: 'Burada bir şey dinliyor. C ile eğilerek ilerle.', keys: [CROUCH], urgent: true,

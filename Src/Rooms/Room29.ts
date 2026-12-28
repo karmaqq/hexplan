@@ -10,7 +10,64 @@ const REACH = 2.4;
 const AIM_WIDTH = 0.7;
 const SIGHT = 11;
 
+function waterChannel(p: Parts) {
+  const channel = new THREE.CatmullRomCurve3([
+    [-SPREAD, 0.43], [-SPREAD, 1.14], [-1.38, 1.88], [0, 1.88],
+    [1.38, 1.88], [SPREAD, 1.14], [SPREAD, 0], [SPREAD, -1.14],
+    [1.38, -1.88], [0, -1.88], [-1.38, -1.88], [-SPREAD, -1.14], [-SPREAD, -0.43],
+  ].map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  const segments = 96;
+  const ribbon = (width: number, y: number, mat: THREE.Material) => {
+    const geo = new THREE.PlaneGeometry(width, 1, 1, segments);
+    const pos = geo.attributes.position;
+    for (let i = 0; i <= segments; i++) {
+      const pt = channel.getPointAt(i / segments);
+      const dir = channel.getTangentAt(i / segments);
+      for (const side of [-1, 1]) {
+        const offset = width * 0.5 * side;
+        pos.setXYZ(i * 2 + (side + 1) / 2, pt.x + dir.z * offset, y, pt.z - dir.x * offset);
+      }
+    }
+    geo.computeVertexNormals();
+    const mesh = p.kit.add(geo, mat, 0, 0, 0);
+    mesh.castShadow = false;
+    return geo;
+  };
+  ribbon(0.44, 0.042, p.kit.mat('#bd9258', 0.4, 0.65));
+  ribbon(0.36, 0.046, p.theme.dark);
+  const stream = ribbon(0.3, 0.05, p.kit.mat('#108cbb', 0.18, 0.4, 0.7));
+  const glints = p.kit.keep(new THREE.InstancedMesh(p.kit.keep(new THREE.SphereGeometry(1, 6, 4)), p.kit.light('#a7ffff'), 22));
+  glints.frustumCulled = false;
+  p.kit.group.add(glints);
+  const drop = new THREE.Object3D();
+  let fill = has('core0') ? 1 : 0;
+  let time = 0;
+  p.tick((dt) => {
+    fill = has('core0') ? Math.min(1, fill + dt * 0.48) : 0;
+    stream.setDrawRange(0, Math.floor(fill * segments) * 6);
+    glints.visible = fill > 0;
+    if (!glints.visible) return;
+    time = (time + dt * 0.14) % 1;
+    let count = 0;
+    for (let i = 0; i < 22; i++) {
+      const t = (time + i / 22) % 1;
+      if (t > fill) continue;
+      const dir = channel.getTangentAt(t);
+      channel.getPointAt(t, drop.position);
+      drop.position.y = 0.057;
+      drop.rotation.y = Math.atan2(dir.x, dir.z);
+      drop.translateX(0.088 * Math.sin(i * 5 + time * Math.PI * 2));
+      drop.scale.set(0.016, 0.009, 0.055 + (i % 4) * 0.029);
+      drop.updateMatrix();
+      glints.setMatrixAt(count++, drop.matrix);
+    }
+    glints.count = count;
+    glints.instanceMatrix.needsUpdate = true;
+  });
+}
+
 function mechanism(p: Parts): void {
+  waterChannel(p);
   const stands = CORES.map((core, i) => {
     const x = (i - 1) * SPREAD;
     const orb = createItemModel(core.item);
@@ -71,7 +128,13 @@ function mechanism(p: Parts): void {
     set(stand.core.flag);
     viewer.act('give');
     viewer.device('itemPut', 1);
-    showNotice(CORES.every((c) => has(c.flag)) ? 'Mekanizma uyandı. Merkeze dön.' : `${stand.core.name} Çekirdeği yerine oturdu.`);
+    if (!CORES.every((c) => has(c.flag))) {
+      showNotice(`${stand.core.name} Çekirdeği yerine oturdu.`);
+    } else if (has('kol34')) {
+      showNotice('Mekanizma uyandı. Merkez platformuna dön.');
+    } else {
+      showNotice(has('kod33') ? 'Son bağlantı için 34’teki terminali çalıştır.' : 'Terminalin ipucu 33’teki duvar yazısında.');
+    }
   });
 }
 

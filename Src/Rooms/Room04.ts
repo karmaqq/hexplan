@@ -159,7 +159,7 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
       for(const m of spars) m.visible=game.counts.wood>0;
       for(const m of ties) m.visible=game.counts.rope>0 && game.counts.wood>0;
       for(const m of nails) m.visible=game.counts.nails>0 && game.counts.wood>0;
-      signal(dt, !game.crafted && !Object.values(game.counts).some(Boolean));
+      signal(dt, !game.benchSeen && !game.crafted && !Object.values(game.counts).some(Boolean));
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
 

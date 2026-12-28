@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { game, type RoomState } from '../Core/World';
-import { ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { beacon, ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { onWall } from './Room05';
 
 const DOOR_20 = 60;
@@ -74,6 +74,8 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   hint.position.set(hintAt.x, 2.05, hintAt.z);
   hint.rotation.y = hintAt.rot;
   hint.visible = false;
+  const mark=beacon(group,book.x,2.56,book.z);
+  mark(0,false);
 
   const sheet = document.createElement('div');
   sheet.className = 'hud-card lesson journal-sheet';
@@ -157,6 +159,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
     },
     update: (dt, _uv, player) => {
       reader = player;
+      mark(dt,player.roomId===room.id && !game.journalRead && !nearBook());
       if (!nearBook()) sheet.classList.remove('on');
       time += dt;
       hint.visible = nearBook() && !sheet.classList.contains('on');

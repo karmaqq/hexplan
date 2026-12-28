@@ -1,12 +1,11 @@
-import { resetGame } from '../Core/World';
+import { CONFIG, resetGame } from '../Core/World';
 import * as THREE from 'three';
 import { showNotice } from '../UI/Hud';
 import type { RoomPlayerState } from '../Rooms/RoomKit';
 import { CORES, has, set } from '../Rooms/RoomShell';
 
 const LENGTH = 25;
-const SPACING = 180;
-const WORLD_RINGS = 5;
+const WORLD_RINGS = 8;
 const FOG = 0.00045;
 
 export const stage: { settle: (player: RoomPlayerState) => void } = { settle: () => {} };
@@ -123,22 +122,27 @@ export function playFinale(player: RoomPlayerState): void {
   arrival.pod.visible = false;
   avatar.visible = false;
 
+  const radius=CONFIG.world.hexRadius;
+  const cell=(q:number,r:number) => [radius*Math.sqrt(3)*(q+r/2),radius*1.5*r] as const;
   const centers: Array<{ x: number; z: number; ring: number }> = [];
   for (let q = -WORLD_RINGS; q <= WORLD_RINGS; q++) {
     for (let r = -WORLD_RINGS; r <= WORLD_RINGS; r++) {
       const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
-      if (ring > 0 && ring <= WORLD_RINGS) centers.push({ x: SPACING * Math.sqrt(3) * (q + r / 2) * 0.62, z: SPACING * 0.93 * r, ring });
+      if(ring>0 && ring<=WORLD_RINGS){
+        const [x,z]=cell(4*q-3*r,3*q+7*r);
+        centers.push({x,z,ring});
+      }
     }
   }
   centers.sort((a, b) => a.ring - b.ring);
   const rooms: Array<readonly [number, number]> = [];
   for (let q = -3; q <= 3; q++) {
     for (let r = -3; r <= 3; r++) {
-      if (Math.abs(q + r) <= 3) rooms.push([12 * Math.sqrt(3) * (q + r / 2), 18 * r]);
+      if (Math.abs(q + r) <= 3) rooms.push(cell(q,r));
     }
   }
-  const tile = keep(new THREE.CylinderGeometry(11.6, 10.4, 6, 6));
-  const edge = keep(new THREE.TorusGeometry(11.3, 0.35, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6));
+  const tile = keep(new THREE.CylinderGeometry(radius,radius,6,6));
+  const edge = keep(new THREE.TorusGeometry(radius-0.19, 0.15, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6));
   const dim = keep(new THREE.MeshBasicMaterial({ color: '#1d2a4c' }));
   const seam = keep(new THREE.MeshBasicMaterial({ color: '#8f7ae8' }));
   const cells = new THREE.InstancedMesh(tile, dim, centers.length * rooms.length);
@@ -147,8 +151,8 @@ export function playFinale(player: RoomPlayerState): void {
   keep(seams);
   const matrix = new THREE.Matrix4();
   let n = 0;
-  centers.forEach((c, i) => rooms.forEach(([x, z]) => {
-    const y = -6 - ((i * 7) % 11);
+  centers.forEach(c => rooms.forEach(([x, z]) => {
+    const y = -3;
     cells.setMatrixAt(n, matrix.makeTranslation(c.x + x, y, c.z + z));
     seams.setMatrixAt(n++, matrix.makeTranslation(c.x + x, y + 3.1, c.z + z));
   }));

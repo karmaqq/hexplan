@@ -36,7 +36,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
 - `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve zemindeki yol ışıkları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
-- `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 7-20, 20-19, 19-7 kanatlı kapıları.
+- `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 11 ve 21 kapılarının sürgü ve kol modelleri, 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
 - `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme.
 - `Core/SoundBank.ts`: ses sentez tarifleri (ses dosyası yoktur). `Core/SoundSystem.ts`: çalma, karışım, yankı.
@@ -51,6 +51,8 @@ Depo: https://github.com/karmaqq/hexplan
 **Rooms**
 - `Rooms/RoomView.ts`: görünür oda kümesi, sabit altı ışık yuvası ve finalde tüm odaları açma.
 - `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), havada duran işaretler (beacon), ortak örneklemeli çizim (batchDecor), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
+- `Rooms/RoomArchitecture.ts`: oda içi duvar panelleri ve tavan taşıyıcıları, ortak geometri ve malzeme, görev durumuna bağlı örnek renkleri. Tavan grubu final için `userData.ceiling` taşır.
+- `Rooms/RoomFloor.ts`: oda işlevine göre zemin malzemesi, döşeme biçimi, hareket tepkileri ve tavan vurgu rengi. 2 ve 13 kendi yüzeylerini kurar.
 - `Rooms/RoomBuilder.ts`: aktif oda kaydı (`MODULES`, oda ekle/sil yalnız burada); zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma.
 - `Room00`: merkez halka, fener kaidesi, ışınlanma panosu (kurulu bilgisi `RoomBuilder` kaydından).
 - `Room01`: UV ile görünen şifre panosu.
@@ -64,15 +66,15 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room09`: karantina düğmesi, süreli gaz tehdidi (`always`: oyuncu uzaktayken de güncellenir).
 - `Room10`: basınç, sigorta takma ve şalter animasyonu (`game.fuseIn`).
 - `Room13_23`: piranha havuzu ve asit çukurlu vana köprüsü (erime, karantina şalteri), basamak taşları (`poolStones`).
-- `Room19`: açık tavanlı teras, gökyüzü ve petek shader'ı.
+- `Room19`: açık tavanlı teras, örneklemeli ampul dizisi, gökyüzü ve petek shader'ı.
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
-- `Room22`: mühür arşivi, çekirdek resimleri.
-- `RoomShell`: basit odaların ortak kurucusu (`make`, `note`), çekirdek listesi, `has`/`set` bayrak yardımcıları.
-- `Room11_36`: küçük hikâye odaları (11, 15-17, 21, 26, 28, 34-36), gölge pozu geçmişi, terminal, sapma yarığı.
+- `Room22`: mühür arşivi, çekirdek resimleri, üçüncü not.
+- `RoomShell`: basit odaların ortak kurucusu (`make`, `note`, `archivePage`), çekirdek listesi, `has`/`set` bayrak yardımcıları.
+- `Room11_36`: küçük hikâye odaları (11, 15-17, 21, 26, 28, 34-36), duvar silueti, gölge pozu geçmişi, sera bankı, camlı dolap, terminal, sapma yarığı.
 - `Room24_25`: gürültü göstergesi, presler ve pres şalteri.
-- `Room27`: ters bakım istasyonu, UV izi, vana taşıyıcısı (`carrier`).
-- `Room29`: çekirdek kaideleri (nişanla seçim).
-- `Room30_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışık camı.
+- `Room27`: UV izi, ip, açılır tavan kutusu ve tek seferlik vana düşüşü.
+- `Room29`: çekirdek kaideleri (nişanla seçim), su kanalı.
+- `Room30_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışık camı, kubbe ve son not.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).

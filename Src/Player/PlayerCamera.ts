@@ -452,7 +452,7 @@ export abstract class PlayerCamera {
     const item = this.holding;
     if (!item || this.downTime !== null) return null;
     if (item === "uvLamp") return "lamp";
-    return ["wood", "raft", "bag"].includes(item) ? "carry" : "small";
+    return ["wood", "raft", "bag", "gear"].includes(item) ? "carry" : "small";
   }
 
   protected crouchPose(): number {

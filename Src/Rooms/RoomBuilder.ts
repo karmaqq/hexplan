@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { batchDecor, type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
+import { createRoomFloor, roomAccent } from './RoomFloor';
+import { architectureKit, dressRoom } from './RoomArchitecture';
 import { RoomView } from './RoomView';
 import { room00 } from './Room00';
 import { room01 } from './Room01';
@@ -18,7 +20,7 @@ import { room20 } from './Room20';
 import { soundRooms } from './Room24_25';
 import { room27 } from './Room27';
 import { room29 } from './Room29';
-import { lightRooms } from './Room30_33';
+import { DOME_RADIUS, lightRooms } from './Room30_33';
 import { chestRooms } from './Room08_12_14_18';
 import { storyRooms } from './Room11_36';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS, game } from '../Core/World';
@@ -59,7 +61,6 @@ type Materials = Record<
   | "trim"
   | "plinth"
   | "frame"
-  | "line"
   | "locked"
   | "glow"
   | "drift"
@@ -104,6 +105,8 @@ export class RoomBuilder {
     this.createMaterials();
     this.measureGrid();
     this.doors = new DoorSystem();
+    const kit = architectureKit();
+    this.roomDisposers.push(kit.dispose);
 
     for (const room of this.world.rooms) {
       const group = new THREE.Group();
@@ -116,7 +119,11 @@ export class RoomBuilder {
       const batch=batchDecor(group,this.shell,new Set([this.mats.wall,this.mats.plinth,this.mats.locked]));
       this.roomDisposers.push(batch.dispose);
       this.shell=new THREE.Group();
-      if (!getRoomModule(room.id)?.openSky) this.addCeiling(group, !getRoomModule(room.id)?.unlitCeiling, room.id === 0);
+      const mod = getRoomModule(room.id);
+      if (!mod?.openSky) this.addCeiling(group, room.id);
+      const skin = dressRoom(kit, room, group, this.radius, !!mod?.openSky, !!mod?.unlitCeiling);
+      this.roomDisposers.push(skin.dispose);
+      if (skin.update) this.roomUpdaters.push({ roomId: room.id, run: skin.update, always: false });
 
       this.roomGroups.set(room.id, group);
       this.scene.add(group);
@@ -144,7 +151,7 @@ export class RoomBuilder {
   preview(id:number,dt:number,uv:RoomUvState,player:RoomPlayerState):void {
     if(this.activeRoomId!==id) this.view?.select(id);
     this.activeRoomId=id;
-    this.roomUpdaters.find(entry=>entry.roomId===id)?.run(dt,uv,player);
+    for (const entry of this.roomUpdaters) if (entry.roomId === id) entry.run(dt, uv, player);
     this.view?.refresh();
   }
 
@@ -391,7 +398,6 @@ export class RoomBuilder {
       trim: make(w.wallTopColor, 0.65, 0.15),
       plinth: make(shade(w.wallColor, 0.55), 0.8, 0.1),
       frame: make(w.doorFrameColor, 0.45, 0.3),
-      line: make(shade(w.wallTopColor, 0.8), 0.6, 0.2),
       locked: make("#a44a4a", 0.65, 0.2, 0.3),
       glow: make("#6fdcff", 0.3, 0.1, 0.9),
       drift: make("#a36bff", 0.3, 0.1, 0.8),
@@ -402,9 +408,14 @@ export class RoomBuilder {
   private addFloor(group: THREE.Group, room: RoomState): void {
     const thickness = CONFIG.world.floorThickness;
     const isSpawn = room.id === CONFIG.player.spawnRoom;
-    const base = room.id % 3 === 0 ? this.mats.floorAlt : this.mats.floor;
-
     if (room.id === 13) return;
+    const ground = isSpawn ? this.mats.spawn : room.id % 3 === 0 ? this.mats.floorAlt : this.mats.floor;
+    const finish = createRoomFloor(room, ground);
+    if (finish) {
+      this.roomUpdaters.push({ roomId: room.id, run: finish.update, always: false });
+      this.roomDisposers.push(() => finish.material.dispose());
+    }
+    const base = finish?.material ?? ground;
     if (POOL_ROOMS.includes(room.id)) {
       const holed = this.geometry("holedFloor", () => {
         const shape = new THREE.Shape();
@@ -440,19 +451,19 @@ export class RoomBuilder {
         new THREE.Vector2(x + w / 2, -z + d / 2), new THREE.Vector2(x + w / 2, -z - d / 2),
       ]));
       const geo = this.geometry(`floor-${room.id}`, () => new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2));
-      const mat = new THREE.MeshStandardMaterial({ color: custom.color, metalness: 0.35, roughness: 0.75 });
-      this.add(group, geo, mat).name = `floor-${room.id}`;
+      this.add(group, geo, base).name = `floor-${room.id}`;
       return;
     }
 
     const floor = this.add(
       group,
       this.hexPrism(this.radius, thickness),
-      isSpawn ? this.mats.spawn : base,
+      base,
     );
     floor.position.y = -thickness / 2;
     floor.name = `floor-${room.id}`;
 
+    if (!isSpawn && finish) return;
     const inlay = this.add(
       group,
       this.hexRing(0.62, 0.66, false),
@@ -461,12 +472,19 @@ export class RoomBuilder {
     inlay.position.y = 0.01;
   }
 
-  private addCeiling(group: THREE.Group, ring: boolean, vent: boolean): void {
+  private addCeiling(group: THREE.Group, id: number): void {
+    const vent = id === 0;
     if (!CONFIG.world.showCeiling) {
       return;
     }
     const height = CONFIG.world.wallHeight;
-    const ceiling = this.add(group, vent ? this.ventCeiling() : this.hexCeiling(), this.mats.ceiling);
+    const finish = this.mats.ceiling.clone();
+    const tint = new THREE.Color(roomAccent(id) ?? (id === 13 ? '#82cbcd' : '#62daff'));
+    if (getRoomModule(id)?.unlitCeiling) finish.color.multiplyScalar(0.54);
+    else finish.color.lerp(tint, 0.036);
+    finish.emissive.copy(finish.color);
+    this.roomDisposers.push(() => finish.dispose());
+    const ceiling = this.add(group, id === 32 ? this.ventCeiling(DOME_RADIUS) : vent ? this.ventCeiling(DUCT_RADIUS) : this.hexCeiling(), finish);
     ceiling.position.y = height;
     ceiling.castShadow = false;
     ceiling.userData.ceiling = true;
@@ -482,16 +500,6 @@ export class RoomBuilder {
       rim.castShadow = false;
       rim.userData.ceiling = true;
     }
-    if (!ring) return;
-
-    const light = this.add(
-      group,
-      this.hexRing(0.34, 0.4, true),
-      this.mats.glow,
-    );
-    light.position.y = height - 0.012;
-    light.castShadow = false;
-    light.userData.ceiling = true;
   }
 
   private addEdges(group: THREE.Group, room: RoomState): void {
@@ -573,15 +581,6 @@ export class RoomBuilder {
       t,
       x,
       (PLINTH_H + bodyTop) / 2,
-    );
-    this.box(
-      edge,
-      this.mats.line,
-      width,
-      0.04,
-      t + 0.03,
-      x,
-      Math.min(1.05, bodyTop * 0.5),
     );
   }
 
@@ -830,8 +829,8 @@ export class RoomBuilder {
     });
   }
 
-  private ventCeiling(): THREE.BufferGeometry {
-    return this.geometry("ventCeiling", () => {
+  private ventCeiling(radius: number): THREE.BufferGeometry {
+    return this.geometry("ventCeiling" + radius, () => {
       const shape = new THREE.Shape();
       for (let i = 0; i <= 6; i++) {
         const a = this.gridAngle + STEP / 2 + i * STEP;
@@ -840,7 +839,7 @@ export class RoomBuilder {
         if (i === 0) shape.moveTo(x, y);
         else shape.lineTo(x, y);
       }
-      shape.holes.push(new THREE.Path().absarc(0, 0, DUCT_RADIUS, 0, Math.PI * 2, true));
+      shape.holes.push(new THREE.Path().absarc(0, 0, radius, 0, Math.PI * 2, true));
       return new THREE.ShapeGeometry(shape, 24).rotateX(Math.PI / 2);
     });
   }
