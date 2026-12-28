@@ -278,8 +278,9 @@ const RULES: Record<string, Rule> = {
   kol11: { kind: "side", from: [11] },
   kacis20: { kind: "hatch", from: [20] },
   teras19: { kind: "side", from: [19] },
-  ses_cek: { kind: "side", from: [26], manual: "Gölge plakaları" },
+  golge: { kind: "side", from: [26], manual: "Gölge plakaları" },
   pres: { kind: "side", from: [25], manual: "Pres şalteri" },
+  ekip: { kind: "side", manual: "Ekip dolabındaki botları al" },
   kol28: { kind: "side", from: [28] },
   kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
 };
@@ -318,7 +319,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         latch: d.flag === 'kol11' || d.flag === 'kol21' ? installLatch(group, d.flag === 'kol11') : undefined,
         dungeon,
         style,
-        open: !!d.flag && game.openLocks.includes(d.flag),
+        open: d.flag === 'ekip' ? game.hasBoots : !!d.flag && game.openLocks.includes(d.flag),
         ...(rule.kind === "raft" ? createMoat(ctx.scene) : {}),
       };
     },
@@ -330,6 +331,18 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   };
   window.addEventListener("keydown", onKey);
 
+  function raftLanding(door: Door): THREE.Vector3 {
+    const a = ctx.world.rooms[door.a].center;
+    const b = ctx.world.rooms[door.b].center;
+    const inset = RAFT_BAY.landing + RAFT_BAY.length + 0.3;
+    const distance = Math.hypot(b.x - a.x, b.z - a.z);
+    return new THREE.Vector3(
+      (a.x + b.x) / 2 - (b.x - a.x) * inset / distance,
+      0.95,
+      (a.z + b.z) / 2 - (b.z - a.z) * inset / distance,
+    );
+  }
+
   function lockedNearby(): Door | undefined {
     const p = ctx.player.group.position;
     return doors.find(
@@ -338,8 +351,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         !d.dungeon &&
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
-        Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) <
-          (d.rule.kind === "raft" ? RAFT_BAY.landing+RAFT_BAY.length+1.05 : 2.2),
+        !(d.flag === "ekip" && !game.driftSolved) &&
+        (d.rule.kind === "raft"
+          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - raftLanding(d).x, p.z - raftLanding(d).z) < 1.55
+          : Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) < 2.2),
     );
   }
 
@@ -400,7 +415,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     game.openLocks.push(door.flag!);
     if(door.flag==='kol11' || door.flag==='kol21') {
       ctx.player.act('push');
-      ctx.clank?.('unlatch',door.group.position.x,door.group.position.z);
     }else if(door.flag!=='disli'){
       for(const d of doors) if(d.flag===door.flag) d.open=true;
     }
@@ -427,8 +441,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const needs = requirements(door);
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "raft" ? "Su Geçidi" : "Kapı",
-        at: new THREE.Vector3(x, 1.7, z),
+        title: door.rule.kind === "raft" ? "Sal Geçidi" : "Kapı",
+        at: door.rule.kind === "raft" ? raftLanding(door) : new THREE.Vector3(x, 1.7, z),
         ready: needs.every((r) => r.met),
         needs,
       };
@@ -437,7 +451,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const boxes: Box[] = [];
       const now = performance.now();
       for (const d of doors) {
-        const unlocked = !!d.flag && !d.open && game.openLocks.includes(d.flag);
+        const unlocked = !!d.flag && !d.open && (d.flag === 'ekip' ? game.hasBoots : game.openLocks.includes(d.flag));
         if (unlocked) d.open = true;
         const a = ctx.world.rooms[d.a].center;
         const b = ctx.world.rooms[d.b].center;
@@ -445,16 +459,24 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const z = (a.z + b.z) / 2;
         const yaw = Math.atan2(b.x - a.x, b.z - a.z);
         d.group.rotation.y = yaw;
+        const pocket = d.group.userData.pocket as THREE.Plane | undefined;
+        if (pocket) {
+          pocket.constant = CONFIG.world.doorHeight;
+          d.group.traverse(node => {
+            if (node instanceof THREE.Mesh && node.material instanceof THREE.Material && !node.material.clippingPlanes) {
+              node.material.clippingPlanes = [pocket];
+              node.material.needsUpdate = true;
+            }
+          });
+        }
         if (unlocked && d.flag === "pres") {
           d.lift = -0.18;
-          ctx.clank?.("chain", x, z);
         }
         if(unlocked && !d.dungeon && d.rule.kind!=="raft" && d.flag!=="pres") d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
           d.lift = Math.min(1, d.lift! + dt / LIFT_TIME);
-          if (d.lift >= 1) ctx.clank?.("clank", x, z);
         }
         const lift = d.lift ?? 0;
         d.latch?.(THREE.MathUtils.smoothstep(lift, 0, 0.23));
@@ -473,7 +495,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
         }
         const armed = d.flag === "kasa" && quarantine.armed;
-        const shut = d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising;
+        const unstable = d.flag === "ekip" && !game.driftSolved;
+        const shut = !unstable && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
         d.group.visible = !!d.dungeon || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);
@@ -505,6 +528,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       window.removeEventListener("keydown", onKey);
       for (const d of doors) {
         ctx.scene.remove(d.group);
+        d.moat?.removeFromParent();
         if (d.latch) {
           const owned = new Set<THREE.Material | THREE.BufferGeometry>();
           d.group.traverse(node => {
@@ -558,8 +582,11 @@ function createBarrier(kind: Kind): THREE.Group {
     group.add(mesh);
   };
   if (kind === "side") {
-    for (let x = -width / 2; x <= width / 2; x += width / 6)
-      bar(0.07, height, 0.07, x, height / 2);
+    for (let i = 0; i <= 6; i++) bar(0.07, height, 0.07, width * (i / 6 - 0.5), height / 2);
+    for (const y of [0.057, height - 0.057]) bar(width + 0.08, 0.114, 0.135, 0, y);
+    const pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);
+    mat.clippingPlanes = [pocket];
+    group.userData.pocket = pocket;
   } else if (kind !== "raft" && kind !== "hatch") {
     bar(width, height, 0.12, 0, height / 2);
     for (const side of [-1, 1]) {
@@ -600,31 +627,6 @@ function createMoat(scene: THREE.Scene): {
     side.position.set(px, 0.1, pz);
     marker.add(side);
   }
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "rgba(12,18,28,0.85)";
-    ctx.beginPath();
-    ctx.arc(64, 64, 62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#d99a55";
-    for (let i = 0; i < 5; i++) ctx.fillRect(26 + i * 16, 48, 13, 52);
-    ctx.fillStyle = "#f6dfb8";
-    ctx.fillRect(22, 58, 84, 7);
-    ctx.fillRect(22, 84, 84, 7);
-    ctx.beginPath();
-    ctx.moveTo(64, 14);
-    ctx.lineTo(64, 44);
-    ctx.lineTo(90, 40);
-    ctx.fill();
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
-  icon.position.set(0,2.4,mid-0.9);
-  icon.scale.setScalar(1.1);
-  marker.add(icon);
   for(const side of [-1,1]) {
     const runner = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.17,2.65),wood);
     runner.position.set(side*1.12,-0.23,mid);

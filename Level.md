@@ -37,7 +37,7 @@ Hikâye yalnız mekânla anlatılır: bekçi, gözleri alınan eski ekip üyesid
 | Perde | Hedef | Rota | Dünyadaki değişim | His |
 |---|---|---|---|---|
 | 1. Uyanış | Aletleri öğren | 0 → 1 → 2 → 3 | Kulaklık yeni ses katmanı açar | Merak |
-| 2. Geçiş | Salı kur | 16 → 4 → 14 → 4 → 18 → 7 → 20 → 19 → 4 → 13 → 29 | İlk kez üç yuva görünür | Merak |
+| 2. Geçiş | Salı kur | 16 → 4 → 14 → 4 → 0 → 1 → 18 → 36 → 19 → 4 → 13 → 29 | İlk kez üç yuva görünür | Merak |
 | 3. Güç | Tesisi uyandır | 36 → 5 → 10 → 9 → 23 → 22 | Güç gelir, karantina geçişi açılır | Telaş |
 | 4. Ses | Gölgeyle iş birliği yap | 21 → 8 → 11 → 12 → 26 → 25 → 24 → 29 | Dişli 30’u açar ve 17’ye güç verir | Gerilim |
 | 5. Sera | Zehri tanı | 30 → 31 → 17 | Oyuncu botları edinir | Keşif |
@@ -58,7 +58,7 @@ Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi
 | Ses parkuru bitti, kulaklık kaidede | 2’de kal. E ile alındığında sıradaki hedefe geç. |
 | Sal malzemesi elde | 4’e dön. Çivi ilk oyunda 14’teki ortak sandıktan alınır. |
 | Sal kuruldu, 29 henüz görülmedi | 13’ten karşıya geç. Sigorta zaten eldeyse 10’a git. |
-| Karantina başladı | 9’dan 23’e koş. Şalteri indirince hedef 22 olur. Süre biterse yeni deneme 9’dan başlar. |
+| Karantina başladı | 14 saniyelik karantinada üst uyarı 23. odaya, şaltere ve 22. odaya sırayla yönlendirir. Süre biterse yeni deneme 9’dan başlar. |
 | Ses Çekirdeği elde | Boş yuva varsa 25’te dişliyi de al. İki yuva doluysa önce 29’a teslim et. |
 | Oyuncu 31’e botsuz girdi | 30’a geri çık. Dönüşte veya yeniden doğunca 17’yi göster. |
 | Vana başa düştü | 27’ye dön. Yerdeki kolu alıp 23’e götür. Tak ve ayrıca çevir. |
@@ -152,12 +152,12 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 5. Kör Frekans (Kurulu)
 - **Kapılar:** 0 (açık), 4 (açık), 6 (açık), 14 (panel), 15 (açık), 16 (açık)
-- **Kural:** Kulaklıkla şalter, vana ve şifre panelini istenen sırayla bul ve çöz; panel 1’deki kodu ister. Her çözüm ayrı kaydedilir, üçü bitince sigorta kapağı açılır. Delikli zemine düşen ölür.
+- **Kural:** Kulaklıkla şalter, vana ve şifre panelini istenen sırayla bul ve çöz; panel 1’deki kodu ister. Oda 29’a ilk geçişten sonra dönünce kulaklık öğreticisi gösterilir. Ses, hedefe yaklaştıkça hızlanır. Hedefin yakınında 1,2 saniye kalınca görünür. Her çözüm ayrı kaydedilir ve üçü bitince sigorta kapağı açılır. Delikli zemine düşen ölür.
 - **Kazanım:** Sigorta
 - **His:** İlk gerçek sınav
 
 ### 6. Sapma Halkası (Kurulu)
-- **Kapılar:** 0 (sapma), 1 (açık), 5 (açık), 16 (açık), 17 (açık), 18 (açık)
+- **Kapılar:** 0 (sapma), 1 (açık), 5 (açık), 16 (açık), 17 (sapma / ekip dolabı parmaklığı), 18 (açık)
 - **Kural:** Üç kaideyle sapmış tabelaları düzelt. İsteğe bağlı.
 - **Kazanım:** Sapma kuralı
 - **His:** Şüphe
@@ -188,7 +188,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 11. Mühür Eşiği (Kurulu)
 - **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (açık)
-- **Kural:** Mühürle girilir. Sürgü 12’ye geçişi açar. Duvardaki zararsız siluet hareketi üç saniye gecikmeyle gösterir. 26’daki gölgenin gecikmesi dört saniyedir.
+- **Kural:** Mühürle girilir. Sürgü 12’ye geçişi açar. Not, ileride oyuncuyu takip eden gölgeye çarpmaması gerektiğini söyler.
 - **Kazanım:** Kestirme, ders
 - **His:** Ürperti
 
@@ -223,8 +223,8 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Oyunbaz tedirginlik
 
 ### 17. Ekip Dolabı (Kurulu)
-- **Kapılar:** 6 (açık), 18 (açık), 35 (açık)
-- **Kural:** Botlar camın arkasında, askı boştur. 29’da dişli takılınca dolap açılır. Botları önden al. Botlar zehirli seradaki güvenli süreyi uzatır.
+- **Kapılar:** 6 (sapma / ekip dolabı parmaklığı), 18 (açık), 35 (açık)
+- **Kural:** Botlar camın arkasında, askı boştur. 29’da dişli takılınca dolap açılır. Botları önden al. Sapma çözüldükten sonra 6–17 arasındaki parmaklık, botlar alınınca açılır. Sapma etkinken aynı çıkış rastgele bir odaya götürür. Botlar zehirli seradaki güvenli süreyi uzatır.
 - **Kazanım:** Bot
 - **His:** Özlem, sonra ödül
 
@@ -266,7 +266,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 24. Gürültü Odası (Kurulu)
 - **Kapılar:** 10 (kilit: Güç (10 tarafından, sigorta)), 23 (lazer), 25 (kilit: 25 pres şalteri)
-- **Kural:** Gürültü göstergesi yürürken ve koşarken dolar, eğilirken boşalır; dolarsa ölüm.
+- **Kural:** Koşu anında, kesintisiz yürüyüş 1,5 saniye sonra ölüm tetikler. Eğilerek sessizce geçilebilir.
 - **Kazanım:** Geçiş
 - **His:** Nefes tutma
 
@@ -277,14 +277,14 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Aksiyon
 
 ### 26. Gölge Odası (Kurulu)
-- **Kapılar:** 11 (açık), 25 (kilit: 26 tarafından)
-- **Kural:** Gölge hareketlerini 4 sn gecikmeyle tekrarlar. Bir plakadan diğerine geç. Gölgenle iki plakaya aynı anda basınca Ses Çekirdeği ve 25’e geçiş açılır.
+- **Kapılar:** 11 (açık), 25 (kilit: 26 gölge plakaları)
+- **Kural:** Gölge hareketleri 4 sn gecikmeyle tekrarlar. İlk eşzamanlı plaka adımı 25’e geçişi açar. Ses Çekirdeği gölgeyle geçiş, eğilme ve zıplama adımları tamamlanınca belirir. Odadan ayrılmak bitmemiş parkuru başa alır. Açılan kapı ve kazanılan çekirdek korunur.
 - **Kazanım:** Ses Çekirdeği
 - **His:** Kendi geçmişinden kaçma
 
 ### 27. Ters Yüz Boşluk (Kurulu)
 - **Kapılar:** 12 (panel), 28 (kilit: 28 kolu)
-- **Kural:** UV ile ipi bul. İpi çekince tavandaki kutudan düşen vana ilk seferde oyuncuyu öldürür. Yeniden doğup 27’ye dönerek vanayı al.
+- **Kural:** UV ile zemindeki üç izi ara. İpe asılınca üçüncü sert çekiş kapağı açar ve tavandaki kutudan düşen vana ilk seferde oyuncuyu öldürür. Yeniden doğup 27’ye dönerek vanayı al.
 - **Kazanım:** Vana kolu
 - **His:** Yabancılık
 
@@ -332,7 +332,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 35. Geri Çağırma (Kurulu)
 - **Kapılar:** 17 (açık), 18 (sapma), 34 (kilit: 34 terminali), 36 (açık)
-- **Kural:** E ile mor yarık açılır; içinden yürüyen merkeze çıkar. İsteğe bağlı.
+- **Kural:** E ile mor yarık açılır. İçinden geçen oyuncu Oda 0’da kapsülün dışında belirir. İsteğe bağlı.
 - **Kazanım:** Hızlı ulaşım
 - **His:** Rahatlama
 

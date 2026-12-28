@@ -6,7 +6,6 @@ import { archivePage, has, make, set, type Parts } from './RoomShell';
 
 const BEAM_Y = 1.9;
 const POISON_TIME = 6;
-const EXIT_TIME = 4;
 const CYAN = '#74ebff';
 const AMBER = '#ffbd58';
 const GLASS_LIFT = 1.6;
@@ -75,8 +74,7 @@ function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start:
     title: fed() ? `${title} · ${(state.index * 180) / count}° · Döndür` : `${title} · ışık gelmiyor`,
     run: fed() ? () => {
       state.index = (state.index + 1) % count;
-      player.act('press');
-      player.device('key', 0.8);
+      player.device('key', 0.45);
     } : undefined,
   })));
   return {
@@ -145,17 +143,36 @@ function greenhouse(p: Parts) {
   const incoming = beam(p, CYAN);
   const outgoing = beam(p, CYAN);
 
-  const trim = p.theme.flat('#ffc264', 0.9);
+  const tread = p.kit.keep(new THREE.MeshBasicMaterial({ color: '#423b29', transparent: true, opacity: 0.68, depthWrite: false }));
   const side = new THREE.Vector2(-from.y, from.x);
+  const sole = new THREE.Shape();
+  sole.moveTo(-0.064, 0.17);
+  sole.quadraticCurveTo(-0.105, 0.13, -0.104, 0.045);
+  sole.quadraticCurveTo(-0.094, -0.02, -0.062, -0.07);
+  sole.lineTo(-0.068, -0.15);
+  sole.quadraticCurveTo(0, -0.195, 0.068, -0.15);
+  sole.lineTo(0.071, -0.081);
+  sole.quadraticCurveTo(0.052, -0.02, 0.096, 0.061);
+  sole.quadraticCurveTo(0.116, 0.16, 0.055, 0.18);
+  sole.closePath();
+  const footprint = p.kit.keep(new THREE.ShapeGeometry(sole).rotateX(-Math.PI / 2));
+  const lug = p.kit.keep(new THREE.PlaneGeometry(0.065, 0.022).rotateX(-Math.PI / 2));
+  const wear = p.kit.keep(new THREE.MeshBasicMaterial({ color: '#88734b', transparent: true, opacity: 0.6, depthWrite: false }));
   for (let i = 0; i < 9; i++) {
+    const foot = i % 2 ? 1 : -1;
     const depth = p.kit.apothem - 0.7 - i * 0.55;
-    const at = from.clone().multiplyScalar(depth).addScaledVector(side, i % 2 ? 0.55 : 0.2);
+    const at = from.clone().multiplyScalar(depth).addScaledVector(side, foot * 0.17);
     const print = new THREE.Group();
-    print.position.set(at.x, 0.025, at.y);
-    print.rotation.y = Math.atan2(into.x, into.y);
+    print.position.set(at.x, 0.036, at.y);
+    print.rotation.y = Math.atan2(into.x, into.y) + foot * 0.13 + Math.sin(i * 2) * 0.06;
+    print.scale.x = foot;
     p.kit.group.add(print);
-    p.kit.add(new THREE.BoxGeometry(0.19, 0.012, 0.13), trim, 0, 0, 0.13, print);
-    for (let j = 0; j < 4; j++) p.kit.add(new THREE.BoxGeometry(0.21, 0.012, 0.04), trim, 0, 0, -j * 0.06, print);
+    p.kit.add(footprint, tread, 0, 0, 0, print).castShadow = false;
+    for (const x of [-0.04, 0.04]) {
+      for (const z of [-0.12, -0.075, 0.09, 0.13]) {
+        p.kit.add(lug, wear, x, 0.001, z, print).castShadow = false;
+      }
+    }
   }
 
   const timer = p.overlay('q-timer');
@@ -177,7 +194,6 @@ function greenhouse(p: Parts) {
     if (inside && through && !locked()) {
       set('ray1');
       player.cue('solve');
-      dose = Math.min(dose, POISON_TIME - EXIT_TIME);
       showNotice('Ayna kilitlendi. Seradan çık.');
     }
     if (dose >= POISON_TIME) {

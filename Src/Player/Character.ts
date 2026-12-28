@@ -25,8 +25,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'dig' | 'hang';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, dig: 3.2, hang: 3 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
 
 interface Leg {
   hip: THREE.Group;
@@ -37,6 +37,12 @@ interface Leg {
 interface Arm {
   shoulder: THREE.Group;
   elbow: THREE.Group;
+}
+
+export function ropeTension(progress: number): number {
+  const pulse = (start: number, peak: number, end: number) =>
+    THREE.MathUtils.smoothstep(progress, start, peak) * (1 - THREE.MathUtils.smoothstep(progress, peak, end));
+  return 0.45 * pulse(0.16, 0.24, 0.34) + 0.65 * pulse(0.35, 0.44, 0.54) + pulse(0.55, 0.67, 0.82);
 }
 
 const THIGH = 0.34;
@@ -63,14 +69,15 @@ export class CharacterModel {
     this.head.rotation.x -= this.aimPitch;
   }
 
-  aimArm(_target: THREE.Vector3, pitch: number, weight: number): void {
+  aimArm(yaw: number, pitch: number, weight: number): void {
     if (weight < 0.001) return;
     const { shoulder, elbow } = this.arms[1];
     const up = THREE.MathUtils.clamp(pitch, -0.7, 0.8);
-    this.tPose.setFromEuler(this.tEuler.set(-0.7 - up * 0.6, 0, -0.22));
+    this.tPose.setFromEuler(this.tEuler.set(-0.7 - up * 0.6, yaw * 0.57, -0.22));
     shoulder.quaternion.slerp(this.tPose, weight);
     shoulder.updateWorldMatrix(true, false);
-    const dir = this.tDir.set(0.08, 0.95, 0.28 - up * 0.25).normalize();
+    const forward = 0.28 - up * 0.25;
+    const dir = this.tDir.set(0.08 + Math.sin(yaw) * forward, 0.95, Math.cos(yaw) * forward).normalize();
     dir.applyQuaternion(this.root.getWorldQuaternion(this.tRoot));
     dir.applyQuaternion(shoulder.getWorldQuaternion(this.tShoulder).invert());
     this.tElbow.setFromUnitVectors(this.tDown, dir);
@@ -120,7 +127,7 @@ export class CharacterModel {
     }
     const w = this.gesture === 'take'
       ? THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.85))
-      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'dig' || this.gesture === 'hang'
+      : this.gesture === 'lever' || this.gesture === 'valve' || this.gesture === 'insert' || this.gesture === 'placeTop' || this.gesture === 'dig' || this.gesture === 'hang'
         ? THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1))
         : Math.sin(Math.PI * t);
     const set = (joint: THREE.Group, x: number, z = joint.rotation.z) => {
@@ -170,14 +177,16 @@ export class CharacterModel {
         break;
       }
       case 'hang': {
-        for (const [arm, s] of [[left, 1], [right, -1]] as const) {
-          const pull=Math.sin(Math.PI*THREE.MathUtils.smoothstep(t,0.16,0.65));
-          set(arm.shoulder,-2.98+pull*0.59,-s*(0.26+pull*0.07));
-          set(arm.elbow,-0.19-pull*0.87);
+        const pull = ropeTension(t);
+        for (const [arm, side] of [[left, 1], [right, -1]] as const) {
+          set(arm.shoulder, -2.32 + pull * 0.48, -side * (0.35 + pull * 0.04));
+          set(arm.elbow, -0.38 - pull * 0.95);
         }
+        this.head.rotation.x -= (0.45 + pull * 0.14) * w;
+        this.spine.rotation.x -= (0.12 + pull * 0.25) * w;
         for (const [i, leg] of this.legs.entries()) {
-          set(leg.hip,(i?-0.5:-0.8)+Math.sin(t*15+i*Math.PI)*0.24);
-          set(leg.knee, i ? 0.9 : 1.4);
+          set(leg.hip, (i ? -0.31 : -0.46) - pull * 0.63);
+          set(leg.knee, (i ? 0.62 : 0.87) + pull * 0.48);
         }
         break;
       }
@@ -198,6 +207,16 @@ export class CharacterModel {
         }
         this.spine.rotation.z += Math.sin(a) * 0.14 * w;
         this.spine.rotation.x += 0.15 * w;
+        break;
+      }
+      case 'placeTop': {
+        const lower = THREE.MathUtils.smoothstep(t, 0.26, 0.56);
+        for (const [arm, side] of [[left, 1], [right, -1]] as const) {
+          set(arm.shoulder, lerp(-1.8, -1.14, lower), side * 0.12);
+          set(arm.elbow, lerp(-1.05, -0.44, lower), -side * 0.1);
+        }
+        this.spine.rotation.x += 0.22 * lower * w;
+        this.head.rotation.x += 0.22 * w;
         break;
       }
       case 'insert': {
@@ -255,6 +274,19 @@ export class CharacterModel {
 
   get headAnchor(): THREE.Group {
     return this.head;
+  }
+
+  private readonly carryGrip = new THREE.Group();
+  private readonly leftGrip = new THREE.Vector3();
+  private readonly rightGrip = new THREE.Vector3();
+
+  get carryAnchor(): THREE.Group {
+    if (!this.carryGrip.parent) this.chest.add(this.carryGrip);
+    this.arms[0].elbow.localToWorld(this.leftGrip.set(0, -0.235, 0.04));
+    this.arms[1].elbow.localToWorld(this.rightGrip.set(0, -0.235, 0.04));
+    this.leftGrip.lerp(this.rightGrip, 0.5);
+    this.carryGrip.position.copy(this.chest.worldToLocal(this.leftGrip));
+    return this.carryGrip;
   }
 
   get handAnchor(): THREE.Group {
@@ -791,7 +823,7 @@ export class CharacterModel {
     knee.add(ankle);
     const boot = this.mesh(new RoundedBoxGeometry(0.175, 0.13, 0.27, 5, 0.058), joint, ankle);
     boot.position.set(0, -0.058, 0.045);
-    const sole = this.mesh(new RoundedBoxGeometry(0.158, 0.034, 0.25, 3, 0.015), trim, ankle);
+    const sole = this.mesh(new RoundedBoxGeometry(0.158, 0.034, 0.25, 3, 0.015), joint, ankle);
     sole.position.set(0, -ANKLE_HEIGHT + 0.017, 0.045);
     const lip = this.mesh(new THREE.TorusGeometry(0.083, 0.017, 8, 28), joint, ankle);
     lip.position.y = 0.012;
@@ -812,7 +844,7 @@ export class CharacterModel {
     gear(new THREE.TorusGeometry(0.11, 0.012, 6, 8), brass, knee, 0, -0.27, 0).rotation.x = Math.PI / 2;
     gear(new RoundedBoxGeometry(0.21, 0.155, 0.32, 3, 0.04), hide, ankle, 0, -0.05, 0.05);
     gear(new RoundedBoxGeometry(0.19, 0.085, 0.1, 3, 0.03), brass, ankle, 0, -0.078, 0.19);
-    gear(new RoundedBoxGeometry(0.225, 0.04, 0.34, 2, 0.015), neon, ankle, 0, -0.126, 0.05);
+    gear(new RoundedBoxGeometry(0.225, 0.04, 0.34, 2, 0.015), hide, ankle, 0, -0.126, 0.05);
     gear(new THREE.BoxGeometry(0.018, 0.05, 0.19), neon, ankle, side * 0.115, -0.015, -0.03).rotation.x = 0.45;
     gear(new THREE.BoxGeometry(0.014, 0.035, 0.13), brass, ankle, side * 0.118, -0.07, -0.06).rotation.x = 0.45;
 

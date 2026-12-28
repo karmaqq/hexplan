@@ -94,7 +94,8 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   bar.className = 'q-timer';
   bar.innerHTML = '<b></b><i></i>';
   const order = document.createElement('div');
-  order.className = 'hud-card lesson danger';
+  order.className = 'quarantine-order';
+  order.setAttribute('role', 'status');
   document.getElementById('app')?.append(bar, order);
   const veil = document.createElement('div');
   veil.className = 'danger-veil';
@@ -156,12 +157,11 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         else if (quarantine.armed && player.roomId === 22) {
           reset();
           game.openLocks.push('kasa');
-          player.cue('solve');
           saveGame();
         } else {
           quarantine.left -= dt * (still ? STILL_DRAIN : 1);
           const next = Math.ceil(quarantine.left);
-          const half = next <= 7 ? Math.ceil(quarantine.left * 2) : next * 2;
+          const half = next * 2;
           if (half !== beat && next > 0 && next < QUARANTINE_TIME) {
             player.device('alarm', next <= 7 ? 1 : 0.55);
             pulse = 1;
@@ -185,8 +185,8 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         line.style.background = tone;
         bar.firstElementChild!.textContent = String(Math.ceil(quarantine.left));
         const text = quarantine.armed
-          ? 'Kasa açıldı: 22 numaralı odaya koş!'
-          : player.roomId === 23 ? 'Karantina şalterini indir!' : '23 numaralı odaya git ve şalteri indir!';
+          ? '22. ODAYA GİT'
+          : player.roomId === 23 ? 'ŞALTERİ AÇ' : '23. ODAYA GİT';
         if (order.textContent !== text) order.textContent = text;
       }
       const threatened = !done && quarantine.left > 0 && player.roomId === room.id;

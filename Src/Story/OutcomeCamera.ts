@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { DOORS, game, quarantine } from '../Core/World';
+import { BENCH, DOORS, game, quarantine } from '../Core/World';
 import type { App } from '../Core/App';
 
 const flags = () => new Set([
   ...game.openLocks, ...(quarantine.armed ? ['armed'] : []),
-  ...(game.crafted ? ['crafted'] : []), ...(game.driftSolved ? ['drift'] : []),
+  ...(game.crafted ? ['crafted'] : []),
 ]);
 const cores = ['core0','core1','core2'];
 const doorFlags = ['guc','pres','kol28','kol34'];
-const events: Array<[string, number]> = [['drain',13],['disli',17],['crafted',4],['drift',6],['ray1',32],['ray2',32],['isik',32]];
+const events: Array<[string, number]> = [['drain',13],['disli',17],['crafted',4],['isik',32]];
 
 export class OutcomeCamera {
   private seen = flags();
@@ -18,6 +18,7 @@ export class OutcomeCamera {
   private door?: { eye: THREE.Vector3; look: THREE.Vector3 };
   private elapsed = 0;
   private source = -1;
+  private lastRoom = -1;
   private turn?: {x:number;z:number;time:number;from:number;pitch:number;id:number};
 
   get active(){return this.target>=0;}
@@ -31,6 +32,13 @@ export class OutcomeCamera {
       e.stopImmediatePropagation();
     };
     for(const name of ['keydown','mousedown','wheel','mousemove']) window.addEventListener(name,guard,true);
+  }
+
+  reset(app: App): void {
+    this.cancel(app);
+    this.queue.length = 0;
+    this.lastRoom = -1;
+    this.seen = flags();
   }
 
   cancel(app:App) {
@@ -51,6 +59,8 @@ export class OutcomeCamera {
     const fresh=(key:string)=>next.has(key)&&!previous.has(key);
     const p=app.player;
     const id=p.currentRoomId;
+    const arrivedAtStands = this.lastRoom === 13 && id === 29 && next.has('sal') && !next.has('kaideGoruldu');
+    this.lastRoom = id;
     if(blocked || p.stunned || p.mauled || p.cine){
       this.cancel(app);
       return;
@@ -60,10 +70,16 @@ export class OutcomeCamera {
       this.turn={x:(from.x+to.x)/2,z:(from.z+to.z)/2,time:0,from:p.yaw,pitch:p.pitch,id};
     }
     for(const key of [...doorFlags, ...events.map(([name])=>name), ...cores]) if(fresh(key)) this.queue.push(key);
+    if(arrivedAtStands) this.queue.unshift('kaideGoruldu');
     if(this.active || !this.queue.length || quarantine.left>0 || p.usingStation || document.querySelector('.journal-sheet.on')) return;
     const key=this.queue.shift()!;
     this.door=undefined;
     let target=events.find(([name])=>name===key)?.[1] ?? -1;
+    if (key === 'kaideGoruldu') {
+      if (id !== 29) return;
+      target = 29;
+      game.openLocks.push(key);
+    }
     if(cores.includes(key)) target=cores.every(k=>next.has(k))?0:19;
     const found=DOORS.find(d=>d.flag===key);
     if(found && doorFlags.includes(key)){
@@ -126,6 +142,16 @@ export class OutcomeCamera {
     if(this.door){
       cam.position.copy(this.door.eye).lerp(this.door.look,t*0.18);
       cam.lookAt(this.door.look);
+    }else if(id===4){
+      const position=p.group.position;
+      const bench=new THREE.Vector3(x+BENCH.x,1.05,z+BENCH.z);
+      const across=bench.clone().sub(position).setY(0).normalize();
+      cam.position.copy(bench).addScaledVector(across,3.1);
+      cam.position.y=2.25;
+      cam.lookAt(bench.lerp(position.clone().add(new THREE.Vector3(0,1.25,0)),0.45));
+    }else if(id===29){
+      cam.position.set(x+2.15-0.65*t,3.3-0.24*t,z+5.35-0.35*t);
+      cam.lookAt(x,0.62,z);
     }else if(id===17){
       cam.position.set(x+1.4-1.1*t,1.85,z+4.3-0.8*t);
       cam.lookAt(x,1.23,z);

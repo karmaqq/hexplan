@@ -76,10 +76,21 @@ function mechanism(p: Parts): void {
     p.kit.group.add(orb);
     p.theme.hex(0.64, 0.56, p.theme.steel, x, 0.28, 0);
     p.theme.ring(0.57, p.theme.flat(core.color, 1), x, 0.59, 0);
+    const glow = p.kit.keep(new THREE.MeshBasicMaterial({
+      color: core.color, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    const center = p.theme.hex(0.49, 0.016, glow, x, 0.583, 0);
+    center.castShadow = false;
+    center.visible = false;
+    let pulse = 0;
     p.kit.solid(x, 0, 1.15, 1.15, 0.59);
-    p.tick((dt) => {
+    p.tick((dt, _player, inside) => {
       orb.rotation.y += dt;
       orb.visible = has(core.flag);
+      const wanted = inside && !orb.visible && !game.lampOut && game.slots[game.selected] === core.item;
+      pulse = wanted ? pulse + dt : 0;
+      center.visible = wanted;
+      glow.opacity = 0.12 + (0.5 + 0.5 * Math.cos(pulse * Math.PI * 2.6)) * 0.8;
     });
     const low = new THREE.Vector3(p.room.center.x + x, 0.2, p.room.center.z);
     return { core, x, orb, low, high: low.clone().setY(1.8) };

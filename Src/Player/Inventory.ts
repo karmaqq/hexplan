@@ -70,6 +70,13 @@ export class HeadsetWear {
     game.headsetOn = false;
   }
 
+  reset(): void {
+    this.wanted = false;
+    this.t = 0;
+    this.model.removeFromParent();
+    this.player.headsetMuffle(false);
+  }
+
   toggle(): void {
     if (!game.headsetTaken || this.t !== (this.wanted ? 1 : 0)) return;
     this.wanted = !this.wanted;
@@ -210,7 +217,7 @@ function build(id: ItemId): THREE.Group {
       for (const x of [-0.08, 0.08]) {
         add(box(0.11, 0.18, 0.12), dark, [x, 0.07, -0.03]);
         add(box(0.12, 0.07, 0.24), dark, [x, -0.04, 0.03]);
-        add(box(0.13, 0.025, 0.26), brass, [x, -0.09, 0.03]);
+        add(box(0.13, 0.025, 0.26), dark, [x, -0.09, 0.03]);
         add(box(0.122, 0.032, 0.138), brass, [x, 0.14, -0.03]);
         add(box(0.124, 0.045, 0.084), steel, [x, -0.035, 0.119]);
         for (const y of [0.015, 0.052, 0.089]) add(box(0.085, 0.012, 0.016), rope, [x, y, 0.032]);
@@ -337,6 +344,30 @@ export class ItemSystem {
       } else return;
       this.render();
     });
+  }
+
+  reset(time: number): void {
+    this.closeChest();
+    this.headset.reset();
+    for (const pickup of this.pickups) pickup.model.removeFromParent();
+    for (const tween of this.tweens) tween.model.removeFromParent();
+    for (const model of this.placed) model.removeFromParent();
+    this.taking?.model.removeFromParent();
+    this.held?.removeFromParent();
+    this.pickups = [];
+    this.tweens = [];
+    this.placed = [];
+    this.taking = null;
+    this.held = null;
+    this.heldKey = '';
+    this.craftTime = -1;
+    this.view = 0;
+    this.last = time;
+    this.player.holding = null;
+    this.player.lamp = null;
+    this.player.uvEnabled = false;
+    for (const pickup of game.pickups) this.show(pickup);
+    this.render();
   }
 
   private lampToggle(): void {
@@ -617,6 +648,7 @@ export class ItemSystem {
     ghost.style.cssText = 'position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;z-index:800';
     document.body.append(ghost);
     this.drag = { from, ghost, x: e.clientX, y: e.clientY };
+    document.body.classList.add('chest-dragging');
     this.moveGhost(e);
   }
 
@@ -647,6 +679,7 @@ export class ItemSystem {
 
   private endDrag(): void {
     this.drag?.ghost.remove();
+    document.body.classList.remove('chest-dragging');
     this.drag = null;
   }
 
@@ -690,11 +723,17 @@ export class ItemSystem {
   private openChest(id: number, at: THREE.Vector3): void {
     this.chestId = id;
     this.chestAt = at;
+    document.body.classList.add('chest-interaction');
+    const chest = this.named(`chest-${id}`);
+    if (chest) {
+      chest.userData.open = true;
+      this.fillChest(chest, 0);
+    }
     this.seat.position.copy(this.camera.position);
     this.seat.turn.copy(this.camera.quaternion);
     this.view = 0;
     this.player.cine = true;
-    this.player.group.visible = false;
+    this.player.setChestView(true);
     setChestOpen(true);
     this.player.sfx('chestOpen');
     this.render();
@@ -705,8 +744,9 @@ export class ItemSystem {
     this.endDrag();
     this.chestId = null;
     this.chestAt = null;
+    document.body.classList.remove('chest-interaction');
     this.player.cine = false;
-    this.player.group.visible = true;
+    this.player.setChestView(false);
     for (const tag of this.tags) tag.style.display = 'none';
     setChestOpen(false);
     this.player.sfx('chestClose');
@@ -718,7 +758,7 @@ export class ItemSystem {
       const chest = this.named(`chest-${id}`);
       if (!chest) continue;
       chest.userData.open = this.chestId === id;
-      this.fillChest(chest, dt);
+      if (this.chestId === id || this.player.currentRoomId === id) this.fillChest(chest, dt);
     }
     if (this.chestId !== null && this.player.mauled) this.closeChest();
     this.frameChest(dt);
@@ -728,7 +768,7 @@ export class ItemSystem {
     const open = this.chestId !== null;
     if (!open && this.view <= 0) return;
     this.view = THREE.MathUtils.clamp(this.view + (open ? dt : -dt) / 0.45, 0, 1);
-    const k = THREE.MathUtils.smootherstep(this.view, 0, 1);
+    const k = THREE.MathUtils.smoothstep(this.view, 0, 1);
     const chest = this.named(`chest-${this.chestId ?? this.player.currentRoomId}`);
     if (!chest) return;
     const eye = chest.localToWorld(new THREE.Vector3(0, 2.15, 1.5));
@@ -790,7 +830,6 @@ export class ItemSystem {
       cell.dataset.slot = slot;
       if (this.chestAt) {
         cell.style.pointerEvents = 'auto';
-        cell.style.cursor = id ? 'grab' : 'default';
       }
     }
     if (id) {
@@ -912,7 +951,7 @@ export class ItemSystem {
       const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
-        || (p.item === 'coreSound' && !game.openLocks.includes('golge'))
+        || (p.item === 'coreSound' && !game.openLocks.includes('ses_cek'))
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
       if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
@@ -925,11 +964,9 @@ export class ItemSystem {
     const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
     const heldKey = `${item}:${first}`;
-    const parent: THREE.Object3D = first ? this.camera : item==='gear' ? this.player.group : this.player.handAnchor;
-    if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) {
-      this.poseFirstPersonLamp(item, first);
-      return;
-    }
+    const parent: THREE.Object3D = first ? this.camera : item==='gear' ? this.player.carryAnchor : this.player.handAnchor;
+    if (this.held) this.held.visible = this.chestId === null;
+    if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) return;
     this.heldKey = heldKey;
     this.held?.removeFromParent();
     this.player.lamp = null;
@@ -937,7 +974,7 @@ export class ItemSystem {
     if (!this.held) return;
     if(item==='gear'){
       this.held.scale.setScalar(first?1.24:2.12);
-      this.held.position.set(0,first?-0.22:1.16,first?-0.61:0.43);
+      this.held.position.set(0,first?-0.22:0,first?-0.61:0.035);
       this.held.rotation.x=first?-0.38:0.2;
     } else if (first) {
       this.held.position.set(0.28, -0.24, -0.55);
@@ -945,13 +982,8 @@ export class ItemSystem {
     } else {
       this.held.position.set(0, -0.29, item === 'uvLamp' ? 0 : 0.08);
     }
+    this.held.visible = this.chestId === null;
     parent.add(this.held);
     if (item === 'uvLamp') this.player.lamp = this.held;
-    this.poseFirstPersonLamp(item, first);
-  }
-
-  private poseFirstPersonLamp(item: ItemId | null, first: boolean): void {
-    if (!first || item !== 'uvLamp' || !this.held) return;
-    this.held.position.y = -0.24 - (1 - this.player.lampRaise) * 0.4;
   }
 }

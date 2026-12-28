@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { crosshairShape } from '../UI/Hud';
-import { CONFIG, type WorldState } from '../Core/World';
+import { CONFIG, POOL_DEPTH, type WorldState } from '../Core/World';
 import { type RestSpot, type Box, type NoiseLevel, orientedTouches, type Ladder, type Point } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
 import { CharacterModel } from './Character';
@@ -19,8 +19,8 @@ const CAMERA_FLOOR = 0.25;
 const CAMERA_CEILING = 0.3;
 const AIM_RANGE = 40;
 const UV_POWER = 4;
-const UV_FOCUS = 6;
-const LAMP_PITCH = 0.08;
+const LAMP_YAW_LIMIT = 1.1;
+const LAMP_PITCH_LIMIT = 1.4;
 const FACE_TIME = 0.45;
 const REST_PITCH_MIN = 0.05;
 const REST_PITCH_MAX = 1.5;
@@ -28,6 +28,10 @@ type KeyState = Record<string, boolean>;
 
 export abstract class PlayerCamera {
   readonly group: THREE.Group;
+
+  get carryAnchor(): THREE.Group {
+    return this.model.carryAnchor;
+  }
 
   get handAnchor(): THREE.Group {
     return this.model.handAnchor;
@@ -192,17 +196,16 @@ export abstract class PlayerCamera {
   }
 
   protected lampTarget(from: THREE.Vector3): THREE.Vector3 {
-    if (this.mode === "first") {
-      this.camera.updateMatrixWorld();
-      return this.camera.localToWorld(this.lampAim.set(0, 0, -UV_FOCUS));
-    }
-    const yaw = this.group.rotation.y;
-    const flat = Math.cos(LAMP_PITCH) * 4;
-    return this.lampAim.set(
-      from.x + Math.sin(yaw) * flat,
-      from.y + Math.sin(LAMP_PITCH) * 4,
-      from.z + Math.cos(yaw) * flat,
-    );
+    const dx = this.aimPoint.x - from.x;
+    const dz = this.aimPoint.z - from.z;
+    const bodyYaw = this.group.rotation.y;
+    const offset = Math.atan2(dx, dz) - bodyYaw;
+    const relative = Math.atan2(Math.sin(offset), Math.cos(offset));
+    const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(relative), LAMP_YAW_LIMIT, Math.PI * 0.65);
+    const yaw = bodyYaw + THREE.MathUtils.clamp(relative, -LAMP_YAW_LIMIT, LAMP_YAW_LIMIT) * weight;
+    const pitch = THREE.MathUtils.clamp(Math.atan2(this.aimPoint.y - from.y, Math.hypot(dx, dz)), -LAMP_PITCH_LIMIT, LAMP_PITCH_LIMIT) * weight;
+    const flat = 4 * Math.cos(pitch);
+    return this.lampAim.set(from.x + Math.sin(yaw) * flat, from.y + Math.sin(pitch) * 4, from.z + Math.cos(yaw) * flat);
   }
 
   protected updateBody(dt: number): void {
@@ -318,24 +321,19 @@ export abstract class PlayerCamera {
     const want = this.holdStyle() === "lamp" && this.swimTime === 0 ? 1 : 0;
     this.armWeight = THREE.MathUtils.damp(this.armWeight, want, 9, dt);
     this.group.updateMatrixWorld(true);
-    const flat = Math.hypot(
-      this.aimPoint.x - this.group.position.x,
-      this.aimPoint.z - this.group.position.z,
-    );
-    const pitch =
-      this.mode === "first"
-        ? Math.atan2(
-            this.aimPoint.y - this.group.position.y - 1.2,
-            Math.max(flat, 0.3),
-          )
-        : LAMP_PITCH;
-    this.model.aimArm(this.aimPoint, pitch, this.armWeight);
+    const from = this.aimHeadPoint.copy(this.group.position);
+    from.y += 1.2;
+    const target = this.lampTarget(from);
+    const pitch = Math.atan2(target.y - from.y, Math.hypot(target.x - from.x, target.z - from.z));
+    const delta = Math.atan2(target.x - from.x, target.z - from.z) - this.group.rotation.y;
+    const yaw = Math.atan2(Math.sin(delta), Math.cos(delta));
+    this.model.aimArm(yaw, pitch, this.armWeight);
 
-    if (!this.lamp) return;
+    if (!this.lamp || this.mode === "first") return;
     this.lamp.updateWorldMatrix(true, false);
-    if (this.armWeight > 0.5 || this.mode === "first") {
+    if (this.armWeight > 0.5) {
       this.lamp.lookAt(
-        this.lampTarget(this.lamp.getWorldPosition(this.lampAim)),
+        this.lampTarget(this.lamp.getWorldPosition(this.aimHeadPoint)),
       );
     } else this.lamp.rotation.set(Math.PI / 2, 0, 0);
   }
@@ -370,16 +368,18 @@ export abstract class PlayerCamera {
     this.uvLight.distance = player.uvRange;
     if (!lamp) return;
 
-    lamp.updateWorldMatrix(true, false);
-    const from = lamp.localToWorld(new THREE.Vector3(0, 0, 0.15));
-    const to = this.lampTarget(from)
-      .clone()
-      .sub(from)
-      .normalize()
-      .multiplyScalar(4)
-      .add(from);
+    const from = new THREE.Vector3(0, 0, 0.15);
+    const to = new THREE.Vector3(0, 0, 4.15);
+    if (this.mode === "first") {
+      this.camera.getWorldPosition(from);
+      this.camera.getWorldDirection(this.uvDirection);
+      to.copy(from).addScaledVector(this.uvDirection, 4);
+    } else {
+      lamp.localToWorld(from);
+      lamp.localToWorld(to);
+      this.uvDirection.subVectors(to, from).normalize();
+    }
     this.uvOrigin.copy(from);
-    this.uvDirection.subVectors(to, from).normalize();
     this.uvLight.position.copy(this.group.worldToLocal(from));
     this.uvLight.target.position.copy(this.group.worldToLocal(to));
   }
@@ -603,9 +603,11 @@ export abstract class PlayerCamera {
     const ceiling = CONFIG.world.wallHeight - CAMERA_CEILING;
     goal.y = Math.min(goal.y, ceiling);
     desired.y = Math.min(desired.y, ceiling);
+    const belowPoolDeck = this.currentRoomId === 13 && this.group.position.y < -0.25;
+    const floor = (belowPoolDeck ? -POOL_DEPTH : Math.max(this.group.position.y, 0)) + CAMERA_FLOOR;
+    goal.y = Math.max(floor, goal.y);
     let free = this.freeFraction(goal, desired);
-    const floor = Math.max(this.group.position.y, 0) + CAMERA_FLOOR;
-    if (desired.y < floor && goal.y > floor) {
+    if (desired.y < floor) {
       free = Math.min(free, (goal.y - floor) / (goal.y - desired.y));
     }
     this.zoom =
@@ -613,6 +615,7 @@ export abstract class PlayerCamera {
         ? free
         : THREE.MathUtils.damp(this.zoom, free, CAMERA_RETURN, dt);
     this.camera.position.lerpVectors(goal, desired, this.zoom);
+    this.camera.position.y = Math.max(floor, this.camera.position.y);
     this.camera.lookAt(look.add(this.camera.position));
     this.setBodyVisible(
       this.camera.position.distanceTo(goal) > HIDE_BODY_DISTANCE,

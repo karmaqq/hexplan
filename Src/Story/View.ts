@@ -24,6 +24,7 @@ export class LessonView {
     this.title.textContent = lesson.title;
     this.text.textContent = lesson.text;
     this.caps = lesson.keys.map((k) => make('kbd', '', k.label));
+    this.row.classList.toggle('movement-keys', lesson.id === 'move');
     this.row.replaceChildren(...this.caps);
     this.root.className = `hud-card lesson on${lesson.danger ? ' danger' : ''}`;
   }

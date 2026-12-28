@@ -1,8 +1,8 @@
-import { finale } from '../Story/Finale';
+import { canLaunch, playFinale } from '../Story/Finale';
 import * as THREE from 'three';
 import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
-import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, finalizeTheme, type RoomBuildContext } from './RoomKit';
-import { BOARD_H, BOARD_NAME, BOARD_W, createTeleportBoard, roomAt } from '../UI/Hud';
+import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, createUse, finalizeTheme, type RoomBuildContext } from './RoomKit';
+import { BOARD_H, BOARD_NAME, BOARD_W, createTeleportBoard, cursorMode, roomAt } from '../UI/Hud';
 import { getRoomModule } from './RoomBuilder';
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
@@ -20,6 +20,28 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     return ring;
   });
   const stand = createLampStand(ctx);
+  const capsule = new THREE.Group();
+  capsule.name = 'final-capsule';
+  capsule.visible = false;
+  ctx.group.add(capsule);
+  const steel = new THREE.MeshStandardMaterial({ color: '#334768', metalness: 0.42, roughness: 0.38 });
+  const canopy = new THREE.MeshStandardMaterial({ color: '#87daff', transparent: true, opacity: 0.24, depthWrite: false });
+  const glow = new THREE.MeshBasicMaterial({ color: '#7ffaff' });
+  ctx.materials.push(steel, canopy, glow);
+  const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = y;
+    capsule.add(mesh);
+    ctx.geometries.push(geo);
+  };
+  piece(new THREE.CapsuleGeometry(0.91, 1.6, 8, 16), canopy, 1.2);
+  for (const y of [0.12, 2.43]) {
+    piece(new THREE.CylinderGeometry(0.98, 0.94, 0.24, 16), steel, y);
+    piece(new THREE.TorusGeometry(0.98, 0.035, 6, 24).rotateX(Math.PI / 2), glow, y + 0.11);
+  }
+  const launch = createUse(room, 0, 0, player => canLaunch() && cursorMode() === 'play'
+    && player.previewTime === undefined && !player.mauled && !player.usingStation()
+    ? { title: 'Oyunu bitir', run: () => playFinale(player) } : null);
 
   const cornerAngle = Math.PI / 6;
   const dirX = Math.cos(cornerAngle);
@@ -57,6 +79,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   ctx.materials.push(mat);
 
   const theme = finalizeTheme(ctx, "floor");
+  theme.prompt = () => launch.prompt();
   const caster = new THREE.Raycaster();
   theme.update = (dt, _uv, player) => {
     board.visible = CONFIG.debug.teleport;
@@ -74,10 +97,12 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
       ring.scale.setScalar(0.4+0.6*k);
     });
     stand.update(dt, player);
-    if (player.roomId === room.id) finale(player, player.position.x - room.center.x, player.position.z - room.center.z);
+    capsule.visible = canLaunch();
+    launch.follow(player);
   };
   const dispose = theme.dispose;
   theme.dispose = () => {
+    launch.dispose();
     dispose();
     texture.dispose();
   };

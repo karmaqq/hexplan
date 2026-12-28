@@ -11,11 +11,11 @@ const TABLE = `
 0-1A 0-2A 0-3A 0-4A 0-5A 0-6S
 1-2A 1-6A 1-7A 1-8P 1-18A 2-3A 2-8P 2-10L
 3-4A 3-10A 3-11K:muhur 3-12A 4-5A 4-13A 4-14A
-5-6A 5-14P 5-15A 5-16A 6-16A 6-17A 6-18A
+5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
 9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26A 12-27P
 13-14A 13-29K:sal 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
-21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:ses_cek 27-28K:kol28 28-29A 29-30K:disli
+21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32A 32-33A 33-34L 34-35K:kol34 35-36A`;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
@@ -36,7 +36,7 @@ export function reachable(from: number, flags: readonly string[]): Set<number> {
   const seen = new Set([from]);
   for (const id of seen) {
     for (const d of DOORS) {
-      if (d.flag && !flags.includes(d.flag)) continue;
+      if (d.flag && !flags.includes(d.flag) && !(d.flag === 'ekip' && game.hasBoots)) continue;
       if (d.a === id) seen.add(d.b);
       else if (d.b === id && d.type !== 'T') seen.add(d.a);
     }
@@ -456,7 +456,7 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
 };
 
 export const POOL_ROOMS = [13, 23];
-export const QUARANTINE_TIME = 12;
+export const QUARANTINE_TIME = 14;
 export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
@@ -558,7 +558,6 @@ function restoreLost(state: GameState): void {
   const open = (flag: string) => state.openLocks.includes(flag);
   const lost = (item: ItemId) => !state.slots.includes(item) && !state.chest.includes(item) && !state.pickups.some((p) => p.item === item);
   const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
-  if(open('golge') && !open('ses_cek')) state.openLocks.push('ses_cek');
   if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
   if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
   if (!open('muhur') && lost('seal')) respawn('seal');
@@ -626,6 +625,21 @@ export function saveGame(): void {
   } catch (error) {
     console.warn('Oyun kaydedilemedi', error);
   }
+}
+
+export function resetRun(): void {
+  const initial = fresh();
+  const { slots, chest, counts } = game;
+  slots.splice(0, slots.length, ...initial.slots);
+  chest.splice(0, chest.length, ...initial.chest);
+  Object.assign(counts, initial.counts);
+  Object.assign(game, initial, { slots, chest, counts, introDone: true });
+  quarantine.left = 0;
+  quarantine.armed = false;
+  echoLesson.step = -1;
+  bagFull.at = Number.NEGATIVE_INFINITY;
+  carrier.y = 0.7;
+  saveGame();
 }
 
 export function resetGame(): void {

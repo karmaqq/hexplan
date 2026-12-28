@@ -125,6 +125,7 @@ export function createDome(size: number) {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = -1;
+  mesh.userData.skyDome = true;
   mesh.visible = false;
   return {
     mesh,

@@ -32,9 +32,12 @@ export type Maul = {
 export type RoomPlayerState = {
   previewTime?: number;
   body: () => THREE.Object3D;
+  grip?: () => THREE.Vector3;
   mauled?: boolean;
   roomId: number;
   noise: NoiseLevel;
+  crouched?: boolean;
+  running?: boolean;
   impact: boolean;
   position: THREE.Vector3;
   yaw: number;
@@ -57,7 +60,7 @@ export type RoomPlayerState = {
   hold: (prop: THREE.Object3D | null) => void;
   breeze: (level: number) => void;
   face?: (x: number, z: number) => void;
-  teleport: (roomId: number) => void;
+  teleport: (roomId: number, offset?: { x: number; z: number }) => void;
   anomaly: (stage: number, level: number) => void;
   mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
@@ -192,6 +195,12 @@ export function setZone(
   const n = parseInt(color.slice(1), 16);
   area.set([x, z, apothem, light], slot * 4);
   haze.set([(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, density], slot * 4);
+}
+
+export function suspendRoomAir(): () => void {
+  const previous = area.slice();
+  area.fill(0);
+  return () => area.set(previous);
 }
 
 for (const shader of Object.values(THREE.ShaderLib)) {

@@ -45,6 +45,7 @@ export function goal(from: number): number | null {
   if (!game.hasUv) return 0;
   if (unseen(1)) return 1;
   if (!game.headsetTaken) return 2;
+  if (from === 5 && !has('sal') && !game.counts.wood && !held('wood') && unseen(15) && !unseen(6)) return 15;
   if (!has('sal')) {
     if (game.crafted) return held('raft') ? 29 : need('raft', 4, from);
     const parts = ['wood', 'nails', 'rope'] as const;
@@ -58,10 +59,11 @@ export function goal(from: number): number | null {
     }
     if (!game.counts.nails) return stored('nails') ? 14 : need('nails',10, from);
     if (!game.counts.rope) {
-      if (stored('rope') || !unseen(19)) return need('rope', 19, from);
-      if (unseen(18)) return 18;
-      if (!game.journalRead) return 7;
-      return tour(20) ?? need('rope', 19, from);
+      const rope = need('rope', 19, from);
+      if (stored('rope') || rope !== 19 || from === 19) return rope;
+      if (from === 36) return 19;
+      if (from === 18) return 36;
+      return from === 1 ? 18 : 1;
     }
     return 4;
   }
@@ -99,7 +101,8 @@ export function goal(from: number): number | null {
     if (has('bolme') || stored('valve')) return need('valve', 27, from);
   }
   if (!has('core1') && !held('coreSound') && !stored('coreSound')) {
-    return (has('golge') ? null : tour(12)) ?? need('coreSound', 26, from);
+    if (!has('kol11') && !has('golge')) return from === 11 ? 12 : 11;
+    return need('coreSound', 26, from);
   }
   if (!has('disli')) return need('gear', 25, from);
   if (!has('core1')) return need('coreSound', 26, from);
@@ -122,11 +125,12 @@ export function goal(from: number): number | null {
 
 function passable(flag: string | undefined, at: number): boolean {
   if (!flag || has(flag)) return true;
+  if (flag === 'ekip') return game.driftSolved && game.hasBoots;
   if (flag === 'sal') return at === 13 && held('raft');
   if (flag === 'muhur') return held('seal');
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
-  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, ses_cek: 26, kol34: 34 };
+  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26, kol34: 34 };
   return opener[flag] === at;
 }
 
@@ -178,9 +182,10 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const aim = goal(id);
       const next = aim === null ? null : nextRoom(id, aim);
       const room = rooms[id];
-      const side = next === null || (id === 3 && dust.thick) ? -1 : room.neighbors.indexOf(next);
+      material.opacity = id === 3 ? 1 - dust.cover : 1;
+      const side = next === null ? -1 : room.neighbors.indexOf(next);
       arrows.visible = false;
-      if (next === null || side < 0) return;
+      if (next === null || side < 0 || material.opacity < 0.01) return;
       const angle = room.edgeAngles[side];
       const neighbor = rooms[next].center;
       const threshold = Math.hypot(neighbor.x - room.center.x, neighbor.z - room.center.z) / 2;

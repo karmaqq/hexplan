@@ -69,7 +69,7 @@ export class SoundSystem {
   private hum!: { gain: GainNode; filter: BiquadFilterNode };
   private rift: { gain: GainNode; filter: BiquadFilterNode }[] = [];
   private blaze!: { gain: GainNode; filter: BiquadFilterNode };
-  private readonly bank = new Map<SoundName, AudioBuffer[]>();
+  private readonly bank = new Map<SoundName, Array<AudioBuffer | undefined>>();
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
   private paused = false;
@@ -165,13 +165,6 @@ export class SoundSystem {
       b.getChannelData(0).set(data);
       return b;
     };
-    for (const name of Object.keys(RECIPES) as SoundName[]) {
-      const { count, make } = RECIPES[name];
-      this.bank.set(
-        name,
-        Array.from({ length: count }, () => buffer(make(ctx.sampleRate))),
-      );
-    }
 
     const bed = (
       data: Float32Array,
@@ -272,7 +265,7 @@ export class SoundSystem {
 
     set(this.hum.gain.gain, motion.uv ? a.uvHumVolume * 0.1 : 0, 0.08);
 
-    if (changed) this.roomEnter();
+    if (changed && room.id !== 22) this.roomEnter();
   }
 
   footstep(
@@ -513,14 +506,26 @@ export class SoundSystem {
   ): void {
     if (!CONFIG.audio.enabled || !this.ready() || gain <= 0.001) return;
     const ctx = this.ctx!;
-    const variants = this.bank.get(name)!;
+    let variants = this.bank.get(name);
+    const recipe = RECIPES[name];
+    if (!variants) {
+      variants = new Array<AudioBuffer | undefined>(recipe.count);
+      this.bank.set(name, variants);
+    }
     let index = Math.floor(Math.random() * variants.length);
     if (variants.length > 1 && index === this.last.get(name))
       index = (index + 1) % variants.length;
     this.last.set(name, index);
 
+    let clip = variants[index];
+    if (!clip) {
+      const data = recipe.make(ctx.sampleRate);
+      clip = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      clip.getChannelData(0).set(data);
+      variants[index] = clip;
+    }
     const source = ctx.createBufferSource();
-    source.buffer = variants[index];
+    source.buffer = clip;
     source.playbackRate.value =
       ui || steady ? rate : rate * jitter(CONFIG.audio.variation);
     const level = ctx.createGain();

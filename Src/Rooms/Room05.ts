@@ -482,14 +482,10 @@ const STAND_OFF = 0.9;
 const USE_REACH = 1.5;
 const HEAR = 14;
 const LOCK_RADIUS = 1.1;
-const DWELL = 2;
-const STILL_SPEED = 0.4;
+const DWELL = 1.2;
 const FLEE_TIME = 0.9;
 const SHOCK_TIME = 3;
 
-function masking(still: boolean, noise: number): number {
-  return still || noise <= 2 ? 1 : 0.7;
-}
 
 function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const group = new THREE.Group();
@@ -587,14 +583,12 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   let fleeT = 1;
   let nextPing = 0;
   let instant = true;
-  let hasLast = false;
   let inside = false;
   let player: RoomPlayerState | null = null;
   let code = '';
   let verdict: 'entry' | 'ok' | 'bad' = 'entry';
   let wait = 0;
   let opening = -1;
-  const last = new THREE.Vector2();
   const here = new THREE.Vector2();
 
   const solved = (i: number) => game.listenSolved || game.listenDone[i];
@@ -708,11 +702,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const px = state.position.x - room.center.x;
       const pz = state.position.z - room.center.z;
       here.set(px, pz);
-      let speed = hasLast ? Math.hypot(px - last.x, pz - last.y) / Math.max(dt, 0.001) : 0;
-      if (speed > 20) speed = 0;
-      last.set(px, pz);
-      hasLast = true;
-
       if (wait > 0) {
         wait -= dt;
         if (wait <= 0) {
@@ -736,8 +725,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       }
 
       const step = done();
-      const worn = game.headsetOn && step < COUNT;
-      const still = speed < STILL_SPEED && state.noise <= 1 && !state.impact;
+      const worn = game.headsetOn && step < COUNT && game.openLocks.includes('sal') && game.visited.includes(29);
       if (!inside) {
         dwell = 0;
         code = '';
@@ -758,8 +746,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       if (aim < 0) dist = Math.hypot(dx, dz);
       const live = inside && worn && aim >= 0 && fleeT >= 1;
 
-      if (live && dist < LOCK_RADIUS && still) dwell = Math.min(DWELL, dwell + dt);
-      else dwell = Math.max(0, dwell - dt * 2);
+      if (live && dist < LOCK_RADIUS) dwell = Math.min(DWELL, dwell + dt);
+      else dwell = 0;
       const dwellK = dwell / DWELL;
 
       const side = dist > 0.001 ? (-Math.cos(state.yaw) * dx + Math.sin(state.yaw) * dz) / dist : 0;
@@ -777,9 +765,9 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         nextPing -= dt;
         if (nextPing <= 0) {
           const drive = Math.max(close, dwellK);
-          nextPing = THREE.MathUtils.lerp(1.5, 0.12, Math.pow(drive, 1.2));
+          nextPing = THREE.MathUtils.lerp(1.45, 0.095, Math.pow(drive, 0.85));
           const behind = dist > 0.001 && Math.sin(state.yaw) * dx + Math.cos(state.yaw) * dz < 0;
-          const gain = (0.3 + 0.7 * close * close) * (behind ? 0.55 : 1) * masking(still, state.noise);
+          const gain = (0.3 + 0.7 * close * close) * (behind ? 0.55 : 1);
           if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
         }
       }

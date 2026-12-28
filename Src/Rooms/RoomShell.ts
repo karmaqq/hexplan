@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type RoomState, game, saveGame } from '../Core/World';
 import { showNotice } from '../UI/Hud';
-import { createRoomKit, createTheme, createUse, type Kit, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { createRoomKit, createTheme, createUse, type Kit, type RoomModule, type RoomPlayerState, type RoomRuntime, type RoomUvState } from './RoomKit';
 
 export const CORES = [
   { item: 'coreWater', flag: 'core0', name: 'Su', color: '#37c8ff' },
@@ -17,7 +17,7 @@ export function set(flag: string): void {
   saveGame();
 }
 
-type Tick = (dt: number, player: RoomPlayerState, inside: boolean, x: number, z: number) => void;
+type Tick = (dt: number, player: RoomPlayerState, inside: boolean, x: number, z: number, uv: RoomUvState) => void;
 export type Parts = {
   kit: Kit;
   theme: ReturnType<typeof createTheme>;
@@ -77,10 +77,10 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
         surface: 'metal',
         focus: { roomId: id, focalLabel: room.label, focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'none' },
         prompt: () => [...prompts, ...uses.map((u) => u.prompt)].reduce<ReturnType<NonNullable<RoomRuntime['prompt']>>>((found, next) => found ?? next(), null),
-        update: (dt, _uv, player) => {
+        update: (dt, uv, player) => {
           uses.forEach((u) => u.follow(player));
           const inside = player.roomId === id;
-          ticks.forEach((t) => t(dt, player, inside, player.position.x - room.center.x, player.position.z - room.center.z));
+          ticks.forEach((t) => t(dt, player, inside, player.position.x - room.center.x, player.position.z - room.center.z, uv));
         },
         dispose: () => {
           uses.forEach((u) => u.dispose());

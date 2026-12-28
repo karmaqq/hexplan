@@ -157,6 +157,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   }));
   group.traverse((o) => { o.raycast = () => {}; });
 
+  const stable = (dial: Dial, edge: number) => room.neighbors[edge] === 17 ? game.driftSolved : dial.solved;
   const wrong = [...reachable(room.id, [])].filter(
     (id) => ![room.id, 0, 13, 23, ...room.neighbors].includes(id),
   );
@@ -167,12 +168,13 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
       portalMat.uniforms.time.value = time;
       links.forEach(({ dial, edge, sign, portal, mat, seed }) => {
         const tick = Math.floor(time * 6 + seed);
-        const n = dial.solved ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
-        const blur = !dial.solved && tick % 5 === 0;
-        sign.draw(dial.solved ? `${n}` : blur ? '??' : `${n}?`, dial.solved ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
-        portal.visible = !dial.solved;
-        mat.color.set(dial.solved ? GREEN : PURPLE);
-        mat.opacity = dial.solved ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);
+        const settled = stable(dial, edge);
+        const n = settled ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
+        const blur = !settled && tick % 5 === 0;
+        sign.draw(settled ? `${n}` : blur ? '??' : `${n}?`, settled ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
+        portal.visible = !settled;
+        mat.color.set(settled ? GREEN : PURPLE);
+        mat.opacity = settled ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);
       });
     },
     crossed: (x: number, z: number, inside: boolean): number | null => {
@@ -181,7 +183,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         const along = x * Math.cos(link.angle) + z * Math.sin(link.angle);
         const side = Math.abs(z * Math.cos(link.angle) - x * Math.sin(link.angle));
         const edge = apothem - 0.4;
-        if (!link.dial.solved && side < width / 2 && link.before < edge && along >= edge) {
+        if (!stable(link.dial, link.edge) && side < width / 2 && link.before < edge && along >= edge) {
           target = wrong[Math.floor(Math.random() * wrong.length)] ?? null;
         }
         link.before = inside ? along : Infinity;

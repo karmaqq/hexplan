@@ -2,8 +2,9 @@ import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
 import * as THREE from 'three';
-import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, saveGame } from './World';
+import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
+import { RIFT_ENTRY, riftPreview } from '../Rooms/Room11_36';
 import { PlayerController } from '../Player/PlayerController';
 import { Hud, GuiPanel, applyStoredWorldSizes, PromptView } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
@@ -34,6 +35,9 @@ export class App {
   readonly sound = new SoundSystem();
 
   private readonly outcome = new OutcomeCamera();
+  private portalTexture: THREE.WebGLRenderTarget | null = null;
+  private portalDue = 0;
+  private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
   private readonly items: ItemSystem;
   private guide?: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
@@ -65,6 +69,7 @@ export class App {
       Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioCap),
     );
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = CONFIG.render.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -123,6 +128,7 @@ export class App {
       noise: 0,
       impact: false,
       body: () => this.player.body,
+      grip: () => this.player.carryAnchor.getWorldPosition(new THREE.Vector3()),
       position: this.player.group.position,
       yaw: this.player.yaw,
       cue: (name, rate) => this.sound.cue(name, rate),
@@ -143,7 +149,7 @@ export class App {
       die: (cause) => death.die(cause),
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
-      teleport: (roomId) => this.player.teleportToRoom(roomId),
+      teleport: (roomId, offset) => this.player.teleportToRoom(roomId, offset),
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
       push: (x, z) => this.player.push(x, z),
       electrocute: (time) => shock.start(time),
@@ -182,24 +188,9 @@ export class App {
         },
       );
     };
+    stage.restart = () => this.restartRun();
     this.mechanics = [
-      createLockSystem({
-        slam: () => this.sound.device("slam", 1),
-        clank: (name, x, z) => {
-          const dx = x - this.player.group.position.x;
-          const dz = z - this.player.group.position.z;
-          const gain = THREE.MathUtils.clamp(1.2 - Math.hypot(dx, dz) / 30, 0.25, 1);
-          this.sound.device(name, gain, panFrom(this.player.yaw, dx, dz));
-        },
-        scene: this.scene,
-        world: this.world,
-        player: this.player,
-        items: this.items,
-        cue: (name) => {
-          this.sound.cue(name);
-          this.player.act(name === "fail" ? "deny" : "cheer");
-        },
-      }),
+      this.createLocks(),
       death,
       shock,
     ];
@@ -217,11 +208,44 @@ export class App {
     this.intro = !game.introDone && CONFIG.player.spawnRoom === 0
       ? new Intro(this.scene, this.camera, this.player, this.sound)
       : null;
-    if (this.intro) {
-      this.camera.layers.set(1);
-      this.renderer.compile(this.scene, this.camera);
-    }
+
     this.loop = this.loop.bind(this);
+  }
+
+  private createLocks(): Mechanic {
+    return createLockSystem({
+      slam: () => this.sound.device("slam", 1),
+      clank: (name, x, z) => {
+        const dx = x - this.player.group.position.x;
+        const dz = z - this.player.group.position.z;
+        const gain = THREE.MathUtils.clamp(1.2 - Math.hypot(dx, dz) / 30, 0.25, 1);
+        this.sound.device(name, gain, panFrom(this.player.yaw, dx, dz));
+      },
+      scene: this.scene,
+      world: this.world,
+      player: this.player,
+      items: this.items,
+      cue: (name) => {
+        this.sound.cue(name);
+        this.player.act(name === "fail" ? "deny" : "cheer");
+      },
+    });
+  }
+
+  private restartRun(): void {
+    resetRun();
+    this.mechanics[0].dispose?.();
+    this.roomBuilder.build();
+    this.mechanics[0] = this.createLocks();
+    this.obstacles.length = 0;
+    this.player.setCollisionSegments(this.roomBuilder.collisionSegments);
+    this.items.reset(this.gameTime);
+    this.player.restart();
+    this.roomState.roomId = 0;
+    this.story.reset();
+    this.outcome.reset(this);
+    this.roomBuilder.endPreview(0);
+    this.save();
   }
 
   start(): void {
@@ -267,7 +291,6 @@ export class App {
     if (look !== this.look) {
       this.look = look;
       this.player.refreshAppearance();
-      if (this.intro?.phase) this.player.group.traverse(child => child.layers.enable(1));
     }
     this.player.applyCrosshair();
     if (mode === 'light') return;
@@ -451,6 +474,8 @@ export class App {
     room.noise = this.player.noise.level;
     room.impact = this.player.noise.impact;
     room.yaw = this.player.yaw;
+    room.crouched = this.player.crouched;
+    room.running = this.player.running;
     this.player.setAimRoots(this.roomBuilder.aimRoots(room.roomId), room.roomId);
     this.roomBuilder.update(
       dt,
@@ -484,13 +509,44 @@ export class App {
     }
   }
 
+  private renderPortal(): void {
+    const { target, open } = riftPreview;
+    if (!target || this.player.currentRoomId !== 35 || this.paused) return;
+    const now = performance.now();
+    const firstRender = this.portalTexture !== target;
+    if ((!open && !firstRender) || (!firstRender && now < this.portalDue)) return;
+    this.portalTexture = target;
+    this.portalDue = now + 85;
+    const home = this.world.rooms[0].center;
+    const camera = this.portalCamera;
+    camera.position.set(home.x + RIFT_ENTRY.x, CONFIG.player.cameraHeight, home.z + RIFT_ENTRY.z);
+    camera.lookAt(home.x, 0.66, home.z);
+    const roots = this.roomBuilder.portalDestination();
+    const visible = new Set(roots);
+    const altered = this.scene.children.filter(node =>
+      node instanceof THREE.Group && node !== this.player.group && node.visible !== visible.has(node),
+    );
+    for (const node of altered) node.visible = !node.visible;
+    const savedTarget = this.renderer.getRenderTarget();
+    const shadowUpdate = this.renderer.shadowMap.autoUpdate;
+    this.renderer.shadowMap.autoUpdate = false;
+    try {
+      this.renderer.setRenderTarget(target);
+      this.renderer.render(this.scene, camera);
+    } finally {
+      this.renderer.setRenderTarget(savedTarget);
+      this.renderer.shadowMap.autoUpdate = shadowUpdate;
+      for (const node of altered) node.visible = !node.visible;
+    }
+  }
+
   private loop(): void {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
     if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
       this.outcome.cancel(this);
       this.player.cine = departing();
-      return;
+      if (departing()) return;
     }
     if (this.paused) {
       if (CONFIG.debug.devPanel) this.player.refreshView();
@@ -520,6 +576,7 @@ export class App {
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
     });
+    this.renderPortal();
     this.renderer.render(this.scene, this.camera);
     this.updateFps();
   }

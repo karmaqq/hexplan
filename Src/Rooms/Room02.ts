@@ -283,7 +283,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       const active = up && step < WANT.length;
       echoLesson.step = inside && active && rise === 1 ? step : -1;
       const [mx, mz] = active ? MARKS[step] : [PX, PZ];
-      mark.visible = active;
+      mark.visible = active && step !== 3;
       mark.position.set(mx, 0.09, mz);
       mark.material = neon[active ? WANT[step] : game.soundSolved ? 2 : 1];
       mark.scale.setScalar(1 + 0.04 * Math.sin(clock * 4));

@@ -21,7 +21,7 @@ function noiseRoom(p:Parts):void {
   const {kit,theme}=p;
   const felt=kit.mat('#162635',0.95);
   const metal=kit.mat('#886d52',0.43,0.52);
-  const idle=new THREE.Color('#6ee9ce'),warn=new THREE.Color('#ffbb64'),danger=new THREE.Color('#ff5954');
+  const colors = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d'].map(color => new THREE.Color(color));
   const glow=theme.flat('#6ee9ce',0.8);
   const face=kit.face;
   const ribs=new THREE.Group();
@@ -65,7 +65,12 @@ function noiseRoom(p:Parts):void {
     const overhead=theme.ring(r,mat,0,4.67,0,undefined,0.05);
     return {mat,overhead};
   });
-  const wave=theme.ring(1,glow,0,0.056,0,undefined,0.014);
+  const waveMat = kit.light('#35e0ff');
+  waveMat.transparent = true;
+  waveMat.depthWrite = false;
+  const wave = kit.add(new THREE.RingGeometry(0.96, 1, 48).rotateX(-Math.PI / 2), waveMat, 0, 0.056, 0);
+  wave.castShadow = false;
+  let pulseX = 0, pulseZ = 0, pulseAge = 1, priorNoise = 0;
   const gauge=p.overlay('sound-gauge');
   gauge.style.cssText='display:none;position:absolute;bottom:13%;left:50%;transform:translateX(-50%);padding:8px 16px;background:#071522dc;border:1px solid currentColor;border-radius:18px;align-items:center;gap:4px;pointer-events:none;font:600 13px system-ui;letter-spacing:1px';
   const ticks=Array.from({length:15},(_,i)=>{
@@ -81,16 +86,25 @@ function noiseRoom(p:Parts):void {
   let level=0, phase=0;
   p.tick((dt,player,inside,x,z)=>{
     const here=inside && !player.mauled && player.previewTime===undefined;
-    const rate=player.noise<2?-0.35:player.noise===2?0.25:0.5;
-    level=here?THREE.MathUtils.clamp(level+rate*dt,0,1):0;
-    const last=phase;
-    phase=(phase+dt*(0.43+level*1.6))%1;
-    glow.color.copy(idle).lerp(warn,THREE.MathUtils.smoothstep(level,0.15,0.6)).lerp(danger,THREE.MathUtils.smoothstep(level,0.58,0.91));
+    const noise = here ? player.running ? 3 : player.noise : 0;
+    level = noise === 3 ? 1 : noise === 2 ? Math.min(1, level + dt / 1.5) : 0;
+    phase = (phase + dt * (0.43 + level * 1.6)) % 1;
+    pulseAge += dt;
+    if (noise > 0 && (noise !== priorNoise || pulseAge >= 0.36 || level >= 1)) {
+      pulseAge = 0;
+      pulseX = x;
+      pulseZ = z;
+      waveMat.color.copy(colors[noise]);
+      if (level < 1) player.device('hiss', 0.12 + level * 0.32);
+    }
+    priorNoise = noise;
+    glow.color.copy(colors[noise]);
     glow.emissive.copy(glow.color);
     glow.emissiveIntensity=0.4+level*1.2;
-    wave.visible=here && level>0;
-    wave.position.set(x,0.057,z);
-    wave.scale.setScalar(0.18+phase*(1.6+level*1.5));
+    wave.visible=inside && player.previewTime===undefined && pulseAge < 0.55;
+    wave.position.set(pulseX,0.057,pulseZ);
+    wave.scale.setScalar(0.2+4*pulseAge);
+    waveMat.opacity = Math.max(0, 1 - pulseAge / 0.55);
     bands.forEach(({mat,overhead},i)=>{
       const lit=THREE.MathUtils.clamp(level*9-i,0,1);
       mat.color.copy(shade).lerp(glow.color,lit);
@@ -101,9 +115,8 @@ function noiseRoom(p:Parts):void {
     gauge.style.display=here?'flex':'none';
     if(!here) return;
     gauge.style.color='#'+glow.color.getHexString();
-    hint.textContent=player.noise===1?'SESSİZ':'C · EĞİL';
+    hint.textContent=player.crouched?'SESSİZ':'C · EĞİL';
     ticks.forEach((tick,i)=>tick.style.opacity=level*15>i?'1':'0.18');
-    if(level>0 && phase<last) player.device('hiss',0.25+level*0.55);
     if(level>=1){
       level=0;
       gauge.style.display='none';
@@ -122,7 +135,9 @@ function covered(x: number, z: number): boolean {
 
 function pressRoom(p: Parts): void {
   const { theme, room } = p;
-  const layout = [[0, 2.5], [60, 2.5], [120, 2.5], [180, 2.5], [240, 2.5], [300, 2.5], [90, 4.7], [270, 4.7], [330, 4.7]] as const;
+  const layout = [[13, 1.9], [76, 2.7], [139, 3.3], [190, 2.15], [254, 3.35], [304, 2.5],
+    [8, 5.1], [53, 6.6], [92, 5.7], [128, 6.9], [171, 5.4], [211, 7.15],
+    [247, 5.8], [281, 6.8], [322, 5.25], [349, 7.4]] as const;
   const presses = layout.map(([deg, radius]) => {
     const a = THREE.MathUtils.degToRad(deg);
     const x = Math.cos(a) * radius;
@@ -138,16 +153,6 @@ function pressRoom(p: Parts): void {
     }
     return { x, z, head, rod, glow, last: 0 };
   });
-  const dangerRadius = 0.98 * SIZE / Math.cos(Math.PI / 6);
-  const footprint = p.kit.keep(new THREE.RingGeometry(dangerRadius - 0.072, dangerRadius, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2));
-  const warnings = p.kit.keep(new THREE.InstancedMesh(footprint, p.kit.light('#ffffff'), presses.length));
-  const matrix = new THREE.Matrix4();
-  const warning = new THREE.Color();
-  presses.forEach((s, i) => {
-    warnings.setMatrixAt(i, matrix.makeTranslation(s.x, 0.024, s.z));
-    warnings.setColorAt(i, warning.set('#385049'));
-  });
-  p.kit.group.add(warnings);
   const height = (t: number) => {
     if (t < WARN) return HIGH;
     if (t < DROP) return HIGH - 0.3 * ((t - WARN) / (DROP - WARN)) + Math.sin(t * 70) * 0.04;
@@ -161,7 +166,6 @@ function pressRoom(p: Parts): void {
     presses.forEach((s, i) => {
       const t = (time + (i * CYCLE) / presses.length) % CYCLE;
       const threat = t >= DROP - 0.15 && t < LIFT ? '#ff0000' : t >= WARN - 0.8 && t < LIFT ? '#ffd000' : '#00ff3c';
-      warnings.setColorAt(i, warning.set(threat === '#00ff3c' ? '#385049' : threat));
       s.glow.color.set(threat);
       s.glow.emissive.set(threat);
       s.glow.emissiveIntensity = threat === '#00ff3c' ? 0.8 : 1.6 + Math.sin(t * 24) * 0.7;
@@ -185,22 +189,27 @@ function pressRoom(p: Parts): void {
       }
       s.last = t;
     });
-    if (warnings.instanceColor) warnings.instanceColor.needsUpdate = true;
   });
 
   theme.hex(0.55, 0.1, theme.dark, LX, 0.05, LZ);
   theme.hex(0.34, 1.1, theme.steel, LX, 0.6, LZ, undefined, 0.28);
   p.kit.solid(LX, LZ, 0.6, 0.6, 1.2);
+  const neighbor = room.edgeAngles[room.neighbors.indexOf(26)];
+  const face = new THREE.Vector2(Math.cos(neighbor) * p.kit.apothem - LX, Math.sin(neighbor) * p.kit.apothem - LZ).normalize();
+  const console = new THREE.Group();
+  console.position.set(LX, 0, LZ);
+  console.rotation.y = Math.atan2(face.x, face.y);
+  p.kit.group.add(console);
   const lever = new THREE.Group();
-  lever.position.set(LX, 1.18, LZ + 0.26);
-  p.kit.group.add(lever);
+  lever.position.set(0, 1.18, 0.26);
+  console.add(lever);
   const knob = theme.flat('#ff9f1a', 0.6);
   for (const x of [-0.17, 0.17]) p.kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, lever);
   theme.hex(0.06, 0.5, knob, 0, 0.45, 0, lever).rotation.z = Math.PI / 2;
-  p.kit.add(new THREE.BoxGeometry(0.62, 0.5, 0.3), theme.dark, LX, 1.15, LZ + 0.12);
-  for (const x of [-0.11, 0.11]) p.kit.add(new THREE.BoxGeometry(0.035, 0.36, 0.02), theme.pale, LX + x, 1.15, LZ + 0.28);
+  p.kit.add(new THREE.BoxGeometry(0.62, 0.5, 0.3), theme.dark, 0, 1.15, 0.12, console);
+  for (const x of [-0.11, 0.11]) p.kit.add(new THREE.BoxGeometry(0.035, 0.36, 0.02), theme.pale, x, 1.15, 0.28, console);
   const lamp = theme.flat('#ff2d2d', 1.6);
-  p.kit.add(new THREE.SphereGeometry(0.055, 12, 8), lamp, LX + 0.24, 1.33, LZ + 0.28);
+  p.kit.add(new THREE.SphereGeometry(0.055, 12, 8), lamp, 0.24, 1.33, 0.28, console);
   p.kit.add(new THREE.SphereGeometry(0.09, 16, 12), theme.flat('#e8261c', 0.5), 0, 0.5, 0, lever);
   let throwing = -1;
   p.watch(createUse(room, LX, LZ, (player) => (has('pres') || throwing >= 0 ? null : {
@@ -208,7 +217,7 @@ function pressRoom(p: Parts): void {
     run: () => {
       const x = room.center.x + LX;
       const z = room.center.z + LZ;
-      player.station(x, z + 0.95, x, z, LEVER_TIME, () => {
+      player.station(x + face.x * 0.95, z + face.y * 0.95, x, z, LEVER_TIME, () => {
         throwing = 0;
         player.act('lever');
         player.device('breaker', 1);

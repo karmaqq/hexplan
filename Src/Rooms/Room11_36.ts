@@ -1,69 +1,20 @@
 import * as THREE from 'three';
 import { showNotice } from '../UI/Hud';
-import { batchDecor, beacon, createUse, garden, type RoomModule, type RoomPlayerState } from './RoomKit';
+import { batchDecor, beacon, createUse, garden, type RoomModule } from './RoomKit';
 import { CORES, has, make, note, set, type Parts } from './RoomShell';
 
 const RIFT_Z = -1;
 const RIFT_HALF = 0.85;
+export const RIFT_ENTRY = { x: 0, z: 4.15 };
+
+export const riftPreview = {
+  target: null as THREE.WebGLRenderTarget | null,
+  open: false,
+};
 const BEND_TIME = 650;
 
-function shadowStudy(p: Parts) {
-  note(p, 0, 2, 'Duvar anılarını üç saniye tutar. Öteki odada gölgen dört saniye geriden gelir.', true);
-  const angle = p.theme.freeWalls[0];
-  if (angle === undefined) return;
-  const wall = p.theme.at(angle, p.kit.face);
-  const frame = p.kit.mat('#765745', 0.4, 0.6);
-  const glow = p.kit.light('#c69878');
-  const ink = p.kit.light('#302132');
-  p.kit.add(new THREE.BoxGeometry(5.9, 3.4, 0.12), frame, 0, 2.02, 0.27, wall);
-  p.kit.add(new THREE.PlaneGeometry(5.65, 3.16), glow, 0, 2.02, 0.339, wall);
-  const shape = new THREE.Group();
-  shape.visible = false;
-  wall.add(shape);
-  const circle = new THREE.CircleGeometry(1, 16);
-  p.kit.add(circle, ink, 0, 1.68, 0, shape).scale.set(0.235, 0.252, 1);
-  p.kit.add(circle, ink, 0, 1.13, 0, shape).scale.set(0.31, 0.47, 1);
-  const limbs = [-1, 1].map(side => {
-    const arm = new THREE.Group(), leg = new THREE.Group();
-    shape.add(arm, leg);
-    arm.position.set(side * 0.22, 1.4, 0);
-    leg.position.set(side * 0.11, 0.84, 0);
-    p.kit.add(circle, ink, 0, -0.31, 0, arm).scale.set(0.096, 0.405, 1);
-    p.kit.add(circle, ink, 0, -0.36, 0, leg).scale.set(0.119, 0.46, 1);
-    return { arm, leg, side };
-  });
-  const samples: Array<{ t: number; x: number; y: number; stride: number }> = [];
-  let clock = 0, distance = 0, lastX = 0, lastZ = 0;
-  p.tick((dt, player, inside, x, z) => {
-    if (!inside || player.mauled) {
-      samples.length = 0;
-      clock = distance = 0;
-      shape.visible = false;
-      return;
-    }
-    const step = clock ? Math.hypot(x - lastX, z - lastZ) : 0;
-    distance += step;
-    lastX = x;
-    lastZ = z;
-    clock += dt;
-    if (!samples.length || clock - samples[samples.length - 1].t >= 1 / 40) {
-      samples.push({ t: clock, x: (x * Math.sin(angle) - z * Math.cos(angle)) * 0.185,
-        y: 0.54 + Math.min(1, Math.max(0, player.position.y)) * 0.8,
-        stride: Math.sin(distance * 3.8) * Math.min(1, step / Math.max(dt, 0.001)) });
-    }
-    const target = clock - 3;
-    while (samples.length > 1 && samples[1].t <= target) samples.shift();
-    const a = samples[0], b = samples[1];
-    if (!b || a.t > target) return;
-    shape.visible = true;
-    const f = (target - a.t) / (b.t - a.t);
-    shape.position.set(THREE.MathUtils.lerp(a.x, b.x, f), THREE.MathUtils.lerp(a.y, b.y, f), 0.355);
-    const stride = THREE.MathUtils.lerp(a.stride, b.stride, f);
-    for (const {arm, leg, side} of limbs) {
-      arm.rotation.z = side * (0.25 + stride * 0.42);
-      leg.rotation.z = side * (0.09 - stride * 0.45);
-    }
-  });
+function shadowStudy(p: Parts): void {
+  note(p, 0, 2, 'Gölgen seni takip edecek ama sakın çarpma', true);
 }
 
 function shadowRoom(p: Parts): void {
@@ -72,6 +23,26 @@ function shadowRoom(p: Parts): void {
     mark: beacon(p.kit.group, x, 1.12, 1.5, '#deb3ff'),
     border: p.theme.ring(0.83, p.theme.flat('#8bffdc', 1), x, 0.064, 1.5),
   }));
+  const stages = [
+    { x: 0, z: -2.9, title: 'Gölgen mor plakadayken mavi halkanın içine geç', color: '#86f1ff' },
+    { x: -3.75, z: -4.8, title: 'Gölgen mavi halkadayken yeşil halkaya eğilerek gir', color: '#a6f5c1' },
+    { x: 3.3, z: -3.4, title: 'Gölgen yeşil halkadayken turuncu halkanın içinde zıpla', color: '#ffc985' },
+  ].map((point, i) => ({
+    ...point,
+    ring: p.theme.ring(0.98, p.theme.flat(point.color, 1.1), point.x, 0.072, point.z, undefined, 0.065),
+    jumpRing: i === 2 ? p.theme.ring(0.72, p.theme.flat(point.color, 0.85), point.x, 0.74, point.z) : null,
+    shadowMark: beacon(p.kit.group, point.x, 1.55, point.z, '#c58cff'),
+    mark: beacon(p.kit.group, point.x, 1.82, point.z, point.color),
+  }));
+  const beam = p.kit.add(new THREE.BoxGeometry(2.05, 0.22, 0.72), p.theme.steel, stages[1].x, 1.56, stages[1].z);
+  p.kit.solid(stages[1].x, stages[1].z, 2.05, 0.72, 1.48);
+  const barrier = p.kit.obstacles[p.kit.obstacles.length - 1];
+  barrier.y0 = 1.45;
+  const hint = p.overlay('hud-card lesson');
+  let stage = 0;
+  let paired = false;
+  let echoReady = 0;
+  const near = (x: number, z: number, point: typeof stages[number]) => Math.hypot(x - point.x, z - point.z) < 1;
   const delay = 4;
   const ghost = new THREE.Group();
   p.kit.group.add(ghost);
@@ -79,16 +50,38 @@ function shadowRoom(p: Parts): void {
   const tint = p.kit.keep(new THREE.MeshBasicMaterial({ color: '#bea0ff', transparent: true, opacity: 0.21, depthWrite: false }));
   let source: THREE.Object3D | undefined;
   const parts: THREE.Object3D[] = [], copies: THREE.Object3D[] = [];
-  const trail: Array<{ t: number; x: number; y: number; z: number; yaw: number; pose: Float32Array }> = [];
+  const trail: Array<{ t: number; x: number; y: number; z: number; yaw: number; pose: Float32Array; crouched: boolean }> = [];
   const on = (x: number, z: number, plate: number) => Math.hypot(x - plate, z - 1.5) < 0.8;
   let time = 0;
   p.tick((dt, player, inside, px, pz) => {
     ghost.visible = false;
+    const complete = has('ses_cek');
+    const playing = inside && !complete && !player.mauled && player.previewTime === undefined;
+    if (!playing) {
+      paired = false;
+      stage = echoReady = 0;
+    }
+    const active = playing && paired;
     plates.forEach(plate => {
-      plate.mark(dt, !has('golge'));
-      plate.border.visible = has('golge');
+      plate.mark(dt, playing && (!paired || stage === 0));
+      plate.border.visible = false;
     });
-    if (!inside || has('golge')) {
+    stages.forEach((point, i) => {
+      const current = active && i === stage;
+      const source = active && i === stage - 1;
+      point.ring.visible = current || source;
+      if (point.jumpRing) point.jumpRing.visible = current;
+      point.mark(dt, current);
+      point.shadowMark(dt, source);
+    });
+    beam.visible = !complete;
+    barrier.y0 = complete ? -3 : 1.45;
+    barrier.y1 = complete ? -2 : 1.67;
+    const order = stages[stage];
+    hint.classList.toggle('on', playing);
+    const title = paired ? order?.title ?? '' : 'Bir mor plakada bekle, sonra diğerine geç';
+    if (playing && hint.textContent !== title) hint.textContent = title;
+    if (!playing) {
       trail.length = time = 0;
       return;
     }
@@ -116,7 +109,7 @@ function shadowRoom(p: Parts): void {
       node.scale.toArray(pose, k + 7);
       pose[k + 10] = node.visible || !i ? 1 : 0;
     });
-    trail.push({ t: time, x: px, y: player.position.y, z: pz, yaw: body.parent!.rotation.y, pose });
+    trail.push({ t: time, x: px, y: player.position.y, z: pz, yaw: body.parent!.rotation.y, pose, crouched: !!player.crouched });
     while (trail.length > 1 && trail[1].t <= time - delay) trail.shift();
     const past = trail[0];
     ghost.visible = time >= delay;
@@ -137,12 +130,29 @@ function shadowRoom(p: Parts): void {
       node.visible = !!past.pose[k + 10];
     });
     const [a, b] = plates;
-    if ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x))) {
+    if (!paired && ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x)))) {
+      paired = true;
       set('golge');
-      set('ses_cek');
-      player.cue('solve');
-    } else if (Math.hypot(px - past.x, pz - past.z) < 0.55 && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1)) {
+      player.cue('solve', 0.9);
+    } else if (active && order) {
+      const shadowInPlace = stage === 0 ? there(a.x) || there(b.x)
+        : stage === 1 ? near(past.x, past.z, stages[0]) && past.y < 0.2
+        : near(past.x, past.z, stages[1]) && past.crouched;
+      echoReady = shadowInPlace ? 0.4 : Math.max(0, echoReady - dt);
+      const rightMove = stage === 0 ? player.position.y < 0.2
+        : stage === 1 ? player.crouched : player.position.y > 0.28;
+      if (echoReady > 0 && rightMove && near(px, pz, order)) {
+        stage++;
+        echoReady = 0;
+        if (stage === stages.length) set('ses_cek');
+        player.cue(stage === stages.length ? 'solve' : 'step', 0.95 + stage * 0.12);
+      }
+    }
+    if (Math.hypot(px - past.x, pz - past.z) < 0.55 && Math.abs(player.position.y - past.y) < 0.65
+      && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1)) {
       trail.length = time = 0;
+      stage = echoReady = 0;
+      paired = false;
       player.die('golge');
     }
   });
@@ -209,16 +219,44 @@ function bend(): void {
 function riftRoom(p: Parts): void {
   const { kit, theme } = p;
   const edge = theme.flat('#c07bff', 1.6);
-  const fill = kit.light('#8b3dff', 0.4);
+  const target = kit.keep(new THREE.WebGLRenderTarget(272, 272));
+  riftPreview.target = target;
+  riftPreview.open = false;
+  const fill = kit.keep(new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { destination: { value: target.texture }, time: { value: 0 } },
+    vertexShader: `
+      varying vec2 surface;
+      void main() {
+        surface = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D destination;
+      uniform float time;
+      varying vec2 surface;
+      void main() {
+        vec2 uv = surface;
+        float radius = length(uv * 2. - 1.);
+        uv.x += sin(uv.y * 27. - time * 3.) * (0.008 + radius * 0.012);
+        uv.y += cos(uv.x * 20. + time * 2.) * 0.007;
+        vec3 view = texture2D(destination, clamp(uv, 0.01, 0.99)).rgb;
+        float edge = smoothstep(0.77, 1., radius);
+        gl_FragColor = vec4(mix(view, vec3(0.48, 0.12, 0.89), edge), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  }));
   const rift = new THREE.Group();
   rift.position.set(0, 1.35, RIFT_Z);
   kit.group.add(rift);
-  const ring = kit.add(new THREE.TorusGeometry(1, 0.06, 6, 40), edge, 0, 0, 0, rift);
+  const ring = kit.add(new THREE.TorusGeometry(1, 0.035, 6, 40), edge, 0, 0, 0, rift);
   ring.scale.set(RIFT_HALF, 1.3, 1);
   const core = kit.add(new THREE.CircleGeometry(1, 40), fill, 0, 0, 0, rift);
-  fill.side = THREE.DoubleSide;
   core.castShadow = ring.castShadow = false;
-  const swirls = [0.35, 0.6, 0.82].map((r) => kit.add(new THREE.TorusGeometry(r, 0.018, 4, 24, Math.PI * 1.4), edge, 0, 0, 0, rift));
+  const swirls = [0.35, 0.6, 0.82].map((r) => kit.add(new THREE.TorusGeometry(r, 0.008, 4, 24, Math.PI * 1.4), edge, 0, 0, 0, rift));
 
   let open = -1;
   let time = 0;
@@ -239,6 +277,8 @@ function riftRoom(p: Parts): void {
     if (!inside) open = -1;
     if (open >= 0) open = Math.min(1, open + dt * 1.4);
     rift.visible = open >= 0;
+    riftPreview.open = rift.visible && inside && player.previewTime === undefined;
+    fill.uniforms.time.value = time;
     rift.scale.set(Math.max(0.02, open), Math.min(1, Math.max(0, open) * 2), 1);
     core.scale.set(RIFT_HALF * 0.95, 1.25 + Math.sin(time * 5) * 0.04, 1);
     swirls.forEach((s, i) => (s.rotation.z = time * (i % 2 ? -2.4 : 1.8) + i));
@@ -250,8 +290,7 @@ function riftRoom(p: Parts): void {
     open = -1;
     bend();
     player.device('powerUp', 0.6);
-    player.position.x -= p.room.center.x;
-    player.position.z -= p.room.center.z;
+    player.teleport(0, RIFT_ENTRY);
   });
 }
 
@@ -324,7 +363,7 @@ export const storyRooms: RoomModule[] = [
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),
-  make(21, '#4a5368', (p) => note(p, 0, 0, 'Duvarda günler sayılmış. Sayım 212’de kesiliyor.')),
+  make(21, '#4a5368', (p) => note(p, 0, 0, 'Burada kalanlar geçen her gün için duvara bir çizik atmış. Bir gün saymayı bırakmışlar.')),
   make(26, '#5c4a7d', shadowRoom),
   make(28, '#5a6e62', p => {
     const plate = p.disc(0, 0, 0.95, '#8b95a5', 0.12);

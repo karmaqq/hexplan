@@ -4,7 +4,7 @@ import type { Box, RoomModule, RoomRuntime } from './RoomKit';
 
 export const UV_CODE = '4180';
 
-function createInfoCanvasTexture(hintText: string): THREE.CanvasTexture {
+function createInfoCanvasTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
@@ -19,11 +19,7 @@ function createInfoCanvasTexture(hintText: string): THREE.CanvasTexture {
     ctx.font = '600 46px Segoe UI';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('PANEL 01 // ŞİFRE KAYDI', canvas.width / 2, 130);
-
-    ctx.fillStyle = 'rgba(126, 231, 255, 0.88)';
-    ctx.font = '500 38px Segoe UI';
-    ctx.fillText(hintText, canvas.width / 2, canvas.height / 2 + 95);
+    ctx.fillText('Panel 5 Şifre Kaydı', canvas.width / 2, 130);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -112,14 +108,23 @@ function buildRoom01Uv(
     leg.castShadow = true;
     leg.receiveShadow = true;
     group.add(leg);
+    obstacles.push({ x: room.center.x + side * 1.56, z: room.center.z + boardZ - 0.16,
+      w: 0.22, d: 0.16, y0: 0.12, y1: boardY });
   }
 
-  const frameBackGeo = trackGeo(new THREE.BoxGeometry(3.55, 1.85, 0.14));
+  const frameBackGeo = trackGeo(new THREE.BoxGeometry(3.55, 1.85, 0.42));
   const frameBack = new THREE.Mesh(frameBackGeo, darkMetal);
-  frameBack.position.set(0, boardY, boardZ);
+  frameBack.position.set(0, boardY, boardZ - 0.14);
   frameBack.castShadow = true;
   frameBack.receiveShadow = true;
   group.add(frameBack);
+  obstacles.push({ x: room.center.x, z: room.center.z + boardZ - 0.12,
+    w: 3.55, d: 0.47, y0: boardY - 0.925, y1: boardY + 0.925 });
+  for (const x of [-1.25, 0, 1.25]) {
+    const rearRib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.48, 0.13)), brushedSteel);
+    rearRib.position.set(x, boardY, boardZ - 0.36);
+    group.add(rearRib);
+  }
 
   const innerGeo = trackGeo(new THREE.BoxGeometry(3.16, 1.54, 0.06));
   const inner = new THREE.Mesh(innerGeo, slatePanel);
@@ -156,7 +161,7 @@ function buildRoom01Uv(
   ledBar.position.set(0, boardY + 0.96, boardZ + 0.12);
   group.add(ledBar);
 
-  const infoTex = createInfoCanvasTexture('SANDIK A → 8');
+  const infoTex = createInfoCanvasTexture();
   const uvCodeTex = createUvCodeTexture(UV_CODE.split('').join(' - '));
   textures.push(infoTex, uvCodeTex);
 

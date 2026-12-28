@@ -119,11 +119,22 @@ export class PlayerController extends PlayerMovement {
   private melted = { width: 1, height: 1 };
 
   boosting = false;
+  private chestView = false;
   private readonly trail = new BootTrail();
+
+  get crouched(): boolean {
+    return this.isCrouching();
+  }
+
+  get running(): boolean {
+    if (!this.isSprinting() || !this.grounded || this.locked) return false;
+    return Boolean(this.keys.KeyW) !== Boolean(this.keys.KeyS) || Boolean(this.keys.KeyA) !== Boolean(this.keys.KeyD);
+  }
 
   act(name: Gesture): void {
     this.model.play(name);
-    if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
+    if (name === 'placeTop') this.sound?.action('insert');
+    else if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
   }
 
   constructor(
@@ -255,6 +266,15 @@ export class PlayerController extends PlayerMovement {
     this.teleportToRoom(targetId);
   }
 
+  restart(): void {
+    this.cine = false;
+    this.yaw = Math.PI / 3;
+    this.pitch = -0.22;
+    this.group.rotation.set(0, this.yaw, 0);
+    this.respawn();
+    this.poseCamera();
+  }
+
   respawn():void {
     this.releaseKeys();
     this.station=null;
@@ -268,13 +288,15 @@ export class PlayerController extends PlayerMovement {
     this.prevPos.copy(this.group.position);
   }
 
-  teleportToRoom(roomId: number): void {
+  teleportToRoom(roomId: number, offset?: { x: number; z: number }): void {
     const targetRoom = this.world.rooms[roomId];
     if (!targetRoom) return;
 
     this.climb = null;
     this.resting = null;
-    this.group.position.set(targetRoom.center.x, 0, targetRoom.center.z);
+    const x = targetRoom.center.x + (offset?.x ?? 0);
+    const z = targetRoom.center.z + (offset?.z ?? 0);
+    this.group.position.set(x, 0, z);
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
     this.grounded = true;
@@ -283,16 +305,21 @@ export class PlayerController extends PlayerMovement {
     }
     this.currentRoomId = targetRoom.id;
     this.pivot.set(
-      targetRoom.center.x,
+      x,
       CONFIG.player.cameraHeight,
-      targetRoom.center.z,
+      z,
     );
     this.updateCamera(0);
-    this.sound?.roomEnter();
+    if (roomId !== 22) this.sound?.roomEnter();
   }
 
   releaseKeys(): void {
     for (const code in this.keys) this.keys[code] = false;
+  }
+
+  setChestView(open: boolean): void {
+    this.chestView = open;
+    this.setBodyVisible(!open && this.mode !== 'first');
   }
 
   refreshView(): void {
@@ -310,7 +337,7 @@ export class PlayerController extends PlayerMovement {
     this.intent.consume();
     this.model.update(dt, { speed: 0, turnRate: 0, air: null, sprinting: false, sit: this.sit, daze: this.daze });
     this.model.setBoots(game.hasBoots);
-    if (this.cine) this.setBodyVisible(true);
+    if (this.cine) this.setBodyVisible(!this.chestView);
     else {
       this.updateCamera(dt);
       this.updateCurrentRoom();

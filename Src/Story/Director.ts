@@ -11,10 +11,13 @@ const BREATHE = 0.2;
 const BENCH_REACH = 3;
 const LEAVE_GRACE = 1.2;
 
-type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; pitch: number; away: number };
+type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; pitch: number; away: number; x: number; z: number; distance: number };
 
 export class Director {
   private readonly card = new LessonView();
+  private readonly drift = document.createElement('div');
+  private driftTime = 0;
+  private inDriftRoom = false;
   private readonly down = new Set<string>();
   private readonly tapped = new Set<string>();
   private quiet = 2;
@@ -23,6 +26,10 @@ export class Director {
   private active: Active | null = null;
 
   constructor() {
+    this.drift.className = 'drift-warning';
+    this.drift.setAttribute('role', 'status');
+    this.drift.innerHTML = '<b>Sapma Anomalisi</b><span>Anomaliyi çözmediğin sürece kapılar seni farklı yerlere götürür</span>';
+    document.getElementById('app')?.append(this.drift);
     window.addEventListener('keydown', (e) => {
       this.down.add(e.code);
       this.tapped.add(e.code);
@@ -31,8 +38,26 @@ export class Director {
     window.addEventListener('blur', () => this.down.clear());
   }
 
+  reset(): void {
+    this.drop();
+    this.card.hide();
+    this.down.clear();
+    this.tapped.clear();
+    this.praise = 0;
+    this.quiet = 2;
+    this.driftTime = 0;
+    this.inDriftRoom = false;
+    this.drift.classList.remove('on');
+    this.waiting = { id: '', time: 0 };
+  }
+
   update(dt: number, c: StoryContext): void {
     const paused = cursorMode() === 'menu';
+    const inDriftRoom = c.room === 6 && !game.driftSolved && !c.intro;
+    if (inDriftRoom && !this.inDriftRoom) this.driftTime = 6;
+    if (!paused && inDriftRoom) this.driftTime = Math.max(0, this.driftTime - dt);
+    this.inDriftRoom = inDriftRoom;
+    this.drift.classList.toggle('on', inDriftRoom && this.driftTime > 0 && !paused);
     if (c.intro === 'fly') {
       this.drop();
       this.tapped.clear();
@@ -81,7 +106,7 @@ export class Director {
     this.waiting.time += dt;
     const ready = next.urgent ? this.waiting.time > URGENT_SETTLE : this.waiting.time > SETTLE && this.quiet <= 0;
     if (!ready) return;
-    this.active = { lesson: next, held: next.keys.map(() => 0), turned: 0, time: 0, yaw: c.yaw, pitch: c.pitch, away: 0 };
+    this.active = { lesson: next, held: next.keys.map(() => 0), turned: 0, time: 0, yaw: c.yaw, pitch: c.pitch, away: 0, x: c.position.x, z: c.position.z, distance: 0 };
     this.card.show(next);
   }
 
@@ -95,10 +120,16 @@ export class Director {
       active.yaw = c.yaw;
       active.pitch = c.pitch;
       active.time += dt;
+      if (lesson.id === 'move' && c.room === 0 && live.some(Boolean)) {
+        active.distance += Math.hypot(c.position.x - active.x, c.position.z - active.z);
+      }
     }
+    active.x = c.position.x;
+    active.z = c.position.z;
     const learned = active.held.map((t) => t > 0);
     const share = lesson.id === 'look'
       ? active.turned / 2
+      : lesson.id === 'move' ? active.distance / 0.75
       : learned.filter(Boolean).length / Math.max(1, learned.length);
     this.card.light(live, learned, share);
 

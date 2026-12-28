@@ -37,7 +37,7 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
     for (let y = 120; y < h - 80; y += 160) {
       ctx.beginPath();
       ctx.moveTo(w * 0.28, y);
-      ctx.lineTo(w * 0.5, y + 60);
+      ctx.lineTo(w * 0.5, y - 60);
       ctx.lineTo(w * 0.72, y);
       ctx.stroke();
     }

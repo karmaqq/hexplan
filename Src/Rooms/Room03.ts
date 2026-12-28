@@ -120,9 +120,9 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
       if (inside && player.impact) move = 2.5;
       const moving = move > 0.05;
       calm = moving ? 0 : calm + dt;
-      const settling = calm > 0.4;
+      const settling = calm > 0.14;
       if (moving) storm = Math.min(crouch ? Math.max(storm, 0.4) : 1, storm + move * dt * 0.3);
-      else if (settling) storm = Math.max(0, storm - dt * 0.11);
+      else if (settling) storm = Math.max(0, storm - dt * 0.5);
 
       const spread = 1.6 + storm * storm * radius * 1.4;
       const drag = Math.exp(-1.6 * dt);
@@ -142,7 +142,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
               vel[k + 2] += ((dz + dx) / d) * near + vz * near * 0.15;
             }
           } else if (settling) {
-            act[i] = Math.max(0, act[i] - dt * (0.07 + seed[i] * 0.12));
+            act[i] = Math.max(0, act[i] - dt * (0.36 + seed[i] * 0.3));
           }
           const a = act[i];
           if (a <= 0 && color[i * 4 + 3] === cloud.rest) continue;
@@ -183,7 +183,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
         attr.needsUpdate = true;
       }
 
-      dust.thick = haze > 0.08;
+      dust.cover = THREE.MathUtils.smoothstep(haze, 0.04, 0.48);
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());
@@ -193,6 +193,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   };
 }
 
-export const dust = { thick: false };
+export const dust = { cover: 0 };
 
 export const room03: RoomModule = { always: true, id: 3, build: buildRoom03Dust };

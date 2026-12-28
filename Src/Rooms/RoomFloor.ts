@@ -166,7 +166,7 @@ const pattern = `
     float stripe = step(0.48,fract((p.x+p.y)*1.9));
     etch = hpMark(rail,0.32) + hpMark(hpRepeat(p.x,0.25),0.026)*step(0.6,abs(hpRepeat(p.y,2.5)));
     lightLine = hpMark(rail,0.24)*stripe + hpMark(abs(rail)-0.32,0.021);
-    if (motif == 9) intensity = 0.085;
+    if (motif == 9) { intensity = 0.085; lightLine = 0.0; }
   } else if (motif == 10 || motif == 20) {
     grid = vec2(p.x+p.y,p.x-p.y)*0.7071;
     float axis = motif == 10 ? abs(p.x)-2.6 : abs(abs(p.x)-abs(p.y))*0.7071;

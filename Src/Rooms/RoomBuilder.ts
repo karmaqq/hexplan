@@ -165,8 +165,13 @@ export class RoomBuilder {
     for (let i = 0; i < 6; i++) {
       for (const entry of this.roomUpdaters) entry.run(1, uv, player);
     }
-    this.view?.select(0,true);
+    this.view?.select(0, true);
     this.activeRoomId = -1;
+  }
+
+  portalDestination(): THREE.Group[] {
+    return [this.roomGroups.get(0), this.roomOverrideGroups.get(0)]
+      .filter((group): group is THREE.Group => !!group);
   }
 
   doorPrompt(): Prompt | null {

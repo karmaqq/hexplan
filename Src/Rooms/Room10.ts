@@ -95,6 +95,28 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   hex(0.46,3,theme.dark,0,4.1,0,press);
   let hit = 0;
   ring(1.9, amber, 0, 0.04, 0, undefined, 0.06);
+  const stripe = kit.keep(new THREE.ShaderMaterial({
+    uniforms: { lightColor: { value: new THREE.Color('#e8963f') }, darkColor: { value: new THREE.Color('#1c1517') } },
+    vertexShader: `
+      varying vec2 floorPoint;
+      void main() {
+        floorPoint = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 floorPoint;
+      uniform vec3 lightColor;
+      uniform vec3 darkColor;
+      void main() {
+        float stripes = step(.48, fract((floorPoint.x + floorPoint.y) * 1.9));
+        gl_FragColor = vec4(mix(darkColor, lightColor, stripes), 1.);
+        #include <colorspace_fragment>
+      }
+    `,
+  }));
+  const floorStripe = kit.add(new THREE.RingGeometry(6.99, 7.49, 96).rotateX(-Math.PI / 2), stripe, 0, 0.062, 0);
+  floorStripe.castShadow = false;
   const plate = theme.flat('#3b3240', 0);
   hex(1.75, 0.03, plate, 0, 0.015, 0);
   const vapor = createMotes(kit, 260, '#d6dbe6', 0.22, 0);
