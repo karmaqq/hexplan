@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { CONFIG, type RoomState } from '../Core/World';
 import { ZONE, setZone, type RoomModule, type RoomRuntime } from './RoomKit';
 
-
 function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = 'room-override-3-dust';
@@ -82,7 +81,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
     const motes = Array.from({ length: 90 }, () => ({ d: Math.random(), side: Math.random() - 0.5, h: Math.random() }));
     return [{ geo, motes, cos: Math.cos(angle), sin: Math.sin(angle) }];
   });
-
 
   let elapsed = 0;
   let haze = 0;
@@ -186,7 +184,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
       }
 
       dust.thick = haze > 0.08;
-
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());

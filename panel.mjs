@@ -64,6 +64,10 @@ function sourceRecords(tools) {
   return records;
 }
 
+const job = { key: '', running: false, log: '', code: null, child: null, cwd: '' };
+let term = null;
+let server = null;
+
 const checks = {
   ts: { state: 'wait', count: 0, first: '' },
   build: { state: 'wait', size: 0, first: '' },
@@ -94,7 +98,7 @@ function bundleSize() {
 
 async function runChecks(tools, records) {
   const signature = records.map((r) => `${r.file}:${r.mtime}`).join('|') + fileStat('tsconfig.json')?.mtime;
-  if (checks.running || signature === checks.signature) return;
+  if (job.running || checks.running || signature === checks.signature) return;
   checks.running = true;
   checks.signature = signature;
 
@@ -171,7 +175,7 @@ function gitInfo() {
   if (gitRead(['rev-parse', '--git-dir']) !== null) {
     const unpushed = unpushedSet();
     const behind = gitRead(['rev-list', '--count', 'HEAD..@{u}']);
-    const commits = (gitRead(['log', '-5', '--format=%H%x1f%s%x1f%an%x1f%ct']) || '').split('\n').filter(Boolean).map((l) => {
+    const commits = (gitRead(['log', '-8', '--format=%H%x1f%s%x1f%an%x1f%ct']) || '').split('\n').filter(Boolean).map((l) => {
       const [hash, message, author, time] = l.split('\x1f');
       return { hash, message, author, time: time * 1000, pushed: unpushed ? !unpushed.has(hash) : false };
     });
@@ -308,7 +312,115 @@ const actions = {
 
 let busy = false;
 
+function killTree(child) {
+  if (!child) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+  else {
+    try {
+      process.kill(-child.pid);
+    } catch {}
+  }
+}
+
+function startJob(tools, key) {
+  if (job.running || busy) return 'Başka bir işlem sürüyor.';
+  if (key === 'sunucu' && server) return 'Önizleme zaten açık.';
+  const args = key === 'yorum-onay' ? ['yorum', '--evet'] : key === 'yorum' ? ['yorum', '--dry'] : [key];
+  const child = spawn(process.execPath, [tools.self, ...args], { windowsHide: true, detached: !tools.isWin });
+  Object.assign(job, { key, running: true, code: null, child });
+  append(`\n» ${args.join(' ')}\n`);
+  let out = '';
+  const collect = (data) => {
+    if (job.child !== child) return;
+    const text = tools.stripAnsi(String(data));
+    out += text;
+    append(text);
+    if (key === 'sunucu' && job.running && out.includes('Önizleme hazır')) {
+      server = child;
+      job.running = false;
+      job.code = 0;
+    }
+  };
+  const finish = (code) => {
+    if (server === child) server = null;
+    if (job.child !== child) return;
+    job.running = false;
+    job.code = code;
+  };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
+  child.on('error', (e) => {
+    collect(e);
+    finish(1);
+  });
+  child.on('close', finish);
+  return '';
+}
+
+const append = (text) => (job.log = (job.log + text).slice(-30000));
+
+function bashPath() {
+  if (process.platform !== 'win32') return 'bash';
+  const exec = gitRead(['--exec-path']);
+  const file = exec && path.resolve(exec, '../../../bin/bash.exe');
+  return file && fs.existsSync(file) ? file : 'bash.exe';
+}
+
+function openShell(tools) {
+  const child = spawn(bashPath(), ['--login'], {
+    windowsHide: true,
+    detached: !tools.isWin,
+    env: { ...process.env, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1', TERM: 'dumb', PAGER: 'cat', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' },
+  });
+  let pending = '';
+  const collect = (data) => {
+    if (term !== child) return;
+    pending += tools.stripAnsi(String(data));
+    const end = /__HXP__ (\d+) (.*)\n/.exec(pending);
+    if (end) {
+      append(pending.slice(0, end.index));
+      pending = '';
+      job.cwd = end[2];
+      if (job.child === child) Object.assign(job, { running: false, code: Number(end[1]) });
+      return;
+    }
+    const keep = pending.lastIndexOf('__HXP');
+    const safe = keep < 0 ? Math.max(0, pending.length - 6) : keep;
+    append(pending.slice(0, safe));
+    pending = pending.slice(safe);
+  };
+  const close = (code) => {
+    if (term !== child) return;
+    term = null;
+    append(pending);
+    if (job.child === child) Object.assign(job, { running: false, code });
+  };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
+  child.stdin.on('error', () => {});
+  child.on('error', (e) => {
+    append(`bash açılamadı: ${e.message}\n`);
+    close(1);
+  });
+  child.on('close', close);
+  return child;
+}
+
+function runShell(tools, command) {
+  if (job.running || busy) return 'Başka bir işlem sürüyor.';
+  if (!command.trim()) return '';
+  term ||= openShell(tools);
+  Object.assign(job, { key: 'term', running: true, code: null, child: term });
+  append(`\nMINGW64 ${job.cwd || process.cwd()}\n$ ${command}\n`);
+  const encoded = Buffer.from(command, 'utf8').toString('base64');
+  term.stdin.write(`eval "$(echo ${encoded} | base64 -d)" </dev/null; printf '__HXP__ %s %s\\n' "$?" "$PWD"\n`);
+  return '';
+}
+
+const jobState = () => ({ key: job.key, running: job.running, log: job.log, code: job.code, server: Boolean(server), cwd: job.cwd || process.cwd() });
+
 export async function gitAction(body) {
+  if (job.running && body.a !== 'diff') return { ok: false, text: 'Bir araç çalışıyor, bitmesini bekle.' };
   if (!Object.hasOwn(actions, body.a)) return { ok: false, text: 'Bilinmeyen işlem' };
   if (busy) return { ok: false, text: 'Başka bir git işlemi sürüyor.' };
   busy = true;
@@ -342,6 +454,33 @@ function hexCoords() {
   return cells;
 }
 
+function builtRooms(world, builder) {
+  const dir = 'Src/Rooms';
+  const sources = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => read(`${dir}/${f}`)) : [];
+  const source = sources.join('\n');
+  const numbers = (text = '') => (text.match(/\d+/g) || []).map(Number);
+  const constant = (name) => new RegExp(`const ${name}\\b[^=\\n]*=\\s*(\\d+|\\[[^\\]]*\\])`).exec(world)?.[1];
+  const built = new Set();
+  const seen = new Set();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const start = new RegExp(`^(?:export )?const ${name}\\b`, 'm').exec(source);
+    if (!start) return;
+    const rest = source.slice(start.index);
+    const end = rest.slice(1).search(/^(?:export|const|let|function|class|type|interface|import)\b/m);
+    const block = end < 0 ? rest : rest.slice(0, end + 1);
+    for (const m of block.matchAll(/(?:\bmake\(|\bid:)\s*(\d+|[A-Z_]{2,})\b/g)) {
+      for (const id of numbers(/^\d/.test(m[1]) ? m[1] : constant(m[1]))) built.add(id);
+    }
+    for (const m of block.matchAll(/\b([A-Z_]+)\.map\(/g)) for (const id of numbers(constant(m[1]))) built.add(id);
+    for (const m of block.slice(start[0].length).matchAll(/\broom\d+\b/g)) visit(m[0]);
+  };
+  const modules = /const MODULES[^=]*=\s*\[([^\]]*)\]/.exec(builder)?.[1] || '';
+  for (const m of modules.matchAll(/[A-Za-z_]\w*/g)) visit(m[0]);
+  return built;
+}
+
 function gameInfo() {
   const world = read('Src/Core/World.ts');
   const builder = read('Src/Rooms/RoomBuilder.ts');
@@ -349,15 +488,7 @@ function gameInfo() {
 
   const labels = new Map([...world.matchAll(/\{\s*id:\s*(\d+),\s*label:\s*'([^']*)'/g)].map((m) => [Number(m[1]), m[2]]));
 
-  const built = new Set();
-  const modules = /const MODULES[^=]*=\s*\[([^\]]*)\]/.exec(builder)?.[1] || '';
-  for (const m of modules.matchAll(/\broom(\d+)\b/g)) built.add(Number(m[1]));
-  if (modules.includes('chestRooms')) {
-    const chest = /CHEST_ROOMS[^=]*=\s*\[([^\]]*)\]/.exec(world)?.[1] || '';
-    for (const id of chest.split(',')) if (id.trim()) built.add(Number(id));
-  }
-
-  const rooms = hexCoords().map(([q, r], id) => ({ id, q, r, label: labels.get(id) || '', built: built.has(id) }));
+  const built = builtRooms(world, builder);
 
   const info = {};
   for (const block of design.split('\n### ').slice(1)) {
@@ -366,6 +497,14 @@ function gameInfo() {
     const fields = [...block.split('\n## ')[0].matchAll(/^- \*\*(.+?):\*\* (.*)$/gm)].map((m) => [m[1], m[2]]);
     info[head[1]] = { name: head[2], state: head[3], fields };
   }
+  const rooms = hexCoords().map(([q, r], id) => ({
+    id,
+    q,
+    r,
+    label: info[id]?.name || labels.get(id) || '',
+    built: info[id] ? info[id].state === 'Kurulu' : built.has(id),
+  }));
+
   const items = (design.split('## Eşyalar')[1]?.split('\n## ')[0] || '')
     .split('\n').filter((l) => l.startsWith('|')).slice(2)
     .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()))
@@ -408,6 +547,23 @@ function roomFiles() {
     if (file) out[id] = { file, mtime: fileStat(file)?.mtime };
   }
   return out;
+}
+
+function zipTokens(file) {
+  try {
+    const data = fs.readFileSync(file);
+    const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    let at = data.readUInt32LE(end + 16);
+    let total = 0;
+    for (let i = data.readUInt16LE(end + 10); i > 0; i--) {
+      const length = data.readUInt16LE(at + 28);
+      if (data.toString('utf8', at + 46, at + 46 + length) !== '_Dosyalar.txt') total += data.readUInt32LE(at + 24);
+      at += 46 + length + data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32);
+    }
+    return Math.round(total / 3.5);
+  } catch {
+    return 0;
+  }
 }
 
 async function status(tools) {
@@ -455,10 +611,12 @@ async function status(tools) {
     roomFiles: roomFiles(),
     git: gitInfo(),
     server: await tools.probe(),
+    job: jobState(),
     serverUrl: tools.devUrl,
     exe: artifact(tools.findExe()),
     setup: artifact(tools.findInstaller()),
     zip: artifact(fs.existsSync(tools.zipName()) ? tools.zipName() : null),
+    zipTokens: zipTokens(tools.zipName()),
   };
 }
 
@@ -567,43 +725,82 @@ pre{font:12px/1.5 Consolas,monospace;white-space:pre-wrap;margin-top:8px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:var(--ink);font-weight:600;padding:8px 16px;border-radius:var(--r2);font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 8px 24px #0008}
 #toast.show{opacity:1}
 
-@media(max-width:1500px){.actions{grid-template-columns:repeat(5,minmax(0,1fr))}}
-@media(max-width:1250px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:1100px){#work{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;grid-template-areas:"commit log" "files info" "hex hex"}#work.nogit{grid-template-areas:"files info" "hex hex"}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root{--orange:#ff8a1f;--folder:#ffca45}
+html,body{width:100%;height:100%;overflow:hidden}
+body{min-width:0;padding:0}
+#stage{position:absolute;left:0;top:0;padding:12px 16px;display:flex;flex-direction:column;gap:10px;transform-origin:0 0}
+#alerts{height:28px;flex:none;flex-wrap:nowrap;overflow:hidden;margin:0}
+.chip{flex:none;max-width:620px}
+#top{flex:none;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:80px;gap:10px;margin:0}
+#top .card{position:relative;padding:8px 14px}
+#top .label{margin-bottom:2px}#top .big{font-size:21px;line-height:26px}#top .note{margin-top:0}
+#top .ico{position:absolute;top:8px;right:10px;width:30px;height:30px;padding:6px;border-radius:var(--r2);background:var(--soft);color:var(--accent)}
+#top .go{cursor:pointer}#top .go:hover{border-color:var(--folder)}
+#top .go .ico{color:var(--folder);background:#ffca451f;fill:var(--folder)}
+#work,#work.nogit{flex:1;min-height:0;margin:0;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr) 330px;grid-template-areas:"commit log hex" "files term hex"}
+#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:minmax(0,1fr) 340px 240px;grid-template-areas:"commit hex" "log hex" "files term"}
+#work>.card{min-height:0;overflow:hidden}
+.a-log{display:flex;flex-direction:column}.a-term{grid-area:term;display:flex;flex-direction:column}
+#commits{flex:1;min-height:0;overflow:hidden}#commits .row{height:28px;padding-top:0;padding-bottom:0}#commits .mini{padding:1px 9px}
+#stage.narrow .a-files .bar:nth-child(n+8){display:none}
+#room{font-size:12.5px;line-height:1.35}#room h2{padding:4px 0;font-size:17px}#room h2 .name{font-size:15px}
+#room h3{margin:7px 0 3px}#room blockquote{padding:6px 10px;line-height:1.4}.doors{gap:4px}.doors span{padding:2px 10px 2px 4px}
+#roomfoot{margin-top:4px;padding-top:6px}
+.a-log .tools{flex-wrap:nowrap;align-items:stretch;margin-top:8px}
+#web{white-space:nowrap}
+#stashes{display:flex;gap:6px;flex:1;min-width:0}
+#stashes select{flex:1;min-width:0}
+.pill{border:1px solid var(--line);border-radius:var(--r2);padding:7px 14px;color:var(--dim);background:var(--inset);white-space:nowrap}
+#jobhead{display:flex;justify-content:space-between;align-items:center;height:26px}
+#console{flex:1;min-height:0;overflow:auto;background:#05070a;border:1px solid var(--line);border-radius:var(--r2) var(--r2) 0 0;padding:8px 10px;margin:0}
+.prompt{display:flex;align-items:center;gap:8px;background:#05070a;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r2) var(--r2);padding:4px 10px;font:12px Consolas,monospace;color:var(--good)}
+#cmd{flex:1;min-width:0;border:0;background:transparent;box-shadow:none;padding:3px 0;font:12px Consolas,monospace}
+.a-hex{display:flex!important;flex-direction:column}
+#map{flex:none;height:190px}#map svg{width:100%;height:100%;max-height:none}
+#room{flex:1;height:auto;min-height:0;margin-top:6px}
+.bar{margin:1px 0}#folders{margin-top:8px;padding-top:6px;white-space:nowrap;overflow:hidden}#folders span{margin-right:10px}
+.actions{flex:none;grid-template-columns:repeat(7,minmax(0,1fr))}
+.actions button{background:#08090b;border-color:#ff8a1f66;color:#ffe4c7}
+.actions button:hover{background:#17100a;border-color:var(--orange)}
+.actions svg{background:#ff8a1f1f;color:var(--orange)}
+button:disabled{opacity:.35;pointer-events:none}
+[hidden]{display:none!important}
+#top .web .ico{color:#4aa8ff;background:#4aa8ff1f;fill:none}#top .web.go:hover{border-color:#4aa8ff}
 </style>
 </head>
 <body>
+<div id="stage">
 <div id="alerts"></div>
 <div class="grid g5" id="top"></div>
 <div id="work">
 <div class="card gitcard a-commit"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
 <input id="msg" placeholder="Commit mesajı (Enter: commit)" autocomplete="off">
 <div class="tools"><button class="mini main" data-a="commit">Commit</button><button class="mini" data-a="sync">⇅ Eşitle</button><button class="mini" data-a="amend" title="Son commite ekle (amend). Mesaj boşsa eskisi kalır.">＋ Üstüne ekle</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
-<div class="card gitcard a-log"><div class="label">Son 5 commit</div><div id="commits"></div>
-<div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a></div>
-<div class="label" style="margin-top:12px">Yedekler</div><div id="stashes"></div></div>
+<div class="card gitcard a-log"><div class="label">Son 8 commit</div><div id="commits"></div>
+<div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a><div id="stashes"></div></div></div>
+<div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal · MINGW64</div><button class="mini danger" id="stop" hidden></button></div><pre id="console"></pre>
+<div class="prompt"><span>$</span><input id="cmd" placeholder="komut yaz, Enter" autocomplete="off" spellcheck="false"></div></div>
 <div class="card a-hex"><div class="label" id="maplabel">Petek haritası</div><div id="map"></div><div id="room"></div><div id="roomfoot"></div></div>
 <div class="card a-files"><div class="label">En büyük dosyalar · satır</div><div id="files"></div><div id="folders"></div></div>
-<div class="a-info" id="bottom"></div>
 </div>
 <div class="actions" id="actions"></div>
+</div>
 <div id="toast"></div>
 <dialog id="ask"><form method="dialog"><pre id="asktext"></pre><div class="tools"><button class="mini" value="no" autofocus>Vazgeç</button><button class="mini danger" value="yes">Evet, onaylıyorum</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var ACTIONS=[['tarayici','Tarayıcı','Brave ile aç'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['zip','Zip','Claude paketi'],['duzelt','Yolfix','importları düzelt'],['sunucu','Sunucu','Vite önizleme'],['hazirla','Hazırla','paket ve ayar'],['menu','Araçlar','menü']];
+var ACTIONS=[['sunucu','Önizle','Vite sunucusu'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['duzelt','Import','yolları düzelt'],['zip','Zip','Claude paketi']];
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function num(n){return Number(n).toLocaleString('tr-TR');}
 function size(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
 function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s<45)return 'az önce';if(s<3600)return Math.round(s/60)+' dk önce';if(s<86400)return Math.round(s/3600)+' sa önce';return Math.round(s/86400)+' gün önce';}
 function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';}
-var ICONS={tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
+var ICONS={klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
 function card(label,big,note,cls,ico){return '<div class="card">'+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div></div>';}
 function chip(cls,text){return '<div class="chip '+cls+'" title="'+esc(text)+'">'+esc(text)+'</div>';}
-function artifact(label,f,empty,ico){if(!f)return card(label,'Yok',empty,'muted',ico);return card(label,f.stale?'Eski':'Güncel',ago(f.mtime)+' · '+size(f.size),f.stale?'warn':'ok',ico);}
+function artifact(label,f,empty,ico,key,extra){if(!f)return card(label,'Yok',empty,'muted','klasor').replace('class="card"','class="card go"');return card(label,f.stale?'Eski':'Güncel',size(f.size)+(extra?' · '+extra:'')+' · '+ago(f.mtime),f.stale?'warn':'ok',ico).replace('class="card"','class="card go" data-show="'+key+'"');}
 function alerts(d){
 var a=[],g=d.git;
 if(d.ts.state==='bad')a.push(chip('bad',d.ts.count+' TypeScript hatası: '+d.ts.first));
@@ -639,7 +836,7 @@ $('chlabel').textContent='Son committen beri · '+g.files.length+' dosya'+(g.unp
 var names={A:'yeni',M:'değişti',D:'silindi',R:'taşındı',C:'çakışma'};
 $('changes').innerHTML=g.files.map(function(f){var p=esc(f.path);return '<div class="row '+f.kind+'"><b style="width:52px">'+names[f.kind]+'</b><span class="grow" data-a="diff" data-file="'+p+'" title="'+p+'">'+p+'</span>'+(f.add?'<span class="ok">+'+f.add+'</span><span class="bad">−'+f.del+'</span>':'')+btn('discardFile','↶','data-file="'+p+'" title="Geri al"')+'</div>';}).join('')||'<div class="muted">Değişiklik yok</div>';
 $('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted">'+ago(c.time)+'</span>'+btn('goto','Buraya dön',h)+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
-$('stashes').innerHTML=g.stashes.map(function(s){return '<div class="row"><span class="grow" title="'+esc(s.text)+'">'+esc(s.text)+'</span>'+btn('restore','Geri getir','data-hash="'+s.hash+'"')+'</div>';}).join('')||'<div class="muted">Yedek yok</div>';
+$('stashes').innerHTML=g.stashes.length?'<select id="stashsel" title="Geri alınan değişikliklerin yedekleri">'+g.stashes.map(function(s){return '<option value="'+s.hash+'">'+esc(s.text.replace(/^.*Panel yedeği: /,''))+'</option>';}).join('')+'</select>'+btn('restore','Geri getir','data-hash="'+g.stashes[0].hash+'"'):'<span class="pill">Yedek yok</span>';
 $('branches').innerHTML=g.branches.map(function(b){return '<option'+(b===g.branch?' selected':'')+'>'+esc(b)+'</option>';}).join('');
 $('web').href=g.web;$('web').style.display=g.web?'':'none';$('repo').textContent=g.web.split('/').pop();
 }
@@ -649,10 +846,11 @@ if(ASK[body.a]&&!body.ok){
 var d=$('ask');$('asktext').textContent=ASK[body.a]+(body.info?'\n\n'+body.info:'');d.returnValue='';
 d.onclose=function(){if(d.returnValue==='yes'){body.ok=true;gitRun(body);}};
 d.showModal();return;}
-if(body.a!=='diff')toast('Çalışıyor…');
+if(body.a!=='diff'){if(gitBusy||job.running)return;gitBusy=true;lock();toast('Çalışıyor…');}
 fetch('/api/git',{method:'POST',headers:{'x-token':TOKEN},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(r){
+if(body.a!=='diff'){gitBusy=false;lock();}
 if(!r.ok||body.a==='diff')show(r.text);else{toast(r.text);if(body.a==='commit'||body.a==='amend')$('msg').value='';}
-tick();}).catch(function(){toast('İşlem başarısız');});
+tick();}).catch(function(){gitBusy=false;lock();toast('İşlem başarısız');});
 }
 document.addEventListener('click',function(e){
 var el=e.target.closest('[data-a]');if(!el)return;
@@ -698,16 +896,49 @@ $('alerts').innerHTML=alerts(d);
 var g=d.game,built=g.rooms.filter(function(r){return r.built;}).length,git=d.git;
 var ts=d.ts.state==='ok'?['Temiz','0 hata','ok']:d.ts.state==='bad'?[d.ts.count+' hata',d.ts.first,'bad']:['…','kontrol ediliyor','muted'];
 var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.state==='bad'?['Kaldı',d.build.first,'bad']:['…','kontrol ediliyor','muted'];
-$('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'))+card('Kod',num(d.lineCount)+' satır',d.fileCount+' dosya · '+num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · toplam '+num(d.totalLines));
+$('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'));
 $('maplabel').textContent='Petek haritası · '+built+' / '+g.rooms.length;
 game=g;files=d.roomFiles;$('map').innerHTML=hexMap(g.rooms);renderRoom();
 $('files').innerHTML=d.largest.map(function(f){var c=f.lines>d.limits.max?'var(--bad)':f.lines>d.limits.warn?'var(--warn)':'var(--accent)';return '<div class="bar"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+Math.min(100,f.lines/d.limits.max*100)+'%;background:'+c+'"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('');
 $('folders').innerHTML=d.folders.map(function(f){return '<span>'+esc(f.name)+' <b>'+num(f.lines)+'</b></span>';}).join('');
-$('bottom').innerHTML=artifact('Exe',d.exe,'henüz derlenmedi','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','kurulum')+artifact('Claude zip',d.zip,'henüz üretilmedi','zip')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted','sunucu')+card('Belge ve kod',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
+$('top').innerHTML+=card('Kod',num(d.lineCount)+' satır',num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · '+d.fileCount+' dosya',d.commentCount?'warn':'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Claude zip',d.zip,'henüz üretilmedi','klasor','zip',d.zipTokens?'~'+(d.zipTokens/1000).toFixed(1)+'k token':'')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted','tarayici').replace('class="card"',d.server?'class="card web go" data-url="'+d.serverUrl+'"':'class="card web"')+card('Uyum',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
+showJob(d.job);
 }
 function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
-function run(k){fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){toast(r.ok?'Terminal penceresi açıldı':'Başlatılamadı');}).catch(function(){toast('Başlatılamadı');});}
-$('actions').innerHTML=ACTIONS.map(function(a){return '<button onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]])+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
+var job={running:false},gitBusy=false,polling=false,asked=true;
+function lock(){var off=job.running||gitBusy;document.querySelectorAll('.actions button,[data-a],#branches,#msg,#cmd,#stashsel').forEach(function(el){el.disabled=off&&el.dataset.a!=='diff';if(el.dataset.k==='sunucu'&&job.server)el.disabled=true;});}
+function showJob(j){
+var was=job.running;job=j;
+var names={term:'Terminal · MINGW64','yorum-onay':'Yorum'};ACTIONS.forEach(function(a){names[a[0]]=a[1];});
+$('joblabel').textContent=(names[j.key]||names.term)+(j.running?' · çalışıyor…':j.code?' · hata '+j.code:'');
+var c=$('console'),end=c.scrollTop+c.clientHeight>=c.scrollHeight-20;if(c.textContent!==j.log){c.textContent=j.log||'';if(end)c.scrollTop=c.scrollHeight;}
+$('cmd').title=j.cwd||'';
+$('stop').hidden=!j.server&&!j.running;$('stop').textContent=j.running?'Durdur (Ctrl+C)':'Önizlemeyi durdur';lock();
+if(was&&!j.running&&j.key==='yorum'&&j.code===0&&!asked){var part=j.log.slice(j.log.lastIndexOf('» yorum'));if(part.indexOf('yorum silinecek')>=0){asked=true;confirmBox('Çıktıda listelenen dosyalar temizlensin mi?',function(){run('yorum-onay');});}}
+if(j.running&&!polling){polling=true;setTimeout(poll,400);}
+}
+function poll(){polling=false;fetch('/api/is',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(showJob).catch(function(){});}
+function confirmBox(text,yes){var d=$('ask');$('asktext').textContent=text;d.returnValue='';d.onclose=function(){if(d.returnValue==='yes')yes();};d.showModal();}
+function run(k){if(job.running||gitBusy)return;asked=k!=='yorum';job={running:true,key:k};lock();
+fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Başlatılamadı');});}
+function fit(){var narrow=innerWidth/innerHeight<1.3,w=narrow?1040:1660,h=narrow?1280:990,s=Math.min(innerWidth/w,innerHeight/h),st=$('stage');st.className=narrow?'narrow':'';st.style.width=innerWidth/s+'px';st.style.height=innerHeight/s+'px';st.style.transform='scale('+s+')';}
+var history_=[],at=0;
+$('cmd').addEventListener('keydown',function(e){
+var el=this;
+if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();at=Math.max(0,Math.min(history_.length,at+(e.key==='ArrowUp'?-1:1)));el.value=history_[at]||'';return;}
+if(e.key!=='Enter'||e.isComposing||job.running||gitBusy)return;
+var text=el.value.trim();if(!text)return;
+history_.push(text);at=history_.length;el.value='';
+if(text==='clear'){$('console').textContent='';fetch('/api/temizle',{method:'POST',headers:{'x-token':TOKEN}}).then(poll);return;}
+job={running:true};lock();
+fetch('/api/komut',{method:'POST',headers:{'x-token':TOKEN},body:text}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Komut gönderilemedi');});
+});
+document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.key==='c'&&job.running&&!String(getSelection()))$('stop').click();});
+document.addEventListener('change',function(e){if(e.target.id==='stashsel')e.target.nextElementSibling.dataset.hash=e.target.value;});
+addEventListener('resize',fit);fit();
+$('stop').addEventListener('click',function(){fetch('/api/durdur',{method:'POST',headers:{'x-token':TOKEN}}).then(tick);});
+document.addEventListener('click',function(e){var el=e.target.closest('[data-show]');if(el)fetch('/api/goster?k='+el.dataset.show,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)toast('Dosya bulunamadı');});var u=e.target.closest('[data-url]');if(u)window.open(u.dataset.url,'_blank','noopener');});
+$('actions').innerHTML=ACTIONS.map(function(a){return '<button data-k="'+a[0]+'" onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]])+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
 function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('alerts').innerHTML=chip('bad','Panel bağlantısı koptu');});}
 setInterval(tick,2500);tick();
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
@@ -723,12 +954,13 @@ export async function runPanel(tools) {
   let lastSeen = Date.now();
   let closing = null;
 
-  const openTerminal = (cmd) => {
-    if (tools.isWin) tools.detach('cmd.exe', ['/c', `start "Hexplan ${cmd}" cmd /k node "${tools.self}" ${cmd}`], { windowsVerbatimArguments: true });
-    else tools.detach(process.execPath, [tools.self, cmd]);
-  };
+  process.on('exit', () => {
+    killTree(server);
+    killTree(term);
+    if (job.running) killTree(job.child);
+  });
 
-  const server = http.createServer(async (req, res) => {
+  const web = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const send = (code, type, body = '') => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
@@ -758,8 +990,38 @@ export async function runPanel(tools) {
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {
       const key = url.searchParams.get('k');
-      if (!tools.commands.includes(key)) return send(400, 'text/plain');
-      openTerminal(key);
+      if (key !== 'yorum-onay' && !tools.commands.includes(key)) return send(400, 'text/plain');
+      return send(200, 'application/json', JSON.stringify({ text: startJob(tools, key) }));
+    }
+    if (url.pathname === '/api/is') return send(200, 'application/json', JSON.stringify(jobState()));
+    if (url.pathname === '/api/durdur' && req.method === 'POST') {
+      if (job.running) {
+        const child = job.child;
+        if (child === term) term = null;
+        killTree(child);
+        Object.assign(job, { running: false, code: 130, child: null });
+        append('^C\n');
+      } else {
+        killTree(server);
+        server = null;
+      }
+      return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/temizle' && req.method === 'POST') {
+      job.log = '';
+      return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/komut' && req.method === 'POST') {
+      let raw = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) raw += chunk;
+      return send(200, 'application/json', JSON.stringify({ text: runShell(tools, raw) }));
+    }
+    if (url.pathname === '/api/goster' && req.method === 'POST') {
+      const find = { exe: tools.findExe, setup: tools.findInstaller, zip: tools.zipName }[url.searchParams.get('k')];
+      const file = find?.();
+      if (!file || !fs.existsSync(file)) return send(404, 'text/plain');
+      tools.reveal(file);
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/ac' && req.method === 'POST') {
@@ -782,11 +1044,11 @@ export async function runPanel(tools) {
 
   setInterval(() => {
     const idle = Date.now() - lastSeen;
-    if ((seen && idle > 10 * 60 * 1000) || (!seen && Date.now() - started > 60 * 1000)) process.exit(0);
+    if ((seen && !job.running && idle > 10 * 60 * 1000) || (!seen && Date.now() - started > 60 * 1000)) process.exit(0);
   }, 15000).unref();
 
-  server.listen(0, '127.0.0.1', () => {
-    const panelUrl = `http://127.0.0.1:${server.address().port}/?t=${token}`;
+  web.listen(0, '127.0.0.1', () => {
+    const panelUrl = `http://127.0.0.1:${web.address().port}/?t=${token}`;
     tools.title('Hexplan panel', 'pencereyi kapatınca durur');
     if (!tools.openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) tools.info(panelUrl);
   });

@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import http from 'node:http';
-import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -59,7 +58,7 @@ function detach(cmd, args, options = {}) {
 function step(label, cmd) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(cmd, { shell: true, env: { ...process.env, FORCE_COLOR: '0', npm_config_loglevel: 'error' } });
+    const child = spawn(cmd, { shell: true, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0', npm_config_loglevel: 'error' } });
     let log = '';
     child.stdout.on('data', (d) => (log += d));
     child.stderr.on('data', (d) => (log += d));
@@ -87,14 +86,6 @@ function step(label, cmd) {
     child.on('error', () => finish(1));
     child.on('close', finish);
   });
-}
-
-async function confirm(question) {
-  if (!process.stdin.isTTY) return false;
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question(`  ${question} ${paint('dim', '(e/h)')} `)).trim().toLowerCase();
-  rl.close();
-  return answer === 'e' || answer === 'evet';
 }
 
 function walk(dir, visit) {
@@ -434,11 +425,7 @@ async function yorum(args) {
   line(`${plan.length} dosyada ${paint('title', String(total))} yorum silinecek`);
   if (dry) return;
 
-  line();
-  if (!args.includes('--evet') && !(await confirm('Uygulansın mı?'))) {
-    info('İptal edildi');
-    return;
-  }
+  if (!args.includes('--evet')) return;
   for (const { file, text } of plan) fs.writeFileSync(file, text, 'utf8');
   ok(`${plan.length} dosya temizlendi`);
   if (args.includes('--format')) await step('Prettier çalışıyor', `npx --no-install prettier --write ${plan.map((p) => `"${p.file}"`).join(' ')}`);
@@ -522,7 +509,13 @@ function ensureGitignore() {
   fs.writeFileSync(file, text + (text && !text.endsWith('\n') ? '\n' : '') + '*.zip\n');
 }
 
-const zipName = () => `${path.basename(process.cwd())}-claude.zip`;
+const zipName = () => {
+  try {
+    return `${readJson('package.json').name}-claude.zip`;
+  } catch {
+    return 'proje-claude.zip';
+  }
+};
 
 function zipla(args) {
   title('Zip', 'Claude için küçük proje paketi');
@@ -634,10 +627,38 @@ function findInstaller() {
   return list.length ? list[0].file : null;
 }
 
-const reveal = (file) => IS_WIN && detach('explorer.exe', [`/select,${file}`]);
+function reveal(file) {
+  const full = path.resolve(file);
+  if (IS_WIN) {
+    const quote = (text) => `'${text.replace(/'/g, "''")}'`;
+    const script = [
+      `Add-Type -Name W -Namespace H -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'`,
+      `Start-Process explorer.exe -ArgumentList ('/select,"' + ${quote(full)} + '"')`,
+      `$shell = New-Object -ComObject Shell.Application`,
+      `foreach ($i in 1..30) { Start-Sleep -Milliseconds 150; $w = $shell.Windows() | Where-Object { $_.Document.Folder.Self.Path -eq ${quote(path.dirname(full))} } | Select-Object -Last 1; if ($w) { break } }`,
+      `if ($w) { $h = [IntPtr]$w.HWND; [H.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [H.W]::ShowWindowAsync($h, 9); [H.W]::SetForegroundWindow($h); [H.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero) }`,
+    ].join('\n');
+    const child = spawn('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, stdio: 'ignore' });
+    child.on('error', () => {});
+  } else if (process.platform === 'darwin') detach('open', ['-R', full]);
+  else detach('xdg-open', [path.dirname(full)]);
+}
+
+async function prepareBuild() {
+  const marker = path.join('src-tauri', 'target', '.hexplan-root');
+  const here = process.cwd();
+  if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') !== here) {
+    info('Proje taşınmış, eski derleme önbelleği siliniyor');
+    fs.rmSync(path.join('src-tauri', 'target'), { recursive: true, force: true });
+  }
+  if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.writeFileSync(marker, here);
+}
 
 async function oyna() {
   title('Oyna', 'derle ve hemen aç, kurmadan');
+  await prepareBuild();
   await step('Exe derleniyor', 'npx tauri build --no-bundle');
   const exe = findExe();
   if (!exe) {
@@ -650,6 +671,7 @@ async function oyna() {
 
 async function exeDerle() {
   title('Exe', 'yalnızca derle, klasörünü göster');
+  await prepareBuild();
   await step('Exe derleniyor', 'npx tauri build --no-bundle');
   const exe = findExe();
   if (!exe) {
@@ -662,6 +684,7 @@ async function exeDerle() {
 
 async function kurulum() {
   title('Kurulum', 'derle ve bu bilgisayara kur');
+  await prepareBuild();
   await step('Kurulum paketi derleniyor', 'npx tauri build --bundles nsis');
   const installer = findInstaller();
   if (!installer) {
@@ -730,13 +753,14 @@ function probe(port = PORT) {
 
 async function sunucu({ brave = false } = {}) {
   title(brave ? 'Tarayıcı' : 'Önizleme', brave ? 'Brave ile aç' : 'Vite sunucusu');
+  if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
   if (await probe()) {
     ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
     if (brave && !openUrl(DEV_URL)) info('Brave bulunamadı, varsayılan tarayıcı açıldı');
     return;
   }
   line(paint('dim', 'Sunucu başlıyor…'));
-  const child = spawn(`npx vite --port ${PORT} --strictPort --logLevel error --clearScreen false`, { shell: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  const child = spawn(`npx vite --port ${PORT} --strictPort --logLevel error --clearScreen false`, { shell: true, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
   child.on('exit', (code) => process.exit(code ?? 0));
   process.on('SIGINT', () => {
     child.kill();
@@ -820,12 +844,12 @@ async function panel() {
   };
   await runPanel({
     stripComments,
-    walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, title, info, countComments,
+    walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, reveal, title, info, countComments,
     codeExt: CODE_EXT,
     devUrl: DEV_URL,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['menu', ...Object.keys(COMMANDS).filter((key) => key !== 'panel')],
+    commands: ['sunucu', 'oyna', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
   });
 }
 
@@ -846,39 +870,11 @@ const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duz
 
 const normalize = (s) => s.toLowerCase().replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 
-async function menu() {
-  title('Hexplan', 'araçlar');
-  const index = [];
-  for (const group of ['Önizleme', 'Derle', 'Kod', 'Proje']) {
-    line(paint('dim', group.toLocaleUpperCase('tr')));
-    for (const [key, cmd] of Object.entries(COMMANDS).filter(([, c]) => c.group === group)) {
-      index.push(key);
-      line(`${paint('cyan', String(index.length).padStart(2))}  ${key.padEnd(9)} ${paint('dim', cmd.info)}`);
-    }
-    line();
-  }
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const answer = normalize((await rl.question('  Seçim › ')).trim());
-  rl.close();
-  const key = index[Number(answer) - 1] ?? (index.includes(answer) ? answer : ALIASES[answer]);
-  if (key) await COMMANDS[key].run([]);
-}
-
-function printHelp() {
-  title('Hexplan', 'node araclar.mjs <komut>');
-  for (const [key, cmd] of Object.entries(COMMANDS)) line(`${key.padEnd(9)} ${paint('dim', cmd.info)}`);
-  line();
-  info('Komut verilmezse panel, "menu" yazarsan menü açılır.');
-}
-
 const [rawCmd, ...rest] = process.argv.slice(2);
 const cmdName = rawCmd ? normalize(rawCmd) : 'panel';
 const resolved = ALIASES[cmdName] ?? cmdName;
-if (['yardim', 'help', '--help', '-h'].includes(cmdName)) printHelp();
-else if (cmdName === 'menu') await menu();
-else if (COMMANDS[resolved]) await COMMANDS[resolved].run(rest);
+if (COMMANDS[resolved]) await COMMANDS[resolved].run(rest);
 else {
   bad(`Bilinmeyen komut: ${rawCmd}`);
-  printHelp();
   process.exit(1);
 }

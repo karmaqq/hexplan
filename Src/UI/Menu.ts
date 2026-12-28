@@ -281,7 +281,6 @@ export class CrosshairPreview {
   }
 }
 
-
 let current: PauseMenu | null = null;
 
 const ESC_ECHO = 300;

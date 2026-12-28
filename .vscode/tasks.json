@@ -6,13 +6,10 @@
       "type": "shell",
       "command": "node araclar.mjs panel",
       "isBackground": true,
-      "presentation": { "reveal": "silent", "panel": "dedicated" },
-      "problemMatcher": []
-    },
-    {
-      "label": "$(wand) Yolfix",
-      "type": "shell",
-      "command": "node araclar.mjs yolfix",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated"
+      },
       "problemMatcher": []
     },
     {
@@ -20,13 +17,11 @@
       "type": "shell",
       "command": "node araclar.mjs sunucu",
       "isBackground": true,
-      "presentation": { "reveal": "always", "focus": true, "panel": "dedicated" },
-      "problemMatcher": []
-    },
-    {
-      "label": "$(link-external) Tarayıcı",
-      "type": "shell",
-      "command": "node araclar.mjs tarayici",
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
       "problemMatcher": []
     },
     {
@@ -34,7 +29,10 @@
       "type": "shell",
       "command": "node araclar.mjs oyna",
       "problemMatcher": [],
-      "group": { "kind": "build", "isDefault": true }
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
     },
     {
       "label": "$(package) Exe",
@@ -55,15 +53,15 @@
       "problemMatcher": []
     },
     {
-      "label": "$(file-zip) Zip",
+      "label": "$(wand) Import",
       "type": "shell",
-      "command": "node araclar.mjs zip",
+      "command": "node araclar.mjs duzelt",
       "problemMatcher": []
     },
     {
-      "label": "$(tools) Araçlar",
+      "label": "$(file-zip) Zip",
       "type": "shell",
-      "command": "node araclar.mjs menu",
+      "command": "node araclar.mjs zip",
       "problemMatcher": []
     }
   ]

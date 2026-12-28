@@ -444,7 +444,6 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
 
 export type Use = { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void };
 
-
 const diamond = new THREE.OctahedronGeometry(0.115);
 const pointer = new THREE.ConeGeometry(0.13, 0.16, 6).rotateZ(Math.PI);
 const halo = new THREE.TorusGeometry(0.23, 0.019, 5, 6).rotateX(Math.PI / 2);

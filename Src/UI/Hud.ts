@@ -796,4 +796,3 @@ export class GuiPanel {
     this.app.rebuildWorld();
   }
 }
-

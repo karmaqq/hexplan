@@ -324,7 +324,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     },
   );
 
-
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
     if (e.code === "KeyE" && !e.repeat) tryOpen();
