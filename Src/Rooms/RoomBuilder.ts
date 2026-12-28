@@ -61,6 +61,7 @@ type Materials = Record<
   | "trim"
   | "plinth"
   | "frame"
+  | "line"
   | "locked"
   | "glow"
   | "drift"
@@ -398,6 +399,7 @@ export class RoomBuilder {
       trim: make(w.wallTopColor, 0.65, 0.15),
       plinth: make(shade(w.wallColor, 0.55), 0.8, 0.1),
       frame: make(w.doorFrameColor, 0.45, 0.3),
+      line: make(shade(w.wallTopColor, 0.8), 0.6, 0.2),
       locked: make("#a44a4a", 0.65, 0.2, 0.3),
       glow: make("#6fdcff", 0.3, 0.1, 0.9),
       drift: make("#a36bff", 0.3, 0.1, 0.8),
@@ -581,6 +583,15 @@ export class RoomBuilder {
       t,
       x,
       (PLINTH_H + bodyTop) / 2,
+    );
+    this.box(
+      edge,
+      this.mats.line,
+      width,
+      0.04,
+      t + 0.03,
+      x,
+      Math.min(1.05, bodyTop * 0.5),
     );
   }
 

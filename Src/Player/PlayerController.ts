@@ -161,7 +161,7 @@ export class PlayerController extends PlayerMovement {
     window.addEventListener(
       "wheel",
       (e) => {
-        if ((e.target as HTMLElement).tagName !== "CANVAS") return;
+        if (cursorMode() !== "play" || e.target !== this.domElement) return;
         const p = CONFIG.player;
         p.cameraDistance = THREE.MathUtils.clamp(
           p.cameraDistance + Math.sign(e.deltaY) * p.cameraZoomStep,
@@ -178,6 +178,7 @@ export class PlayerController extends PlayerMovement {
         this.releaseKeys();
         return;
       }
+      if (e.repeat) return;
       this.keys[e.code] = true;
       if (e.code === "Space") e.preventDefault();
       if (e.code === "Space" && !e.repeat) this.jump();
@@ -212,7 +213,7 @@ export class PlayerController extends PlayerMovement {
     });
 
     document.addEventListener("mousemove", (e) => {
-      if (!this.pointerLocked || this.cine) {
+      if (cursorMode() !== "play" || !this.pointerLocked || this.cine) {
         return;
       }
       if (

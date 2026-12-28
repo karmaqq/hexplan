@@ -6,7 +6,7 @@ import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldStat
 import { RoomBuilder } from '../Rooms/RoomBuilder';
 import { PlayerController } from '../Player/PlayerController';
 import { Hud, GuiPanel, applyStoredWorldSizes, PromptView } from '../UI/Hud';
-import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate } from '../UI/Menu';
+import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
 import { ItemSystem } from '../Player/Inventory';
 import { createLockSystem, type Mechanic } from './Doors';
 import { createDeathSystem, createElectricShock } from './Hazards';
@@ -230,7 +230,16 @@ export class App {
     this.loop();
   }
 
+  closeChest(): void {
+    this.items.closeChest();
+  }
+
+  get canReplayFinale(): boolean {
+    return game.openLocks.includes('final') && !departing() && !this.intro?.phase;
+  }
+
   replayFinale(): void {
+    if (!this.canReplayFinale) return;
     playFinale(this.roomState);
     this.player.cine = departing();
   }
@@ -243,6 +252,7 @@ export class App {
     if (this.paused === on) return;
     if(on) this.outcome.cancel(this);
     this.paused = on;
+    if (!on) this.clock.getDelta();
     this.sound.setPaused(on);
     this.player.releaseKeys();
     if (on) this.save();
@@ -250,18 +260,17 @@ export class App {
 
   applyConfig(mode: 'all' | 'light' = 'all'): void {
     const { render } = CONFIG;
-    if (mode === 'light') {
-      this.camera.fov = CONFIG.player.fov;
-      this.camera.updateProjectionMatrix();
-      const look = appearanceKey();
-      if (look !== this.look) {
-        this.look = look;
-        this.player.refreshAppearance();
-      }
-      this.player.applyCrosshair();
-      return;
-    }
     this.renderer.toneMappingExposure = render.exposure;
+    this.camera.fov = CONFIG.player.fov;
+    this.camera.updateProjectionMatrix();
+    const look = appearanceKey();
+    if (look !== this.look) {
+      this.look = look;
+      this.player.refreshAppearance();
+      if (this.intro?.phase) this.player.group.traverse(child => child.layers.enable(1));
+    }
+    this.player.applyCrosshair();
+    if (mode === 'light') return;
     const ratio = Math.min(window.devicePixelRatio, render.pixelRatioCap);
     if (this.renderer.getPixelRatio() !== ratio) {
       this.renderer.setPixelRatio(ratio);
@@ -275,16 +284,8 @@ export class App {
         else if (material) material.needsUpdate = true;
       });
     }
-    this.camera.fov = CONFIG.player.fov;
-    this.camera.updateProjectionMatrix();
-    const look = appearanceKey();
-    if (look !== this.look) {
-      this.look = look;
-      this.player.refreshAppearance();
-    }
     this.applyLights();
     this.applyBackground();
-    this.player.applyCrosshair();
   }
 
   private applyLights(): void {
@@ -333,15 +334,15 @@ export class App {
     this.player.group.position.set(spawn.x, 0, spawn.z);
   }
 
-  resetSettings(): void {
+  resetSettings(): boolean {
     const signature = (): string => JSON.stringify(WORLD_BUILD_KEYS.map((k) => CONFIG.world[k]));
     const before = signature();
-    resetAllSettings();
+    const cleared = resetAllSettings();
     if (signature() !== before) this.rebuildWorld();
     this.applyConfig();
-    this.player.refreshAppearance();
     this.gui.syncDisplay();
     this.pause.refresh();
+    return cleared;
   }
 
   private setupLights(): void {
@@ -387,6 +388,12 @@ export class App {
   }
 
   private bindEvents(): void {
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyM' || e.repeat || this.paused || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.target instanceof HTMLInputElement) return;
+      CONFIG.audio.enabled = !CONFIG.audio.enabled;
+      persistSetting('audio.enabled');
+    });
     window.addEventListener("pagehide", () => this.save());
     window.addEventListener("resize", () => {
       const ratio=Math.min(window.devicePixelRatio,CONFIG.render.pixelRatioCap);
@@ -458,7 +465,9 @@ export class App {
     this.items.update(this.gameTime);
     this.guide ??= createGuide(this.scene, this.world.rooms);
     this.guide.update(dt, this.player.currentRoomId);
+    const introducing = !!this.intro?.phase;
     this.intro?.update(dt);
+    if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
     this.prompts.update(
       this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],

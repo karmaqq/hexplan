@@ -700,7 +700,8 @@ export class ItemSystem {
     this.render();
   }
 
-  private closeChest(): void {
+  closeChest(): void {
+    if (this.chestId === null) return;
     this.endDrag();
     this.chestId = null;
     this.chestAt = null;

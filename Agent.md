@@ -34,7 +34,7 @@ Depo: https://github.com/karmaqq/hexplan
 **Core: çekirdek, mekanik, ses**
 - `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS.
 - `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
-- `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve zemindeki yol ışıkları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
+- `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve kapı önündeki üçlü yön okları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 11 ve 21 kapılarının sürgü ve kol modelleri, 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
@@ -51,7 +51,7 @@ Depo: https://github.com/karmaqq/hexplan
 **Rooms**
 - `Rooms/RoomView.ts`: görünür oda kümesi, sabit altı ışık yuvası ve finalde tüm odaları açma.
 - `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), havada duran işaretler (beacon), ortak örneklemeli çizim (batchDecor), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
-- `Rooms/RoomArchitecture.ts`: oda içi duvar panelleri ve tavan taşıyıcıları, ortak geometri ve malzeme, görev durumuna bağlı örnek renkleri. Tavan grubu final için `userData.ceiling` taşır.
+- `Rooms/RoomArchitecture.ts`: tavan taşıyıcıları, ortak geometri ve malzeme, görev durumuna bağlı örnek renkleri. Tavan grubu final için `userData.ceiling` taşır.
 - `Rooms/RoomFloor.ts`: oda işlevine göre zemin malzemesi, döşeme biçimi, hareket tepkileri ve tavan vurgu rengi. 2 ve 13 kendi yüzeylerini kurar.
 - `Rooms/RoomBuilder.ts`: aktif oda kaydı (`MODULES`, oda ekle/sil yalnız burada); zemin, duvar, sütun, tavan, kapı açıklığı, çarpışma.
 - `Room00`: merkez halka, fener kaidesi, ışınlanma panosu (kurulu bilgisi `RoomBuilder` kaydından).
@@ -104,7 +104,7 @@ Depo: https://github.com/karmaqq/hexplan
 | Ses | `Core/SoundBank.ts`, `Core/SoundSystem.ts`, `CONFIG.audio` |
 | Geliştirici paneli, sağ alt bilgi | `UI/Hud.ts`, `index.html`, `Core/World.ts` |
 | ESC menüsü, ayarlar | `UI/Menu.ts`, `Core/App.ts` (`setPaused`) |
-| İmleç, ESC, sandık imleci | `UI/Hud.ts` (kip), `UI/Menu.ts` (ESC tuşu), `Player/Inventory.ts` (sandık E) |
+| İmleç, ESC, sandık imleci | `UI/Hud.ts` (kip), `UI/Menu.ts` (ESC tuşu), `Player/Inventory.ts` (sandık E veya ESC) |
 | Tuş | `PlayerController`, `Inventory`, `Core/Doors.ts`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
 | Ölüm / yeniden doğma | `Core/Hazards.ts`, oda içinden `player.die()` |
 
@@ -138,7 +138,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Dünya geometrisini değiştiren `CONFIG.world` anahtarları `WORLD_BUILD_KEYS` listesindedir; yeni biri eklenirse buraya da yaz, yoksa sıfırlama dünyayı yeniden kurmaz.
 - Üç ayrı kayıt vardır ve birbirine dokunmaz: oyun ilerlemesi (`hexplan-save`), geliştirici paneli (`hexplan-gui`), oyuncu seçimleri (`hexplan-settings`). Öncelik: kod varsayılanı < panel kaydı < oyuncu seçimi. Ölüm, çıkış, otomatik kayıt ve oyunu sıfırlama ayar kayıtlarını silmez.
 - "Varsayılana dön" (ESC menüsü ve panel) `App.resetSettings()` çağırır: `DEFAULT_CONFIG`'e döner, `hexplan-settings` ve `hexplan-gui` silinir, ilerleme korunur. `DEFAULT_CONFIG` modül yüklenirken alınır; `CONFIG`'i yükleme sırasında elle değiştirme.
-- **İmleç kipi üçtür:** oyun (kilitli), sandık (serbest, oyun sürer), menü (serbest, oyun durur). Kilit kaybında menü açılması yalnız pencere odaktayken olur; Alt-Tab oyunu durdurmaz ve menüyü açmaz, kilit sonraki tık/tuşla geri alınır. ESC'nin hem tuş hem kilit olayı olarak gelmesi `cursorExitAge()` ile tek sayılır.
+- **İmleç kipi üçtür:** oyun (kilitli), sandık (serbest, oyun sürer), menü (serbest, oyun durur). Açık sandıkta ESC önce sandığı kapatır. M ses kısayolu Core/App.ts içinde oyuncu tercihine kaydedilir. Kilit kaybında menü açılması yalnız pencere odaktayken olur; Alt-Tab oyunu durdurmaz ve menüyü açmaz, kilit sonraki tık/tuşla geri alınır. ESC'nin hem tuş hem kilit olayı olarak gelmesi `cursorExitAge()` ile tek sayılır.
 - Sandık otomatik açılmaz: menzilde "Sandık (E)" yazısı çıkar, E açar ve kapatır, menzilden çıkınca, oda değişince ya da yakalanınca kapanır. Sandık açıkken imleç serbesttir (`setChestOpen`).
 - Geliştirici paneli (lil-gui) yalnız ESC menüsü açıkken görünür (`body.menu-open`).
 - ESC menüsü sabit boyutludur (`.pause-panel` yükseklik kilitli); sayfa uzunsa yalnız içerik kayar. Arayüz sekmesi ilk sekmedir; karakter adı ve renkleri `CONFIG.player` üzerinden `App.applyConfig` ile modeli yeniler.

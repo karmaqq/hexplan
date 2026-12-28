@@ -1,6 +1,4 @@
-import * as THREE from 'three';
-import { CONFIG, DEFAULT_CONFIG, restoreDefaultConfig, type AppConfig, game } from '../Core/World';
-import { CharacterModel } from '../Player/Character';
+import { CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
@@ -116,6 +114,11 @@ export const SETTING_GROUPS: SettingGroup[] = [
     ],
   },
   {
+    id: 'karakter',
+    title: 'Karakter',
+    items: CHARACTER_ITEMS,
+  },
+  {
     id: 'ses',
     title: 'Ses',
     items: [
@@ -135,11 +138,11 @@ export const SETTING_GROUPS: SettingGroup[] = [
       {
         type: 'choice',
         path: 'render.pixelRatioCap',
-        label: 'Çözünürlük',
+        label: 'Piksel oranı sınırı',
         options: [
-          { value: 1, label: 'Düşük' },
-          { value: 1.5, label: 'Orta' },
-          { value: 2, label: 'Yüksek' },
+          { value: 1, label: '1×' },
+          { value: 1.5, label: '1,5×' },
+          { value: 2, label: '2×' },
         ],
       },
     ],
@@ -175,11 +178,6 @@ export function setSetting(path: SettingPath, value: Value): void {
   (CONFIG[section] as Record<string, Value>)[key] = value;
 }
 
-function defaultOf(path: SettingPath): Value {
-  const [section, key] = split(path);
-  return (DEFAULT_CONFIG[section] as Record<string, Value>)[key];
-}
-
 export function formatSetting(def: Extract<SettingDef, { type: 'slider' }>, value: number): string {
   return `${(value * (def.scale ?? 1)).toFixed(def.digits ?? 0)}${def.unit ?? ''}`;
 }
@@ -199,53 +197,59 @@ function accepts(def: SettingDef, value: unknown): value is Value {
   }
 }
 
-for (const item of CHARACTER_ITEMS) DEFS.set(item.path, item);
-
 function readStore(): Record<string, unknown> {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? 'null') as { values?: unknown } | null;
     const values = raw?.values;
-    return values && typeof values === 'object' ? (values as Record<string, unknown>) : {};
+    return values && typeof values === 'object' && !Array.isArray(values) ? (values as Record<string, unknown>) : {};
   } catch (error) {
     console.warn('Oyuncu ayarları okunamadı', error);
     return {};
   }
 }
 
-function writeStore(values: Record<string, unknown>): void {
+function writeStore(values: Record<string, unknown>): boolean {
   try {
-    if (Object.keys(values).length === 0) localStorage.removeItem(SETTINGS_STORAGE_KEY);
-    else localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, values }));
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, values }));
+    return true;
   } catch (error) {
     console.warn('Oyuncu ayarları kaydedilemedi', error);
+    return false;
   }
 }
 
-export function persistSetting(path: SettingPath): void {
+export function persistSetting(path: SettingPath): boolean {
   const values = readStore();
-  const current = getSetting(path);
-  if (current === defaultOf(path)) delete values[path];
-  else values[path] = current;
-  writeStore(values);
+  values[path] = getSetting(path);
+  return writeStore(values);
 }
 
 export function applyStoredSettings(): void {
   for (const [path, value] of Object.entries(readStore())) {
     const def = DEFS.get(path);
     if (!def || !accepts(def, value)) continue;
-    const next = def.type === 'slider' && typeof value === 'number' ? Math.min(def.max, Math.max(def.min, value)) : value;
-    setSetting(path as SettingPath, next);
+    if (def.type === 'slider' && typeof value === 'number') {
+      const clipped = Math.min(def.max, Math.max(def.min, value));
+      const snapped = def.min + Math.round((clipped - def.min) / def.step) * def.step;
+      setSetting(def.path, Number(snapped.toFixed(6)));
+    } else {
+      setSetting(def.path, def.type === 'text' && typeof value === 'string' ? value.trim() : value);
+    }
   }
 }
 
-export function resetAllSettings(): void {
-  try {
-    localStorage.removeItem(SETTINGS_STORAGE_KEY);
-    localStorage.removeItem(GUI_STORAGE_KEY);
-  } catch (error) {
-    console.warn('Kayıtlı ayarlar silinemedi', error);
+export function resetAllSettings(): boolean {
+  let cleared = true;
+  for (const key of [SETTINGS_STORAGE_KEY, GUI_STORAGE_KEY]) {
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      cleared = false;
+      console.warn('Kayıtlı ayarlar silinemedi', error);
+    }
   }
   restoreDefaultConfig();
+  return cleared;
 }
 
 function div(className: string): HTMLDivElement {
@@ -272,11 +276,11 @@ export class CrosshairPreview {
 
   refresh(): void {
     Object.assign(this.mark.style, crosshairShape(CONFIG.ui));
-    this.mark.style.opacity = CONFIG.ui.showCrosshair ? '1' : '0.25';
+    this.mark.style.opacity = CONFIG.ui.showCrosshair ? '1' : '0';
+    this.root.classList.toggle('off', !CONFIG.ui.showCrosshair);
   }
 }
 
-const IDLE = { speed: 0, turnRate: 0, sprinting: false };
 
 let current: PauseMenu | null = null;
 
@@ -284,27 +288,44 @@ const ESC_ECHO = 300;
 const DEFAULT_NOTE = '';
 
 export function installPauseGate(): void {
-  window.addEventListener(
-    'keydown',
-    (e: KeyboardEvent) => {
-      const menu = current;
-      if (!menu) return;
-      if (e.code === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (!menu.isOpen && cursorMode() === 'chest') {
-          return;
-        }
-        if (!e.repeat && cursorExitAge() > ESC_ECHO) menu.toggle();
+  const blocked = new Set<string>();
+  let exitHandled = -Infinity;
+  window.addEventListener('keyup', e => blocked.delete(e.code), true);
+  window.addEventListener('blur', () => blocked.clear());
+  window.addEventListener('keydown', e => {
+    const menu = current;
+    if (!menu) return;
+    if (e.code === 'Escape' || e.key === 'Escape') {
+      if (e.isComposing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (!menu.isOpen && cursorMode() === 'chest') {
+        menu.dismissChest();
         return;
       }
-      if (!menu.isOpen) return;
-      if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
-      menu.handleKey(e);
-      e.stopImmediatePropagation();
-    },
-    true,
-  );
+      const age = cursorExitAge();
+      const stamp = performance.now() - age;
+      if (menu.isOpen && age < ESC_ECHO && Math.abs(stamp - exitHandled) > 5) {
+        exitHandled = stamp;
+        return;
+      }
+      menu.toggle();
+      return;
+    }
+    if (!menu.isOpen) {
+      if (!e.repeat) blocked.delete(e.code);
+      if (blocked.has(e.code)) e.stopImmediatePropagation();
+      return;
+    }
+    blocked.add(e.code);
+    if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
+    menu.handleKey(e);
+    e.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('keydown', e => {
+    if (current?.isOpen) e.stopImmediatePropagation();
+  });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
@@ -328,11 +349,13 @@ export class PauseMenu {
   private noteTimer = 0;
   private readonly nameBar = new NameBar();
   private readonly crosshair = new CrosshairPreview();
-  private activeTab = '';
+  private readonly dirty = new Set<SettingPath>();
+  private readonly portrait = el('div', 'pv-char');
 
   constructor(private readonly app: App) {
     current = this;
     this.build();
+    window.addEventListener('pagehide', () => this.flush());
     document.body.append(this.root);
     initCursor(app.renderer.domElement, () => this.show());
   }
@@ -344,23 +367,33 @@ export class PauseMenu {
   show(): void {
     if (this.opened) return;
     this.opened = true;
-    this.replayButton.style.display = game.openLocks.includes('final') ? '' : 'none';
+    this.replayButton.style.display = this.app.canReplayFinale ? '' : 'none';
     this.refresh();
     this.root.classList.add('open');
+    if (this.dirty.size) this.flash('Bazı ayarlar kaydedilemedi.', true);
     this.app.setPaused(true);
     setMenuOpen(true);
-    this.syncPreviews();
     this.resumeButton.focus({ preventScroll: true });
   }
 
   hide(): void {
     if (!this.opened) return;
+    if (document.activeElement instanceof HTMLElement && (this.root.contains(document.activeElement) || document.activeElement.closest('.lil-gui'))) {
+      document.activeElement.blur();
+    }
+    this.flush();
     this.opened = false;
     this.disarmReset();
+    window.clearTimeout(this.noteTimer);
+    this.note.textContent = DEFAULT_NOTE;
+    this.note.classList.remove('flash', 'error');
     this.root.classList.remove('open');
     this.app.setPaused(false);
-    this.syncPreviews();
     setMenuOpen(false);
+  }
+
+  dismissChest(): void {
+    this.app.closeChest();
   }
 
   toggle(): void {
@@ -370,6 +403,7 @@ export class PauseMenu {
 
   refresh(): void {
     for (const paint of this.refreshers) paint();
+    this.syncPreviews();
   }
 
   handleKey(e: KeyboardEvent): void {
@@ -391,11 +425,31 @@ export class PauseMenu {
       }
       return;
     }
-    if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && target?.classList.contains('pause-tab')) {
-      const at = this.tabs.findIndex((t) => t.tab === target);
-      const next = this.tabs[(at + (e.code === 'ArrowRight' ? 1 : this.tabs.length - 1)) % this.tabs.length];
-      this.select(next.id);
-      next.tab.focus();
+    if (e.code === 'Enter' && target instanceof HTMLInputElement && target.type === 'text' && !e.isComposing) {
+      e.preventDefault();
+      target.blur();
+      this.resumeButton.focus({ preventScroll: true });
+      return;
+    }
+    if (target?.getAttribute('role') === 'radio') {
+      const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
+      if (keys.includes(e.code)) {
+        const radios = Array.from(target.parentElement!.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+        const at = radios.findIndex(b => b === target);
+        const delta = e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 1;
+        const next = e.code === 'Home' ? 0 : e.code === 'End' ? radios.length - 1 : (at + delta + radios.length) % radios.length;
+        e.preventDefault();
+        radios[next].click();
+        radios[next].focus();
+        return;
+      }
+    }
+    if (['ArrowLeft','ArrowRight','Home','End'].includes(e.code) && target?.classList.contains('pause-tab')) {
+      const at = this.tabs.findIndex(t => t.tab === target);
+      const i = e.code === 'Home' ? 0 : e.code === 'End' ? this.tabs.length - 1
+        : (at + (e.code === 'ArrowRight' ? 1 : -1) + this.tabs.length) % this.tabs.length;
+      this.select(this.tabs[i].id);
+      this.tabs[i].tab.focus();
       e.preventDefault();
     }
   }
@@ -410,7 +464,9 @@ export class PauseMenu {
     const head = el('header', 'pause-head');
     const title = el('h1', 'pause-title', 'Hexplan');
     title.id = 'pause-title';
-    head.append(el('div', 'pause-kicker', 'DURAKLATILDI'), title);
+    head.append(el('div', 'pause-kicker', 'OYUN DURAKLATILDI'), title);
+    this.note.setAttribute('role', 'status');
+    this.note.setAttribute('aria-live', 'polite');
 
     const nav = el('nav', 'pause-tabs');
     nav.setAttribute('role', 'tablist');
@@ -423,19 +479,28 @@ export class PauseMenu {
       tab.addEventListener('click', () => this.select(group.id));
       const page = el('div', 'pause-page');
       page.setAttribute('role', 'tabpanel');
-      if (group.id === 'arayuz') {
+      tab.id = 'pause-tab-' + group.id;
+      page.id = 'pause-page-' + group.id;
+      tab.setAttribute('aria-controls', page.id);
+      page.setAttribute('aria-labelledby', tab.id);
+      if (group.id === 'arayuz' || group.id === 'karakter') {
         const previews = el('div', 'pause-previews');
         const frame = el('div', 'pv');
-        frame.append(this.nameBar.root, this.crosshair.root);
+        if (group.id === 'karakter') {
+          this.portrait.setAttribute('aria-label', 'Karakter renkleri önizlemesi');
+          this.portrait.setAttribute('role', 'img');
+          const helmet = el('span', 'pv-helmet');
+          helmet.append(el('span', 'pv-visor'));
+          this.portrait.append(helmet, el('span', 'pv-scarf'));
+          frame.append(this.nameBar.root, this.portrait);
+        } else {
+          frame.append(el('div', 'pv-name', 'Nişan'), this.crosshair.root);
+        }
         previews.append(frame);
         const rows = el('div', 'pause-rows');
         for (const def of group.items) this.addRow(rows, def);
         page.classList.add('split');
         page.append(previews, rows);
-        this.refreshers.push(() => {
-          this.nameBar.refresh();
-          this.crosshair.refresh();
-        });
       } else {
         for (const def of group.items) this.addRow(page, def);
       }
@@ -465,10 +530,25 @@ export class PauseMenu {
   }
 
   private syncPreviews(): void {
+    this.nameBar.refresh();
+    this.nameBar.root.hidden = !CONFIG.ui.showPlayerName;
+    this.crosshair.refresh();
+    this.portrait.style.setProperty('--suit', CONFIG.player.bodyColor);
+    this.portrait.style.setProperty('--trim', CONFIG.player.accentColor);
+    this.portrait.style.setProperty('--visor', CONFIG.player.visorColor);
+  }
+
+  private flush(): void {
+    if (!this.dirty.size) return;
+    const values = readStore();
+    for (const key of this.dirty) values[key] = getSetting(key);
+    if (writeStore(values)) this.dirty.clear();
+    else this.flash('Kaydedilemedi. Ayarlar bu oturumda geçerli.', true);
+    this.app.gui.syncDisplay();
   }
 
   private select(id: string): void {
-    this.activeTab = id;
+    this.disarmReset();
     for (const t of this.tabs) {
       const on = t.id === id;
       t.tab.setAttribute('aria-selected', String(on));
@@ -481,14 +561,16 @@ export class PauseMenu {
   private askReset(): void {
     if (!this.resetArmed) {
       this.resetArmed = true;
-      this.resetButton.textContent = 'Emin misin? Tekrar tıkla';
+      this.resetButton.textContent = 'Sıfırlamayı onayla';
+      this.flash('Tüm ayarlar sıfırlanır. İlerlemen korunur.');
       this.resetButton.classList.add('danger');
       this.resetTimer = window.setTimeout(() => this.disarmReset(), 4000);
       return;
     }
     this.disarmReset();
-    this.app.resetSettings();
-    this.flash('Ayarlar varsayılana döndü. İlerlemen korundu.');
+    this.dirty.clear();
+    const cleared = this.app.resetSettings();
+    this.flash(cleared ? 'Ayarlar sıfırlandı. İlerlemen korundu.' : 'Kayıt silinemedi. Ayarlar yalnızca bu oturumda sıfırlandı.', !cleared);
   }
 
   private disarmReset(): void {
@@ -498,7 +580,8 @@ export class PauseMenu {
     this.resetButton.classList.remove('danger');
   }
 
-  private flash(text: string): void {
+  private flash(text: string, error = false): void {
+    this.note.classList.toggle('error', error);
     this.note.textContent = text;
     this.note.classList.add('flash');
     window.clearTimeout(this.noteTimer);
@@ -509,15 +592,13 @@ export class PauseMenu {
   }
 
   private commit(def: SettingDef, value: number | boolean | string, save: boolean): void {
+    this.disarmReset();
     setSetting(def.path, value);
-    const light = def.path.startsWith('ui.') || def.path.startsWith('audio.') || def.path.startsWith('player.');
+    const light = def.path === 'render.exposure' || def.path.startsWith('ui.') || def.path.startsWith('audio.') || def.path.startsWith('player.');
     this.app.applyConfig(light ? 'light' : 'all');
-    this.nameBar.refresh();
-    this.crosshair.refresh();
-    if (save) {
-      persistSetting(def.path);
-      this.app.gui.syncDisplay();
-    }
+    this.syncPreviews();
+    this.dirty.add(def.path);
+    if (save) this.flush();
   }
 
   private addRow(page: HTMLElement, def: SettingDef): void {
@@ -543,6 +624,7 @@ export class PauseMenu {
         const v = Number(getSetting(slider.path));
         input.value = String(v);
         value.textContent = formatSetting(slider, v);
+        input.setAttribute('aria-valuetext', value.textContent);
         const pct = ((v - slider.min) / (slider.max - slider.min)) * 100;
         input.style.setProperty('--fill', `${Math.min(100, Math.max(0, pct))}%`);
       };
@@ -551,8 +633,7 @@ export class PauseMenu {
         paint();
       });
       input.addEventListener('change', () => {
-        persistSetting(slider.path);
-        this.app.gui.syncDisplay();
+        this.flush();
       });
       control.append(input, value);
       this.refreshers.push(paint);
@@ -575,12 +656,14 @@ export class PauseMenu {
       input.addEventListener('input', () => {
         const next = clean(input.value);
         if (next !== input.value) input.value = next;
-        if (next.trim()) this.commit(field, next.trim(), false);
+        this.nameBar.root.textContent = next.trim() || String(getSetting(field.path));
       });
       input.addEventListener('change', () => {
+        const name = clean(input.value).trim();
+        if (name && name !== getSetting(field.path)) this.commit(field, name, false);
         input.value = String(getSetting(field.path));
-        persistSetting(field.path);
-        this.app.gui.syncDisplay();
+        this.syncPreviews();
+        this.flush();
       });
       control.append(input);
       this.refreshers.push(paint);
@@ -633,8 +716,10 @@ export class PauseMenu {
     });
     const paint = (): void => {
       const now = String(getSetting(def.path)).toLowerCase();
+      const chosen = options.findIndex(option => String(option.value).toLowerCase() === now);
       buttons.forEach((button, i) => {
-        button.setAttribute('aria-checked', String(String(options[i].value).toLowerCase() === now));
+        button.setAttribute('aria-checked', String(i === chosen));
+        button.tabIndex = i === Math.max(0, chosen) ? 0 : -1;
       });
     };
     group.append(...buttons);

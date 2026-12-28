@@ -1,7 +1,7 @@
 import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
-import { DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
+import { RAFT_BAY, DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
 
 export type Goal = { room: number; color: string };
 
@@ -142,13 +142,42 @@ export function nextRoom(from: number, target: number): number | null {
 }
 
 export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
-  const geo = new THREE.CircleGeometry(0.14, 6).rotateX(-Math.PI / 2);
-  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false });
-  const dots = Array.from({ length: 9 }, () => {
-    const dot = new THREE.Mesh(geo, material.clone());
-    scene.add(dot);
-    return dot;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#080c14';
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(128, 10);
+  ctx.lineTo(242, 58);
+  ctx.lineTo(242, 119);
+  ctx.lineTo(128, 71);
+  ctx.lineTo(14, 119);
+  ctx.lineTo(14, 58);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new THREE.MeshBasicMaterial({
+    map, transparent: true, depthWrite: false, fog: false, toneMapped: false,
   });
+  const length = 1.5;
+  const arrows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, length / 3).rotateX(-Math.PI / 2), material, 3);
+  const orange = new THREE.Color('#ff920d');
+  const red = new THREE.Color('#ff2510');
+  const tint = new THREE.Color();
+  for (let i = 0; i < arrows.count; i++) {
+    arrows.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, (1 - i) * length / 3));
+    arrows.setColorAt(i, orange);
+  }
+  arrows.visible = false;
+  arrows.raycast = () => {};
+  scene.add(arrows);
   let time = 0;
   return {
     update(dt: number, id: number): void {
@@ -157,17 +186,25 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const next = aim ? nextRoom(id, aim.room) : null;
       const room = rooms[id];
       const side = next === null || (id === 3 && dust.thick) ? -1 : room.neighbors.indexOf(next);
-      dots.forEach((dot, i) => {
-        dot.visible = side >= 0;
-        if (!dot.visible) return;
-        const angle = room.edgeAngles[side];
-        const r = id === 13 ? 1.6 + i * (next === 29 && !has('sal') ? 0.48 : 0.95) : 2.4 + i * 0.55;
-        const x = Math.cos(angle) * r;
-        const z = Math.sin(angle) * r;
-        dot.position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
-        dot.material.color.set(aim!.color);
-        dot.material.opacity = 0.2 + 0.65 * Math.max(0, Math.sin(time * 3 - i * 0.7));
-      });
+      arrows.visible = false;
+      if (!aim || next === null || side < 0) return;
+      const angle = room.edgeAngles[side];
+      const neighbor = rooms[next].center;
+      const threshold = Math.hypot(neighbor.x - room.center.x, neighbor.z - room.center.z) / 2;
+      const gap = id === 13 && next === 29 && !has('sal')
+        ? RAFT_BAY.landing + RAFT_BAY.length + 0.16
+        : 0.38;
+      const r = threshold - gap - length / 2;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      arrows.position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
+      arrows.rotation.y = -angle - Math.PI / 2;
+      for (let i = 0; i < arrows.count; i++) {
+        const pulse = 0.5 + 0.5 * Math.cos((time / 1.2 - i / 3) * Math.PI * 2);
+        arrows.setColorAt(i, tint.lerpColors(orange, red, pulse * pulse));
+      }
+      arrows.instanceColor!.needsUpdate = true;
+      arrows.visible = true;
     },
   };
 }

@@ -80,11 +80,6 @@ export class SoundSystem {
     const unlock = (): void => this.unlock();
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("keydown", unlock, true);
-    window.addEventListener("keydown", (e) => {
-      if ((e.target as HTMLInputElement).type === "text") return;
-      if (e.code === "KeyM" && !e.repeat)
-        CONFIG.audio.enabled = !CONFIG.audio.enabled;
-    });
     document.addEventListener("visibilitychange", () => {
       if (!this.ctx) return;
       if (document.hidden) void this.ctx.suspend();
@@ -93,6 +88,7 @@ export class SoundSystem {
   }
 
   unlock(): void {
+    if (this.paused || document.hidden) return;
     if (!this.ctx) this.createGraph();
     if (this.ctx && this.ctx.state === "suspended" && !this.paused)
       void this.ctx.resume();

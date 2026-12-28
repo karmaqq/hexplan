@@ -407,11 +407,71 @@
       }
       .pause-btn.danger { border-color: #ff6b6b; color: #ff6b6b; }
       .pause button:focus-visible, .pause input:focus-visible { outline: 2px solid #ffd83d; outline-offset: 2px; }
-      @media (max-width: 520px) {
-        .pause-row { grid-template-columns: 1fr; gap: 8px; }
-        .pause-control { justify-content: flex-start; }
-        .pause-foot { flex-wrap: wrap; }
+      .pause [hidden] { display: none !important; }
+      .pause-panel { background: #141c24; border-color: #435363; }
+      .pause-head { padding: 18px 22px 14px; background: linear-gradient(110deg,#1d2b39,#141c24); }
+      .pause-title { font-size: 23px; }
+      .pause-tabs { overflow-x: auto; scrollbar-width: thin; flex: none; }
+      .pause-tab, .pause-btn { flex-shrink: 0; white-space: nowrap; }
+      .pause-body { background: #1b242e; }
+      .pause-control, .pause-rows { min-width: 0; }
+      .pause-foot { flex: none; background: #141c24; }
+      .pause-note.error { color: #ff9985; }
+      .pause-seg button { padding: 7px 10px; }
+      .pause-page.split.active { grid-template-columns: 168px minmax(0,1fr); }
+      .pause-previews { align-items: flex-start; }
+      .pv-char { min-height: 175px; display: grid; place-items: center; }
+      .pv-helmet {
+        position: relative; display: block; width: 91px; height: 84px; z-index: 1;
+        background: var(--suit); border-radius: 44% 44% 33% 33%;
+        box-shadow: inset 0 -10px 0 #0003, inset 0 6px 0 #fff3, 0 8px 16px #02060b55;
+      }
+      .pv-helmet::before, .pv-helmet::after {
+        content: ""; position: absolute; top: 35px; width: 10px; height: 23px;
+        border-radius: 3px; background: var(--trim);
+      }
+      .pv-helmet::before { left: -6px; }
+      .pv-helmet::after { right: -6px; }
+      .pv-visor { position: absolute; inset: 23px 9px 16px; border-radius: 16px; background: #111e28; }
+      .pv-visor::before {
+        content: ""; position: absolute; top: 12px; left: 19px;
+        background: var(--visor); width: 7px; height: 17px; border-radius: 6px;
+        box-shadow: 28px 0 var(--visor);
+      }
+      .pv-scarf { position: absolute; top: calc(50% + 37px); height: 19px; width: 79px; border-radius: 7px; background: var(--trim); }
+      .pv-cross.off::after { content: "Kapalı"; display: grid; place-items: center; height: 100%; color: var(--muted); }
+      .pause-swatch[aria-checked="true"]::after { content: "✓"; color: #fff; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 3px #000; }
+      .pause-swatch:focus-visible { outline: 2px solid #ffd83d; outline-offset: 4px; }
+      @media (max-width: 740px), (max-height: 490px) {
+        .pause { padding: 8px; }
+        .pause-head { padding: 10px 14px; }
+        .pause-title { display: none; }
+        .pause-tabs { padding: 0 6px; gap: 0; }
+        .pause-tab { padding: 10px 8px; font-size: 13px; }
+        .pause-page.split.active { display: block; overflow-y: auto; }
+        .pause-rows { overflow-y: visible; padding: 0 14px 10px; }
+        .pause-page { padding: 4px 14px; }
+        .pause-previews { padding: 10px 14px 0; }
+        .pv { flex-direction: row; align-items: center; justify-content: space-around; }
+        .pv-name { border: 0; }
+        .pv-cross { width: 75px; }
+        .pv-char { flex: none; width: 112px; min-height: 85px; }
+        .pv-helmet { transform: scale(.64); }
+        .pv-scarf { top: calc(50% + 20px); transform: scale(.64); }
+        .pause-foot { gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+        .pause-btn { padding: 8px; font-size: 12px; }
+        .pause-btn.primary { margin-left: auto; }
         .pause-note { order: 3; flex-basis: 100%; }
+        .pause-note:empty { display: none; }
+      }
+      @media (max-width: 540px) {
+        .pause-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
+        .pause-control, .pause-swatches { justify-content: flex-start; }
+        .pause-seg { max-width: 100%; flex-wrap: wrap; }
+      }
+      @media (max-height: 310px) {
+        .pause-head { display: none; }
+        .pause-foot { padding-block: 4px; }
       }
     </style>
   <style>

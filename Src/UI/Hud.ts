@@ -14,6 +14,7 @@ let onUserExit: (() => void) | null = null;
 let menuOpen = false;
 let chestOpen = false;
 let leaving = false;
+let pendingLock = false;
 let retryTimer = 0;
 let blurAt = Number.NEGATIVE_INFINITY;
 let exitAt = Number.NEGATIVE_INFINITY;
@@ -28,9 +29,11 @@ const focused = (): boolean => document.hasFocus() && !document.hidden;
 
 function lock(again = true): void {
   window.clearTimeout(retryTimer);
-  if (!canvas || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
+  if (!canvas || pendingLock || leaving || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
+  pendingLock = true;
   const retry = (): void => {
-    if (again) retryTimer = window.setTimeout(() => lock(false), RETRY_AFTER);
+    pendingLock = false;
+    if (again && cursorMode() === 'play') retryTimer = window.setTimeout(() => lock(false), RETRY_AFTER);
   };
   try {
     void Promise.resolve(canvas.requestPointerLock()).catch(retry);
@@ -69,15 +72,19 @@ export function initCursor(el: HTMLElement, userExit: () => void): void {
   onUserExit = userExit;
 }
 
+document.addEventListener('pointerlockerror', () => { pendingLock = false; });
 document.addEventListener('pointerlockchange', () => {
+  pendingLock = false;
   if (!canvas) return;
   if (isCursorLocked()) {
     leaving = false;
+    if (cursorMode() !== 'play') { release(); return; }
     lockAt = performance.now();
     return;
   }
   if (leaving) {
     leaving = false;
+    if (cursorMode() === 'play') lock();
     return;
   }
   if (cursorMode() !== 'play') return;
@@ -92,7 +99,6 @@ window.addEventListener('blur', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) blurAt = performance.now();
 });
-window.addEventListener('focus', () => lock(false));
 
 const regain = (e: Event): void => {
   if (cursorMode() !== 'play' || isCursorLocked()) return;
