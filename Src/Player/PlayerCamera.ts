@@ -214,7 +214,6 @@ export abstract class PlayerCamera {
       this.group.rotation.y = this.yaw;
       return;
     }
-    const pos = this.group.position;
     let target: number | null = null;
     if (this.climb) target = this.climb.ladder.yaw;
     else if (this.downTime === null) {
@@ -452,7 +451,7 @@ export abstract class PlayerCamera {
     const item = this.holding;
     if (!item || this.downTime !== null) return null;
     if (item === "uvLamp") return "lamp";
-    return ["wood", "raft", "bag", "gear"].includes(item) ? "carry" : "small";
+    return ["wood", "bridge", "bag", "gear"].includes(item) ? "carry" : "small";
   }
 
   protected crouchPose(): number {
@@ -559,7 +558,10 @@ export abstract class PlayerCamera {
     goal.y +=
       CONFIG.player.cameraHeight *
       (1 - 0.3 * this.crouchPose() - 0.7 * this.down - 0.45 * this.sit);
-    goal.y += this.hover;
+    goal.y -= 0.48 * this.hover;
+    if (!CONFIG.debug.fly && CONFIG.world.showCeiling && (this.currentRoomId === 2 || this.currentRoomId === 6)) {
+      goal.y = Math.min(goal.y, CONFIG.world.wallHeight - CAMERA_CEILING);
+    }
     this.followPivot(goal, dt);
 
     const rate = CONFIG.player.lookSmoothing;
@@ -600,6 +602,12 @@ export abstract class PlayerCamera {
     desired.z += Math.sin(this.viewYaw) * CONFIG.player.shoulderOffset;
     desired.y += CONFIG.player.cameraLift;
 
+    if (CONFIG.debug.fly || CONFIG.debug.ghost) {
+      this.camera.position.copy(desired);
+      this.camera.lookAt(look.add(this.camera.position));
+      this.setBodyVisible(true);
+      return;
+    }
     const ceiling = CONFIG.world.wallHeight - CAMERA_CEILING;
     goal.y = Math.min(goal.y, ceiling);
     desired.y = Math.min(desired.y, ceiling);

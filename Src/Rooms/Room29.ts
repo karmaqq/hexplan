@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createItemModel } from '../Player/Inventory';
 import { game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
-import type { RoomPlayerState } from './RoomKit';
+import { beacon, type RoomPlayerState } from './RoomKit';
 import { CORES, has, make, set, type Parts } from './RoomShell';
 
 const SPREAD = 2.2;
@@ -82,12 +82,14 @@ function mechanism(p: Parts): void {
     const center = p.theme.hex(0.49, 0.016, glow, x, 0.583, 0);
     center.castShadow = false;
     center.visible = false;
+    const signal = beacon(p.kit.group, x, 1.05, 0, core.color);
     let pulse = 0;
     p.kit.solid(x, 0, 1.15, 1.15, 0.59);
     p.tick((dt, _player, inside) => {
       orb.rotation.y += dt;
       orb.visible = has(core.flag);
       const wanted = inside && !orb.visible && !game.lampOut && game.slots[game.selected] === core.item;
+      signal(dt, wanted);
       pulse = wanted ? pulse + dt : 0;
       center.visible = wanted;
       glow.opacity = 0.12 + (0.5 + 0.5 * Math.cos(pulse * Math.PI * 2.6)) * 0.8;
@@ -144,7 +146,7 @@ function mechanism(p: Parts): void {
     } else if (has('kol34')) {
       showNotice('Mekanizma uyandı. Merkez platformuna dön.');
     } else {
-      showNotice(has('kod33') ? 'Son bağlantı için 34’teki terminali çalıştır.' : 'Terminalin ipucu 33’teki duvar yazısında.');
+      showNotice('Üç çekirdek de aktif. 34. odadan kapsülü çağır.');
     }
   });
 }

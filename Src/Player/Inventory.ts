@@ -1,10 +1,11 @@
+import { BRIDGE_COST as RECIPE } from '../Core/World';
 import { beacon } from '../Rooms/RoomKit';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
-import { setChestOpen, showNotice, type Prompt } from '../UI/Hud';
+import { renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/Hud';
 import type { RoomBuilder } from '../Rooms/RoomBuilder';
 
 type V = [number, number, number];
@@ -146,7 +147,7 @@ function build(id: ItemId): THREE.Group {
       for (const y of [-0.03, 0, 0.03]) add(ring(0.1, 0.018), rope, [0, y, 0], [Math.PI / 2, 0, 0]);
       add(rod(0.016, 0.016, 0.14, 8), rope, [0.1, 0.03, 0.05]);
       break;
-    case 'raft':
+    case 'bridge':
       for (let i = -2; i <= 2; i++) add(rod(0.036, 0.036, 0.46 - Math.abs(i) * 0.025, 10), wood, [i * 0.074, 0, 0]);
       for (const z of [-0.13, 0.13]) {
         add(box(0.4, 0.022, 0.045), rope, [0, 0.042, z]);
@@ -236,45 +237,21 @@ function build(id: ItemId): THREE.Group {
 
 export type { ItemId };
 
-export const RECIPE = { wood: 1, nails: 1, rope: 1 } as const;
+export { BRIDGE_COST as RECIPE } from '../Core/World';
 type Material = keyof typeof RECIPE;
-const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'raft', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
+const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'bridge', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
 const CHEST_REACH = 2.4;
-const UNMARKED: readonly ItemId[] = ['nails', 'raft', 'coreSound', 'boots'];
 type Slot = { zone: 'bag' | 'chest'; i: number };
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
-  raft: 'Sal', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş', boots: 'Bot',
+  bridge: 'Köprü', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş', boots: 'Bot',
   valve: 'Vana Kolu', coreWater: 'Su Çekirdeği', coreSound: 'Ses Çekirdeği', coreLight: 'Işık Çekirdeği',
 };
 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
+const mountedFuse = (p: Spawn) => p.item === 'fuse' && p.room === 5 && p.needs === 'headset';
 type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; time: number; arc: number; done: () => void };
-
-function renderIcons(): Map<ItemId, string> {
-  const icons = new Map<ItemId, string>();
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setSize(96, 96);
-  const scene = new THREE.Scene();
-  const sun = new THREE.DirectionalLight('#ffffff', 2.5);
-  sun.position.set(1, 2, 2);
-  scene.add(sun, new THREE.AmbientLight('#ffffff', 1.4));
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
-  for (const id of ALL) {
-    const model = createItemModel(id);
-    const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
-    camera.position.set(0.7, 0.55, 0.9).setLength(sphere.radius * 3.8).add(sphere.center);
-    camera.lookAt(sphere.center);
-    scene.add(model);
-    renderer.render(scene, camera);
-    icons.set(id, renderer.domElement.toDataURL());
-    scene.remove(model);
-  }
-  renderer.dispose();
-  renderer.forceContextLoss();
-  return icons;
-}
 
 export class ItemSystem {
   private readonly slots = game.slots;
@@ -292,7 +269,7 @@ export class ItemSystem {
   private taking: { model: THREE.Object3D; from: THREE.Vector3; turn: THREE.Quaternion; t: number; clicked: boolean } | null = null;
   private last = 0;
   private readonly headset: HeadsetWear;
-  private readonly icons = renderIcons();
+  private readonly icons = renderIcons(ALL, createItemModel);
   private readonly bar = document.createElement('div');
   private readonly tags = [0, 1, 2, 3].map(() => document.createElement('div'));
   private readonly ray = new THREE.Raycaster();
@@ -392,7 +369,7 @@ export class ItemSystem {
   }
 
   private benchSpot(n: number): THREE.Vector3 {
-    return this.at(BENCH.room, BENCH.x - 0.8 + (n % 3) * 0.8, 0.98, BENCH.z - 0.22 + Math.floor(n / 3) * 0.44);
+    return this.at(BENCH.room, BENCH.x - 0.84 + (n % 4) * 0.56, 1.015, BENCH.z - 0.235 + Math.floor(n / 4) * 0.47);
   }
 
   has(id: ItemId): boolean {
@@ -430,9 +407,8 @@ export class ItemSystem {
   private show(s: Spawn): void {
     const model = createItemModel(s.item);
     model.scale.setScalar(1.6);
-    model.userData.pulse = UNMARKED.includes(s.item) || (s.item === 'fuse' && s.room === 5)
-      ? () => {}
-      : beacon(model, 0, s.item.startsWith('core') ? 0.58 : 0.46, 0, s.item === 'wood' || s.item === 'rope' ? undefined : '#7ffff1');
+    const top = new THREE.Box3().setFromObject(model).max.y;
+    model.userData.pulse = beacon(model, 0, (top + 0.36) / model.scale.y, 0, '#20ff68', 1 / model.scale.y);
     model.visible = false;
     this.scene.add(model);
     this.pickups.push({ ...s, model, source: s });
@@ -441,7 +417,10 @@ export class ItemSystem {
   private add(id: ItemId): boolean {
     if (id === 'uvLamp') return (game.hasUv = true);
     if (id === 'headset') return (game.headsetTaken = true);
-    if (id === 'boots') return (game.hasBoots = true);
+    if (id === 'boots') {
+      if (!game.openLocks.includes('suited')) game.openLocks.push('suited');
+      return (game.hasBoots = true);
+    }
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = id;
@@ -470,6 +449,7 @@ export class ItemSystem {
   }
 
   private interact(): void {
+    if (this.player.mauled) return;
     if (this.chestId !== null) {
       this.closeChest();
       return;
@@ -482,6 +462,7 @@ export class ItemSystem {
         this.player.refuse();
         return;
       }
+      found.model.userData.pulse(0, false);
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
@@ -515,8 +496,9 @@ export class ItemSystem {
     return this.pickups
       .filter((p) => {
         if (!p.model.visible || !this.near(p.model.position)) return false;
+        if (mountedFuse(p)) return game.hatchOpen && this.player.crouched && Math.abs(me.y) < 0.05 && gap(p) < 1.55;
         if (p.item !== 'boots' || p.room !== 17) return true;
-        return game.openLocks.includes('disli') && me.z > p.model.position.z + 0.44
+        return game.openLocks.includes('exposed') && me.z > p.model.position.z + 0.44
           && Math.abs(me.x - p.model.position.x) < 1.05;
       })
       .sort((a, b) => gap(a) - gap(b))[0];
@@ -530,7 +512,8 @@ export class ItemSystem {
       const fits = this.fits(found.item);
       return {
         title: NAMES[found.item],
-        at: above(found.model.position, 0.3),
+        at: above(found.model.position, found.item === 'uvLamp' ? 0.91 : mountedFuse(found) ? 0.46 : 0.16),
+        above: found.item === 'uvLamp' || mountedFuse(found),
         ready: fits,
       };
     }
@@ -540,12 +523,18 @@ export class ItemSystem {
       return open && { title: 'Sandığı kapat', at: open.localToWorld(new THREE.Vector3(0, 1.15, -0.62)), ready: true };
     }
     if (chest) return { title: 'Sandık', at: above(chest.at, 1.05), ready: true };
-    if (game.crafted || !this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) return null;
+    return this.benchPrompt(false);
+  }
+
+  benchPrompt(remote: boolean): Prompt | null {
+    if (game.crafted || (remote && !game.benchSeen)) return null;
+    const at = this.at(BENCH.room, BENCH.x, 1.62, BENCH.z);
+    if (this.near(at, 2.4) === remote) return null;
     const materials = Object.keys(RECIPE) as Material[];
     const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
     return {
       title: ready ? 'Üret' : 'Tezgâh',
-      at: this.at(BENCH.room, BENCH.x, 1.35, BENCH.z),
+      at,
       ready,
       needs: materials.map((m) => ({
         label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
@@ -688,7 +677,7 @@ export class ItemSystem {
     const a = this.list(from.zone)[from.i];
     const b = this.list(to.zone)[to.i];
     if (!a) return;
-    if ((to.zone === 'chest' && a === 'raft') || (from.zone === 'chest' && b === 'raft')) {
+    if ((to.zone === 'chest' && a === 'bridge') || (from.zone === 'chest' && b === 'bridge')) {
       this.refuse('Sandığa sığmıyor');
       return;
     }
@@ -917,7 +906,7 @@ export class ItemSystem {
       this.placed.forEach((m) => m.removeFromParent());
       this.placed = [];
       this.craftTime = -1;
-      this.place({ item: 'raft', room: BENCH.room, x: BENCH.x, z: BENCH.z, y: 1.2 });
+      this.place({ item: 'bridge', room: BENCH.room, x: BENCH.x, z: BENCH.z, y: 1.2 });
     }
   }
 
@@ -938,22 +927,26 @@ export class ItemSystem {
       this.render();
     }
     for (const p of this.pickups) {
+      const mounted = mountedFuse(p);
       const onStand = p.item === 'uvLamp';
       const lowered = p.item === 'valve' && p.room === 27;
       const y = (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
-      if (p.item === 'boots' && p.room === 17) {
+      if (mounted) {
+        p.model.position.y = -0.98;
+        p.model.rotation.y = Math.PI / 2;
+      } else if (p.item === 'boots' && p.room === 17) {
         p.model.position.copy(this.at(17, 0, 0.47, -0.05));
         p.model.rotation.y = 0;
       } else p.model.rotation.y = time;
-      p.model.userData.pulse(dt, true);
-      const sealed = (p.item === 'fuse' && p.room === 5 && !game.hatchOpen)
+      const available = !mounted && (p.item !== 'boots' || game.openLocks.includes('exposed'));
+      p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
+      const sealed = (mounted && !game.hatchOpen)
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
         || (p.item === 'coreSound' && !game.openLocks.includes('ses_cek'))
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
-      if (p.item === 'fuse' && p.room === 5) p.model.position.y = y - 0.95;
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
     }
     this.updateChest(dt);
@@ -964,25 +957,40 @@ export class ItemSystem {
     const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
     const heldKey = `${item}:${first}`;
-    const parent: THREE.Object3D = first ? this.camera : item==='gear' ? this.player.carryAnchor : this.player.handAnchor;
-    if (this.held) this.held.visible = this.chestId === null;
+    const carry = item === 'gear' || item === 'bridge' || item === 'wood' || item === 'bag';
+    const parent: THREE.Object3D = first ? this.camera : carry ? this.player.carryAnchor : this.player.handAnchor;
+    if (this.held) this.held.visible = this.chestId === null && !this.player.mauled;
     if (heldKey === this.heldKey && (!this.held || this.held.parent === parent)) return;
     this.heldKey = heldKey;
     this.held?.removeFromParent();
     this.player.lamp = null;
     this.held = item ? createItemModel(item) : null;
     if (!this.held) return;
-    if(item==='gear'){
-      this.held.scale.setScalar(first?1.24:2.12);
-      this.held.position.set(0,first?-0.22:0,first?-0.61:0.035);
-      this.held.rotation.x=first?-0.38:0.2;
-    } else if (first) {
-      this.held.position.set(0.28, -0.24, -0.55);
-      this.held.rotation.y = Math.PI;
+    if (first && item === 'bridge') {
+      this.held.scale.setScalar(0.83);
+      this.held.position.set(0.115, -0.235, -0.77);
+      this.held.rotation.set(0.24, -0.19, -0.055);
+    } else if (carry) {
+      const gear = item === 'gear';
+      this.held.scale.setScalar(first ? (gear ? 1.24 : 0.92) : (gear ? 2.12 : 1.28));
+      this.held.position.set(0, first ? -0.21 : 0.025, first ? -0.68 : 0.035);
+      this.held.rotation.set(first ? -0.24 : 0.12, item === 'wood' ? Math.PI / 2 : 0, 0);
+    } else if (item === 'uvLamp') {
+      if (first) { this.held.position.set(0.28, -0.24, -0.55); this.held.rotation.y = Math.PI; }
+      else this.held.position.set(0, -0.29, 0);
     } else {
-      this.held.position.set(0, -0.29, item === 'uvLamp' ? 0 : 0.08);
+      const flat = item === 'seal' || item === 'valve';
+      const upright = item === 'fuse';
+      const lift = item === 'nails' || item === 'rope' ? 0.055 : 0.085;
+      if (first) {
+        this.held.position.set(0.235, -0.175, -0.52);
+        this.held.rotation.set(upright ? 1.3 : -0.2, flat ? -0.28 : 0, 0);
+      } else {
+        this.held.position.set(0, -0.255, lift);
+        this.held.rotation.x = upright ? 0 : Math.PI / 2;
+      }
     }
-    this.held.visible = this.chestId === null;
+    this.held.visible = this.chestId === null && !this.player.mauled;
     parent.add(this.held);
     if (item === 'uvLamp') this.player.lamp = this.held;
   }

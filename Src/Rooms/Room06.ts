@@ -170,9 +170,8 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         const tick = Math.floor(time * 6 + seed);
         const settled = stable(dial, edge);
         const n = settled ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
-        const blur = !settled && tick % 5 === 0;
-        sign.draw(settled ? `${n}` : blur ? '??' : `${n}?`, settled ? GREEN : PURPLE, blur && !dial.solved ? '???' : ROOM_DEFS[n]?.label ?? '');
         portal.visible = !settled;
+        sign.draw(String(n), settled ? GREEN : PURPLE, ROOM_DEFS[n]?.label ?? '');
         mat.color.set(settled ? GREEN : PURPLE);
         mat.opacity = settled ? 0.8 : 0.15 + 0.15 * Math.sin(time * 5 + seed);
       });
@@ -199,7 +198,6 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
 }
 
 export const FIELD = 3.4;
-const LIFT = 1.25;
 const PERIOD = 7;
 const TRAVEL = 2.8;
 
@@ -391,15 +389,25 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
   return {
     group,
     apothem,
-    update: (dt: number, player: RoomPlayerState, stage: number): number | null => {
+    update: (dt: number, player: RoomPlayerState, stage: number): void => {
       time += dt;
       const calm = stage === 3;
       reach = reach < 0 ? RADII[stage] : THREE.MathUtils.damp(reach, RADII[stage], 1.2, dt);
       const chaos = THREE.MathUtils.clamp((reach - 0.05) / (apothem - 0.05), 0, 1);
       const inside = player.roomId === room.id;
-      const dist = Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z);
-
-      if (inside && !calm) player.levitate(LIFT * THREE.MathUtils.smoothstep(reach - dist, 0, 1.2));
+      if (inside && !calm) {
+        const x = player.position.x - room.center.x;
+        const z = player.position.z - room.center.z;
+        let dist = 0;
+        for (const a of room.edgeAngles) dist = Math.max(dist, x * Math.cos(a) + z * Math.sin(a));
+        const edge = THREE.MathUtils.smoothstep(apothem - dist, 0.4, 2.8);
+        const fieldLift = THREE.MathUtils.smoothstep(reach - dist, -0.8, 0.8);
+        const phase = time % PERIOD - PERIOD + TRAVEL;
+        const surge = THREE.MathUtils.smoothstep(phase, -1.2, 0.2);
+        const height = Math.max(0, wallHeight - CONFIG.player.height - 0.48);
+        const drift = 0.56 + 0.1 * Math.sin(time * 1.24) + 0.05 * Math.sin(time * 0.77);
+        player.levitate(height * drift * edge * Math.max(fieldLift, surge));
+      }
       field.mesh.scale.set(reach * 1.1547, 1, reach * 1.1547);
       field.mesh.visible = !calm;
       moteMat.uniforms.time.value = time;
@@ -455,14 +463,12 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       hands[0].rotation.y = stutter * 0.6;
       hands[1].rotation.y = Math.floor(stutter * 3) * 0.52;
 
-      return p > 0 ? size / 1.1547 : null;
     },
     dispose: () => trash.forEach((x) => x.dispose()),
   };
 }
 
 const REACH = 1.6;
-const PUSH = 14;
 
 function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const fx = createDriftFx(room, radius, wallHeight);
@@ -474,7 +480,6 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
 
   let player: RoomPlayerState | null = null;
   let time = 0;
-  let struck = false;
 
   const nearest = () => {
     if (!player || player.roomId !== room.id) return null;
@@ -518,7 +523,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
       player = state;
       time += dt;
       const stage = solvedCount();
-      const wave = fx.update(dt, state, stage);
+      fx.update(dt, state, stage);
       anchors.update(time);
       doors.update(time);
       const x = state.position.x - room.center.x;
@@ -531,23 +536,6 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
         state.teleport(target);
         return;
       }
-
-      if (wave === null) {
-        struck = false;
-        return;
-      }
-      if (struck || state.roomId !== room.id) return;
-      const reach = Math.max(...[0, 1, 2].map((k) => {
-        const a = room.edgeAngles[k];
-        return Math.abs(x * Math.cos(a) + z * Math.sin(a));
-      }));
-      if (wave > reach) return;
-      struck = true;
-      const dist = Math.hypot(x, z);
-      if (dist < FIELD || state.position.y > 0.35) return;
-      state.push((-x / dist) * PUSH, (-z / dist) * PUSH);
-      state.device('spark', 0.8);
-      anchors.dials.forEach((d) => { if (!d.solved) { d.choice = 0; d.show(); } });
     },
     dispose: () => {
       window.removeEventListener('keydown', onKey);

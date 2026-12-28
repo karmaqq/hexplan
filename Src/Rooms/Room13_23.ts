@@ -1,6 +1,6 @@
 import { createItemModel } from '../Player/Inventory';
 import * as THREE from 'three';
-import { CONFIG, RAFT_BAY, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
+import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
 import { batchDecor, beacon, createRoomKit, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const BREAK_AT = 0.75;
@@ -130,7 +130,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const deckSource=new THREE.Group();
   const weathered = new THREE.MeshStandardMaterial({color:'#705039', roughness:0.86});
   const iron = new THREE.MeshStandardMaterial({color:'#385052', roughness:0.53, metalness:0.58});
-  let raft!:Box;
+  let bridge!:Box;
   room.edgeAngles.forEach((a,i)=>{
     const id=room.neighbors[i];
     if(id===null || !edgeAllowsPass(room.edges[i])) return;
@@ -167,13 +167,13 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         solid(at,side,0.14,0.14,-POOL_DEPTH,top-0.14);
       }
     };
-    const dock=id===29, lip=pool-RAFT_BAY.landing;
-    const end=dock?lip-RAFT_BAY.length:lip;
+    const dock=id===29, lip=pool-BRIDGE_BAY.landing;
+    const end=dock?lip-BRIDGE_BAY.length:lip;
     strip(HUB_FACE,end,1.52,stoneMat,HUB_TOP);
     strip(lip,pool,2.55,brass,0.036);
     if(!dock) return;
     const mid=(lip+end)/2;
-    raft=solid(mid,0,RAFT_BAY.length,1.5,-POOL_DEPTH,-POOL_DEPTH);
+    bridge=solid(mid,0,BRIDGE_BAY.length,1.5,-POOL_DEPTH,-POOL_DEPTH);
     const clearance=1.56;
     const beamHeight=CONFIG.world.wallHeight-clearance;
     block(axis,stoneMat,mid,clearance+beamHeight/2,0,1.46,beamHeight,3.04);
@@ -312,9 +312,9 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const low = -POOL_DEPTH - 0.05;
   const pose = (surface: number) => {
     const drained = THREE.MathUtils.smoothstep(-surface, 0.15, 1.9);
-    const rafted=game.openLocks.includes('sal');
-    raft.y1=rafted?0.035:-POOL_DEPTH;
-    raft.y0=raft.y1-0.1;
+    const bridged=game.openLocks.includes('bridge');
+    bridge.y1=bridged?0.035:-POOL_DEPTH;
+    bridge.y0=bridge.y1-0.1;
     const raised = CONFIG.world.wallHeight + 0.65;
     pumpBox.y0 = pump.position.y = THREE.MathUtils.lerp(clearance, raised, drained);
     pumpBox.y1 = Math.max(pumpBox.y0, CONFIG.world.wallHeight);
@@ -453,7 +453,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         dug = Math.min(1, dug + dt / DIG_TIME);
         if ((beat -= dt) <= 0) {
           beat = 0.55;
-          player.device('dig', 0.9);
+          player.device('dig', 0.64);
         }
         if (dug >= 1) {
           digging = false;
@@ -485,8 +485,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         at.set(px, pz);
         player.cue('fail', 1.4);
       }
-      const onLadder = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z) < 0.9;
-      struggle = inWater ? struggle + dt * (onLadder ? 0.25 : 1) : 0;
+      struggle = inWater ? struggle + dt : 0;
       if (inWater && !wet0) {
         player.device('splash', 1);
         burst = 0.7;
@@ -585,7 +584,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       waterMat.color.copy(calm).lerp(bloody, Math.min(1, Math.max(0, struggle - 0.8) / 1.5));
       water.position.y = surface + Math.sin(time * (inWater ? 14 : 1.5)) * (inWater ? 0.04 : 0.012);
 
-      if (struggle > 4.5) {
+      if (struggle >= 2.5) {
         struggle = 0;
         player.die?.('pirana');
       }

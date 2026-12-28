@@ -200,6 +200,13 @@ export const RECIPES = {
     for (const at of [0.2, 0.8, 1.45, 2.05]) l.noise(at, 0.15, 0.12, 'bandpass', rand(750, 1100), 0.7, 14);
     l.noise(2.45, 0.05, 0.22, 'highpass', 2400, 0.35).mode(2.45, 70, 0.15, 0.8, 0.4);
   }),
+  glassCrack: recipe(2, 0.35, 0.65, l => {
+    for (let i = 0; i < 6; i++) l.mode(i * 0.026, rand(2400, 5100), 0.028, 0.45);
+  }),
+  shatter: recipe(2, 1.3, 0.75, l => {
+    l.noise(0, 0.002, 0.15, 'highpass', 1700, 0.9);
+    for (let i = 0; i < 38; i++) l.mode(rand(0, 0.72), rand(1600, 7400), rand(0.03, 0.16), 0.22);
+  }),
   key: recipe(3, 0.14, 0.4, (l) => {
     l.noise(0, 0.001, 0.004, 'bandpass', 2400, 0.6, 2).mode(0, rand(960, 1000), 0.035, 0.6);
   }),

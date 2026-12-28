@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { CONFIG, QUARANTINE_TIME, game, visit, reachable, ROOM_DEFS } from './World';
+import { CONFIG, QUARANTINE_TIME, game, visit, reachable } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import type { Mechanic, MechanicContext } from './Doors';
-import type { Box, Maul } from '../Rooms/RoomKit';
+import { LASER_HEIGHTS, type Box, type Maul } from '../Rooms/RoomKit';
 
 const DEATHS = {
   imha: `Süre bitti. Karantina protokolü seni "atık" diye dosyaladı. ${QUARANTINE_TIME} saniye derken şaka yapmıyormuş.`,
   zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
   asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
-  basinc: 'Sen durdun, basınç durmadı. Oda seni düdüklü tencerede pişirdi. Burada yürümek bedava.',
+  basinc: 'İki saniye durdun, Atlas. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
   vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
   bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
-  lazer: 'Lazerin içinden yürüyerek geçmeyi denedin. Lazer seni ikiye böldü, itiraz etmedi. Ritmini bekle, altından ya da üstünden sıyrıl.',
-  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Sal diye bir şey var.',
+  lazer: 'Atlas, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
+  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
-  golge: 'Kendi gölgene çarptın. 4 saniye önce nerede olduğunu unutma.',
-  gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
-  pres: 'Presin altında kaldın. Ritmini bekle.',
+  golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
+  gurultu: 'Seni üst kattan bile duydum, Atlas. Biraz daha sessiz olalım. C ile eğil.',
+  pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;
@@ -46,24 +46,24 @@ export function createElectricShock(player: PlayerController, die: () => void, z
   const next = new THREE.Vector3();
   const jolt = new THREE.Vector3();
 
-  const randomPoint = (v: THREE.Vector3) => {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.2 + Math.random() * 0.25;
-    v.set(Math.cos(a) * r, Math.random() * CONFIG.player.height, Math.sin(a) * r);
-  };
-
-  const shake = (amount: number) => {
-    const body = player.body;
-    body.position.x = (Math.random() - 0.5) * amount;
-    body.position.z = (Math.random() - 0.5) * amount;
-    body.rotation.z = (Math.random() - 0.5) * amount * 1.8;
+  let joints: THREE.Group[] = [];
+  let elapsed = 0;
+  const points: THREE.Vector3[] = [];
+  const sample = () => {
+    for (let i = 0; i < joints.length; i++) {
+      const point = points[i] ??= new THREE.Vector3();
+      player.group.worldToLocal(joints[i].getWorldPosition(point));
+    }
+    light.position.copy(points[1]);
   };
 
   const draw = () => {
     let n = 0;
     for (let i = 0; i < ARCS; i++) {
-      randomPoint(from);
-      randomPoint(to);
+      const a = i % joints.length;
+      const b = (a + 1 + Math.floor(Math.random() * (joints.length - 1))) % joints.length;
+      from.randomDirection().multiplyScalar(0.13).add(points[a]);
+      to.randomDirection().multiplyScalar(0.13).add(points[b]);
       prev.copy(from);
       for (let s = 1; s <= STEPS; s++) {
         next.lerpVectors(from, to, s / STEPS);
@@ -78,8 +78,9 @@ export function createElectricShock(player: PlayerController, die: () => void, z
   };
 
   const stop = () => {
-    player.stunned = false;
-    shake(0);
+    player.endShock();
+    joints = [];
+    left = 0;
     light.intensity = 0;
     pos.fill(0);
     geo.attributes.position.needsUpdate = true;
@@ -87,10 +88,11 @@ export function createElectricShock(player: PlayerController, die: () => void, z
 
   return {
     start(time: number): void {
-      if (left > 0) return;
+      if (CONFIG.debug.god || left > 0) return;
+      joints = player.beginShock();
+      if (!joints.length) return;
       left = time;
-      redraw = crackle = 0;
-      player.stunned = true;
+      elapsed = redraw = crackle = 0;
     },
     update(dt: number) {
       if (left <= 0) return [];
@@ -100,8 +102,9 @@ export function createElectricShock(player: PlayerController, die: () => void, z
         die();
         return [];
       }
-      shake(0.09);
-      light.position.y = CONFIG.player.height * 0.6;
+      elapsed += dt;
+      player.shockFrame?.(dt, elapsed);
+      sample();
       light.intensity = 3 + Math.random() * 9;
       if ((redraw -= dt) <= 0) {
         redraw = 0.05;
@@ -114,6 +117,7 @@ export function createElectricShock(player: PlayerController, die: () => void, z
       return [];
     },
     dispose(): void {
+      if (left > 0) stop();
       player.group.remove(lines, light);
       geo.dispose();
       mat.dispose();
@@ -129,18 +133,142 @@ export type DeathSystem = Mechanic & {
   danger: (amount: number) => void;
 };
 
-export function createDeathSystem(ctx: MechanicContext): DeathSystem {
+function sliceSuit(ctx: MechanicContext) {
+  const root = ctx.player.body;
+  const origin = ctx.player.group.position.clone();
+  root.updateWorldMatrix(true, true);
+  const cuts = LASER_HEIGHTS.map(h => h - origin.y);
+  const edges = [-2, ...cuts, 4];
+  const black = new THREE.MeshBasicMaterial({ color: '#050304', side: THREE.DoubleSide });
+  const hot = new THREE.MeshBasicMaterial({ color: '#ff5815', toneMapped: false, side: THREE.DoubleSide });
+  const buffers: THREE.BufferGeometry[] = [];
+  const sources: { vertices: THREE.Vector3[]; index: THREE.BufferAttribute | null; material: THREE.Material; min: number; max: number }[] = [];
+  root.traverseVisible(node => {
+    if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
+    const g = node.geometry as THREE.BufferGeometry;
+    const pos = g.getAttribute('position');
+    if (!pos) return;
+    let min = Infinity, max = -Infinity;
+    const vertices = Array.from({ length: pos.count }, (_, j) => {
+      const v = new THREE.Vector3().fromBufferAttribute(pos, j).applyMatrix4(node.matrixWorld).sub(origin);
+      min = Math.min(min, v.y);
+      max = Math.max(max, v.y);
+      return v;
+    });
+    sources.push({ vertices, index: g.index, material: node.material, min, max });
+  });
+  const parts = edges.slice(1).map((top, i) => {
+    const low = edges[i];
+    const group = new THREE.Group();
+    ctx.scene.add(group);
+    const base = Math.max(-origin.y, low);
+    const tilt = (i % 2 ? 1 : -1) * 1.37;
+    let rest = 0;
+    const pivot = (base + Math.min(1.95, top)) / 2;
+    const add = (vertices: number[], material: THREE.Material) => {
+      if (!vertices.length) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.translate(0, -pivot, 0);
+      const sin = Math.sin(tilt), cos = Math.cos(tilt);
+      for (let j = 0; j < vertices.length; j += 3) {
+        rest = Math.max(rest, -vertices[j]*sin - (vertices[j+1]-pivot)*cos);
+      }
+      geo.computeVertexNormals();
+      buffers.push(geo);
+      group.add(new THREE.Mesh(geo, material));
+    };
+    for (const { vertices, index, material, min, max } of sources) {
+      if (max < low || min > top) continue;
+      const verts: number[] = [];
+      const caps = new Map<number, THREE.Vector3[]>();
+      const cut = (points: THREE.Vector3[], h: number, sign: number) => {
+        const result: THREE.Vector3[] = [];
+        for (let j = 0; j < points.length; j++) {
+          const a = points[j], b = points[(j + 1) % points.length];
+          const inside = (a.y - h) * sign >= 0;
+          if (inside) result.push(a);
+          if (inside === ((b.y - h) * sign >= 0)) continue;
+          const v = a.clone().lerp(b, (h - a.y) / (b.y - a.y));
+          result.push(v);
+          if (!caps.has(h)) caps.set(h, []);
+          caps.get(h)!.push(v);
+        }
+        return result;
+      };
+      const count = index?.count ?? vertices.length;
+      const vertex = (j: number) => vertices[index?.getX(j) ?? j];
+      for (let j = 0; j + 2 < count; j += 3) {
+        const a = vertex(j), b = vertex(j + 1), c = vertex(j + 2);
+        const bottom = Math.min(a.y, b.y, c.y), peak = Math.max(a.y, b.y, c.y);
+        if (peak < low || bottom > top) continue;
+        if (bottom >= low && peak <= top) {
+          verts.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          continue;
+        }
+        const poly = cut(cut([a, b, c], low, 1), top, -1);
+        for (let k = 2; k < poly.length; k++) {
+          const p = poly[0], q = poly[k - 1], r = poly[k];
+          verts.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
+        }
+      }
+      add(verts, material);
+      for (const [h, points] of caps) {
+        if (!cuts.includes(h)) continue;
+        const center = points.reduce((sum, v) => sum.add(v), new THREE.Vector3()).divideScalar(points.length);
+        const face: number[] = [], rim: number[] = [];
+        for (let j = 1; j < points.length; j += 2) {
+          const a = points[j-1], b = points[j];
+          const c = a.clone().lerp(center, 0.14), d = b.clone().lerp(center, 0.14);
+          face.push(...center.toArray(), ...c.toArray(), ...d.toArray());
+          rim.push(...a.toArray(), ...b.toArray(), ...c.toArray(), ...c.toArray(), ...b.toArray(), ...d.toArray());
+        }
+        add(face, black);
+        add(rim, hot);
+      }
+    }
+    return { group, pivot, base, rest, tilt };
+  });
+  return {
+    update(t: number) {
+      parts.forEach(({ group, pivot, base, rest, tilt }, i) => {
+        const fall = Math.max(0, t - 0.18 - 0.045 * i) * 0.73;
+        const k = THREE.MathUtils.smoothstep(fall, 0, 0.84);
+        const dir = i % 2 ? 1 : -1;
+        group.position.copy(origin);
+        group.position.x += dir * k * (0.24 + 0.19 * i);
+        group.position.z += (i - 1.5) * k * 0.32;
+        group.position.y = Math.max(THREE.MathUtils.lerp(pivot - base, rest, k) + 0.008, origin.y + pivot + i * fall * 0.95 - 4.9 * fall * fall);
+        group.rotation.z = tilt * k;
+      });
+      hot.color.setRGB(1, 0.05 + 0.26 * Math.exp(-t * 2), 0.005);
+    },
+    dispose() {
+      parts.forEach(p => p.group.removeFromParent());
+      buffers.forEach(g => g.dispose());
+      black.dispose();
+      hot.dispose();
+    },
+  };
+}
+
+export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): DeathSystem {
   const veil = document.createElement('div');
   const notice = document.createElement('div');
   let noticeTime = 0;
+  let revealTime = 0;
 
   veil.style.cssText =
     'position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 50px #ff2d2d';
-  notice.className = 'hud-card';
-  notice.style.cssText = 'top:16%;left:50%;transform:translateX(-50%);width:min(520px,90%);padding:14px 20px;text-align:center;line-height:1.5;white-space:pre-line;z-index:30;display:none';
+  notice.style.cssText = 'position:absolute;top:4%;left:50%;transform:translateX(-50%);width:min(660px,86%);padding:16px 22px;background:#000;color:#fff;font:700 19px/1.5 monospace;border-radius:0;pointer-events:none;z-index:30;display:none';
+  const lost = document.createElement('div');
+  lost.style.cssText = 'position:absolute;bottom:22%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#000d;color:white;font:600 17px system-ui;pointer-events:none;display:none;z-index:30';
+  let message = '';
+  let slices: ReturnType<typeof sliceSuit> | undefined;
+  const start = new THREE.Vector3(), end = new THREE.Vector3();
   const black = document.createElement('div');
   black.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:#000;opacity:0';
-  document.getElementById('app')?.append(veil, black, notice);
+  document.getElementById('app')?.append(veil, black, notice, lost);
 
   const danger = (amount: number): void => {
     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
@@ -157,8 +285,13 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();
     danger(0);
-    const items = moved ? `Eşyaların şuraya saçıldı: Oda ${target} · ${ROOM_DEFS[target].label}` : 'Envanterin zaten boştu, kaybedecek bir şeyin yoktu.';
-    notice.textContent = `${DEATHS[cause]}\n\n${items}`;
+    message = DEATHS[cause];
+    notice.textContent = '';
+    const number = document.createElement('b');
+    number.style.color = '#ff912f';
+    number.textContent = String(target);
+    lost.replaceChildren('Eşyalarını ', number, '. odada bulabilirsin');
+    lost.style.display = moved ? 'block' : 'none';
     notice.style.display = 'block';
     noticeTime = NOTICE_TIME;
     ctx.cue('fail', 0.35);
@@ -170,13 +303,51 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
   const gore = new THREE.MeshBasicMaterial({ color: '#8d1016' });
 
   function die(cause: DeathCause = 'genel'): void {
-    if (doom) return;
-    if (cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
+    if (doom || CONFIG.debug.god) return;
+    if (cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
     cleanAttack();
     doom = { cause, t: 0, chunks: [] };
     ctx.player.mauled = true;
     ctx.player.body.visible = true;
     const at = ctx.player.group.position.clone();
+    if (cause === 'lazer' || cause === 'basinc') {
+      const p = ctx.player;
+      p.clearTrail();
+      start.copy(at);
+      end.copy(at);
+      const center = ctx.world.rooms[p.currentRoomId].center;
+      const away = new THREE.Vector3(at.x - center.x, 0, at.z - center.z);
+      if (away.lengthSq() < 0.01) away.set(1,0,0);
+      away.normalize();
+      if (cause === 'lazer') slices = sliceSuit(ctx);
+      else {
+        const dot = Math.max(...Array.from({ length: 6 }, (_, i) => away.x * Math.cos(i*Math.PI/3) + away.z * Math.sin(i*Math.PI/3)));
+        end.set(center.x, 0, center.z).addScaledVector(away, (ctx.world.radius * Math.sqrt(3)/2 - 0.75) / dot);
+      }
+      p.deathView = () => {
+        const t = doom?.t ?? 0;
+        const k = THREE.MathUtils.smoothstep(t, 0.18, 0.56);
+        const focus = start.clone().lerp(end, k);
+        p.group.visible = !slices;
+        p.camera.position.copy(focus).addScaledVector(away, -3.6);
+        p.camera.position.y += 1.65 + (slices ? 0 : Math.sin(t*95)*0.22*(1-k));
+        if (slices) {
+          const follow = THREE.MathUtils.smoothstep(t, 0.35, 1.65);
+          focus.y = THREE.MathUtils.lerp(start.y + 0.91, 0.24, follow);
+          p.camera.position.y = THREE.MathUtils.lerp(start.y + 1.75, 2.15, follow);
+        } else focus.y += 0.85;
+        if (!slices) {
+          const reveal = 1 - THREE.MathUtils.smoothstep(t, 0.22, 0.62);
+          const tank = new THREE.Vector3(center.x, 1.32, center.z);
+          p.camera.position.lerp(new THREE.Vector3(center.x + away.z * 4.5, 2.4, center.z - away.x * 4.5), reveal);
+          focus.lerp(tank, reveal);
+        }
+        p.camera.lookAt(focus);
+      };
+      p.deathView();
+      slices?.update(0);
+      return;
+    }
     at.y += cause === 'pres' ? 0.15 : 1.65;
     if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
     if(cause==='vana') return;
@@ -196,7 +367,14 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     d.t += dt;
     const body = ctx.player.body;
     const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
-    if(d.cause==='vana'){
+    if (slices) slices.update(d.t);
+    else if (d.cause === 'basinc') {
+      const u = THREE.MathUtils.smoothstep(d.t, 0.18, 0.56);
+      ctx.player.group.position.lerpVectors(start, end, u);
+      body.position.y = Math.sin(Math.PI*u) * 1.45 + 0.28 * u;
+      body.rotation.z = 1.45 * u;
+      if (d.t >= 0.56 && d.t - dt < 0.56) ctx.slam?.();
+    } else if(d.cause==='vana'){
       const snap=Math.sin(Math.PI*Math.min(1,d.t/0.24));
       body.scale.y=1-snap*0.21;
       body.rotation.x=-1.46*THREE.MathUtils.smoothstep(d.t,0.13,0.78);
@@ -215,15 +393,28 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
         c.v.set(0, 0, 0);
       }
     }
-    black.style.opacity = String(THREE.MathUtils.clamp(d.t - 1.6, 0, 1));
-    if (d.t < 2.6) return;
+    if (d.cause === 'lazer') {
+      black.style.opacity = String(THREE.MathUtils.smoothstep(d.t, 3.15, 4.35));
+      if (d.t < 4.75) return;
+    } else {
+      black.style.opacity = String(THREE.MathUtils.clamp(d.t - 1.6, 0, 1));
+      if (d.t < 2.6) return;
+    }
     endDoom();
     finish(d.cause);
+    if (d.cause === 'lazer') {
+      revealTime = 0.42;
+      black.style.opacity = '1';
+    }
   };
 
   function endDoom(): void {
     if (!doom) return;
     doom.chunks.forEach((c) => c.mesh.removeFromParent());
+    slices?.dispose();
+    slices = undefined;
+    ctx.player.deathView = undefined;
+    ctx.player.group.visible = true;
     doom = null;
     const body = ctx.player.body;
     body.scale.set(1, 1, 1);
@@ -253,6 +444,7 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
   };
 
   const maul = (attack: Maul): void => {
+    if (CONFIG.debug.god || doom) { attack.end(); return; }
     if (scene) return;
     scene = { attack, t: 0, next: 0, bits: [], hidden: [] };
     ctx.player.mauled = true;
@@ -309,7 +501,6 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     const s = scene!;
     s.t += dt;
     const { attack, t } = s;
-    const me = ctx.player.group.position;
     const yaw = ctx.player.group.rotation.y;
     attack.pose(t, dt);
 
@@ -363,9 +554,22 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
     update(dt: number): Box[] {
       if (scene && ctx.player.currentRoomId!==20) cleanAttack();
       if (scene) play(dt);
+      if (revealTime > 0) {
+        revealTime = Math.max(0, revealTime - dt);
+        black.style.opacity = String(THREE.MathUtils.smoothstep(revealTime, 0, 0.42));
+      }
       if (doom) collapse(dt);
       visit(ctx.player.currentRoomId);
       noticeTime -= dt;
+      const elapsed = NOTICE_TIME - noticeTime;
+      if (elapsed >= 5) lost.style.display = 'none';
+      if (noticeTime > 0 && notice.textContent !== message) {
+        const count = Math.ceil(message.length * Math.min(1, elapsed / 2.45));
+        if (count > (notice.textContent?.length ?? 0)) {
+          if (message[count-1] !== ' ') typeKey();
+          notice.textContent = message.slice(0, count);
+        }
+      }
       if (noticeTime <= 0) notice.style.display = 'none';
       return [];
     },
@@ -377,6 +581,9 @@ export function createDeathSystem(ctx: MechanicContext): DeathSystem {
       drop.dispose();
       blood.dispose();
       notice.remove();
+      lost.remove();
+      chunkGeo.dispose();
+      gore.dispose();
     },
   };
 }

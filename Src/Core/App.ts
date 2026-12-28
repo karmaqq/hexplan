@@ -116,12 +116,13 @@ export class App {
       this.roomBuilder,
     );
     const death = createDeathSystem({
+      slam: () => this.sound.device('slam', 1),
       scene: this.scene,
       world: this.world,
       player: this.player,
       items: this.items,
       cue: (name, rate) => this.sound.cue(name, rate),
-    });
+    }, () => this.sound.device("key", 0.35));
     const shock = createElectricShock(this.player, () => death.die('elektrik'), () => this.sound.device("spark", 0.9));
     this.roomState = {
       roomId: 0,
@@ -149,14 +150,15 @@ export class App {
       die: (cause) => death.die(cause),
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
-      teleport: (roomId, offset) => this.player.teleportToRoom(roomId, offset),
+      teleport: (roomId, offset) => { if (!CONFIG.debug.ghost) this.player.teleportToRoom(roomId, offset); },
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
-      push: (x, z) => this.player.push(x, z),
+      push: (x, z) => { if (!CONFIG.debug.ghost) this.player.push(x, z); },
       electrocute: (time) => shock.start(time),
       fire: (level) => this.sound.fire(level),
     };
     this.player.onDeath = () => death.die();
     stage.settle = () => {
+      this.player.clearTrail();
       const quiet = () => {};
       this.roomBuilder.settle(
         { active: false, origin: this.player.uvOrigin, direction: this.player.uvDirection },
@@ -451,6 +453,7 @@ export class App {
   }
 
   previewRoom(id:number,dt:number,previewTime:number):void {
+    this.prompts.bench(null);
     this.prompts.update([],this.player.group.position);
     this.roomBuilder.preview(id,dt,{
       active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
@@ -494,8 +497,9 @@ export class App {
     this.intro?.update(dt);
     if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
+    this.prompts.bench(introducing || this.player.mauled ? null : this.items.benchPrompt(true));
     this.prompts.update(
-      this.intro?.phase ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+      introducing || this.player.mauled ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(

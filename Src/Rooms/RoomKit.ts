@@ -14,7 +14,7 @@ export type RoomUvState = {
 
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
-export type DeviceSound = 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
+export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
@@ -106,7 +106,7 @@ export const PANEL_CLEAR = 1.4;
 export const LASER_ON = 1.2;
 export const LASER_PERIOD = 3.0;
 export const LASER_WARN = 0.4;
-export const LASER_HEIGHTS = [0.35, 1.0, 1.7] as const;
+export const LASER_HEIGHTS = [0.43, 1.01, 1.59] as const;
 
 export function panelOffset(progress: number, slide: number): number {
   const p = Math.min(1, Math.max(0, progress));
@@ -453,26 +453,26 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
 
 export type Use = { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void };
 
-const diamond = new THREE.OctahedronGeometry(0.115);
-const pointer = new THREE.ConeGeometry(0.13, 0.16, 6).rotateZ(Math.PI);
-const halo = new THREE.TorusGeometry(0.23, 0.019, 5, 6).rotateX(Math.PI / 2);
-const inks = new Map<string, THREE.MeshBasicMaterial>();
+const pointer = new THREE.ConeGeometry(0.145, 0.265, 32).rotateZ(Math.PI);
+const inks = new Map<string, THREE.MeshStandardMaterial>();
 
-export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, color = '#ffce64') {
-  if (!inks.has(color)) inks.set(color, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-  const marker = new THREE.Group();
-  const ink = inks.get(color)!;
-  const tip = new THREE.Mesh(pointer, ink);
-  tip.position.y = -0.24;
-  marker.add(tip, new THREE.Mesh(diamond, ink), new THREE.Mesh(halo, ink));
+export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, color = '#42dfff', size = 1) {
+  if (!inks.has(color)) inks.set(color, new THREE.MeshStandardMaterial({
+    color, emissive: color, emissiveIntensity: 0.68, flatShading: false,
+    roughness: 0.36, fog: false, toneMapped: false, side: THREE.DoubleSide,
+  }));
+  const marker = new THREE.Mesh(pointer, inks.get(color)!);
   marker.position.set(x, y, z);
+  marker.scale.setScalar(size);
+  marker.raycast = () => {};
+  marker.visible = false;
   parent.add(marker);
   let clock = x + z;
   return (dt: number, active: boolean) => {
     marker.visible = active;
     clock += dt;
-    marker.position.y = y + Math.sin(clock * 3) * 0.085;
-    marker.rotation.set(0.3, clock * 1.8, 0);
+    marker.position.y = y + (0.18 + Math.sin(clock * 3.4) * 0.082) * size;
+    marker.rotation.y = clock * 1.45;
   };
 }
 
@@ -562,12 +562,12 @@ export function garden(kit: Kit, toxic: boolean) {
   kit.keep(batchDecor(kit.group,source,new Set([clay,greens[0]])));
 }
 
-export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z) {
+export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z, signHeight = 1.6) {
   const at = new THREE.Vector3(room.center.x + x, 1.7, room.center.z + z);
-  const sign = new THREE.Vector3(room.center.x + deviceX, 1.6, room.center.z + deviceZ);
+  const sign = new THREE.Vector3(room.center.x + deviceX, signHeight, room.center.z + deviceZ);
   let player: RoomPlayerState | null = null;
   const current = (): Use | null => {
-    if (!player || player.roomId !== room.id) return null;
+    if (!player || player.mauled || player.roomId !== room.id) return null;
     if (Math.hypot(player.position.x - at.x, player.position.z - at.z) > 2.4) return null;
     return state(player);
   };

@@ -14,7 +14,7 @@ export const riftPreview = {
 const BEND_TIME = 650;
 
 function shadowStudy(p: Parts): void {
-  note(p, 0, 2, 'Gölgen seni takip edecek ama sakın çarpma', true);
+  note(p, 0, 2, 'GÖLGEM DÖRT SANİYE ÖNCE ATTIĞIM ADIMLARI TEKRARLIYOR. GERİ DÖNERSEM ÇARPIŞIYORUZ.', true);
 }
 
 function shadowRoom(p: Parts): void {
@@ -169,6 +169,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, width: number, height: number
 }
 
 function terminal(p: Parts): void {
+  const ready = () => CORES.every(core => has(core.flag));
   const { kit, theme } = p;
   kit.add(new THREE.BoxGeometry(1.8, 0.1, 0.8), theme.steel, 0, 0.86, -0.3);
   for (const x of [-0.8, 0.8]) kit.add(new THREE.BoxGeometry(0.1, 0.82, 0.7), theme.dark, x, 0.41, -0.3);
@@ -185,19 +186,21 @@ function terminal(p: Parts): void {
   const map = kit.keep(new THREE.CanvasTexture(canvas));
   map.colorSpace = THREE.SRGBColorSpace;
   kit.add(new THREE.PlaneGeometry(1.22, 0.74), kit.keep(new THREE.MeshBasicMaterial({ map })), 0, 1.6, -0.444);
+  const signal = beacon(kit.group, 0, 2.4, -0.5);
   let shown = '';
-  p.tick(() => {
-    const state = has('kol34') ? 'open' : has('kod33') ? 'ready' : 'wait';
+  p.tick((dt, _player, inside) => {
+    signal(dt, inside && ready() && !has('kol34'));
+    const state = has('kol34') ? 'open' : ready() ? 'ready' : 'wait';
     if (!ctx || shown === state) return;
     shown = state;
-    if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['ODA 35', 'KİLİDİ AÇILDI'], '#5dff9a');
+    if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL İNDİ', 'MERKEZ • 00'], '#5dff9a');
     else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['YEDEK TERMİNAL', 'HAZIR'], '#7ce3ff');
-    else drawScreen(ctx, canvas.width, canvas.height, ['KURAL EKSİK', 'DUVAR YAZISI: 33'], '#ff7a70');
+    else drawScreen(ctx, canvas.width, canvas.height, ['ÜÇ ÇEKİRDEK', 'GEREKLİ'], '#ff7a70');
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: has('kod33') ? 'Terminali çalıştır' : 'Önce 33’teki duvar yazısını oku',
-    run: has('kod33') ? () => {
+    title: ready() ? 'Kapsülü merkeze çağır' : '29. odada üç çekirdeği de tak',
+    run: ready() ? () => {
       set('kol34');
       player.act('press');
       player.device('correct', 0.9);
@@ -261,7 +264,9 @@ function riftRoom(p: Parts): void {
   let open = -1;
   let time = 0;
   let last: number | null = null;
-  p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 ? null : {
+  const signal = beacon(kit.group, 0, 1.35, 1.6);
+  p.tick((dt, _player, inside) => signal(dt, inside && open < 0 && has('kol34')));
+  p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 || !has('kol34') ? null : {
     title: 'Yarığı aç',
     run: () => {
       open = 0;
@@ -316,7 +321,7 @@ export const storyRooms: RoomModule[] = [
     p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
     p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
     p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
-    note(p, 0, 0, 'Burada otururduk. Işık sönmeden önce.');
+    note(p, 0, 0, 'SERA SOĞUYUNCA KALAN ODUNLARI 16. ODAYA TAŞIDIK. BİRİNİ BURADA, BANKIN YANINDA BIRAKTIM.');
   }, true),
   make(16, '#5f7896', () => {}),
   make(17, '#9a7b45', p => {
@@ -353,17 +358,17 @@ export const storyRooms: RoomModule[] = [
       p.kit.add(new THREE.BoxGeometry(0.05,0.36,0.1),trim,-side*0.94,1.22,0.06,hinge);
       return {hinge,side};
     });
-    let opened=has('disli')?1:0;
+    let opened=has('exposed')?1:0;
     p.tick((dt,player)=>{
       if(player.previewTime!==undefined){
         const t=player.previewTime;
         opened=THREE.MathUtils.smoothstep(t,0.23,1.65);
         if(t>=0.23 && t-dt<0.23) player.device('creak',0.8);
-      }else opened=THREE.MathUtils.damp(opened,has('disli')?1:0,5,dt);
+      }else opened=THREE.MathUtils.damp(opened,has('exposed')?1:0,5,dt);
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),
-  make(21, '#4a5368', (p) => note(p, 0, 0, 'Burada kalanlar geçen her gün için duvara bir çizik atmış. Bir gün saymayı bırakmışlar.')),
+  make(21, '#4a5368', (p) => note(p, 0, 0, 'ARŞİVDEN ÇIKARKEN KOLU İNDİRDİM. SEKİZİNCİ ODADAKİ SANDIĞA ARTIK BURADAN ULAŞABİLİRİZ.')),
   make(26, '#5c4a7d', shadowRoom),
   make(28, '#5a6e62', p => {
     const plate = p.disc(0, 0, 0.95, '#8b95a5', 0.12);

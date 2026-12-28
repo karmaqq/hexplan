@@ -1,7 +1,7 @@
 import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
-import { RAFT_BAY, DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
+import { BRIDGE_BAY, BRIDGE_COST, DOORS, CHEST_ROOMS, ROOM_DEFS, game, quarantine, type ItemId, type RoomState } from './World';
 
 const has = (flag: string) => game.openLocks.includes(flag);
 const held = (item: ItemId) => game.slots.includes(item);
@@ -42,23 +42,24 @@ function need(item: ItemId, at: number, from: number): number {
 export function goal(from: number): number | null {
   const tour = (...rooms: number[]) => rooms.find(unseen) ?? null;
   if (has('final')) return null;
+  if (!game.hasBoots && has('exposed')) return 17;
   if (!game.hasUv) return 0;
   if (unseen(1)) return 1;
   if (!game.headsetTaken) return 2;
-  if (from === 5 && !has('sal') && !game.counts.wood && !held('wood') && unseen(15) && !unseen(6)) return 15;
-  if (!has('sal')) {
-    if (game.crafted) return held('raft') ? 29 : need('raft', 4, from);
+  if (from === 5 && !has('bridge') && !game.counts.wood && !held('wood') && unseen(15) && !unseen(6)) return 15;
+  if (!has('bridge')) {
+    if (game.crafted) return held('bridge') ? 29 : need('bridge', 4, from);
     const parts = ['wood', 'nails', 'rope'] as const;
-    if (parts.some(item => held(item) && !game.counts[item])) return 4;
-    if (!game.counts.wood) {
+    if (parts.some(item => held(item) && game.counts[item] < BRIDGE_COST[item])) return 4;
+    if (game.counts.wood < BRIDGE_COST.wood) {
       if (!stored('wood') && unseen(16)) {
         const lesson = tour(3, 6, 15);
         if (lesson !== null) return lesson;
       }
       return need('wood', 16, from);
     }
-    if (!game.counts.nails) return stored('nails') ? 14 : need('nails',10, from);
-    if (!game.counts.rope) {
+    if (!game.counts.nails) return stored('nails') ? chestNear(from) : need('nails',10, from);
+    if (game.counts.rope < BRIDGE_COST.rope) {
       const rope = need('rope', 19, from);
       if (stored('rope') || rope !== 19 || from === 19) return rope;
       if (from === 36) return 19;
@@ -70,8 +71,7 @@ export function goal(from: number): number | null {
   if (!has('guc')) {
     if (game.fuseIn || held('fuse')) return 10;
     if (unseen(29)) return 29;
-    if (game.hatchOpen || stored('fuse')) return need('fuse', 5, from);
-    return tour(36) ?? need('fuse', 5, from);
+    return need('fuse', 5, from);
   }
   if (!has('muhur')) {
     if (held('seal')) {
@@ -86,7 +86,7 @@ export function goal(from: number): number | null {
   const cores = [['coreWater', 'core0'], ['coreSound', 'core1'], ['coreLight', 'core2']] as const;
   const carryingCore = cores.some(([item, flag]) => held(item) && !has(flag));
   if (cores.every(([, flag]) => has(flag))) {
-    if (!has('kol34')) return has('kod33') ? 34 : 33;
+    if (!has('kol34')) return 34;
     return from === 34 || from === 35 ? 35 : 0;
   }
   if (held('gear') && !has('disli')) {
@@ -106,31 +106,24 @@ export function goal(from: number): number | null {
   }
   if (!has('disli')) return need('gear', 25, from);
   if (!has('core1')) return need('coreSound', 26, from);
-  if (!game.hasBoots && !has('core2')) {
-    if (from === 31) return 30;
-    if (!unseen(31)) return 17;
-    return has('ray30') || has('ray1') ? 31 : 30;
-  }
   if (!has('core0')) {
     if (!has('kol28')) return 28;
     return need('valve', 27, from);
   }
-  if (!has('ray1')) return has('ray30') ? 31 : 30;
+  if (!has('ray1') || !game.hasBoots) return has('ray30') ? 31 : 30;
+  if (!has('relay32') && !has('isik')) return 32;
   if (!has('ray2')) return 33;
-  if ((from === 33 || from === 34) && !has('kol34')) {
-    return has('kod33') ? 34 : 33;
-  }
   return need('coreLight', 32, from);
 }
 
 function passable(flag: string | undefined, at: number): boolean {
   if (!flag || has(flag)) return true;
   if (flag === 'ekip') return game.driftSolved && game.hasBoots;
-  if (flag === 'sal') return at === 13 && held('raft');
+  if (flag === 'bridge') return at === 13 && held('bridge');
   if (flag === 'muhur') return held('seal');
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
-  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26, kol34: 34 };
+  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26 };
   return opener[flag] === at;
 }
 
@@ -189,8 +182,8 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const angle = room.edgeAngles[side];
       const neighbor = rooms[next].center;
       const threshold = Math.hypot(neighbor.x - room.center.x, neighbor.z - room.center.z) / 2;
-      const gap = id === 13 && next === 29 && !has('sal')
-        ? RAFT_BAY.landing + RAFT_BAY.length + 0.16
+      const gap = id === 13 && next === 29 && !has('bridge')
+        ? BRIDGE_BAY.landing + BRIDGE_BAY.length + 0.16
         : 0.38;
       const r = threshold - gap - length / 2;
       const x = Math.cos(angle) * r;

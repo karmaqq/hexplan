@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG, POISON_ROOM, game } from '../Core/World';
+import { BOOTS_SPEED, CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { beacon, createMotes, createUse, garden, setZone, ZONE, type Box, type RoomModule } from './RoomKit';
 import { archivePage, has, make, set, type Parts } from './RoomShell';
 
 const BEAM_Y = 1.9;
-const POISON_TIME = 6;
+
 const CYAN = '#74ebff';
 const AMBER = '#ffbd58';
 const GLASS_LIFT = 1.6;
@@ -69,6 +69,8 @@ function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start:
   p.kit.add(new THREE.BoxGeometry(1.1, 0.72, 0.07), p.theme.steel, 0, 0, 0, stem);
   p.kit.add(new THREE.BoxGeometry(0.98, 0.6, 0.084), p.kit.mat('#a4e7ff', 0.08, 0.36, 0.37), 0, 0, 0, stem);
   p.kit.add(new THREE.BoxGeometry(1.1, 0.04, 0.1), p.theme.flat(tone, 1.2), 0, 0.38, 0, stem);
+  const signal = beacon(p.kit.group, at.x, BEAM_Y + 0.74, at.y, tone);
+  p.tick((dt, _player, inside) => signal(dt, inside && !locked() && fed()));
   const state = { index: locked() ? -1 : start };
   p.watch(createUse(p.room, at.x, at.y, (player) => locked() ? null : ({
     title: fed() ? `${title} · ${(state.index * 180) / count}° · Döndür` : `${title} · ışık gelmiyor`,
@@ -132,6 +134,33 @@ function firstLine(p: Parts) {
 
 function greenhouse(p: Parts) {
   garden(p.kit, true);
+  const bone = p.kit.mat('#cfbe98', 0.9);
+  for (const [i,a] of p.theme.freeWalls.slice(0,2).entries()) {
+    const skeleton = new THREE.Group();
+    skeleton.position.set(Math.cos(a)*(p.kit.face-0.4),0,Math.sin(a)*(p.kit.face-0.4));
+    skeleton.rotation.y = Math.atan2(-Math.cos(a),-Math.sin(a));
+    p.kit.group.add(skeleton);
+    const limb = (x:number,y:number,z:number,length:number,tilt:number,roll:number) => {
+      const m = p.kit.add(new THREE.CapsuleGeometry(0.033,length,3,7),bone,x,y,z,skeleton);
+      m.rotation.set(tilt,0,roll);
+    };
+    limb(0,0.49,0,0.58,-0.28,0);
+    const skull = p.kit.add(new THREE.SphereGeometry(0.15,14,10),bone,0,0.97,-0.06,skeleton);
+    skull.rotation.set(0.41,i ? -0.4 : 0.33,0.22);
+    p.kit.add(new THREE.BoxGeometry(0.18,0.1,0.14),bone,0,-0.12,0.04,skull);
+    for (let j=0;j<6;j++) {
+      const rib=p.kit.add(new THREE.TorusGeometry(0.15+j*0.008,0.016,5,18),bone,0,0.42+j*0.06,0.09-j*0.016,skeleton);
+      rib.rotation.x=Math.PI/2;
+      rib.scale.y=0.65;
+    }
+    for (const side of [-1,1]) {
+      p.kit.add(new THREE.SphereGeometry(0.045,8,6),p.theme.dark,side*0.064,-0.025,0.13,skull);
+      limb(side*0.22,0.54,0.06,0.33,-0.34,side*0.1);
+      limb(side*0.25,0.23,0.24,0.33,-0.73,0);
+      limb(side*0.14,0.21,0.33,0.43,1.36,side*0.23);
+      limb(side*0.19,0.15,0.77,0.43,1.95,0);
+    }
+  }
   const from = toward(p, 30);
   const out = toward(p, 32);
   const into = from.clone().negate();
@@ -139,7 +168,7 @@ function greenhouse(p: Parts) {
   const center = new THREE.Vector2();
   const answer = solution(into, out, 6);
   const locked = () => has('ray1');
-  const turner = mirror(p, center, CYAN, 6, 2, 'Sera aynası', locked, lit30);
+  const turner = mirror(p, center, CYAN, 6, (answer + 5) % 6, 'Sera aynası', locked, lit30);
   const incoming = beam(p, CYAN);
   const outgoing = beam(p, CYAN);
 
@@ -190,22 +219,29 @@ function greenhouse(p: Parts) {
     incoming(lit ? door : null, into, p.kit.apothem);
     outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction));
     turner.pose(index, lit);
-    dose = inside ? dose + dt * (game.hasBoots ? 1 : 3) : Math.max(0, dose - dt * 2);
+    if (inside && !game.hasBoots && !has('exposed')) {
+      set('exposed');
+      showNotice('Zehirlendin! 17. odadaki koruyucu botları al.');
+    }
+    const sprint = CONFIG.player.speed * CONFIG.player.sprintMultiplier;
+    const limit = game.hasBoots ? 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95 : 0.85;
+    dose = inside ? dose + dt : 0;
     if (inside && through && !locked()) {
       set('ray1');
       player.cue('solve');
       showNotice('Ayna kilitlendi. Seradan çık.');
     }
-    if (dose >= POISON_TIME) {
+    if (dose >= limit && !CONFIG.debug.god) {
       dose = 0;
       player.die('sera');
     }
-    const left = (POISON_TIME - dose)/(game.hasBoots?1:3);
+    dose = Math.min(limit, dose);
+    const left = limit - dose;
     timer.classList.toggle('on', inside && dose > 0);
-    label.textContent = game.hasBoots ? `Zehir · ${Math.ceil(left)}` : `Koruyucu bot gerekli · ${Math.ceil(left)}`;
-    line.style.width = `${(1-dose / POISON_TIME) * 100}%`;
-    line.style.background = left > 3 ? '#8fd14f' : left > 1.5 ? '#ffc53d' : '#ff4a3d';
-    veil.style.opacity = String(inside ? Math.min(1, dose / POISON_TIME) : 0);
+    label.textContent = game.hasBoots ? `Zehir · ${left.toFixed(1).replace('.', ',')} sn` : `Koruyucu bot gerekli · ${Math.ceil(left)}`;
+    line.style.width = `${(1-dose / limit) * 100}%`;
+    line.style.background = left > limit * 0.65 ? '#8fd14f' : left > limit * 0.32 ? '#ffc53d' : '#ff4a3d';
+    veil.style.opacity = String(inside ? Math.min(1, dose / limit) : 0);
   });
 }
 
@@ -245,17 +281,30 @@ function observatory(p: Parts) {
   }
   const lens = p.kit.add(new THREE.CylinderGeometry(0.48, 0.65, 0.14, 6), sky, 0, r * 0.61, 0, roof);
   p.tick(() => {
-    sky.color.set(has('ray1') && has('ray2') ? '#fff2c1' : has('ray2') ? AMBER : CYAN);
+    sky.color.set(has('isik') ? '#fff2c1' : has('ray2') ? AMBER : CYAN);
     lens.visible = has('ray1') || has('ray2');
   });
 }
 
 function lightPocket(p: Parts) {
   observatory(p);
-  const lines = ([[31, 'ray1', CYAN], [33, 'ray2', AMBER]] as const).map(([neighbor, flag, tone]) => {
-    const from = toward(p, neighbor);
-    return { flag, ray: beam(p, tone), door: from.clone().multiplyScalar(p.kit.apothem), into: from.clone().negate() };
-  });
+  const source = toward(p, 31);
+  const start = source.clone().multiplyScalar(p.kit.apothem);
+  const bend = source.clone().multiplyScalar(4);
+  const incoming = source.clone().negate();
+  const target = new THREE.Vector2(-2, 2);
+  const diagonal = target.clone().sub(bend).normalize();
+  const home = target.clone().negate().normalize();
+  const aligned = () => has('relay32') || has('isik');
+  const answer = solution(incoming, diagonal, 12);
+  const relay = mirror(p, bend, CYAN, 12, (answer + 8) % 12, 'Mavi ayna', aligned, () => has('ray1'));
+  const fixed = mirror(p, target, CYAN, 12, 0, 'Yansıtıcı', () => true, aligned);
+  const fixedAngle = solution(diagonal, home, 12);
+  const blue = beam(p, CYAN), reflected = beam(p, CYAN), focused = beam(p, CYAN);
+  const amber = beam(p, AMBER);
+  const opposite = toward(p, 33);
+  const amberStart = opposite.clone().multiplyScalar(p.kit.apothem);
+  const amberDir = opposite.clone().negate();
   const shell = p.kit.mat('#bfe9ff', 0.08, 0.3, 0.2);
   shell.transparent = true;
   shell.opacity = 0.22;
@@ -277,8 +326,22 @@ function lightPocket(p: Parts) {
   let lift = has('isik') ? GLASS_LIFT : 0;
   p.tick((dt, player, inside) => {
     time += dt;
-    lines.forEach((l) => l.ray(has(l.flag) ? l.door : null, l.into, p.kit.apothem - 0.6));
-    if (inside && !has('isik') && has('ray1') && has('ray2')) {
+    const lit = has('ray1');
+    const index = aligned() ? answer : relay.state.index;
+    const direction = reflect(incoming,index,relay.count);
+    const connected = lit && direction.dot(diagonal) > 0.999;
+    relay.pose(index,lit);
+    fixed.pose(fixedAngle,connected);
+    blue(lit ? start : null, incoming, start.distanceTo(bend));
+    reflected(lit ? bend : null, direction, connected ? bend.distanceTo(target) : wallGap(p,bend,direction));
+    focused(connected ? target : null,home,target.length());
+    amber(has('ray2') ? amberStart : null, amberDir, p.kit.apothem);
+    if (inside && connected && !aligned()) {
+      set('relay32');
+      player.device('correct',0.7);
+      if (!has('ray2')) showNotice('Mavi ışın merkezde. Sarı ışın için 33. odaya geç.');
+    }
+    if (!has('isik') && aligned() && has('ray2')) {
       set('isik');
       player.cue('solve');
       player.device('powerUp', 0.8);
@@ -287,7 +350,7 @@ function lightPocket(p: Parts) {
     glass.position.y = lift;
     wall.y0 = has('isik') ? -2 : 0;
     wall.y1 = has('isik') ? -1 : 2.35;
-    plasma.points.visible = has('ray1') || has('ray2');
+    plasma.points.visible = aligned() || has('ray2');
     core.visible = plasma.points.visible;
     core.position.y = lift + 1.5;
     heart.scale.setScalar(1 + Math.sin(time * 7) * 0.12);
@@ -302,16 +365,6 @@ function lightPocket(p: Parts) {
   });
 }
 
-function drawShift(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  ctx.fillStyle = '#0d1a10';
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#9cff57';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(height / 5)}px monospace`;
-  ['5 → 6', '6 → 1', '36 → 19'].forEach((text, i) => ctx.fillText(text, width / 2, (height * (i + 1)) / 4));
-}
-
 function secondLine(p: Parts) {
   p.watch(archivePage(p.kit, p.room, -4.9, -2.1, true));
   const out = toward(p, 32);
@@ -321,9 +374,9 @@ function secondLine(p: Parts) {
   const emitter = pedestal(p, origin, AMBER);
   p.theme.hex(0.14, 0.62, p.theme.flat(AMBER, 1.5), origin.x, BEAM_Y - 0.3, origin.y);
   emitter(true);
-  const answer = solution(into, out, 8);
+  const answer = solution(into, out, 24);
   const locked = () => has('ray2');
-  const turner = mirror(p, center, AMBER, 8, 0, 'Ayna', locked, () => true);
+  const turner = mirror(p, center, AMBER, 24, (answer + 17) % 24, 'Ayna', locked, () => true);
   const incoming = beam(p, AMBER);
   const outgoing = beam(p, AMBER);
   p.tick((_dt, player, inside) => {
@@ -335,35 +388,11 @@ function secondLine(p: Parts) {
     turner.pose(index, true);
     if (inside && through && !locked()) {
       set('ray2');
+      if (has('ray1') && has('relay32')) { set('isik'); player.device('powerUp', 0.8); }
       player.cue('solve');
       showNotice('Işın 32. odaya ulaştı.');
     }
   });
-
-  const x = 4.6;
-  const z = -3.2;
-  const lime = p.theme.flat('#9cff57', 0.8);
-  p.theme.hex(0.45, 0.9, p.theme.dark, x, 0.45, z);
-  p.theme.ring(0.47, lime, x, 0.92, z, undefined, 0.05);
-  const board = new THREE.Group();
-  board.position.set(x, 1.45, z);
-  board.rotation.y = Math.atan2(-x, -z);
-  p.kit.group.add(board);
-  p.kit.add(new THREE.BoxGeometry(1.14, 0.9, 0.06), lime, 0, 0, -0.04, board);
-  const digits = p.kit.decal(1.04, 0.8, drawShift);
-  board.add(digits);
-  const mark = beacon(p.kit.group, x, 2.35, z);
-  p.tick((dt, _player, inside, px, pz) => {
-    mark(dt, inside && locked() && !has('kod33') && !has('kol34') && Math.hypot(px - x, pz - z) > 2.4);
-  });
-  p.kit.solid(x, z, 0.8, 0.8, 1.9);
-  p.watch(createUse(p.room, x, z, () => ({
-    title: 'Duvar yazısı',
-    run: () => {
-      set('kod33');
-      showNotice(has('kol34') ? 'Yedek terminal zaten çalışıyor.' : 'Kod çözüldü. 34’teki yedek terminal hazır.');
-    },
-  })));
 }
 
 const room31: RoomModule = {

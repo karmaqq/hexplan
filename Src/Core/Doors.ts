@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type WorldState, RAFT_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
+import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import { createItemModel, type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
 import type { Prompt, Requirement } from '../UI/Hud';
@@ -215,7 +215,7 @@ export class DoorSystem {
       laser.mat.emissive.set(color);
       laser.mat.emissiveIntensity = on ? 2 : warn ? (flicker ? 2 : 0.4) : 1.6;
       laser.mat.opacity = on || warn ? 1 : 0.85;
-      if (!on) continue;
+      if (!on || player.mauled || CONFIG.debug.god) continue;
       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
       const top = p.y + CONFIG.player.height;
       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);
@@ -237,7 +237,7 @@ export class DoorSystem {
   }
 }
 
-type Kind = "seal" | "gear" | "raft" | "side" | "hatch";
+type Kind = "seal" | "gear" | "bridge" | "side" | "hatch";
 type Rule = {
   kind: Kind;
   item?: ItemId;
@@ -272,7 +272,7 @@ const RULES: Record<string, Rule> = {
   muhur: { kind: "seal", item: "seal" },
   guc: { kind: "side", from: [10], manual: "Basınç panosundan güç ver" },
   kasa: { kind: "side", from: [9, 23], needs: "guc", manual: "Karantina şalteri" },
-  sal: { kind: "raft", item: "raft", from: [13] },
+  bridge: { kind: "bridge", item: "bridge", from: [13] },
   disli: { kind: "gear", item: "gear", from: [29] },
   kol21: { kind: "side", from: [21] },
   kol11: { kind: "side", from: [11] },
@@ -280,8 +280,9 @@ const RULES: Record<string, Rule> = {
   teras19: { kind: "side", from: [19] },
   golge: { kind: "side", from: [26], manual: "Gölge plakaları" },
   pres: { kind: "side", from: [25], manual: "Pres şalteri" },
-  ekip: { kind: "side", manual: "Ekip dolabındaki botları al" },
+  ekip: { kind: "side", manual: "Serayı bul" },
   kol28: { kind: "side", from: [28] },
+  suited: { kind: "side", from: [31], manual: "Koruyucu bot gerekli" },
   kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
 };
 
@@ -292,7 +293,7 @@ const ONE_WAY: Rule = { kind: "side" };
 const COLORS: Record<Kind, string> = {
   seal: "#ff8a80",
   gear: "#c69738",
-  raft: "#1f8fb3",
+  bridge: "#1f8fb3",
   side: "#8b95a5",
   hatch: "#5b5f68",
 };
@@ -320,7 +321,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         dungeon,
         style,
         open: d.flag === 'ekip' ? game.hasBoots : !!d.flag && game.openLocks.includes(d.flag),
-        ...(rule.kind === "raft" ? createMoat(ctx.scene) : {}),
+        ...(rule.kind === "bridge" ? createMoat(ctx.scene) : {}),
       };
     },
   );
@@ -331,10 +332,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   };
   window.addEventListener("keydown", onKey);
 
-  function raftLanding(door: Door): THREE.Vector3 {
+  function bridgeLanding(door: Door): THREE.Vector3 {
     const a = ctx.world.rooms[door.a].center;
     const b = ctx.world.rooms[door.b].center;
-    const inset = RAFT_BAY.landing + RAFT_BAY.length + 0.3;
+    const inset = BRIDGE_BAY.landing + BRIDGE_BAY.length + 0.3;
     const distance = Math.hypot(b.x - a.x, b.z - a.z);
     return new THREE.Vector3(
       (a.x + b.x) / 2 - (b.x - a.x) * inset / distance,
@@ -352,8 +353,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
         !(d.flag === "ekip" && !game.driftSolved) &&
-        (d.rule.kind === "raft"
-          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - raftLanding(d).x, p.z - raftLanding(d).z) < 1.55
+        (d.rule.kind === "bridge"
+          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < 1.55
           : Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) < 2.2),
     );
   }
@@ -441,8 +442,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const needs = requirements(door);
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "raft" ? "Sal Geçidi" : "Kapı",
-        at: door.rule.kind === "raft" ? raftLanding(door) : new THREE.Vector3(x, 1.7, z),
+        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : "Kapı",
+        at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
         ready: needs.every((r) => r.met),
         needs,
       };
@@ -472,7 +473,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         if (unlocked && d.flag === "pres") {
           d.lift = -0.18;
         }
-        if(unlocked && !d.dungeon && d.rule.kind!=="raft" && d.flag!=="pres") d.lift=0;
+        if(unlocked && !d.dungeon && d.rule.kind!=="bridge" && d.flag!=="pres") d.lift=0;
         if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
@@ -587,7 +588,7 @@ function createBarrier(kind: Kind): THREE.Group {
     const pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);
     mat.clippingPlanes = [pocket];
     group.userData.pocket = pocket;
-  } else if (kind !== "raft" && kind !== "hatch") {
+  } else if (kind !== "bridge" && kind !== "hatch") {
     bar(width, height, 0.12, 0, height / 2);
     for (const side of [-1, 1]) {
       const face = kind === "gear" ? createItemModel("gear") : new THREE.Mesh(
@@ -609,20 +610,20 @@ function createMoat(scene: THREE.Scene): {
   edge: THREE.MeshBasicMaterial;
 } {
   const moat = new THREE.Group();
-  const mid=-RAFT_BAY.landing-RAFT_BAY.length/2;
+  const mid=-BRIDGE_BAY.landing-BRIDGE_BAY.length/2;
   const bridge = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({
     color: "#8a6240",
     roughness: 0.9,
   });
   for (let i = -2; i <= 2; i++) {
-    const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.1, RAFT_BAY.length-0.014), wood);
+    const log = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.1, BRIDGE_BAY.length-0.014), wood);
     log.position.set(i * 0.3,-0.015,mid);
     bridge.add(log);
   }
   const marker = new THREE.Group();
   const edge = new THREE.MeshBasicMaterial({ color: "#ffd27a", transparent: true, opacity: 0.3, depthWrite: false });
-  for (const [w,d,px,pz] of [[1.9,0.09,0,-RAFT_BAY.landing],[1.9,0.09,0,mid-RAFT_BAY.length/2],[0.09,RAFT_BAY.length,-0.95,mid],[0.09,RAFT_BAY.length,0.95,mid]] as const) {
+  for (const [w,d,px,pz] of [[1.9,0.09,0,-BRIDGE_BAY.landing],[1.9,0.09,0,mid-BRIDGE_BAY.length/2],[0.09,BRIDGE_BAY.length,-0.95,mid],[0.09,BRIDGE_BAY.length,0.95,mid]] as const) {
     const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), edge);
     side.position.set(px, 0.1, pz);
     marker.add(side);

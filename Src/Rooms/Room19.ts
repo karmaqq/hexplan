@@ -7,7 +7,7 @@ const VERT = `
 varying vec3 vDir;
 void main() {
   vDir = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
 }`;
 
 const FRAG = `
@@ -49,15 +49,11 @@ void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
 
-  vec3 sky = mix(vec3(0.23, 0.17, 0.34), vec3(0.075, 0.11, 0.25), smoothstep(0.02, 0.38, h));
-  sky = mix(sky, vec3(0.018, 0.028, 0.085), smoothstep(0.35, 0.95, h));
-  float west = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z) + 0.0001), vec3(1.0, 0.0, 0.0))), 3.0);
-  sky += vec3(0.62, 0.27, 0.13) * west * exp(-abs(h) * 9.0);
-
+  vec3 sky = vec3(0.003, 0.006, 0.024);
   float milky = exp(-pow(dot(d, normalize(vec3(0.6, 0.25, 0.75))) * 3.2, 2.0));
   sky += vec3(0.13, 0.11, 0.2) * milky * fbm(d * 7.0) * smoothstep(0.1, 0.5, h);
   float s = stars(d, 70.0, 0.94) + stars(d, 140.0, 0.93) * 0.55 + stars(d, 36.0, 0.985) * 1.3 + stars(d, 190.0, 0.9) * milky * 0.6;
-  sky += vec3(0.85, 0.9, 1.0) * s * smoothstep(0.02, 0.2, h);
+  sky += vec3(0.85, 0.9, 1.0) * s;
 
   vec3 moonDir = normalize(vec3(0.72, 0.52, -0.46));
   float m = dot(d, moonDir);
@@ -106,14 +102,22 @@ void main() {
     sky += vec3(1.0, 0.72, 0.32) * home * (line * 0.9 + 0.13) * max(wave, known * 0.55) * fade;
   }
 
-  if (h < 0.03) {
-    vec3 c = vec3(d.x, 0.0, d.z) / max(0.06, -h + 0.06);
-    float cloud = fbm(c * 0.55 + vec3(time * 0.012, 0.0, time * 0.008));
-    vec3 sea = mix(vec3(0.045, 0.055, 0.12), vec3(0.3, 0.29, 0.44), smoothstep(0.35, 0.75, cloud));
-    sea += vec3(0.35, 0.15, 0.08) * west * smoothstep(0.5, 0.8, cloud);
-    sky = mix(sky, sea, smoothstep(0.03, -0.09, h));
+  vec3 earth = normalize(vec3(-0.94, 0.31, -0.72));
+  float axis = dot(d, earth);
+  vec3 offset = (d - axis * earth) / 0.38;
+  float r = length(offset);
+  if (axis > 0.0) {
+    sky += vec3(0.09, 0.38, 0.92) * exp(-abs(r - 1.0) * 38.0);
+    if (r < 1.0) {
+      vec3 normal = offset - earth * sqrt(1.0 - r * r);
+      float sun = max(0.0, dot(normal, normalize(vec3(0.9, 0.5, 0.34))));
+      float coast = fbm(normal * 4.5);
+      vec3 surface = mix(vec3(0.015,0.15,0.48),vec3(0.2,0.38,0.21),smoothstep(0.49,0.54,coast));
+      float cloud = fbm(normal * 13.0 + vec3(time * 0.009,0.0,0.0));
+      surface = mix(surface,vec3(0.92),smoothstep(0.48,0.64,cloud));
+      sky = surface * (0.055 + sun) + vec3(0.1,0.46,0.95) * pow(r, 9.0) * (0.25 + sun);
+    }
   }
-
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
@@ -124,6 +128,7 @@ export function createDome(size: number) {
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   mesh.userData.skyDome = true;
   mesh.visible = false;

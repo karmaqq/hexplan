@@ -149,13 +149,13 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number, las
   return createUse(room, x, z, () => ({
     title: last ? 'Bekçinin son notu' : 'Bekçinin üçüncü notu',
     run: () => showNotice(last
-      ? 'Kapsülüm yükselirken aşağı baktım. Biri çoktan yerime inmişti. Dolapta ona bir çift bot bıraktım.'
-      : '212. gün. Her sabah boş askının altında aynı ıslak izler var. Bugün izleri takip ettim. Camın altında sona eriyorlar.'),
+      ? 'MAVİ IŞINI SEYİR CEBİNDEKİ İKİNCİ AYNAYA DÜŞÜRDÜM. SARI IŞINI DA AYNI ODAYA GÖNDERİNCE CAM KALKTI.'
+      : 'MÜHRÜ ARŞİVDEN ÇIKARDIM. ÜZERİNDEKİ İŞARETİ ON BİRİNCİ ODANIN KAPISINDA DA GÖRDÜM.'),
   }));
 }
 
 export function note(p: Parts, x: number, z: number, text: string, turns = false) {
-  p.use(x, z, () => ({ title: 'Notu oku', run: () => showNotice(text) }));
+  p.use(x, z, () => ({ title: 'Notu oku', run: () => showNotice(text.toLocaleUpperCase('tr-TR')) }));
   const page = p.kit.add(new THREE.BoxGeometry(0.44, 0.56, 0.026), p.theme.flat('#ffeabc', 0.42), x, 1.24, z);
   page.rotation.set(-0.85, 0, -0.14, 'YXZ');
   for (let i = 0; i < 6; i++) p.kit.add(new THREE.BoxGeometry(i === 5 ? 0.16 : 0.32, 0.014, 0.01),

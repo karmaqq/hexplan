@@ -156,7 +156,6 @@ export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
 
 const DOOR_7 = 240;
 const DOOR_19 = 300;
-const FLAG = 'kacis20';
 const NEST = { x: 0, z: 4.6 };
 const PILES = [{ x: -3.4, z: -7 }];
 const WALL_END = 2;
@@ -353,7 +352,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   const goal = new THREE.Vector2(NEST.x, NEST.z);
   let goalSpeed = 0;
 
-  const opened = (): boolean => game.openLocks.includes(FLAG);
 
   const sound = (name: Parameters<RoomPlayerState['device']>[0], x: number, z: number, gain: number): void => {
     if (!state) return;
@@ -488,7 +486,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       }
     }
     const blocked = (me.y < WALL_END || me.y > GAP_TOP) && Math.sign(me.x) !== Math.sign(pos.x);
-    if (inside && !blocked && me.distanceTo(pos) < ATTACK) attack(me);
+    if (inside && !CONFIG.debug.god && !blocked && me.distanceTo(pos) < ATTACK) attack(me);
   };
 
   const attack = (me: THREE.Vector2): void => {

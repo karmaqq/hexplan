@@ -25,8 +25,8 @@ export interface CharacterMotion {
   ladder?: number | null;
 }
 
-export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
-const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
+export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'tap' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
+const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, tap: 0.54, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
 
 interface Leg {
   hip: THREE.Group;
@@ -244,6 +244,16 @@ export class CharacterModel {
         set(right.elbow, -1.9, 0.2);
         this.head.rotation.x += 0.18 * w;
         break;
+      case 'tap': {
+        const push = THREE.MathUtils.smoothstep(t, 0.28, 0.57);
+        const reach = THREE.MathUtils.smoothstep(t, 0, 0.35) * (1 - THREE.MathUtils.smoothstep(t, 0.65, 1));
+        right.shoulder.rotation.x = lerp(right.shoulder.rotation.x, -1.6 + push * 0.2, reach);
+        right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, 0.16, reach);
+        right.elbow.rotation.x = lerp(right.elbow.rotation.x, -0.76 + push * 0.55, reach);
+        this.spine.rotation.x += 0.33 * reach;
+        this.head.rotation.x += 0.2 * reach;
+        break;
+      }
       case 'press':
         set(right.shoulder, -1.35);
         set(right.elbow, -0.25);
@@ -643,11 +653,11 @@ export class CharacterModel {
     this.root.rotation.x = (Math.PI / 2) * down;
     this.root.position.y = 0.22 * down;
 
-    const f = Math.min(1, hover / 0.6) * (1 - down);
+    const f = hover * (1 - down);
     const sway = Math.sin(this.time * 1.8);
     this.legs.forEach((leg, i) => {
-      leg.hip.rotation.x = lerp(leg.hip.rotation.x, (i ? 0.28 : -0.22) + sway * 0.08, f);
-      leg.knee.rotation.x = lerp(leg.knee.rotation.x, i ? 0.95 : 0.4, f);
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, (i ? 0.08 : -0.08) + sway * 0.06, f);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, i ? 0.3 : 0.18, f);
       leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, 0.45, f);
     });
     this.arms.forEach((arm, i) => {
@@ -657,8 +667,11 @@ export class CharacterModel {
       arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.4, f);
     });
     this.spine.rotation.x = lerp(this.spine.rotation.x, -0.14, f);
-    this.head.rotation.x = lerp(this.head.rotation.x, -0.2, f);
-    this.root.position.y += (hover + Math.sin(this.time * 2.3) * 0.09 * f) * (1 - down);
+    this.head.rotation.x = lerp(this.head.rotation.x, -0.85, f);
+    const tilt = (Math.PI * 0.5 + sway * 0.035) * f;
+    this.root.rotation.x += tilt;
+    this.root.position.y += 0.88 * (1 - Math.cos(tilt));
+    this.root.position.z = -0.88 * Math.sin(tilt);
     if (sit > 0) this.applySit(sit, daze);
   }
 
@@ -724,6 +737,31 @@ export class CharacterModel {
     set(trail.hip, 'x', lerp(0.25 - kick, -0.9, press));
     set(trail.knee, 'x', lerp(0.4, 1.6, press));
     set(this.spine, 'x', lerp(lerp(-0.1, 0.25, pull), 0.6, press));
+  }
+
+  shockJoints(): THREE.Group[] {
+    return [this.head, this.chest, this.hips, ...this.arms.map(a => a.elbow), ...this.legs.flatMap(l => [l.knee, l.ankle])];
+  }
+
+  shockPose(dt: number, t: number): void {
+    const fall = THREE.MathUtils.smoothstep(t, 0, 0.58);
+    const pulse = Math.sin(t * 43) * (1 - THREE.MathUtils.smoothstep(t, 2.2, 3));
+    this.update(dt, { speed: 0, turnRate: 0, sprinting: false, sit: fall });
+    this.root.position.z = -0.29 * fall;
+    this.root.rotation.z = pulse * 0.045;
+    this.hips.position.y += 0.05 * fall;
+    this.spine.rotation.x = (0.54 + pulse * 0.09) * fall;
+    this.head.rotation.x = 0.42 * fall - pulse * 0.14;
+    this.legs.forEach((leg, i) => {
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, -2.12 + i * 0.12, fall);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, 1.42 - i * 0.16, fall);
+      leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, 0.52, fall);
+    });
+    this.arms.forEach((arm, i) => {
+      arm.shoulder.rotation.x = -0.65 + pulse * 0.13;
+      arm.shoulder.rotation.z = (i ? -1 : 1) * (0.29 + pulse * 0.07);
+      arm.elbow.rotation.x = -0.7 + pulse * 0.15;
+    });
   }
 
   detachables(): THREE.Group[] {
@@ -934,79 +972,5 @@ export class CharacterModel {
     parent.add(mesh);
     this.geometries.add(geometry);
     return mesh;
-  }
-}
-
-const SPARKS = 130;
-
-export class BootTrail {
-  readonly object: THREE.InstancedMesh;
-  private readonly sparks = Array.from({ length: SPARKS }, () => ({
-    position: new THREE.Vector3(),
-    velocity: new THREE.Vector3(),
-    life: 0,
-    total: 1,
-  }));
-  private readonly last = new THREE.Vector3();
-  private readonly dummy = new THREE.Object3D();
-  private next = 0;
-  private owed = 0;
-  private foot = 1;
-
-  constructor() {
-    const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    this.object = new THREE.InstancedMesh(new THREE.BoxGeometry(0.028, 0.028, 1), material, SPARKS);
-    this.object.frustumCulled = false;
-    const tones = ['#4fe6ff', '#9ff4ff', '#2a8cff', '#ffffff'].map((c) => new THREE.Color(c));
-    this.dummy.scale.setScalar(0);
-    this.dummy.updateMatrix();
-    for (let i = 0; i < SPARKS; i++) {
-      this.object.setMatrixAt(i, this.dummy.matrix);
-      this.object.setColorAt(i, tones[i % tones.length]);
-    }
-  }
-
-  reset():void {
-    this.owed=0;
-    this.object.visible=false;
-    for(const spark of this.sparks) spark.life=0;
-  }
-
-  update(dt: number, active: boolean, position: THREE.Vector3): void {
-    if(!active && !this.sparks.some(s=>s.life>0)){
-      this.object.visible=false;
-      this.last.copy(position);
-      return;
-    }
-    this.object.visible=true;
-    const dx = position.x - this.last.x;
-    const dz = position.z - this.last.z;
-    const gap = Math.hypot(dx, dz);
-    this.last.copy(position);
-    if (active && gap > 0.001 && gap < 1.5) {
-      const fx = dx / gap;
-      const fz = dz / gap;
-      this.owed += dt * 90;
-      for (; this.owed >= 1; this.owed--) {
-        const spark = this.sparks[(this.next = (this.next + 1) % SPARKS)];
-        this.foot = -this.foot;
-        const spread = (Math.random() - 0.5) * 1.6;
-        const push = 2 + Math.random() * 3;
-        spark.position.set(position.x - fz * this.foot * 0.14 - fx * 0.15, position.y + 0.07, position.z + fx * this.foot * 0.14 - fz * 0.15);
-        spark.velocity.set(-fx * push - fz * spread, Math.random() * 1.3, -fz * push + fx * spread);
-        spark.total = spark.life = 0.22 + Math.random() * 0.28;
-      }
-    }
-    this.sparks.forEach((spark, i) => {
-      spark.life = Math.max(0, spark.life - dt);
-      const k = spark.life / spark.total;
-      spark.position.addScaledVector(spark.velocity, dt);
-      this.dummy.position.copy(spark.position);
-      this.dummy.lookAt(spark.position.x + spark.velocity.x, spark.position.y + spark.velocity.y, spark.position.z + spark.velocity.z);
-      this.dummy.scale.set(k, k, k * (0.2 + spark.velocity.length() * 0.12));
-      this.dummy.updateMatrix();
-      this.object.setMatrixAt(i, this.dummy.matrix);
-    });
-    this.object.instanceMatrix.needsUpdate = true;
   }
 }

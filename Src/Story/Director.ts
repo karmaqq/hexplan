@@ -8,10 +8,10 @@ const SETTLE = 0.3;
 const URGENT_SETTLE = 0.1;
 const PRAISE = 0.35;
 const BREATHE = 0.2;
-const BENCH_REACH = 3;
+const BENCH_REACH = 2.4;
 const LEAVE_GRACE = 1.2;
 
-type Active = { lesson: Lesson; held: number[]; turned: number; time: number; yaw: number; pitch: number; away: number; x: number; z: number; distance: number };
+type Active = { lesson: Lesson; held: number[]; away: number; x: number; z: number; distance: number };
 
 export class Director {
   private readonly card = new LessonView();
@@ -86,7 +86,13 @@ export class Director {
       }
       return;
     }
-    const open = (l: Lesson) => (CONFIG.ui.showHelp || l.id === 'look') && (l.repeat || !game.lessons.includes(l.id)) && (!c.intro || l.id === 'look');
+    if (this.active?.lesson.id === 'chest' && cursorMode() !== 'chest') {
+      game.lessons.push('chest');
+      saveGame();
+      this.drop();
+      return;
+    }
+    const open = (l: Lesson) => CONFIG.ui.showHelp && !c.intro && (l.repeat || !game.lessons.includes(l.id));
     const urgent = this.active && !this.active.lesson.urgent
       && LESSONS.some((l) => l.urgent && open(l) && l.when(c));
     if (urgent) this.drop();
@@ -106,20 +112,15 @@ export class Director {
     this.waiting.time += dt;
     const ready = next.urgent ? this.waiting.time > URGENT_SETTLE : this.waiting.time > SETTLE && this.quiet <= 0;
     if (!ready) return;
-    this.active = { lesson: next, held: next.keys.map(() => 0), turned: 0, time: 0, yaw: c.yaw, pitch: c.pitch, away: 0, x: c.position.x, z: c.position.z, distance: 0 };
+    this.active = { lesson: next, held: next.keys.map(() => 0), away: 0, x: c.position.x, z: c.position.z, distance: 0 };
     this.card.show(next);
   }
 
   private practise(dt: number, c: StoryContext, active: Active, paused: boolean): void {
     const { lesson } = active;
     const live = lesson.keys.map((k) => k.codes.some((code) => this.down.has(code) || this.tapped.has(code)));
-    const turn = Math.abs(Math.atan2(Math.sin(c.yaw - active.yaw), Math.cos(c.yaw - active.yaw))) + Math.abs(c.pitch - active.pitch);
     if (!paused) {
       live.forEach((on, i) => on && (active.held[i] = 1));
-      active.turned += turn;
-      active.yaw = c.yaw;
-      active.pitch = c.pitch;
-      active.time += dt;
       if (lesson.id === 'move' && c.room === 0 && live.some(Boolean)) {
         active.distance += Math.hypot(c.position.x - active.x, c.position.z - active.z);
       }
@@ -127,9 +128,7 @@ export class Director {
     active.x = c.position.x;
     active.z = c.position.z;
     const learned = active.held.map((t) => t > 0);
-    const share = lesson.id === 'look'
-      ? active.turned / 2
-      : lesson.id === 'move' ? active.distance / 0.75
+    const share = lesson.id === 'move' ? active.distance / 0.75
       : learned.filter(Boolean).length / Math.max(1, learned.length);
     this.card.light(live, learned, share);
 
@@ -146,10 +145,6 @@ export class Director {
     }
     active.away = lesson.when(c) || paused ? 0 : active.away + dt;
     if (active.away > LEAVE_GRACE) {
-      if (lesson.id === 'chest') {
-        game.lessons.push(lesson.id);
-        saveGame();
-      }
       this.drop();
     }
   }

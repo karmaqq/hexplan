@@ -3,7 +3,7 @@ import { cursorLockAge, cursorMode, roomAt } from '../UI/Hud';
 import { CONFIG, type WorldState, game } from '../Core/World';
 import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
-import { type Gesture, BootTrail } from './Character';
+import type { Gesture } from './Character';
 import type { SoundSystem } from '../Core/SoundSystem';
 import { PlayerMovement } from './PlayerMovement';
 
@@ -18,6 +18,44 @@ export class PlayerController extends PlayerMovement {
 
   headsetMuffle(on: boolean): void {
     this.sound?.setMuffled(on);
+  }
+
+  beginShock(): THREE.Group[] {
+    const pit = this.pitAt(this.group.position);
+    if (!pit?.pit || this.mauled) return [];
+    this.releaseKeys();
+    this.downTime = null;
+    this.down = 0;
+    this.mauled = this.stunned = true;
+    this.body.visible = true;
+    this.nameSprite.visible = false;
+    this.clearTrail();
+    const start = this.group.position.clone();
+    const target = new THREE.Vector3(pit.x, -pit.pit, pit.z);
+    const focus = target.clone();
+    this.deathView = () => {
+      this.camera.position.copy(target).add(new THREE.Vector3(0.48, 3.45, 0.96));
+      this.camera.lookAt(focus);
+    };
+    this.shockFrame = (dt, t) => {
+      const k = THREE.MathUtils.smoothstep(t, 0, 0.32);
+      this.group.position.lerpVectors(start, target, k);
+      this.group.rotation.y = Math.PI / 2;
+      this.model.shockPose(dt, t);
+      focus.y = target.y + 0.88 - THREE.MathUtils.smoothstep(t, 0, 0.58) * 0.48;
+    };
+    this.shockFrame(0, 0);
+    this.deathView();
+    return this.model.shockJoints();
+  }
+
+  shockFrame?: (dt: number, t: number) => void;
+
+  endShock(): void {
+    this.shockFrame = this.deathView = undefined;
+    this.mauled = this.stunned = false;
+    this.body.rotation.set(0, 0, 0);
+    this.body.position.set(0, 0, 0);
   }
 
   detachables(): THREE.Group[] {
@@ -118,6 +156,13 @@ export class PlayerController extends PlayerMovement {
 
   private melted = { width: 1, height: 1 };
 
+  deathView?: () => void;
+
+  clearTrail(): void {
+    this.boosting = false;
+    this.trail.reset();
+  }
+
   boosting = false;
   private chestView = false;
   private readonly trail = new BootTrail();
@@ -133,7 +178,8 @@ export class PlayerController extends PlayerMovement {
 
   act(name: Gesture): void {
     this.model.play(name);
-    if (name === 'placeTop') this.sound?.action('insert');
+    if (name === 'tap') this.sound?.action('press');
+    else if (name === 'placeTop') this.sound?.action('insert');
     else if (name !== 'dig' && name !== 'hang') this.sound?.action(name);
   }
 
@@ -303,6 +349,7 @@ export class PlayerController extends PlayerMovement {
     for (const b of this.obstacles) {
       if (b.y1 <= 0.5 && this.touches(b, 0.1)) this.group.position.y = b.y1;
     }
+    this.hover = this.hoverTarget = 0;
     this.currentRoomId = targetRoom.id;
     this.pivot.set(
       x,
@@ -358,7 +405,8 @@ export class PlayerController extends PlayerMovement {
       this.audioMotion.speed = 0;
       this.velocity.set(0, 0, 0);
       this.velocityY = 0;
-      this.updateCamera(dt);
+      if (this.deathView) this.deathView();
+      else this.updateCamera(dt);
       this.syncLight(dt);
       return;
     }
@@ -374,9 +422,19 @@ export class PlayerController extends PlayerMovement {
     this.prevPos.copy(this.group.position);
     this.moveHeading = null;
     const { x, z } = this.group.position;
-    this.intent.step(dt, this.grounded);
-    this.tryJump();
-    const climbing = this.updateClimb(dt);
+    const free = CONFIG.debug.fly || CONFIG.debug.ghost;
+    const floating = !free && this.currentRoomId === 6 && this.downTime === null && !this.stunned;
+    if (!floating) this.hover = this.hoverTarget = 0;
+    this.hover = THREE.MathUtils.damp(this.hover, Math.min(1, this.hoverTarget * 1.8), 3.8, dt);
+    if (free) {
+      this.intent.consume();
+      this.climb = null;
+    } else {
+      this.intent.step(dt, this.grounded);
+      if (this.hoverTarget > 0.02 || this.hover > 0.05) this.intent.consume();
+      else this.tryJump();
+    }
+    const climbing = !free && this.updateClimb(dt);
     if (!climbing) this.updateMovement(dt);
     this.updateStation(dt);
     const moved = Math.hypot(
@@ -387,13 +445,12 @@ export class PlayerController extends PlayerMovement {
     this.model.footfallOffset = CONFIG.audio.stepOffset;
     const airborne = !this.grounded && !climbing;
     this.updateBody(dt);
-    this.hover = THREE.MathUtils.damp(this.hover, this.hoverTarget, 2.5, dt);
     this.hoverTarget = 0;
     this.model.update(dt, {
       hover: this.hover,
       speed,
       turnRate: this.turnRate,
-      air: airborne ? this.velocityY : null,
+      air: airborne && this.hover < 0.05 ? this.velocityY : null,
       leadFoot: this.leadFoot,
       crouch: this.crouchPose(),
       down: this.down,
@@ -432,5 +489,79 @@ export class PlayerController extends PlayerMovement {
     this.lastMode = this.mode;
     if (this.mode === "third") this.viewDistance = 0.4;
     this.applyCrosshair();
+  }
+}
+
+const SPARKS = 130;
+
+class BootTrail {
+  readonly object: THREE.InstancedMesh;
+  private readonly sparks = Array.from({ length: SPARKS }, () => ({
+    position: new THREE.Vector3(),
+    velocity: new THREE.Vector3(),
+    life: 0,
+    total: 1,
+  }));
+  private readonly last = new THREE.Vector3();
+  private readonly dummy = new THREE.Object3D();
+  private next = 0;
+  private owed = 0;
+  private foot = 1;
+
+  constructor() {
+    const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.object = new THREE.InstancedMesh(new THREE.BoxGeometry(0.028, 0.028, 1), material, SPARKS);
+    this.object.frustumCulled = false;
+    const tones = ['#4fe6ff', '#9ff4ff', '#2a8cff', '#ffffff'].map((c) => new THREE.Color(c));
+    this.dummy.scale.setScalar(0);
+    this.dummy.updateMatrix();
+    for (let i = 0; i < SPARKS; i++) {
+      this.object.setMatrixAt(i, this.dummy.matrix);
+      this.object.setColorAt(i, tones[i % tones.length]);
+    }
+  }
+
+  reset():void {
+    this.owed=0;
+    this.object.visible=false;
+    for(const spark of this.sparks) spark.life=0;
+  }
+
+  update(dt: number, active: boolean, position: THREE.Vector3): void {
+    if(!active && !this.sparks.some(s=>s.life>0)){
+      this.object.visible=false;
+      this.last.copy(position);
+      return;
+    }
+    this.object.visible=true;
+    const dx = position.x - this.last.x;
+    const dz = position.z - this.last.z;
+    const gap = Math.hypot(dx, dz);
+    this.last.copy(position);
+    if (active && gap > 0.001 && gap < 1.5) {
+      const fx = dx / gap;
+      const fz = dz / gap;
+      this.owed += dt * 90;
+      for (; this.owed >= 1; this.owed--) {
+        const spark = this.sparks[(this.next = (this.next + 1) % SPARKS)];
+        this.foot = -this.foot;
+        const spread = (Math.random() - 0.5) * 1.6;
+        const push = 2 + Math.random() * 3;
+        spark.position.set(position.x - fz * this.foot * 0.14 - fx * 0.15, position.y + 0.07, position.z + fx * this.foot * 0.14 - fz * 0.15);
+        spark.velocity.set(-fx * push - fz * spread, Math.random() * 1.3, -fz * push + fx * spread);
+        spark.total = spark.life = 0.22 + Math.random() * 0.28;
+      }
+    }
+    this.sparks.forEach((spark, i) => {
+      spark.life = Math.max(0, spark.life - dt);
+      const k = spark.life / spark.total;
+      spark.position.addScaledVector(spark.velocity, dt);
+      this.dummy.position.copy(spark.position);
+      this.dummy.lookAt(spark.position.x + spark.velocity.x, spark.position.y + spark.velocity.y, spark.position.z + spark.velocity.z);
+      this.dummy.scale.set(k, k, k * (0.2 + spark.velocity.length() * 0.12));
+      this.dummy.updateMatrix();
+      this.object.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.object.instanceMatrix.needsUpdate = true;
   }
 }

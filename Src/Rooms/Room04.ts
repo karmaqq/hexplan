@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BENCH, type RoomState, game } from '../Core/World';
+import { BENCH, BRIDGE_COST, type RoomState, game } from '../Core/World';
 import { batchDecor, beacon, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
@@ -7,7 +7,7 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   group.name = 'workshop';
   group.position.set(room.center.x, 0, room.center.z);
 
-  const signal = beacon(group, BENCH.x, 1.85, BENCH.z);
+  const signal = beacon(group, BENCH.x, 1.56, BENCH.z);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const obstacles: Box[] = [];
@@ -151,15 +151,18 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
       focalOffset: [BX, 0.9, BZ],
       focalYaw: 0,
       interactRadius: 2.4,
-      decisionKey: 'raft_craft',
+      decisionKey: 'bridge_craft',
     },
     update: (dt, _uv, player) => {
       const built = game.crafted;
       jig.visible=!built;
-      for(const m of spars) m.visible=game.counts.wood>0;
-      for(const m of ties) m.visible=game.counts.rope>0 && game.counts.wood>0;
-      for(const m of nails) m.visible=game.counts.nails>0 && game.counts.wood>0;
-      signal(dt, !game.benchSeen && !game.crafted && !Object.values(game.counts).some(Boolean));
+      const { wood: logs, rope: ropes, nails: fasteners } = game.counts;
+      spars.forEach((m,i) => m.visible = i < Math.floor(spars.length * logs / BRIDGE_COST.wood));
+      ties.forEach((m,i) => m.visible = i < ropes && logs > 0);
+      for (const m of nails) m.visible = fasteners > 0 && logs > 0;
+      const ready = logs >= BRIDGE_COST.wood && ropes >= BRIDGE_COST.rope && fasteners >= BRIDGE_COST.nails;
+      const carrying = game.slots.some(item => item && item in BRIDGE_COST);
+      signal(dt, !built && (!game.benchSeen || carrying || ready));
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
 

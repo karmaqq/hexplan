@@ -7,8 +7,8 @@ const flags = () => new Set([
   ...(game.crafted ? ['crafted'] : []),
 ]);
 const cores = ['core0','core1','core2'];
-const doorFlags = ['guc','pres','kol28','kol34'];
-const events: Array<[string, number]> = [['drain',13],['disli',17],['crafted',4],['isik',32]];
+const doorFlags = ['guc','pres','kol28'];
+const events: Array<[string, number]> = [['drain',13],['kol34',0],['crafted',4],['isik',32]];
 
 export class OutcomeCamera {
   private seen = flags();
@@ -59,7 +59,7 @@ export class OutcomeCamera {
     const fresh=(key:string)=>next.has(key)&&!previous.has(key);
     const p=app.player;
     const id=p.currentRoomId;
-    const arrivedAtStands = this.lastRoom === 13 && id === 29 && next.has('sal') && !next.has('kaideGoruldu');
+    const arrivedAtStands = this.lastRoom === 13 && id === 29 && next.has('bridge') && !next.has('kaideGoruldu');
     this.lastRoom = id;
     if(blocked || p.stunned || p.mauled || p.cine){
       this.cancel(app);
@@ -80,7 +80,7 @@ export class OutcomeCamera {
       target = 29;
       game.openLocks.push(key);
     }
-    if(cores.includes(key)) target=cores.every(k=>next.has(k))?0:19;
+    if(cores.includes(key)) target=cores.every(k=>next.has(k))?34:19;
     const found=DOORS.find(d=>d.flag===key);
     if(found && doorFlags.includes(key)){
       target=found.b===id?found.b:found.a;
@@ -128,7 +128,7 @@ export class OutcomeCamera {
     if(this.target<0) return false;
     const p=app.player;
     const id=this.target;
-    const duration=id===13?3.85:this.door?2.7:2.1;
+    const duration=id===0?3.6:id===13?3.85:this.door?2.7:2.1;
     this.elapsed+=dt;
     if(this.elapsed>=duration || p.currentRoomId!==this.source || p.cine || p.mauled || p.stunned || quarantine.left>0){
       this.cancel(app);
@@ -158,6 +158,12 @@ export class OutcomeCamera {
     }else if(id===13){
       cam.position.set(x+3.8-t,4.45,z+5.8-1.5*t);
       cam.lookAt(x-0.6,-0.25+0.66*t,z-0.45);
+    }else if(id===0){
+      cam.position.set(x+2.4-t,2.1,z+6.2);
+      cam.lookAt(x, 1.2+5*(1-THREE.MathUtils.smoothstep(this.elapsed,0,2.6)),z);
+    }else if(id===34){
+      cam.position.set(x+0.8-t*0.7,1.9,z+2.9-t*0.7);
+      cam.lookAt(x,1.5,z-0.45);
     }else if(id===19){
       cam.position.set(x,2,z+1);
       cam.lookAt(x,10,z-2.6+t*2);
@@ -166,7 +172,17 @@ export class OutcomeCamera {
       cam.lookAt(x,0.1,z);
     }
     app.previewRoom(id,dt,this.elapsed);
-    app.renderer.render(app.scene,cam);
+    const roof: THREE.Object3D[] = [];
+    if (id === 0) app.scene.getObjectByName('room-0')?.traverse(node => {
+      if (node.visible && node.userData.ceiling) { roof.push(node); node.visible = false; }
+    });
+    const visible = p.group.visible;
+    if (id === 32 || id === 34 || id === 0) {
+      p.clearTrail();
+      p.group.visible = false;
+    }
+    try { app.renderer.render(app.scene,cam); }
+    finally { p.group.visible = visible; for (const node of roof) node.visible = true; }
     return true;
   }
 }

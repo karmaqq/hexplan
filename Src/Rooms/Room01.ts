@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState } from '../Core/World';
-import type { Box, RoomModule, RoomRuntime } from './RoomKit';
+import { CONFIG, game, saveGame, type RoomState } from '../Core/World';
+import { beacon, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 export const UV_CODE = '4180';
 
@@ -84,15 +84,6 @@ function buildRoom01Uv(
       roughness: 0.4,
     })
   );
-  const darkFloorVeilMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: '#030508',
-      transparent: true,
-      opacity: 0.76,
-      depthWrite: false,
-    })
-  );
-
   const plinthGeo = trackGeo(new THREE.BoxGeometry(3.8, 0.24, 0.9));
   const plinth = new THREE.Mesh(plinthGeo, darkMetal);
   plinth.position.set(0, 0.12, boardZ);
@@ -179,14 +170,6 @@ function buildRoom01Uv(
   infoPlane.renderOrder = 1;
   group.add(infoPlane);
 
-  const veilGeo = trackGeo(new THREE.CircleGeometry(radius * 0.96, 6));
-  veilGeo.rotateX(-Math.PI / 2);
-  veilGeo.rotateY(Math.PI / 6);
-  const veilMesh = new THREE.Mesh(veilGeo, darkFloorVeilMat);
-  veilMesh.position.y = 0.014;
-  veilMesh.renderOrder = 0;
-  group.add(veilMesh);
-
   const boardNormal = new THREE.Vector3(0, 0, 1);
 
   const uvMaterial = trackMat(
@@ -264,14 +247,10 @@ function buildRoom01Uv(
   secretPlane.renderOrder = 2;
   group.add(secretPlane);
 
-  const floorRingMat = trackMat(ledMat.clone());
-  floorRingMat.emissiveIntensity = 0.22;
-  const floorRingGeo = trackGeo(new THREE.RingGeometry(1.15, 1.32, 6));
-  floorRingGeo.rotateX(-Math.PI / 2);
-  const floorRing = new THREE.Mesh(floorRingGeo, floorRingMat);
-  floorRing.position.set(0, 0.024, boardZ + 1.4);
-  group.add(floorRing);
-
+  const boardCenter = new THREE.Vector3(room.center.x, boardY, room.center.z + boardZ + 0.105);
+  const direction = new THREE.Vector3();
+  let reading = 0;
+  const signal = beacon(group, 0, boardY + 1.12, boardZ + 0.15);
   let elapsed = 0;
 
   return {
@@ -286,7 +265,19 @@ function buildRoom01Uv(
       interactRadius: 3.0,
       decisionKey: 'uv_decode',
     },
-    update: (dt, uv) => {
+    update: (dt, uv, player) => {
+      const pending = player.roomId === room.id && !game.codeSolved && !game.listenDone[2];
+      if (pending) {
+        direction.subVectors(boardCenter, uv.origin);
+        const visible = uv.active && direction.length() < CONFIG.player.uvRange * 0.92
+          && uv.direction.z < -0.05 && direction.normalize().dot(uv.direction) > Math.cos(CONFIG.player.uvAngle * 0.75);
+        reading = visible ? reading + dt : 0;
+        if (reading >= 0.35) {
+          game.codeSolved = true;
+          saveGame();
+        }
+      } else reading = 0;
+      signal(dt, pending && !game.codeSolved);
       elapsed += dt;
       uvMaterial.uniforms.uTime.value = elapsed;
       const level = uvMaterial.uniforms.uUvActive;

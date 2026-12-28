@@ -123,7 +123,7 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
       decisionKey: 'quiet_pass',
     },
     update: (dt,_uv,player) => {
-      mark(dt,room.id===14 && player.roomId===14 && !game.lessons.includes('chest') && !chest.userData.open && !game.crafted && !game.counts.nails);
+      mark(dt,player.roomId===room.id && !chest.userData.open && !game.crafted && game.chest.includes('nails'));
       open = THREE.MathUtils.damp(open, chest.userData.open ? 1 : 0, 7, dt);
       lid.rotation.x = -open * 1.85;
       const dz=Math.cos(lid.rotation.x)*0.53+Math.sin(lid.rotation.x)*0.07;

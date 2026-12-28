@@ -32,7 +32,6 @@ const finishes: Record<number, Finish> = {
   21: ['tally', '#32333e', '#cbb99b'],
   22: ['seal', '#302841', '#f3c578'],
   23: ['grating', '#344139', '#bcdf5e'],
-  24: ['silence', '#192c35', '#e4bc73'],
   25: ['press', '#43302c', '#ff8744'],
   26: ['shadow', '#272039', '#b397ff'],
   27: ['inverted', '#172f3a', '#71bfdd'],
@@ -262,17 +261,17 @@ function signal(room: number, player: RoomPlayerState, uv: RoomUvState) {
   switch (room) {
     case 0: return Number(has('core0') && has('core1') && has('core2'));
     case 1: case 27: return Number(active && uv.active);
-    case 4: return (game.counts.wood + game.counts.rope + game.counts.nails) / 3;
+    case 4: return (game.counts.wood + game.counts.rope + game.counts.nails) / 7;
     case 5: return game.listenDone.filter(Boolean).length / 3;
     case 6: return game.driftSolved ? 0 : 0.65;
     case 9: return Number(quarantine.left > 0);
-    case 17: return Number(has('disli'));
+    case 17: return Number(has('exposed'));
     case 23: return Number(has('vana'));
     case 24: return active ? Math.min(1, player.noise / 3) : 0;
     case 25: return 0.18;
     case 28: return Number(has('kol28'));
     case 30: return Number(has('ray30') || has('ray1'));
-    case 32: return (Number(has('ray1')) + Number(has('ray2'))) / 2;
+    case 32: return (Number(has('relay32') || has('isik')) + Number(has('ray2'))) / 2;
     case 33: return Number(has('ray2'));
     case 34: return Number(has('kol34'));
     default: return 0.15;

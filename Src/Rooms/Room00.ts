@@ -1,4 +1,4 @@
-import { canLaunch, playFinale } from '../Story/Finale';
+import { glassDoor, canLaunch, playFinale } from '../Story/Finale';
 import * as THREE from 'three';
 import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
 import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, createUse, finalizeTheme, type RoomBuildContext } from './RoomKit';
@@ -34,14 +34,15 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     capsule.add(mesh);
     ctx.geometries.push(geo);
   };
-  piece(new THREE.CapsuleGeometry(0.91, 1.6, 8, 16), canopy, 1.2);
+  canopy.side = THREE.DoubleSide;
+  const open = glassDoor(capsule, 0.91, 2.43, canopy, glow, g => ctx.geometries.push(g));
   for (const y of [0.12, 2.43]) {
     piece(new THREE.CylinderGeometry(0.98, 0.94, 0.24, 16), steel, y);
     piece(new THREE.TorusGeometry(0.98, 0.035, 6, 24).rotateX(Math.PI / 2), glow, y + 0.11);
   }
   const launch = createUse(room, 0, 0, player => canLaunch() && cursorMode() === 'play'
     && player.previewTime === undefined && !player.mauled && !player.usingStation()
-    ? { title: 'Oyunu bitir', run: () => playFinale(player) } : null);
+    ? { title: 'Kapsüle bin', run: () => playFinale(player) } : null);
 
   const cornerAngle = Math.PI / 6;
   const dirX = Math.cos(cornerAngle);
@@ -90,14 +91,21 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
       if (hit?.uv && hit.distance <= 14) aimed = roomAt(hit.uv);
     }
     panel.hover(aimed);
-    const ready=[0,1,2].every(i=>game.openLocks.includes('core'+i));
+    const ready=canLaunch();
     circuits.forEach((ring,i)=>{
       const k=THREE.MathUtils.smoothstep(player.previewTime??3,i*0.43,i*0.43+0.42);
       ring.visible=ready && k>0;
       ring.scale.setScalar(0.4+0.6*k);
     });
     stand.update(dt, player);
-    capsule.visible = canLaunch();
+    capsule.visible = ready;
+    const descent = player.previewTime ?? 4;
+    open(THREE.MathUtils.smoothstep(descent, 2.6, 3.45));
+    capsule.position.y = 13 * (1 - THREE.MathUtils.smoothstep(descent, 0, 2.6));
+    if (capsule.visible && player.previewTime !== undefined && descent >= 2.6 && descent - dt < 2.6) {
+      player.device('unlatch', 1);
+      player.device('hiss', 0.75);
+    }
     launch.follow(player);
   };
   const dispose = theme.dispose;

@@ -47,7 +47,9 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const button = hex(0.2, 0.14, buttonMat, 0, 1.19, 0.45, console3d);
   const cos = Math.cos(CONSOLE_ANGLE);
   const sin = Math.sin(CONSOLE_ANGLE);
-  kit.solid(cos * (kit.face - 0.35), sin * (kit.face - 0.35), 1, 1, 1.1);
+  const bx = room.center.x + cos * (kit.face - 0.45);
+  const bz = room.center.z + sin * (kit.face - 0.45);
+  kit.obstacles.push({ x: bx, z: bz, w: 1.12, d: 0.62, y0: 0, y1: 1.15, rot: console3d.rotation.y });
 
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -90,6 +92,12 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   }
   const gas = createMotes(kit, 420, '#b7e63a', 0.3, 0);
 
+  const particles = gas.points.geometry.getAttribute('position');
+  const paths = Array.from({ length: particles.count }, (_, i) => ({
+    vent: vents[i % vents.length], dx: Math.cos(i * 2.4) * 1.6, dz: Math.sin(i * 2.4) * 1.6,
+    height: 0.8 + (i % 7) * 0.28, phase: i * 0.0137,
+  }));
+  let drift = 0;
   const bar = document.createElement('div');
   bar.className = 'q-timer';
   bar.innerHTML = '<b></b><i></i>';
@@ -105,6 +113,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     quarantine.left = 0;
     quarantine.armed = false;
   };
+  let press = -1;
   let beat = 0;
   let pulse = 0;
   let exposure = 0;
@@ -115,25 +124,21 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const last = new THREE.Vector2();
 
   const use = createUse(room, cos * (kit.face - 1.3), sin * (kit.face - 1.3), (player) => {
-    if (game.openLocks.includes('kasa') || quarantine.left > 0) return null;
+    if (game.openLocks.includes('kasa') || quarantine.left > 0 || press >= 0 || player.usingStation()) return null;
     const powered = game.openLocks.includes('guc');
     return {
       title: 'Karantina düğmesi',
       needs: [{ label: 'Güç', met: powered }],
       run: powered ? () => {
-        const x = room.center.x + cos * kit.face;
-        const z = room.center.z + sin * kit.face;
-        if (quarantine.left > 0) return;
-        quarantine.left = QUARANTINE_TIME;
-        beat = QUARANTINE_TIME * 2;
-        pulse = 1;
-        player.face?.(x, z);
-        player.act('press');
-        player.device('alarm', 1);
-        player.device('hiss', 1);
+        const x = bx - cos * 0.68 + sin * 0.16;
+        const z = bz - sin * 0.68 - cos * 0.16;
+        player.station(x, z, x + cos, z + sin, 0.44, () => {
+          press = 0;
+          player.act('tap');
+        });
       } : undefined,
     };
-  }, cos * (kit.face - 0.5), sin * (kit.face - 0.5));
+  }, cos * (kit.face - 0.5), sin * (kit.face - 0.5), 1.84);
 
   return {
     group: kit.group,
@@ -143,7 +148,21 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     prompt: use.prompt,
     update: (dt, _uv, player) => {
       use.follow(player);
-      signal(dt, !game.openLocks.includes('kasa') && quarantine.left <= 0);
+      if (press >= 0) {
+        if (player.mauled || player.roomId !== room.id) press = -1;
+        else {
+          press += dt;
+          if (press >= 0.44) {
+            press = -1;
+            quarantine.left = QUARANTINE_TIME;
+            beat = QUARANTINE_TIME * 2;
+            pulse = 1;
+            player.device('alarm', 1);
+            player.device('hiss', 1);
+          }
+        }
+      }
+      signal(dt, !game.openLocks.includes('kasa') && quarantine.left <= 0 && press < 0 && !player.usingStation());
       time += dt;
       const done = game.openLocks.includes('kasa');
       const zone = ZONE_ROOMS.includes(player.roomId);
@@ -181,9 +200,10 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         const ratio = quarantine.left / QUARANTINE_TIME;
         const tone = ratio > 0.55 ? '#46d97a' : ratio > 0.25 ? '#ffc53d' : '#ff4a3d';
         const line = bar.lastElementChild as HTMLElement;
-        line.style.width = `${ratio * 100}%`;
+        line.style.transform = 'scaleX(' + ratio + ')';
         line.style.background = tone;
-        bar.firstElementChild!.textContent = String(Math.ceil(quarantine.left));
+        const seconds = String(Math.ceil(quarantine.left));
+        if (bar.firstElementChild!.textContent !== seconds) bar.firstElementChild!.textContent = seconds;
         const text = quarantine.armed
           ? '22. ODAYA GİT'
           : player.roomId === 23 ? 'ŞALTERİ AÇ' : '23. ODAYA GİT';
@@ -211,6 +231,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       pulse = Math.max(0, pulse - dt * 2.5);
       veil.style.opacity = String(Math.min(0.9, pulse * 0.45 + exposure * 0.8));
 
+      if (!kit.group.visible || kit.group.parent?.visible === false) return;
       const blink = Math.sin(time * (3 + stress * 12)) > 0;
       for (const tile of tiles) tile.mesh.material = running && tile.dist > reach * (1 - urgency) && blink ? alert : tile.base;
       red.emissiveIntensity = done ? 0 : 0.2 + stress * 1.6 * Math.abs(Math.sin(time * (2 + stress * 8)));
@@ -218,18 +239,23 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       core.scale.setScalar(1 + stress * 0.25 * Math.abs(Math.sin(time * 9)));
       coreRings.forEach((r, i) => (r.rotation.y += dt * (i ? -1 : 1) * (0.3 + stress * 4)));
       gas.material.opacity = done ? 0 : Math.max(0.12, stress * 0.6);
-      gas.place((i) => {
-        const [x, z] = vents[i % vents.length];
-        const t = (time * (0.2 + stress * 0.5) + i * 0.0137) % 1;
-        const a = i * 2.4;
-        return [x * (1 - t * stress * 0.7) + Math.cos(a) * t * 1.6, 0.1 + t * (0.8 + (i % 7) * 0.28), z * (1 - t * stress * 0.7) + Math.sin(a) * t * 1.6];
-      });
+      if (!done) {
+        drift += dt * (0.2 + stress * 0.5);
+        for (let i = 0; i < paths.length; i++) {
+          const p = paths[i];
+          const t = (drift + p.phase) % 1;
+          const r = 1 - t * stress * 0.7;
+          particles.setXYZ(i, p.vent[0] * r + p.dx * t, 0.1 + t * p.height, p.vent[1] * r + p.dz * t);
+        }
+        particles.needsUpdate = true;
+      }
 
       if (running) draw(String(Math.ceil(quarantine.left)), '#ff5a4f');
       else if (done) draw('KASA AÇIK', '#35d07f');
       else draw(game.openLocks.includes('guc') ? 'DURMA' : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
       buttonMat.emissiveIntensity = !done && game.openLocks.includes('guc') ? 0.7 + Math.sin(time * 4) * 0.4 : 0.1;
-      button.position.y = running ? 1.15 : 1.19;
+      const pushed = running ? 1 : THREE.MathUtils.smoothstep(press, 0.21, 0.32);
+      button.position.y = THREE.MathUtils.damp(button.position.y, 1.19 - pushed * 0.065, 38, dt);
     },
     dispose: () => {
       reset();

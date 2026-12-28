@@ -214,6 +214,7 @@ export class SoundSystem {
     this.room = room;
     this.calm(room.id);
     if (!this.ready()) return;
+    if (!this.preparedAlarm && (room.id === 10 || room.id === 9)) this.prepareAlarm();
 
     const a = CONFIG.audio;
     const now = this.ctx!.currentTime;
@@ -500,30 +501,55 @@ export class SoundSystem {
     return this.ctx !== null && this.ctx.state === "running";
   }
 
+  private clip(name: SoundName, index: number): AudioBuffer {
+    const recipe = RECIPES[name];
+    let variants = this.bank.get(name);
+    if (!variants) {
+      variants = new Array<AudioBuffer | undefined>(recipe.count);
+      this.bank.set(name, variants);
+    }
+    const cached = variants[index];
+    if (cached) return cached;
+    const ctx = this.ctx!;
+    const data = recipe.make(ctx.sampleRate);
+    const clip = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    clip.getChannelData(0).set(data);
+    variants[index] = clip;
+    return clip;
+  }
+
+  private preparedAlarm = false;
+
+  private prepareAlarm(): void {
+    this.preparedAlarm = true;
+    const queue: SoundName[] = ['alarm', 'heartbeat', 'hiss'];
+    let index = 0;
+    const next = () => {
+      const name = queue[0];
+      if (!name || !this.ctx) return;
+      this.clip(name, index++);
+      if (index === RECIPES[name].count) {
+        queue.shift();
+        index = 0;
+      }
+      if (queue.length) schedule();
+    };
+    const schedule = () => typeof requestIdleCallback === 'function'
+      ? requestIdleCallback(next, { timeout: 350 }) : window.setTimeout(next, 60);
+    schedule();
+  }
+
   private play(
     name: SoundName,
     { gain, rate = 1, pan = 0, ui = false, steady = false, clean = false }: PlayOptions,
   ): void {
     if (!CONFIG.audio.enabled || !this.ready() || gain <= 0.001) return;
     const ctx = this.ctx!;
-    let variants = this.bank.get(name);
-    const recipe = RECIPES[name];
-    if (!variants) {
-      variants = new Array<AudioBuffer | undefined>(recipe.count);
-      this.bank.set(name, variants);
-    }
-    let index = Math.floor(Math.random() * variants.length);
-    if (variants.length > 1 && index === this.last.get(name))
-      index = (index + 1) % variants.length;
+    const count = RECIPES[name].count;
+    let index = Math.floor(Math.random() * count);
+    if (count > 1 && index === this.last.get(name)) index = (index + 1) % count;
     this.last.set(name, index);
-
-    let clip = variants[index];
-    if (!clip) {
-      const data = recipe.make(ctx.sampleRate);
-      clip = ctx.createBuffer(1, data.length, ctx.sampleRate);
-      clip.getChannelData(0).set(data);
-      variants[index] = clip;
-    }
+    const clip = this.clip(name, index);
     const source = ctx.createBufferSource();
     source.buffer = clip;
     source.playbackRate.value =

@@ -253,7 +253,7 @@ export class RoomBuilder {
     canvas.height = 176;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      drawDoorPlate(ctx, `${id}${drift ? "?" : ""}`, ROOM_DEFS[id].label, drift ? "#c59bff" : "#7ee7ff", drift ? "rgba(46, 22, 74, 0.94)" : "rgba(14, 22, 34, 0.94)");
+      drawDoorPlate(ctx, `${id}`, ROOM_DEFS[id].label, drift ? "#c59bff" : "#7ee7ff", drift ? "rgba(46, 22, 74, 0.94)" : "rgba(14, 22, 34, 0.94)");
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

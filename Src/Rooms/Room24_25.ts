@@ -1,3 +1,4 @@
+import { echoFloor } from './Room02';
 import * as THREE from 'three';
 import { CONFIG } from '../Core/World';
 import { batchDecor, beacon, createUse, panFrom } from './RoomKit';
@@ -21,7 +22,12 @@ function noiseRoom(p:Parts):void {
   const {kit,theme}=p;
   const felt=kit.mat('#162635',0.95);
   const metal=kit.mat('#886d52',0.43,0.52);
-  const colors = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d'].map(color => new THREE.Color(color));
+  const {uniforms, floorGeo, material} = echoFloor(CONFIG.world.hexRadius);
+  kit.add(floorGeo, kit.keep(material), 0, 0.02, 0).castShadow = false;
+  const colors = uniforms.pal.value;
+  const speakers: THREE.Group[] = [];
+  const cone = kit.mat('#172334',0.82);
+  const surround = kit.mat('#080c17',0.45);
   const glow=theme.flat('#6ee9ce',0.8);
   const face=kit.face;
   const ribs=new THREE.Group();
@@ -51,26 +57,27 @@ function noiseRoom(p:Parts):void {
     const tower=new THREE.Group();
     tower.position.set(x,0,z);
     tower.rotation.y=Math.atan2(-x,-z);
-    ribs.add(tower);
-    add(tower,felt,0,2,0,1.36,4,1.06);
-    for(let i=0;i<9;i++) add(tower,metal,0,0.27+i*0.43,0.55,1.28,0.07,0.09);
-    for(const s of [-1,1]) add(tower,glow,s*0.646,2,0.55,0.028,3.92,0.055);
-    kit.obstacles.push({x:p.room.center.x+x,z:p.room.center.z+z,w:1.36,d:1.17,y0:0,y1:4,rot:tower.rotation.y});
+    kit.group.add(tower);
+    speakers.push(tower);
+    add(tower,felt,0,2.25,0,2.28,4.5,1.35);
+    for (const y of [1.14,3.34]) {
+      kit.add(new THREE.TorusGeometry(0.97,0.093,10,40),surround,0,y,0.72,tower);
+      kit.add(new THREE.TorusGeometry(1.06,0.018,6,40),glow,0,y,0.74,tower);
+      const membrane = kit.add(new THREE.CylinderGeometry(0.93,0.32,0.32,40,1,true),cone,0,y,0.63,tower);
+      membrane.rotation.x = Math.PI/2;
+      cone.side = THREE.DoubleSide;
+      kit.add(new THREE.SphereGeometry(0.34,24,14),metal,0,y,0.61,tower);
+    }
+    kit.obstacles.push({x:p.room.center.x+x,z:p.room.center.z+z,w:2.28,d:1.9,y0:0,y1:4.5,rot:tower.rotation.y});
   }
   kit.keep(batchDecor(kit.group,ribs,new Set([felt])));
   const bands=Array.from({length:9},(_,i)=>{
     const mat=theme.flat('#284252',0.12);
     const r=1.15+i*0.81;
-    theme.ring(r,mat,0,0.012,0,undefined,0.027);
     const overhead=theme.ring(r,mat,0,4.67,0,undefined,0.05);
     return {mat,overhead};
   });
-  const waveMat = kit.light('#35e0ff');
-  waveMat.transparent = true;
-  waveMat.depthWrite = false;
-  const wave = kit.add(new THREE.RingGeometry(0.96, 1, 48).rotateX(-Math.PI / 2), waveMat, 0, 0.056, 0);
-  wave.castShadow = false;
-  let pulseX = 0, pulseZ = 0, pulseAge = 1, priorNoise = 0;
+  let slot = 0, pulseAge = 1, priorNoise = 0;
   const gauge=p.overlay('sound-gauge');
   gauge.style.cssText='display:none;position:absolute;bottom:13%;left:50%;transform:translateX(-50%);padding:8px 16px;background:#071522dc;border:1px solid currentColor;border-radius:18px;align-items:center;gap:4px;pointer-events:none;font:600 13px system-ui;letter-spacing:1px';
   const ticks=Array.from({length:15},(_,i)=>{
@@ -84,27 +91,26 @@ function noiseRoom(p:Parts):void {
   gauge.append(hint);
   const shade=new THREE.Color('#1b3b48');
   let level=0, phase=0;
-  p.tick((dt,player,inside,x,z)=>{
+  p.tick((dt,player,inside)=>{
+    uniforms.time.value += dt;
     const here=inside && !player.mauled && player.previewTime===undefined;
     const noise = here ? player.running ? 3 : player.noise : 0;
     level = noise === 3 ? 1 : noise === 2 ? Math.min(1, level + dt / 1.5) : 0;
     phase = (phase + dt * (0.43 + level * 1.6)) % 1;
     pulseAge += dt;
-    if (noise > 0 && (noise !== priorNoise || pulseAge >= 0.36 || level >= 1)) {
+    if (here && (noise !== priorNoise || pulseAge >= (noise ? 0.46 : 1.1))) {
       pulseAge = 0;
-      pulseX = x;
-      pulseZ = z;
-      waveMat.color.copy(colors[noise]);
-      if (level < 1) player.device('hiss', 0.12 + level * 0.32);
+      for (const tower of speakers) {
+        const {x,z} = tower.position;
+        uniforms.rip.value[slot++ % uniforms.rip.value.length].set(x*0.89,z*0.89,uniforms.time.value,noise);
+      }
+      if (noise && level < 1) player.device('hiss', 0.12 + level * 0.32);
     }
+    for (const tower of speakers) tower.scale.z = 1 + Math.exp(-pulseAge*9)*0.19;
     priorNoise = noise;
     glow.color.copy(colors[noise]);
     glow.emissive.copy(glow.color);
     glow.emissiveIntensity=0.4+level*1.2;
-    wave.visible=inside && player.previewTime===undefined && pulseAge < 0.55;
-    wave.position.set(pulseX,0.057,pulseZ);
-    wave.scale.setScalar(0.2+4*pulseAge);
-    waveMat.opacity = Math.max(0, 1 - pulseAge / 0.55);
     bands.forEach(({mat,overhead},i)=>{
       const lit=THREE.MathUtils.clamp(level*9-i,0,1);
       mat.color.copy(shade).lerp(glow.color,lit);

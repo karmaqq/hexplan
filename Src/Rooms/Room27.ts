@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ropeTension } from '../Player/Character';
 import { createItemModel } from '../Player/Inventory';
 import { CONFIG, carrier, game } from '../Core/World';
-import { createUse } from './RoomKit';
+import { beacon, createUse } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
 const DROP_X = 0;
@@ -114,6 +114,8 @@ function invertedRoom(p: Parts): void {
   const scanRay = new THREE.Vector3();
   let found = has('bolme') ? seals.length : 0;
   let standing = -1;
+  const signal = beacon(kit.group, DROP_X, 2.2, DROP_Z);
+  p.tick((dt, _player, inside) => signal(dt, inside && !has('bolme') && found === seals.length && opening < 0));
 
   p.watch(createUse(p.room,DROP_X,DROP_Z, player => (has('bolme') || found < seals.length || opening>=0 || player.usingStation() ? null : {
     title: 'İpi çek',

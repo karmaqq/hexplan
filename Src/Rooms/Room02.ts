@@ -37,6 +37,16 @@ void main(){
   gl_FragColor = vec4(col,1.);
 }`;
 
+export function echoFloor(radius: number) {
+  const uniforms = {
+    time: { value: 0 },
+    rip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -9, 0)) },
+    pal: { value: COLORS },
+  };
+  const floorGeo = new THREE.CircleGeometry(radius * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2);
+  return { uniforms, floorGeo, material: new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG }) };
+}
+
 function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.position.set(room.center.x, 0, room.center.z);
@@ -102,7 +112,6 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   });
 
   const barrier = structure(LAYOUT.bariyer);
-  add(new THREE.RingGeometry(0.45, 0.6, 6).rotateX(-Math.PI / 2), neon[4], 1.4, 0.06, -0.1, barrier.g);
   add(cube(0.22, 0.14, 1.9), neon[4], 0, 0.5, 0, barrier.g);
   for (const z of [-1, 1]) {
     add(new THREE.CylinderGeometry(0.1, 0.18, 1.5, 8), trim, 0, 0.75, z, barrier.g);
@@ -120,13 +129,8 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   ladderMesh.position.x = 0.75;
   tower.g.add(ladderMesh);
 
-  const uniforms = {
-    time: { value: 0 },
-    rip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -9, 0)) },
-    pal: { value: COLORS },
-  };
-  const floorGeo = new THREE.CircleGeometry(radius * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2);
-  add(floorGeo, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG }), 0, 0.02, 0, group);
+  const { uniforms, floorGeo, material } = echoFloor(radius);
+  add(floorGeo, material, 0, 0.02, 0, group);
   const mark = add(new THREE.TorusGeometry(1.1, 0.05, 8, 48), std('#ffffff', 1), 0, 0.09, 0, group);
   mark.rotation.x = Math.PI / 2;
 
@@ -158,9 +162,11 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     }),
   );
 
-  const signal = beacon(group, PX, 2.32, PZ);
+  const climbSignal = beacon(group, LAYOUT.kule.x, ladder.top + 0.42, LAYOUT.kule.z, '#ff68ed');
+  const startSignal = beacon(group, PX, 1.34, PZ);
+  const signal = beacon(headset, 0, new THREE.Box3().setFromObject(headset).max.y + 0.15, 0, '#20ff68', 1/2.2);
   let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
-  let jumped = false, climbed = false;
+  let jumped = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
   const promptAt = new THREE.Vector3(room.center.x + PX, 1.4, room.center.z + PZ);
   const canTake = () => game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x-PX,local.z-PZ)<2.2;
@@ -214,7 +220,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
         toggle = false;
         up = true;
         step = progress = wrong = 0;
-        jumped = climbed = false;
+        jumped = false;
         ripple(0, PX, PZ);
         player.mechanical('doorOpen');
       }
@@ -222,8 +228,8 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       if (up && rise === 1 && inside && step < WANT.length) {
         const want = WANT[step];
         let done = false;
-        const inRing = Math.hypot(local.x - MARKS[step][0], local.z - MARKS[step][1]) < (want >= 4 ? 1.6 : 1.2);
         if (step < 3) {
+          const inRing = Math.hypot(local.x - MARKS[step][0], local.z - MARKS[step][1]) < 1.2;
           const [x0, z0, x1, z1] = PATHS[step];
           const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
           const t = THREE.MathUtils.clamp(((local.x - x0) * dx + (local.z - z0) * dz) / (len * len), 0, 1);
@@ -240,16 +246,20 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
             }
           }
           done = inRing && progress >= 0.5 && wrong < 0.2;
+        } else if (step === 3) {
+          const { x, z } = LAYOUT.bariyer;
+          if (y >= 0.54 && Math.abs(local.x - x) < 0.5 && Math.abs(local.z - z) < 1) jumped = true;
+          done = jumped && local.x < x - 0.3 && y < 0.3;
+          if (y < 0.3) jumped = false;
         } else {
-          if (impact || y > 0.35) jumped = true;
-          if (y > 1.8) climbed = true;
-          done = inRing && y < 0.3 && (step === 3 ? jumped : climbed);
+          done = y >= ladder.top - 0.01 &&
+            Math.hypot(player.position.x - ladder.exitX, player.position.z - ladder.exitZ) < 0.45;
         }
         if (done) {
           ripple(want, MARKS[step][0], MARKS[step][1]);
           step++;
           progress = wrong = 0;
-          jumped = climbed = false;
+          jumped = false;
           if (step === WANT.length) {
             game.soundSolved = true;
             for (let i = 0; i < 6; i++) ripple(i, 0, 0);
@@ -281,16 +291,18 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       }
 
       const active = up && step < WANT.length;
+      climbSignal(dt, inside && active && step === 4);
       echoLesson.step = inside && active && rise === 1 ? step : -1;
       const [mx, mz] = active ? MARKS[step] : [PX, PZ];
-      mark.visible = active && step !== 3;
+      mark.visible = active && step < 3;
       mark.position.set(mx, 0.09, mz);
       mark.material = neon[active ? WANT[step] : game.soundSolved ? 2 : 1];
       mark.scale.setScalar(1 + 0.04 * Math.sin(clock * 4));
       open = THREE.MathUtils.clamp(open + (game.soundSolved ? dt / 1.6 : -dt), 0, 1);
       const lift = THREE.MathUtils.smoothstep(open, 0, 1);
       headset.visible = game.soundSolved && !game.headsetTaken;
-      signal(dt, headset.visible || (!up && !game.soundSolved));
+      startSignal(dt, inside && !up && !game.soundSolved);
+      signal(dt, inside && headset.visible && lift > 0.9);
       headset.position.set(PX, 1 + lift * 0.65 + Math.sin(clock * 2) * 0.05, PZ);
       headset.scale.setScalar(0.5 + lift * 1.7);
       headset.rotation.y += dt * 1.2;

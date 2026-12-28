@@ -1,3 +1,4 @@
+import { glassDoor } from './Finale';
 import * as THREE from 'three';
 import { CONFIG, game, saveGame } from '../Core/World';
 import { setChestOpen } from '../UI/Hud';
@@ -22,9 +23,8 @@ export class Intro {
   private t = 0;
   private done = false;
   private readonly tube = new THREE.Group();
-  private readonly doors: THREE.Group[] = [];
+  private readonly openShell: (amount: number) => void;
   private readonly pad: THREE.Group;
-  private readonly ceilings: Array<{ node: THREE.Object3D; x: number; y: number }> = [];
   private readonly sky = createDome(120);
   private readonly travelLights: THREE.LineSegments;
   private readonly travelMat: THREE.LineBasicMaterial;
@@ -43,14 +43,17 @@ export class Intro {
     private readonly player: PlayerController,
     private readonly sound: SoundSystem,
   ) {
-    this.center.copy(player.group.position);
+    const origin = player.world.rooms[0].center;
+    this.center.set(origin.x, 0, origin.z);
     this.yaw = player.yaw;
     this.pitch = player.pitch;
     const glass = new THREE.MeshBasicMaterial({
       color: '#a8ecff', transparent: true, opacity: 0.11,
       side: THREE.DoubleSide, depthWrite: false, fog: false,
     });
-    const metal = new THREE.MeshBasicMaterial({ color: '#244861', fog: false });
+    const metal = new THREE.MeshStandardMaterial({ color: '#48647e', metalness: 0.46, roughness: 0.35, fog: false });
+    const inset = new THREE.MeshStandardMaterial({ color: '#152739', metalness: 0.32, roughness: 0.52, fog: false });
+    const white = new THREE.MeshBasicMaterial({ color: '#f4fdff', toneMapped: false, fog: false });
     const trim = new THREE.MeshBasicMaterial({ color: '#68ddf5', fog: false });
     const add = (parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
       const mesh = new THREE.Mesh(geometry, material);
@@ -63,22 +66,27 @@ export class Intro {
     add(this.pad, new THREE.CylinderGeometry(RADIUS, RADIUS * 0.93, 0.16, 40), metal, -0.08);
     add(this.pad, new THREE.TorusGeometry(RADIUS, 0.022, 8, 40).rotateX(Math.PI / 2), trim, -0.03);
     add(this.tube, new THREE.CylinderGeometry(RADIUS * 0.8, RADIUS, 0.16, 40), metal, TOP + 0.08);
-    for (let i = 0; i < 2; i++) {
-      const door = new THREE.Group();
-      const angle = i * Math.PI;
-      add(door, new THREE.CylinderGeometry(RADIUS, RADIUS, TOP, 32, 1, true, angle, Math.PI), glass, TOP / 2);
-      for (const y of [0.12, TOP - 0.1]) {
-        const rim = new THREE.TorusGeometry(RADIUS, 0.027, 7, 24, Math.PI).rotateX(Math.PI / 2);
-        rim.rotateY(angle + Math.PI / 2);
-        add(door, rim, trim, y);
-      }
-      for (const z of [-RADIUS, RADIUS]) {
-        const seam = add(door, new THREE.BoxGeometry(0.035, TOP - 0.16, 0.038), metal, TOP / 2);
-        seam.position.z = z;
-      }
-      this.doors.push(door);
-      this.tube.add(door);
+    const band = (r: number, width: number, mat: THREE.Material, y: number, parent = this.tube) =>
+      add(parent, new THREE.TorusGeometry(r, width, 8, 64).rotateX(Math.PI / 2), mat, y);
+    band(RADIUS, 0.027, white, TOP);
+    band(RADIUS - 0.04, 0.04, inset, TOP + 0.055);
+    band(RADIUS - 0.14, 0.02, white, TOP + 0.154);
+    band(RADIUS - 0.12, 0.014, trim, TOP - 0.008);
+    band(RADIUS - 0.09, 0.018, white, 0.005, this.pad);
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12;
+      const latch = add(this.tube, new THREE.BoxGeometry(0.094, 0.092, 0.067), i%3 ? metal : trim, TOP + 0.091);
+      latch.position.x = Math.sin(a) * (RADIUS - 0.026);
+      latch.position.z = Math.cos(a) * (RADIUS - 0.026);
+      latch.rotation.y = a;
     }
+    for (const side of [-1,1]) {
+      const rail = add(this.tube, new THREE.BoxGeometry(0.085, TOP, 0.1), inset, TOP/2);
+      rail.position.set(side * (RADIUS - 0.07), TOP/2, -0.32);
+      const light = add(this.tube, new THREE.BoxGeometry(0.018, TOP - 0.32, 0.014), trim, TOP/2);
+      light.position.set(rail.position.x, TOP/2, -0.263);
+    }
+    this.openShell = glassDoor(this.tube, RADIUS, TOP, glass, trim, () => {});
     this.tube.rotation.y = this.yaw;
     this.openShell(1);
     this.tube.position.copy(this.center).setY(DROP_HEIGHT);
@@ -97,9 +105,6 @@ export class Intro {
     this.travelMat = new THREE.LineBasicMaterial({ color: '#a0e4ff', transparent: true, opacity: 0, depthWrite: false, fog: false });
     this.travelLights = new THREE.LineSegments(lineGeo, this.travelMat);
     scene.add(this.tube, this.sky.mesh, this.travelLights);
-    scene.getObjectByName('room-0')?.traverse(node => {
-      if (node.userData.ceiling) this.ceilings.push({ node, x: node.position.x, y: node.position.y });
-    });
     player.cine = true;
     this.buildScreen();
     setChestOpen(true);
@@ -181,19 +186,6 @@ export class Intro {
     this.t = 0;
   }
 
-  private openShell(amount: number): void {
-    this.doors.forEach((door, i) => {
-      door.position.x = (i === 0 ? 1 : -1) * amount * 0.69;
-    });
-  }
-
-  private openRoof(amount: number): void {
-    for (const { node, x, y } of this.ceilings) {
-      node.position.x = x + (CONFIG.world.hexRadius * 1.24) * amount;
-      node.position.y = y + 0.2 * amount;
-    }
-  }
-
   update(dt: number): void {
     if (this.done) return;
     this.t += dt;
@@ -211,7 +203,6 @@ export class Intro {
     if (this.phaseName === 'seal') {
       const k = ease(this.t / SEAL_TIME);
       this.openShell(1 - k);
-      this.openRoof(k);
       shift *= 1 - k;
       this.spin *= Math.exp(-dt * 7);
       az = 0.44 * k;
@@ -232,6 +223,9 @@ export class Intro {
       az = mix(0.44, Math.PI, ease(k));
       dist = mix(4.04, 3.32, ease(k)) + speed * 0.14;
       lift = mix(2.25, 1.72, ease(k));
+      const through = 1 - THREE.MathUtils.smoothstep(Math.abs(height + lift - CONFIG.world.wallHeight - 0.25), 0.65, 3.4);
+      dist = mix(dist, 1.08, through);
+      lookHeight += through * 0.42;
       lookHeight -= speed * 0.32;
       shift = 0;
       this.travelMat.opacity = speed * 0.16;
@@ -258,6 +252,7 @@ export class Intro {
       this.sound.land(4, 'floor', true);
       this.from.copy(this.camera.position);
       this.turn.copy(this.camera.quaternion);
+      this.sound.device('hiss', 0.7);
       this.next('settle');
     }
   }
@@ -267,7 +262,6 @@ export class Intro {
     this.openShell(THREE.MathUtils.smoothstep(k, 0, 0.31));
     this.tube.position.y = (CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
     this.pad.position.y = -(CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
-    this.openRoof(1 - THREE.MathUtils.smoothstep(k, 0.8, 1));
     this.player.group.position.copy(this.center).setY(0);
     this.player.group.rotation.y = this.yaw;
     this.player.yaw = this.yaw;
@@ -285,7 +279,6 @@ export class Intro {
     game.introDone = true;
     saveGame();
     document.body.classList.remove('cinematic');
-    this.openRoof(0);
     this.scene.remove(this.tube, this.sky.mesh, this.travelLights);
     this.travelLights.geometry.dispose();
     this.travelMat.dispose();

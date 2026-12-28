@@ -178,7 +178,6 @@ export function buildDecor(
   };
 }
 
-const damp = THREE.MathUtils.damp;
 const step = THREE.MathUtils.smoothstep;
 
 type Track = { geometry: <T extends THREE.BufferGeometry>(g: T) => T; material: <T extends THREE.Material>(m: T) => T };
@@ -325,6 +324,12 @@ export function createConsole(kit: Kit) {
   screenMesh.position.set(0, 0.36, 0.063);
   head.add(screenMesh);
 
+  const tape = label(320, 96);
+  tape.draw('no:1', '#fff8db', '#080808', 65);
+  const tag = new THREE.Mesh(kit.geometry(new THREE.PlaneGeometry(0.29, 0.087)), tape.material);
+  tag.position.set(0.233, -0.387, 0.067);
+  tag.rotation.z = -0.52;
+  head.add(tag);
   const keyGeo = kit.geometry(new THREE.PlaneGeometry(0.17, 0.14));
   const buttons = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0'].map((key, i) => {
     const face = label(96, 80);
@@ -354,6 +359,55 @@ export function createConsole(kit: Kit) {
 
 export const PIT = { w: 1.8, d: 1.4, depth: 1.4 };
 
+function dangerPlate(kit: Kit) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#c50917';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(15, 15, 482, 482);
+  ctx.font = '900 98px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('DANGER', 256, 119, 426);
+  ctx.fillRect(34, 139, 444, 7);
+  ctx.beginPath();
+  ctx.ellipse(256, 254, 112, 92, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(197, 301, 118, 65);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 17;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(256 + side * 117, 371);
+    ctx.lineTo(256 - side * 117, 453);
+    ctx.stroke();
+    for (const y of [371, 453]) {
+      ctx.beginPath();
+      ctx.arc(256 + side * 117, y, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#c50917';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(256 + side * 49, 256, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(251 + side * 21, 333, 10, 34);
+  }
+  ctx.beginPath();
+  ctx.moveTo(256, 275);
+  ctx.lineTo(239, 311);
+  ctx.lineTo(273, 311);
+  ctx.fill();
+  const map = kit.keep(new THREE.CanvasTexture(canvas));
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = kit.material(new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  return new THREE.Mesh(kit.geometry(new THREE.PlaneGeometry(0.68, 0.68)), mat);
+}
+
 export function createHatch(kit: Kit) {
   const group = new THREE.Group();
   const wall = kit.std('#1d1a19', 0.5, 0.7);
@@ -369,9 +423,14 @@ export function createHatch(kit: Kit) {
     kit.box(group, hazard, w + 0.3, 0.07, 0.12, 0, 0.035, s * (d / 2 + 0.06));
     kit.box(group, steel, 0.12, 0.08, d, s * (w / 2 + 0.06), 0.04, 0);
   }
-  kit.box(group, steel, 0.7, 0.08, 0.3, 0, -1.3, 0);
+  const plate = dangerPlate(kit);
+  plate.position.set(0, -0.49, -d / 2 + 0.006);
+  group.add(plate);
+  kit.box(group, steel, 0.7, 0.08, 0.3, 0, -1.33, 0);
   for (const s of [-1, 1]) {
-    kit.box(group, brass, 0.06, 0.22, 0.14, s * 0.14, -1.08, 0);
+    kit.box(group, wall, 0.12, 0.19, 0.2, s * 0.14, -1.195, 0);
+    kit.box(group, brass, 0.06, 0.06, 0.19, s * 0.14, -1.08, 0);
+    for (const side of [-1, 1]) kit.box(group, brass, 0.055, 0.1, 0.02, s * 0.14, -1, side * 0.086);
     kit.box(group, brass, 0.5, 0.04, 0.06, s * 0.55, -1.1, 0);
     for (const z of [-0.45, 0.45]) kit.box(group, kit.std('#d9d2c3', 0, 0.4), 0.14, 0.2, 0.14, s * 0.62, -1.17, z);
   }
@@ -432,6 +491,7 @@ export function createHatch(kit: Kit) {
   let wait = 1;
   return {
     group,
+    get accessible() { return t >= 1.45; },
     update(dt: number, found: number, opened: boolean, instant = false): boolean {
       t = instant ? (opened ? 2 : 0) : THREE.MathUtils.clamp(t + (opened ? dt : -dt), 0, 2);
       const pull = step(t, 0, 0.5);
@@ -493,9 +553,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   group.position.set(room.center.x, 0, room.center.z);
 
   const kit = createKitTracker();
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
-  const track = <T extends THREE.Material>(m: T): T => (materials.push(m), m);
   const face = (radius * Math.sqrt(3)) / 2 - CONFIG.world.wallThickness / 2;
   const hatchAt = LAYOUT.kapak;
   setZone(ZONE.boiler, room.center.x, room.center.z, (radius * Math.sqrt(3)) / 2, 0.62, '#1b100c', 0.03);
@@ -504,7 +561,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const decor = buildDecor(group, room.center.x, room.center.z, face, wallHeight, hidden);
   const obstacles = [...decor.obstacles];
 
-  const signal = beacon(group, hatchAt.x, 1.05, hatchAt.z);
+  const hatchSignal = beacon(group, hatchAt.x, 0.97, hatchAt.z);
   const hx = room.center.x + hatchAt.x;
   const hz = room.center.z + hatchAt.z;
   const hatch = createHatch(kit);
@@ -576,6 +633,10 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   entry.append(title, field);
   document.getElementById('app')?.append(entry);
 
+  const signals = sources.map(({at,stand,floor}) => {
+    const point = at.clone().lerp(stand, 0.35);
+    return beacon(group, point.x, floor ? 2.15 : PANEL_Y + 0.92, point.y);
+  });
   const COUNT = sources.length;
   let elapsed = 0;
   const found = new Set<number>();
@@ -695,7 +756,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       return { title: free ? 'Aç' : 'Kilitli', at: new THREE.Vector3(hx, 0.7, hz), ready: free, go: free };
     },
     update: (dt, _uv, state) => {
-      signal(dt, !game.hatchOpen);
       player = state;
       elapsed += dt;
       inside = state.roomId === room.id;
@@ -716,16 +776,14 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
           }
         }
       }
-      if (opening >= 0 && !game.hatchOpen) {
-        opening -= dt;
-        if (opening <= 0) {
-          game.hatchOpen = true;
-          state.device('hatch', 1);
-        }
+      if (opening > 0) {
+        opening = Math.max(0, opening - dt);
+        if (opening === 0) state.device('hatch', 1);
       }
 
+      hatchSignal(dt, inside && game.listenSolved && !game.hatchOpen && opening < 0);
       const step = done();
-      const worn = game.headsetOn && step < COUNT && game.openLocks.includes('sal') && game.visited.includes(29);
+      const worn = game.headsetOn && step < COUNT && game.openLocks.includes('bridge') && game.visited.includes(29);
       if (!inside) {
         dwell = 0;
         code = '';
@@ -771,6 +829,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
           if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
         }
       }
+      signals.forEach((signal, i) => signal(dt, inside && open(i) && working < 0));
       niches.forEach((niche, i) => niche.update(dt, solved(i) || found.has(i), instant));
       breaker.update(dt, solved(0) || working === 0, instant);
       valve.update(dt, solved(1) || working === 1, instant);
@@ -791,12 +850,16 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       field.value = verdict === 'ok' ? 'CORRECT' : verdict === 'bad' ? 'WRONG' : code;
       field.style.color = verdict === 'ok' ? '#46ff9a' : verdict === 'bad' ? '#ff5a47' : '#7dffea';
 
-      if (hatch.update(dt, step, game.hatchOpen, instant) && inside) {
+      if (hatch.update(dt, step, game.hatchOpen || opening === 0, instant) && inside) {
         state.device('spark', Math.max(0, 0.8 - Math.hypot(px - hatchAt.x, pz - hatchAt.z) * 0.08));
       }
+      if (opening === 0 && hatch.accessible) game.hatchOpen = true;
       pitBox.pit = game.hatchOpen ? PIT.depth : 0;
 
-      if (inside && game.hatchOpen && state.position.y < 0.2 - PIT.depth) state.electrocute(SHOCK_TIME);
+      if (inside && game.hatchOpen && !state.mauled && state.position.y <= -PIT.depth + 0.001 &&
+          Math.abs(px - hatchAt.x) < PIT.w / 2 && Math.abs(pz - hatchAt.z) < PIT.d / 2) {
+        state.electrocute(SHOCK_TIME);
+      }
       const boiler = decor.obstacles[0];
       const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);
       state.fire(inside ? THREE.MathUtils.clamp(1 - far / (radius * 1.8), 0.15, 1) : 0);
@@ -807,8 +870,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mousedown', onClick);
       entry.remove();
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
       kit.dispose();
       decor.dispose();
     },

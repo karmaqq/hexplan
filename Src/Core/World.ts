@@ -14,9 +14,9 @@ const TABLE = `
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
 9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur 10-24K:guc 11-12K:kol11 11-26A 12-27P
-13-14A 13-29K:sal 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
+13-14A 13-29K:bridge 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
 21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
-30-31A 31-32A 32-33A 33-34L 34-35K:kol34 35-36A`;
+30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
 
@@ -175,6 +175,9 @@ export const CONFIG = {
     standVolume: 0.8,
   },
   debug: {
+    god: false,
+    ghost: false,
+    fly: false,
     showGridHelper: false,
     showAxes: false,
     showFps: true,
@@ -226,16 +229,16 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 1, label: 'Görünmeyen Kayıt', role: 'mechanic', note: 'UV fener ile yazı' },
   { id: 2, label: 'Dinleyen Duvar', role: 'mechanic', note: 'Sese duyarlı tetik' },
   { id: 3, label: 'Toz Arşivi', role: 'empty', note: 'Toz fırtınası, sessizlikte iz' },
-  { id: 4, label: 'Atölye', role: 'mechanic', note: 'Odun, çivi / sal' },
+  { id: 4, label: 'Atölye', role: 'mechanic', note: '4 odun, 2 halat, 1 çivi / köprü' },
   { id: 5, label: 'Kör Frekans', role: 'mechanic', note: 'Kulaklık zorunlu' },
   { id: 6, label: 'Sapma Halkası', role: 'drift', note: 'İlk numara kayması' },
   { id: 7, label: 'Tırmalama Boşluğu', role: 'empty', note: 'Sahte şüphe' },
   { id: 8, label: 'Sandık A', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 9, label: 'Karantina', role: 'mechanic', note: '12 saniyelik karantina ve tahliye şalteri' },
+  { id: 9, label: 'Karantina', role: 'mechanic', note: '14 saniyelik karantina ve tahliye şalteri' },
   { id: 10, label: 'Basınç Panosu', role: 'danger', note: 'Durulamayan oda' },
   { id: 11, label: 'Mühür Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
   { id: 12, label: 'Sandık B', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 13, label: 'Balıklı Havuz', role: 'mechanic', note: 'Sal ile geçiş' },
+  { id: 13, label: 'Balıklı Havuz', role: 'mechanic', note: 'Köprü ile geçiş' },
   { id: 14, label: 'Sandık C', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 15, label: 'Sera', role: 'sanctuary', note: 'Botanik dinlenme alanı' },
   { id: 16, label: 'Yankı Odası', role: 'empty', note: 'Yankı odası' },
@@ -256,7 +259,7 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 31, label: 'Solmuş Sera', role: 'sanctuary', note: 'Zehir altında ayna yönlendirme' },
   { id: 32, label: 'Seyir Cebi', role: 'sanctuary', note: 'Çıkmak istememe' },
   { id: 33, label: 'Dış Hücre', role: 'empty', note: 'Dış hücre' },
-  { id: 34, label: 'Yedek Terminal', role: 'mechanic', note: 'Kısmi harita' },
+  { id: 34, label: 'Yedek Terminal', role: 'mechanic', note: 'Kapsül çağrısı' },
   { id: 35, label: 'Geri Çağırma Halkası', role: 'drift', note: 'Sıçrama eşiği' },
   { id: 36, label: 'Son Boşluk', role: 'empty', note: 'Son boşluk' },
 ];
@@ -388,7 +391,7 @@ export type RoomDecisionKey =
   | 'uv_decode'
   | 'noise_control'
   | 'quiet_pass'
-  | 'raft_craft'
+  | 'bridge_craft'
   | 'headset_check'
   | 'drift_verify'
   | 'shared_chest'
@@ -420,7 +423,7 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
   1: { roomId: 1, focalLabel: 'UV Panel', focalOffset: [0, 1.5, -4.8], focalYaw: 0, interactRadius: 2.8, decisionKey: 'uv_decode' },
   2: { roomId: 2, focalLabel: 'Akustik Dizi', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.0, decisionKey: 'noise_control' },
   3: { roomId: 3, focalLabel: 'Toz Odası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  4: { roomId: 4, focalLabel: 'Tezgâh', focalOffset: [-2.4, 0.6, -1.6], focalYaw: 0.4, interactRadius: 2.4, decisionKey: 'raft_craft' },
+  4: { roomId: 4, focalLabel: 'Tezgâh', focalOffset: [-2.4, 0.6, -1.6], focalYaw: 0.4, interactRadius: 2.4, decisionKey: 'bridge_craft' },
   5: { roomId: 5, focalLabel: 'Kulaklık Eşikleri', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.0, decisionKey: 'headset_check' },
   6: { roomId: 6, focalLabel: 'Sapma Halkası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 2.6, decisionKey: 'drift_verify' },
   7: { roomId: 7, focalLabel: 'Sahte İz', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
@@ -462,7 +465,7 @@ export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
 export const quarantine = { left: 0, armed: false };
-export const RAFT_BAY={landing:1.92,length:2.6};
+export const BRIDGE_BAY={landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 
@@ -482,13 +485,17 @@ export function poolAt(x: number, z: number, world: WorldState): { x: number; z:
   return null;
 }
 
-export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'raft' | 'fuse' | 'seal' | 'gear' | 'bag' | 'stone' | 'boots' | 'valve' | 'coreWater' | 'coreSound' | 'coreLight';
+export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'bridge' | 'fuse' | 'seal' | 'gear' | 'bag' | 'stone' | 'boots' | 'valve' | 'coreWater' | 'coreSound' | 'coreLight';
 
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
 export const SPAWNS: readonly Spawn[] = [
   { item: 'uvLamp', room: 0, x: 0, z: 0 },
   { item: 'wood', room: 16, x: 0, z: 0 },
+  { item: 'wood', room: 15, x: 2, z: -2 },
+  { item: 'wood', room: 3, x: -2, z: 2 },
+  { item: 'wood', room: 14, x: 3, z: 1 },
+  { item: 'rope', room: 18, x: -3, z: 1 },
   { item: 'nails', room: 10, x: 2.5, z: 2 },
   { item: 'rope', room: 19, x: 0, z: 0 },
   { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
@@ -502,7 +509,8 @@ export const SPAWNS: readonly Spawn[] = [
 ];
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = 3;
+const VERSION = 4;
+export const BRIDGE_COST = { wood: 4, nails: 1, rope: 2 } as const;
 
 const fresh = () => ({
   version: VERSION,
@@ -572,22 +580,39 @@ function restoreLost(state: GameState): void {
   });
   if (!open('disli') && lost('gear')) respawn('gear');
   if (!state.crafted) {
-    for (const item of ['wood', 'rope'] as const) if (!state.counts[item] && lost(item)) respawn(item);
+    for (const item of ['wood', 'rope'] as const) {
+      const held = [...state.slots, ...state.chest].filter(id => id === item).length;
+      const floor = state.pickups.filter(p => p.item === item);
+      let missing = BRIDGE_COST[item] - state.counts[item] - held - floor.length;
+      const sites = SPAWNS.filter(p => p.item === item);
+      sites.sort((a,b) => Number(floor.some(p => p.room === a.room)) - Number(floor.some(p => p.room === b.room)));
+      for (const site of sites) if (missing-- > 0) state.pickups.push({ ...site });
+    }
     if (!state.counts.nails && lost('nails')) {
       const free = state.chest.indexOf(null);
       if (free >= 0) state.chest[free] = 'nails';
       else respawn('nails');
     }
-  } else if (!open('sal') && lost('raft')) {
-    state.pickups.push({ item: 'raft', room: 4, x: -2.4, z: -1.6, y: 1.2 });
+  } else if (!open('bridge') && lost('bridge')) {
+    state.pickups.push({ item: 'bridge', room: 4, x: -2.4, z: -1.6, y: 1.2 });
   }
 }
 
 function load(): GameState {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
-    if (saved?.version === VERSION) {
-      const state = { ...fresh(), ...saved };
+    if (saved && (saved.version === VERSION || saved.version === 3)) {
+      const state = { ...fresh(), ...saved, version: VERSION };
+      if (saved.version === 3) {
+        const migrate = (id: ItemId | null) => String(id) === 'raft' ? 'bridge' as const : id;
+        state.slots = state.slots.map(migrate);
+        state.chest = state.chest.map(migrate);
+        for (const p of state.pickups) p.item = migrate(p.item)!;
+        state.openLocks = state.openLocks.map(f => f === 'sal' ? 'bridge' : f)
+          .filter(f => f !== 'kol34' || [0,1,2].every(i => state.openLocks.includes('core'+i)));
+      }
+      if (state.visited.includes(31) && !state.openLocks.includes('exposed')) state.openLocks.push('exposed');
+      if (state.hasBoots && !state.openLocks.includes('suited')) state.openLocks.push('suited');
       if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {

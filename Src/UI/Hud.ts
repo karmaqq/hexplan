@@ -1,8 +1,32 @@
 import * as THREE from 'three';
-import { type AppConfig, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords} from '../Core/World';
+import { type AppConfig, type ItemId, ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords} from '../Core/World';
 import GUI from 'lil-gui';
 import type { App } from '../Core/App';
 import { GUI_STORAGE_KEY } from './Menu';
+
+export function renderIcons(items: ItemId[], createItemModel: (id: ItemId) => THREE.Group): Map<ItemId, string> {
+  const icons = new Map<ItemId, string>();
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(96, 96);
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight('#ffffff', 2.5);
+  sun.position.set(1, 2, 2);
+  scene.add(sun, new THREE.AmbientLight('#ffffff', 1.4));
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
+  for (const id of items) {
+    const model = createItemModel(id);
+    const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+    camera.position.set(0.7, 0.55, 0.9).setLength(sphere.radius * 3.8).add(sphere.center);
+    camera.lookAt(sphere.center);
+    scene.add(model);
+    renderer.render(scene, camera);
+    icons.set(id, renderer.domElement.toDataURL());
+    scene.remove(model);
+  }
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return icons;
+}
 
 export type CursorMode = 'play' | 'chest' | 'menu';
 
@@ -157,18 +181,42 @@ export type Prompt = {
   at: THREE.Vector3;
   ready: boolean;
   go?: boolean;
+  above?: boolean;
   needs?: Requirement[];
 };
 
 export class PromptView {
   private readonly root = document.createElement('div');
   private readonly point = new THREE.Vector3();
+  private readonly task = document.createElement('div');
+  private taskKey = '';
   private shown: Prompt | null = null;
   private shownNeedKey = '';
 
   constructor(private readonly camera: THREE.Camera) {
     this.root.className = 'hud-card prompt';
-    document.getElementById('app')?.append(this.root);
+    this.task.className = 'hud-card materials';
+    this.task.hidden = true;
+    document.getElementById('app')?.append(this.root, this.task);
+  }
+
+  bench(prompt: Prompt | null): void {
+    this.task.hidden = !prompt || cursorMode() === 'menu';
+    if (!prompt) return;
+    const needs = prompt.needs ?? [];
+    const key = needs.map(n => n.have).join(',');
+    if (this.taskKey === key) return;
+    this.taskKey = key;
+    const title = document.createElement('small');
+    title.textContent = prompt.ready ? 'TEZGÂHA DÖN · KÖPRÜYÜ ÜRET' : 'TEZGÂH · KÖPRÜ';
+    const list = document.createElement('ul');
+    for (const need of needs) {
+      const row = document.createElement('li');
+      row.classList.toggle('done', need.met);
+      row.append(document.createElement('i'), need.label + ' ' + need.have + '/' + need.need);
+      list.append(row);
+    }
+    this.task.replaceChildren(title, list);
   }
 
   update(candidates: ReadonlyArray<Prompt | null>, from: THREE.Vector3): void {
@@ -192,7 +240,11 @@ export class PromptView {
     this.root.style.display = onScreen ? 'block' : 'none';
     if (!onScreen || !best) return;
     this.root.style.left = `${x}%`;
-    this.root.style.top = `${y}%`;
+    const height = 34 + 21 * (best.needs?.length ?? 0);
+    const top = y * window.innerHeight / 100 + (best.above ? -height - 6 : 6);
+    const bottom = window.innerHeight - height - 12;
+    this.root.style.transform = 'translateX(-50%)';
+    this.root.style.top = THREE.MathUtils.clamp(top, 8, bottom) + 'px';
 
     const needKey = (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
     if (this.shown === best && this.shownNeedKey === needKey) return;
@@ -389,6 +441,7 @@ export function createTeleportBoard(built: (id: number) => boolean) {
 }
 
 export class Hud {
+  private readonly warning = document.createElement('div');
   private readonly root: HTMLElement;
   private readonly roomEl: HTMLElement;
   private readonly statsEl: HTMLElement;
@@ -406,6 +459,8 @@ export class Hud {
     this.root = root;
     this.roomEl = roomEl;
     this.statsEl = statsEl;
+    this.warning.style.cssText = 'position:absolute;left:12px;top:12px;display:none;background:#260d08ee;border-left:4px solid #ff9528;color:#ffcf83;padding:9px 14px;z-index:34;pointer-events:none;font:700 14px monospace';
+    document.getElementById('app')?.append(this.warning);
   }
 
   setStats(text: string): void {
@@ -413,6 +468,11 @@ export class Hud {
   }
 
   update(roomId: number, world: WorldState): void {
+    const debug = CONFIG.debug;
+    const active = [debug.fly && 'UÇUŞ (BOŞLUK ↑ / C ↓)', debug.ghost && 'HAYALET', debug.god && 'ÖLÜMSÜZ'].filter(Boolean);
+    this.warning.style.display = active.length ? 'block' : 'none';
+    const text = '⚠ DEBUG · ' + active.join(' · ');
+    if (this.warning.textContent !== text) this.warning.textContent = text;
     const showRoom = CONFIG.debug.showRoomInfo;
     const showStats = CONFIG.debug.showFps;
     if (showRoom !== this.lastRoomShown) {
@@ -713,6 +773,9 @@ export class GuiPanel {
 
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
+    f.add(CONFIG.debug, 'fly').name('Uçuş · Boşluk / C');
+    f.add(CONFIG.debug, 'ghost').name('Hayalet · çarpışmasız');
+    f.add(CONFIG.debug, 'god').name('Ölümsüzlük');
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
     f.add(CONFIG.debug, 'showRoomInfo').name('Oda bilgisi (sağ alt)');
     f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');

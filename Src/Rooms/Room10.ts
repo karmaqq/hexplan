@@ -43,6 +43,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   kit.add(new THREE.BoxGeometry(4.4, 0.16, 0.4), theme.steel, 0, 2.66, 0.12, panel);
 
   hex(0.48, 0.12, theme.steel, -1, 1.2, 0.18, panel).rotation.x = Math.PI / 2;
+  const alertRed = new THREE.Color('#ff271c');
   const socketGlow = theme.flat('#ff4a3d', 0.8);
   ring(0.42, socketGlow, -1, 1.2, 0.26, panel).rotation.x = Math.PI / 2;
   for (const s of [-1, 1]) kit.add(new THREE.BoxGeometry(0.07, 0.16, 0.2), brass, -1 + s * 0.17, 1.2, 0.33, panel);
@@ -61,7 +62,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
 
   const lamp = (x: number) => {
     const material = theme.flat('#35d07f', 0);
-    hex(0.11, 0.08, material, x, 2.1, 0.18, panel).rotation.x = Math.PI / 2;
+    kit.add(new THREE.SphereGeometry(0.126, 20, 12), material, x, 2.155, 0.2, panel);
     return material;
   };
   const lamps = [lamp(-1), lamp(1)];
@@ -77,22 +78,37 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
 
   const press = new THREE.Group();
   kit.group.add(press);
+  kit.solid(0, 0, 1.88, 1.88, 2.3);
   hex(1.7, 0.5, theme.steel, 0, 0, 0, press);
   ring(1.72, red, 0, -0.2, 0, press, 0.07);
   const glass = kit.mat('#95e9ff',0.15,0.15);
   glass.transparent=true;
   glass.opacity=0.24;
   glass.depthWrite=false;
-  const shell = kit.add(new THREE.CylinderGeometry(0.89,0.89,2.35,32),glass,0,1.45,0,press);
+  const tank = new THREE.Group();
+  kit.group.add(tank);
+  glass.side = THREE.DoubleSide;
+  const shell = kit.add(new THREE.CylinderGeometry(0.89,0.89,1.96,32,1,true),glass,0,1.12,0,tank);
   shell.renderOrder=2;
-  const fluid=kit.add(new THREE.CylinderGeometry(0.82,0.82,1,32),steam,0,0.3,0,press);
-  for(const y of [0.33,2.58]) hex(1,0.14,theme.steel,0,y,0,press);
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    hex(0.044,2.34,brass,Math.cos(a)*0.92,1.45,Math.sin(a)*0.92,press);
-    ring(0.9,brass,0,0.49+i*0.27,0,press,0.012);
-  }
-  hex(0.46,3,theme.dark,0,4.1,0,press);
+  const fluid=kit.add(new THREE.CylinderGeometry(0.82,0.82,1,32),steam,0,0.3,0,tank);
+  hex(1,0.14,theme.steel,0,0.09,0);
+  hex(1,0.14,theme.steel,0,2.1,0,tank);
+  hex(0.61,1.24,theme.dark,0,4.45,0);
+  hex(0.42,2.52,theme.steel,0,1.35,0,press);
+  for (const y of [3.86,4,4.84]) ring(0.62,brass,0,y,0,undefined,0.045);
+  const fracture = kit.light('#ecffff');
+  const cracks = new THREE.Group();
+  tank.add(cracks);
+  const shards = Array.from({length: 48}, (_, i) => {
+    const a = i * 2.4;
+    const y = 0.25 + (i % 8) * 0.24;
+    const line = kit.add(new THREE.BoxGeometry(0.014,0.32,0.014),fracture,0.9*Math.cos(a),y,0.9*Math.sin(a),cracks);
+    line.rotation.set(0, Math.PI/2-a, i%2 ? 0.56 : -0.56,'YXZ');
+    const shard = kit.add(new THREE.TetrahedronGeometry(0.145), glass, 0,0,0);
+    shard.scale.set(0.72,1.2,0.12);
+    return {shard,a,y};
+  });
+  const shock = kit.add(new THREE.RingGeometry(0.95,1,64).rotateX(-Math.PI/2),fracture,0,0.16,0);
   let hit = 0;
   ring(1.9, amber, 0, 0.04, 0, undefined, 0.06);
   const stripe = kit.keep(new THREE.ShaderMaterial({
@@ -120,6 +136,17 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   const plate = theme.flat('#3b3240', 0);
   hex(1.75, 0.03, plate, 0, 0.015, 0);
   const vapor = createMotes(kit, 260, '#d6dbe6', 0.22, 0);
+  const mist = document.createElement('canvas');
+  mist.width = mist.height = 64;
+  const paint = mist.getContext('2d');
+  if (paint) {
+    const gradient = paint.createRadialGradient(32,32,0,32,32,32);
+    gradient.addColorStop(0,'#ffffffbd');
+    gradient.addColorStop(1,'#ffffff00');
+    paint.fillStyle = gradient;
+    paint.fillRect(0,0,64,64);
+    vapor.material.map = kit.keep(new THREE.CanvasTexture(mist));
+  }
 
   const spot = (x: number) => {
     const tx = Math.cos(PANEL_ANGLE);
@@ -130,8 +157,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   };
 
   const above = (x: number) => {
-    const depth = kit.face - 0.3;
-    return new THREE.Vector3(room.center.x + cos * depth - sin * x, 1.9, room.center.z + sin * depth + cos * x);
+    const depth = kit.face - 0.5;
+    return new THREE.Vector3(room.center.x + cos * depth - sin * x, 1.22, room.center.z + sin * depth + cos * x);
   };
   const socketSign = above(-1);
   const leverSign = above(1);
@@ -141,7 +168,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   let held = false;
   let busy: RoomPlayerState | null = null;
 
-  const signal = beacon(kit.group, cos * (kit.face - 0.65), 2.6, sin * (kit.face - 0.65));
+  const fuseSignal = beacon(panel, -1, 1.755, 0.49, '#42dfff', 0.65);
+  const leverSignal = beacon(panel, 1, 1.43, 0.65, '#ffcf32', 0.85);
   const use = createUse(room, cos * (kit.face - 1), sin * (kit.face - 1), (player) => {
     if (game.openLocks.includes('guc') || player.usingStation() || inserting >= 0 || throwing >= 0) return null;
     if (!game.fuseIn) {
@@ -213,11 +241,10 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     },
     update: (dt, _uv, player) => {
       use.follow(player);
-      signal(dt, !game.openLocks.includes('guc'));
       time += dt;
       let powered = game.openLocks.includes('guc');
       const here = player.roomId === room.id;
-      const free = here && !powered && !player.usingStation() && inserting < 0 && throwing < 0;
+      const free = here && !player.mauled && !hit && !powered && !player.usingStation() && inserting < 0 && throwing < 0;
       const moving = inside && player.position.distanceToSquared(last) > (STILL_SPEED * dt) ** 2;
       last.copy(player.position);
       inside = here;
@@ -225,7 +252,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       pressure = Math.min(1, stillTime / LIMIT);
       hit = here && !powered ? Math.max(0,hit-dt) : 0;
       if (stillTime >= LIMIT - 1e-8) {
-        hit = 0.16;
+        hit = 2.55;
+        player.device('glassCrack', 1);
         player.device('clank', 1);
         player.device('slam', 1);
         player.die('basinc');
@@ -237,8 +265,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       if (pressure > 0) {
         veil.style.background = 'radial-gradient(ellipse at center, transparent '+(88-70*pressure)+'%, #cb0515e6 100%)';
         digits.textContent = (Math.ceil((LIMIT - stillTime) * 10) / 10).toFixed(1).replace('.', ',') + ' sn';
-        timer.style.color = pressure > 0.65 ? '#ff5648' : '#ffcc61';
-        bar.style.transform = 'scaleX(' + pressure + ')';
+        timer.style.color = pressure > 2/3 ? '#ff5648' : pressure > 1/3 ? '#ff9a35' : '#4aff9c';
+        bar.style.transform = 'scaleX(' + (1-pressure) + ')';
       }
       const stage = pressure > 0 ? 1 + Math.floor(pressure * 4) : 0;
       if (stage > beat) {
@@ -260,7 +288,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       }
       fuse.visible = game.fuseIn && !held;
       fuse.position.set(-1, 1.2, 0.36 + slide * 0.22);
-      socketGlow.color.set(game.fuseIn && !held ? '#35d07f' : '#ff4a3d');
+      const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+      socketGlow.color.copy(theme.dark.color).lerp(alertRed, pulse);
       socketGlow.emissive.copy(socketGlow.color);
 
       let lift = powered ? 1 : 0;
@@ -279,12 +308,20 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       }
       pivot.rotation.x = THREE.MathUtils.lerp(LEVER_DOWN, LEVER_UP, lift);
 
-      lamps[0].emissiveIntensity = game.fuseIn && !held ? 1.6 : 0.05;
-      lamps[1].emissiveIntensity = powered ? 1.6 : 0.05;
+      const guide = here && !powered && !player.mauled && !player.usingStation() && throwing < 0;
+      fuseSignal(dt, guide && !game.fuseIn);
+      leverSignal(dt, guide && game.fuseIn && inserting < 0);
+      lamps.forEach((lamp, i) => {
+        const armed = game.fuseIn && !held;
+        lamp.color.set(powered || (armed && i === 0) ? '#35ed8a' : armed ? '#ffcf32' : '#ff241a');
+        if (!armed && !powered) lamp.color.multiplyScalar(0.05 + 0.95 * pulse);
+        lamp.emissive.copy(lamp.color);
+        lamp.emissiveIntensity = armed || powered ? 1.35 : pulse;
+      });
       const level = pressure;
       gauge.forEach((material, i) => {
         const lit = powered || i < Math.ceil(level * gauge.length);
-        material.color.set(powered || i < 5 ? '#35d07f' : i < 7 ? '#ffb020' : '#ff4a3d');
+        material.color.set(powered || i < 3 ? '#35d07f' : i < 6 ? '#ffb020' : '#ff4a3d');
         material.emissive.copy(material.color);
         material.emissiveIntensity = lit ? 1.5 : 0.05;
         if (!lit) material.color.set('#222a38');
@@ -292,9 +329,29 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       green.emissiveIntensity = powered ? 1 : 0.05;
 
       const shake = here && pressure > 0.5 ? (Math.random() - 0.5) * pressure * 0.06 : 0;
-      fluid.scale.y=0.18+(hit?1:pressure)*1.96;
-      fluid.position.y=0.38+fluid.scale.y/2;
-      press.position.set(shake, hit ? 0.28 : 3.85 - pressure * 1.62, -shake);
+      const age = hit ? 2.55 - hit : -1;
+      const broken = age >= 0.16;
+      if (broken && age - dt < 0.16) {
+        player.device('shatter', 1);
+        player.device('hiss', 1);
+      }
+      tank.visible = !broken;
+      cracks.visible = age >= 0;
+      cracks.scale.y = THREE.MathUtils.smoothstep(age,0,0.14);
+      fluid.scale.y = 0.12 + (hit ? 1 : pressure) * 1.72;
+      fluid.position.y = 0.16 + fluid.scale.y/2;
+      press.position.set(shake, hit ? 2.42 - 2.05*THREE.MathUtils.smoothstep(age,0.1,0.25) : 3.85 - pressure*1.43,-shake);
+      const blast = Math.max(0,age-0.16);
+      shock.visible = broken && blast < 0.46;
+      shock.scale.setScalar(1+blast*23);
+      for (const {shard,a,y} of shards) {
+        shard.visible = broken;
+        if (!broken) continue;
+        const t = Math.min(blast, 0.86);
+        const r = 0.89 + t * (2+y);
+        shard.position.set(r*Math.cos(a),Math.max(0.07,y + 2*t - 8*t*t),r*Math.sin(a));
+        shard.rotation.set(t*12+a,t*7,a);
+      }
       const front = radius * 0.56 * (1 - pressure);
       for (const tile of tiles) {
         const hot = pressure > 0 && tile.dist > front;
@@ -310,10 +367,16 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       }
       plate.emissive.set(powered ? '#35d07f' : '#ff3b30');
       plate.emissiveIntensity = powered ? 0.4 : pressure * (0.6 + Math.sin(time * (4 + pressure * 14)) * 0.4);
-      vapor.material.opacity = powered ? 0 : pressure * 0.7;
+      vapor.material.opacity = powered ? 0 : broken ? Math.min(0.86,hit) : pressure * 0.7;
+      vapor.material.size = broken ? 1.6 : 0.22;
       vapor.place((i) => {
         const a = theme.corners[i % theme.corners.length];
         const t = (time * 0.7 + i * 0.0191) % 1;
+        if (broken) {
+          const angle = i * 2.4;
+          const r = Math.min(radius * 0.86,blast * 25) * Math.sqrt((i+1)/260);
+          return [Math.cos(angle)*r, 0.24+t*4.1, Math.sin(angle)*r];
+        }
         const r = radius * 0.72 - t * 2.4;
         return [Math.cos(a) * r + Math.sin(i * 7.1) * t, 0.3 + t * 2.2 + (i % 5) * 0.1, Math.sin(a) * r + Math.cos(i * 5.3) * t];
       });
