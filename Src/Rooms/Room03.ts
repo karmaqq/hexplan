@@ -184,6 +184,7 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
       }
 
       dust.cover = THREE.MathUtils.smoothstep(haze, 0.04, 0.48);
+      dust.blind = inside ? dust.cover : 0;
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());
@@ -193,6 +194,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   };
 }
 
-export const dust = { cover: 0 };
+export const dust = { cover: 0, blind: 0 };
 
 export const room03: RoomModule = { always: true, id: 3, build: buildRoom03Dust };

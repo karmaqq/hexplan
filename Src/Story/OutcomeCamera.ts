@@ -6,9 +6,11 @@ const flags = () => new Set([
   ...game.openLocks, ...(quarantine.armed ? ['armed'] : []),
   ...(game.crafted ? ['crafted'] : []),
 ]);
+const LOCKER_ARRIVE = 4.6;
+const LOCKER_TIME = 6.8;
 const cores = ['core0','core1','core2'];
 const doorFlags = ['guc','pres','kol28'];
-const events: Array<[string, number]> = [['drain',13],['kol34',0],['crafted',4],['isik',32]];
+const events: Array<[string, number]> = [['drain',13],['kol34',0],['crafted',4],['isik',32],['exposed',17]];
 
 export class OutcomeCamera {
   private seen = flags();
@@ -48,6 +50,7 @@ export class OutcomeCamera {
       app.player.releaseKeys();
     }
     this.target=-1;
+    document.body.classList.remove('shot');
     this.turn=undefined;
     this.door=undefined;
   }
@@ -98,8 +101,25 @@ export class OutcomeCamera {
     this.source=id;
     this.target=target;
     this.elapsed=0;
+    document.body.classList.add('shot');
     p.releaseKeys();
     app.save();
+  }
+
+  private walkToLocker(app:App,cam:THREE.PerspectiveCamera):number {
+    const hall=app.world.rooms[6].center, home=app.world.rooms[17].center;
+    const gate=new THREE.Vector3((hall.x+home.x)/2,0,(hall.z+home.z)/2);
+    const ahead=new THREE.Vector3(home.x-hall.x,0,home.z-hall.z).normalize();
+    const point=(along:number,y:number)=>gate.clone().addScaledVector(ahead,along).setY(y);
+    const points=[point(-6,2.3),point(-2,1.75),point(1.5,1.65)];
+    if(gate.z-home.z<2) points.push(new THREE.Vector3(home.x+(gate.x<home.x?-3.6:3.6),1.7,home.z+1.6));
+    points.push(new THREE.Vector3(home.x,1.75,home.z+4.2));
+    const u=THREE.MathUtils.smoothstep(this.elapsed,0,LOCKER_ARRIVE);
+    cam.position.copy(new THREE.CatmullRomCurve3(points,false,'centripetal').getPointAt(u));
+    const sign=point(0,2.55);
+    const locker=new THREE.Vector3(home.x,1.35,home.z);
+    cam.lookAt(sign.lerp(locker,THREE.MathUtils.smoothstep(u,0.14,0.38)));
+    return cam.position.clone().sub(gate).dot(ahead)<0?6:17;
   }
 
   look(app:App,dt:number){
@@ -128,7 +148,7 @@ export class OutcomeCamera {
     if(this.target<0) return false;
     const p=app.player;
     const id=this.target;
-    const duration=id===0?3.6:id===13?3.85:this.door?2.7:2.1;
+    const duration=id===17?LOCKER_TIME:id===0?3.6:id===13?3.85:this.door?2.7:2.1;
     this.elapsed+=dt;
     if(this.elapsed>=duration || p.currentRoomId!==this.source || p.cine || p.mauled || p.stunned || quarantine.left>0){
       this.cancel(app);
@@ -137,6 +157,7 @@ export class OutcomeCamera {
     const t=THREE.MathUtils.smoothstep(this.elapsed,0,duration);
     const {x,z}=app.world.rooms[id].center;
     const cam=this.camera;
+    let room=id;
     cam.aspect=app.camera.aspect;
     cam.updateProjectionMatrix();
     if(this.door){
@@ -153,8 +174,7 @@ export class OutcomeCamera {
       cam.position.set(x+2.15-0.65*t,3.3-0.24*t,z+5.35-0.35*t);
       cam.lookAt(x,0.62,z);
     }else if(id===17){
-      cam.position.set(x+1.4-1.1*t,1.85,z+4.3-0.8*t);
-      cam.lookAt(x,1.23,z);
+      room=this.walkToLocker(app,cam);
     }else if(id===13){
       cam.position.set(x+3.8-t,4.45,z+5.8-1.5*t);
       cam.lookAt(x-0.6,-0.25+0.66*t,z-0.45);
@@ -171,7 +191,7 @@ export class OutcomeCamera {
       cam.position.set(x+3-t,4.4,z+4.6-t);
       cam.lookAt(x,0.1,z);
     }
-    app.previewRoom(id,dt,this.elapsed);
+    app.previewRoom(room,dt,this.elapsed);
     const roof: THREE.Object3D[] = [];
     if (id === 0) app.scene.getObjectByName('room-0')?.traverse(node => {
       if (node.visible && node.userData.ceiling) { roof.push(node); node.visible = false; }

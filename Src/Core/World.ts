@@ -14,7 +14,7 @@ const TABLE = `
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
 7-18A 19-7K:teras19 7-20T 8-21K:kol21
 9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 10-24K:guc 11-12K:kol11 11-26A 12-27P
-13-14A 13-29K:bridge 15-16A 17-18A 17-35A 18-35S 18-36P 20-19T:kacis20 19-36A
+13-14A 13-29K:bridge 15-16A 17-18K:ekip 17-35K:ekip 18-35A 18-36P 20-19T:kacis20 19-36A
 21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
 
@@ -36,7 +36,7 @@ export function reachable(from: number, flags: readonly string[]): Set<number> {
   const seen = new Set([from]);
   for (const id of seen) {
     for (const d of DOORS) {
-      if (d.flag && !flags.includes(d.flag) && !(d.flag === 'ekip' && game.hasBoots)) continue;
+      if (d.flag && !flags.includes(d.flag === 'ekip' ? 'exposed' : d.flag)) continue;
       if (d.a === id) seen.add(d.b);
       else if (d.b === id && d.type !== 'T') seen.add(d.a);
     }

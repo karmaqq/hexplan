@@ -121,7 +121,7 @@ export function goal(from: number): number | null {
 
 function passable(flag: string | undefined, at: number): boolean {
   if (!flag || has(flag)) return true;
-  if (flag === 'ekip') return game.driftSolved && game.hasBoots;
+  if (flag === 'ekip') return has('exposed') && (game.driftSolved || at !== 6);
   if (flag === 'bridge') return at === 13 && held('bridge');
   if (flag === 'muhur3' || flag === 'muhur10') return game.hasSeal;
   if (flag === 'disli') return at === 29 && held('gear');

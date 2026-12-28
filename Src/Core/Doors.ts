@@ -288,6 +288,7 @@ const RULES: Record<string, Rule> = {
 };
 
 const LIFT_TIME = 1.8;
+const keyOf = (flag: string) => (flag === 'ekip' ? 'exposed' : flag);
 
 const ONE_WAY: Rule = { kind: "side" };
 
@@ -321,7 +322,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         latch: d.flag === 'kol11' || d.flag === 'kol21' ? installLatch(group, d.flag === 'kol11') : undefined,
         dungeon,
         style,
-        open: d.flag === 'ekip' ? game.hasBoots : !!d.flag && game.openLocks.includes(d.flag),
+        open: !!d.flag && game.openLocks.includes(keyOf(d.flag)),
         ...(rule.kind === "bridge" ? createMoat(ctx.scene) : {}),
       };
     },
@@ -353,7 +354,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         !d.dungeon &&
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
-        !(d.flag === "ekip" && !game.driftSolved) &&
         (d.rule.kind === "bridge"
           ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < 1.55
           : Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) < 2.2),
@@ -378,7 +378,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     const { item, from, needs, manual } = rule;
     const list: Requirement[] = [];
     if (from && !from.includes(ctx.player.currentRoomId)) {
-      list.push({ label: "Diğer taraftan açılır", met: false });
+      return [{ label: "Diğer taraftan açılır", met: false }];
     }
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (item) {
@@ -457,7 +457,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const boxes: Box[] = [];
       const now = performance.now();
       for (const d of doors) {
-        const unlocked = !!d.flag && !d.open && (d.flag === 'ekip' ? game.hasBoots : game.openLocks.includes(d.flag));
+        const unlocked = !!d.flag && !d.open && game.openLocks.includes(keyOf(d.flag));
         if (unlocked) d.open = true;
         const a = ctx.world.rooms[d.a].center;
         const b = ctx.world.rooms[d.b].center;
@@ -479,7 +479,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           d.lift = -0.18;
         }
         if(unlocked && !d.dungeon && d.rule.kind!=="bridge" && d.flag!=="pres" && d.flag!=="kasa") d.lift=0;
-        if (unlocked && d.flag === "kol34") ctx.clank?.("unlatch", x, z);
+        if (unlocked && d.flag === "ekip") d.lift = -0.2;
+        if (unlocked && (d.flag === "kol34" || d.flag === "ekip")) ctx.clank?.("unlatch", x, z);
         const rising = d.lift !== undefined && d.lift < 1;
         if (rising) {
           d.lift = Math.min(1, d.lift! + dt / LIFT_TIME);
@@ -501,8 +502,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
         }
         const armed = d.flag === "kasa" && quarantine.armed;
-        const unstable = d.flag === "ekip" && !game.driftSolved;
-        const shut = !unstable && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
+        const unstable = d.flag === "ekip" && (d.a === 6 || d.b === 6) && !game.driftSolved && d.open;
+        const shut = (!unstable || rising) && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
         d.group.visible = !!d.dungeon || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);

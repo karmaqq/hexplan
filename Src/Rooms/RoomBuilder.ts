@@ -436,7 +436,7 @@ export class RoomBuilder {
         const hole = new THREE.Path();
         hole.absarc(0, 0, poolRadius(this.radius), 0, Math.PI * 2, true);
         shape.holes.push(hole);
-        return new THREE.ShapeGeometry(shape, 48).rotateX(-Math.PI / 2);
+        return this.slab(shape, thickness);
       });
       this.add(group, holed, base).name = `floor-${room.id}`;
       return;
@@ -457,7 +457,7 @@ export class RoomBuilder {
         new THREE.Vector2(x - w / 2, -z - d / 2), new THREE.Vector2(x - w / 2, -z + d / 2),
         new THREE.Vector2(x + w / 2, -z + d / 2), new THREE.Vector2(x + w / 2, -z - d / 2),
       ]));
-      const geo = this.geometry(`floor-${room.id}`, () => new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2));
+      const geo = this.geometry(`floor-${room.id}`, () => this.slab(shape, thickness));
       this.add(group, geo, base).name = `floor-${room.id}`;
       return;
     }
@@ -823,6 +823,12 @@ export class RoomBuilder {
       this.geometries.set(key, geo);
     }
     return geo;
+  }
+
+  private slab(shape: THREE.Shape, depth: number): THREE.BufferGeometry {
+    return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 48 })
+      .rotateX(-Math.PI / 2)
+      .translate(0, -depth, 0);
   }
 
   private hexPrism(radius: number, height: number): THREE.BufferGeometry {

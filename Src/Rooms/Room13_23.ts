@@ -71,7 +71,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const wallGeo = new THREE.CylinderGeometry(radius - 0.065, radius - 0.065, POOL_DEPTH, 6, 1, true).translate(0, -POOL_DEPTH / 2, 0);
   const bottomGeo = new THREE.CircleGeometry(radius, 6, Math.PI/6).rotateX(-Math.PI / 2).translate(0, -POOL_DEPTH, 0);
   const pitMat = new THREE.MeshStandardMaterial({ color:'#584942',emissive:'#422e20',emissiveIntensity:0.42,roughness:1, side: THREE.DoubleSide });
-  const floorMat = new THREE.MeshStandardMaterial({ color: '#8fa58a', roughness: 1 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: '#8fa58a', roughness: 1, side: THREE.DoubleSide });
   const wet = floorMat.color.clone();
   floorMat.emissive.set('#9a7643');
   const sand = new THREE.Color('#e3c48a');

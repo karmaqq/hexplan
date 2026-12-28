@@ -237,6 +237,7 @@ chunk.fog_fragment += `
     float t0 = 0.0;
     float t1 = 1.0;
     float edge = -a.z;
+    float eye = -a.z;
     for (int k = 0; k < 3; k++) {
       float angle = float(k) * 1.0471976;
       vec2 n = vec2(cos(angle), sin(angle));
@@ -248,6 +249,11 @@ chunk.fog_fragment += `
       t0 = max(t0, min(p, q));
       t1 = min(t1, max(p, q));
       edge = max(edge, abs(dot(to, n)) - a.z);
+      eye = max(eye, abs(o) - a.z);
+    }
+    if (i == ${ZONE.dust} && eye <= 0.0) {
+      t0 = 0.0;
+      t1 = 1.0;
     }
     if (edge < -0.02) gl_FragColor.rgb *= a.w;
     float len = max(t1 - t0, 0.0) * distance(vZoneEye, vZonePos) * zoneHaze[i].w;
@@ -562,7 +568,7 @@ export function garden(kit: Kit, toxic: boolean) {
   kit.keep(batchDecor(kit.group,source,new Set([clay,greens[0]])));
 }
 
-export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z, signHeight = 1.6) {
+export function createUse(room: RoomState, x: number, z: number, state: (player: RoomPlayerState) => Use | null, deviceX = x, deviceZ = z, signHeight = 2) {
   const at = new THREE.Vector3(room.center.x + x, 1.7, room.center.z + z);
   const sign = new THREE.Vector3(room.center.x + deviceX, signHeight, room.center.z + deviceZ);
   let player: RoomPlayerState | null = null;

@@ -292,6 +292,7 @@ export function createConsole(kit: Kit) {
   const group = new THREE.Group();
   const body = kit.std('#3d4446', 0.7, 0.45);
   kit.box(group, body, 0.24, 1, 0.16, 0, 0.5, -0.06);
+  kit.box(group, body, 0.72, 0.06, 0.52, 0, 0.03, -0.06);
   const head = new THREE.Group();
   head.position.set(0, 1.3, 0);
   head.rotation.x = -0.25;
@@ -327,7 +328,7 @@ export function createConsole(kit: Kit) {
   const tape = label(320, 96);
   tape.draw('no:1', '#fff8db', '#080808', 65);
   const tag = new THREE.Mesh(kit.geometry(new THREE.PlaneGeometry(0.29, 0.087)), tape.material);
-  tag.position.set(0.233, -0.387, 0.067);
+  tag.position.set(0.28, 0.455, 0.067);
   tag.rotation.z = -0.52;
   head.add(tag);
   const keyGeo = kit.geometry(new THREE.PlaneGeometry(0.17, 0.14));
@@ -582,7 +583,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   const niches: ReturnType<typeof createNiche>[] = [];
   const post = new THREE.Group();
   const postBox = { x: 0, z: 0, w: 0.8, d: 0.6, y0: 0, y1: 0 };
-  const lids: { mesh: THREE.Mesh; s: number }[] = [];
 
   const sources = LAYOUT.izler.map((iz) => {
     const anchor = new THREE.Object3D();
@@ -608,12 +608,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
     post.rotation.y = Math.atan2(stand.x - at.x, stand.y - at.y);
     post.add(panel.group);
     group.add(post);
-    const lidMat = kit.std('#2a211e', 0.35, 0.75);
-    for (const s of [-1, 1]) {
-      const mesh = kit.box(group, lidMat, 0.5, 0.012, 0.6, at.x, 0.007, at.y);
-      mesh.rotation.y = post.rotation.y;
-      lids.push({ mesh, s });
-    }
     postBox.x = room.center.x + at.x;
     postBox.z = room.center.z + at.y;
     obstacles.push(postBox);
@@ -838,13 +832,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       post.position.y = instant ? (up ? 0 : -2) : THREE.MathUtils.damp(post.position.y, up ? 0 : -2, 3, dt);
       post.visible = post.position.y > -1.9;
       postBox.y1 = post.visible ? 1.8 : 0;
-      const gap = THREE.MathUtils.clamp((post.position.y + 2) * 2, 0, 1);
-      for (const lid of lids) {
-        const shift = lid.s * (0.25 + gap * 0.5);
-        lid.mesh.visible = post.visible;
-        lid.mesh.position.x = sources[2].at.x + Math.cos(post.rotation.y) * shift;
-        lid.mesh.position.z = sources[2].at.y - Math.sin(post.rotation.y) * shift;
-      }
       panel.show(solved(2) ? UV_CODE : code, solved(2) ? 'ok' : verdict);
       entry.style.display = typing() ? 'block' : 'none';
       field.value = verdict === 'ok' ? 'CORRECT' : verdict === 'bad' ? 'WRONG' : code;

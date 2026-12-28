@@ -191,22 +191,24 @@ function terminal(p: Parts): void {
   let shown = '';
   p.tick((dt, _player, inside) => {
     signal(dt, inside && ready() && !has('kol34'));
-    const state = has('kol34') ? 'open' : ready() ? 'ready' : 'wait';
+    const placed = CORES.filter(core => has(core.flag)).length;
+    const state = has('kol34') ? 'open' : ready() ? 'ready' : `wait${placed}`;
     if (!ctx || shown === state) return;
     shown = state;
     if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL İNDİ', 'MERKEZ • 00'], '#5dff9a');
     else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['YEDEK TERMİNAL', 'HAZIR'], '#7ce3ff');
-    else drawScreen(ctx, canvas.width, canvas.height, ['ÜÇ ÇEKİRDEK', 'GEREKLİ'], '#ff7a70');
+    else drawScreen(ctx, canvas.width, canvas.height, ['ÇEKİRDEK EKSİK', `${placed} / ${CORES.length} TAKILI`], '#ff7a70');
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: ready() ? 'Kapsülü merkeze çağır' : '29. odada üç çekirdeği de tak',
+    title: ready() ? 'Kapsülü merkeze çağır' : 'Çekirdekleri 29. odada tak',
+    needs: ready() ? undefined : CORES.map(core => ({ label: `${core.name} çekirdeği`, met: has(core.flag) })),
     run: ready() ? () => {
       set('kol34');
       player.act('press');
       player.device('correct', 0.9);
     } : undefined,
-  })));
+  }), 0, -0.5, 2.3));
 }
 
 function bend(): void {
@@ -361,13 +363,23 @@ export const storyRooms: RoomModule[] = [
     });
     const lockerMark = beacon(p.kit.group, 0, 2.91, -0.08, '#20ff68');
     p.tick((dt, _player, inside) => lockerMark(dt, inside && has('exposed') && !game.hasBoots));
+    const padlock=new THREE.Group();
+    p.kit.group.add(padlock);
+    p.kit.add(new THREE.BoxGeometry(0.22,0.19,0.08),trim,0,0,0,padlock);
+    p.kit.add(new THREE.TorusGeometry(0.075,0.022,8,18,Math.PI),p.theme.steel,0,0.1,0,padlock);
     let opened=has('exposed')?1:0;
     p.tick((dt,player)=>{
       if(player.previewTime!==undefined){
         const t=player.previewTime;
-        opened=THREE.MathUtils.smoothstep(t,0.23,1.65);
-        if(t>=0.23 && t-dt<0.23) player.device('creak',0.8);
+        opened=THREE.MathUtils.smoothstep(t,5.15,6.4);
+        if(t>=4.7 && t-dt<4.7) player.device('breaker',0.6);
+        if(t>=5.15 && t-dt<5.15) player.device('creak',0.8);
       }else opened=THREE.MathUtils.damp(opened,has('exposed')?1:0,5,dt);
+      const drop=player.previewTime!==undefined
+        ? THREE.MathUtils.smoothstep(player.previewTime,4.7,5.15) : Number(has('exposed'));
+      padlock.position.set(0,1.22-drop*0.55,0.55);
+      padlock.rotation.z=drop*0.9;
+      padlock.visible=drop<0.99;
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),

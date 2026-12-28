@@ -224,13 +224,13 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Oyunbaz tedirginlik
 
 ### 17. Ekip Dolabı (Kurulu)
-- **Kapılar:** 6 (sapma / ekip dolabı parmaklığı), 18 (açık), 35 (açık)
-- **Kural:** Botlar camın arkasında, askı boştur. 31’de zehre ilk temasta dolap açılır. Botları önden al. Sapma çözüldükten sonra 6–17 arasındaki parmaklık, botlar alınınca açılır. Sapma etkinken aynı çıkış rastgele bir odaya götürür. Botlar zehirli seradaki güvenli süreyi uzatır.
+- **Kapılar:** 6 (sapma / ekip dolabı parmaklığı), 18 (31’de zehre ilk temasla), 35 (31’de zehre ilk temasla)
+- **Kural:** Botlar camın arkasında, askı boştur. 31’de zehre ilk temasta dolap ve 17’nin üç girişi (6, 18, 35) açılır; öncesinde odaya girilemez. Botları önden al. Sapma etkinken 6’daki çıkış rastgele bir odaya götürür. Botlar zehirli seradaki güvenli süreyi uzatır.
 - **Kazanım:** Bot
 - **His:** Özlem, sonra ödül
 
 ### 18. Sandık Odası (Kurulu)
-- **Kapılar:** 1 (açık), 6 (açık), 7 (açık), 17 (açık), 35 (sapma), 36 (panel)
+- **Kapılar:** 1 (açık), 6 (açık), 7 (açık), 17 (31’de zehre ilk temasla), 35 (açık), 36 (panel)
 - **Kural:** Ortak sandık.
 - **Kazanım:** Depo
 - **His:** Sığınak
@@ -332,7 +332,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Zekâ ödülü
 
 ### 35. Geri Çağırma (Kurulu)
-- **Kapılar:** 17 (açık), 18 (sapma), 34 (kilit: 34 terminali), 36 (açık)
+- **Kapılar:** 17 (31’de zehre ilk temasla), 18 (açık), 34 (kilit: 34 terminali), 36 (açık)
 - **Kural:** Terminal etkinleşince E ile mor yarık açılır. İçinden geçen oyuncu Oda 0’da kapsülün dışında belirir. İsteğe bağlı.
 - **Kazanım:** Hızlı ulaşım
 - **His:** Rahatlama

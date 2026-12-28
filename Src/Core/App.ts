@@ -16,6 +16,10 @@ import { Director } from '../Story/Director';
 import { Intro } from '../Story/Intro';
 import { panFrom, type Box, type RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
+import { dust } from '../Rooms/Room03';
+
+const VIEW_FAR = 140;
+const DUST_TINT = new THREE.Color('#6e5a3e');
 
 const appearanceKey = (): string => {
   const { name, bodyColor, accentColor, visorColor } = CONFIG.player;
@@ -52,6 +56,7 @@ export class App {
   private saveTimer = 0;
   private fpsSince = performance.now();
   private paused = false;
+  private unfogged: THREE.Material[] | null = null;
   private look = appearanceKey();
   private gameTime = 0;
 
@@ -88,7 +93,7 @@ export class App {
       CONFIG.player.fov,
       window.innerWidth / window.innerHeight,
       0.1,
-      140,
+      VIEW_FAR,
     );
     this.camera.position.set(0, 10, 10);
 
@@ -514,6 +519,38 @@ export class App {
     }
   }
 
+  private veilDust(): void {
+    const blind = this.player.currentRoomId === 3 ? dust.blind : 0;
+    const reach = this.camera.position.distanceTo(this.player.group.position) + 8;
+    this.hideUnfogged(blind > 0.2);
+    const far = blind > 0 ? VIEW_FAR * Math.pow(reach / VIEW_FAR, blind) : VIEW_FAR;
+    if (far === VIEW_FAR && this.camera.far === VIEW_FAR) return;
+    this.camera.far = far;
+    this.camera.updateProjectionMatrix();
+    (this.scene.background as THREE.Color).set(CONFIG.world.background).lerp(DUST_TINT, blind);
+  }
+
+  private hideUnfogged(hide: boolean): void {
+    if (hide === !!this.unfogged) return;
+    if (!hide) {
+      for (const material of this.unfogged!) material.visible = true;
+      this.unfogged = null;
+      return;
+    }
+    const found = new Set<THREE.Material>();
+    for (const root of this.scene.children) {
+      if (root === this.player.group) continue;
+      root.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        for (const material of [node.material].flat() as Array<THREE.Material & { fog?: boolean }>) {
+          if (material.visible && !material.fog) found.add(material);
+        }
+      });
+    }
+    this.unfogged = [...found];
+    for (const material of this.unfogged) material.visible = false;
+  }
+
   private renderPortal(): void {
     const { target, open } = riftPreview;
     if (!target || this.player.currentRoomId !== 35 || this.paused) return;
@@ -566,6 +603,7 @@ export class App {
         if(this.outcome.active || departing() || this.paused) break;
       }
     }
+    this.veilDust();
     this.hud.update(this.player.currentRoomId, this.world);
     const here = this.player.currentRoomId;
     const { position } = this.player.group;

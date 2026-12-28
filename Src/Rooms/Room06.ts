@@ -164,12 +164,13 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
 
   return {
     group,
-    update: (time: number) => {
+    update: (time: number, shot: boolean) => {
       portalMat.uniforms.time.value = time;
       links.forEach(({ dial, edge, sign, portal, mat, seed }) => {
         const tick = Math.floor(time * 6 + seed);
-        const settled = stable(dial, edge);
-        const n = settled ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
+        const locker = shot && room.neighbors[edge] === 17;
+        const settled = locker || stable(dial, edge);
+        const n = locker ? 17 : settled ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
         portal.visible = !settled;
         sign.draw(String(n), settled ? GREEN : PURPLE, ROOM_DEFS[n]?.label ?? '');
         mat.color.set(settled ? GREEN : PURPLE);
@@ -525,7 +526,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
       const stage = solvedCount();
       fx.update(dt, state, stage);
       anchors.update(time);
-      doors.update(time);
+      doors.update(time, state.previewTime !== undefined);
       const x = state.position.x - room.center.x;
       const z = state.position.z - room.center.z;
       const inside = state.roomId === room.id;

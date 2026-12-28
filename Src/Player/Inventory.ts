@@ -512,8 +512,7 @@ export class ItemSystem {
       const fits = this.fits(found.item);
       return {
         title: NAMES[found.item],
-        at: above(found.model.position, found.item === 'uvLamp' ? 0.91 : mountedFuse(found) ? 0.46 : 0.16),
-        above: found.item === 'uvLamp' || mountedFuse(found),
+        at: above(found.model.position, found.item === 'uvLamp' ? 0.91 : mountedFuse(found) ? 0.46 : 0.7),
         ready: fits,
       };
     }
@@ -522,22 +521,24 @@ export class ItemSystem {
       const open = this.named(`chest-${this.chestId}`);
       return open && { title: 'Sandığı kapat', at: open.localToWorld(new THREE.Vector3(0, 1.15, -0.62)), ready: true };
     }
-    if (chest) return { title: 'Sandık', at: above(chest.at, 1.05), ready: true };
+    if (chest) return { title: 'Sandık', at: above(chest.at, 1.35), ready: true };
     return this.benchPrompt(false);
   }
 
-  benchPrompt(remote: boolean): Prompt | null {
-    if (game.crafted || (remote && !game.benchSeen)) return null;
+  benchPrompt(tracker: boolean): Prompt | null {
+    if (game.crafted || (tracker && !game.benchSeen)) return null;
     const at = this.at(BENCH.room, BENCH.x, 1.62, BENCH.z);
-    if (this.near(at, 2.4) === remote) return null;
+    if (!tracker && !this.near(at, 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
     const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
+    const have = (m: Material) => Math.min(RECIPE[m],
+      this.counts[m] + (tracker ? this.slots.filter((s) => s === m).length : 0));
     return {
       title: ready ? 'Üret' : 'Tezgâh',
       at,
       ready,
       needs: materials.map((m) => ({
-        label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
+        label: NAMES[m], have: have(m), need: RECIPE[m], met: have(m) >= RECIPE[m],
       })),
     };
   }

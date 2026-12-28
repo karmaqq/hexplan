@@ -182,7 +182,6 @@ export type Prompt = {
   at: THREE.Vector3;
   ready: boolean;
   go?: boolean;
-  above?: boolean;
   needs?: Requirement[];
 };
 
@@ -205,11 +204,13 @@ export class PromptView {
     this.task.hidden = !prompt || cursorMode() === 'menu';
     if (!prompt) return;
     const needs = prompt.needs ?? [];
-    const key = needs.map(n => n.have).join(',');
+    const heading = prompt.ready ? 'TEZGÂH · KÖPRÜYÜ ÜRET'
+      : needs.every(n => n.met) ? 'TEZGÂHA DÖN · MALZEMELERİ BIRAK' : 'TEZGÂH · KÖPRÜ';
+    const key = heading + needs.map(n => n.have).join(',');
     if (this.taskKey === key) return;
     this.taskKey = key;
     const title = document.createElement('small');
-    title.textContent = prompt.ready ? 'TEZGÂHA DÖN · KÖPRÜYÜ ÜRET' : 'TEZGÂH · KÖPRÜ';
+    title.textContent = heading;
     const list = document.createElement('ul');
     for (const need of needs) {
       const row = document.createElement('li');
@@ -240,18 +241,17 @@ export class PromptView {
     const onScreen = best !== null && this.point.z > -1 && this.point.z < 1 && x >= 2 && x <= 98 && y >= 2 && y <= 98;
     this.root.style.display = onScreen ? 'block' : 'none';
     if (!onScreen || !best) return;
-    this.root.style.left = `${x}%`;
-    const height = 34 + 21 * (best.needs?.length ?? 0);
-    const top = y * window.innerHeight / 100 + (best.above ? -height - 6 : 6);
-    const bottom = window.innerHeight - height - 12;
-    this.root.style.transform = 'translateX(-50%)';
-    this.root.style.top = THREE.MathUtils.clamp(top, 8, bottom) + 'px';
-
     const needKey = (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
-    if (this.shown === best && this.shownNeedKey === needKey) return;
-    this.shown = best;
-    this.shownNeedKey = needKey;
-    this.render(best);
+    if (this.shown !== best || this.shownNeedKey !== needKey) {
+      this.shown = best;
+      this.shownNeedKey = needKey;
+      this.render(best);
+    }
+    const height = this.root.offsetHeight;
+    const top = y * window.innerHeight / 100 - height - 6;
+    this.root.style.left = `${x}%`;
+    this.root.style.transform = 'translateX(-50%)';
+    this.root.style.top = THREE.MathUtils.clamp(top, 8, window.innerHeight - height - 12) + 'px';
   }
 
   private render({ title, ready, go, needs = [] }: Prompt): void {
