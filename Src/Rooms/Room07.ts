@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { game, type RoomState } from '../Core/World';
+import { CONFIG, game, type RoomState } from '../Core/World';
 import { ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { onWall } from './Room05';
 
@@ -103,11 +103,13 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   const link = keep(new THREE.TorusGeometry(0.09, 0.022, 6, 12));
   for (let i = 0; i < 14; i++) add(link, iron, -4.2 + i * 0.14, 0.04, 3.1 + Math.sin(i * 0.8) * 0.2).rotation.x = i % 2 ? 1.57 : 0.7;
 
+  const roof = CONFIG.world.wallHeight;
   const lampMat = light('#c8d4ee', 1, true);
-  add(new THREE.SphereGeometry(0.14, 12, 8), lampMat, -1.5, 4.55, -0.5);
-  add(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 6), iron, -1.5, 4.8, -0.5);
-  const lamp = new THREE.PointLight('#8da4d8', 9, 11, 1.7);
-  lamp.position.set(-1.5, 4.3, -0.5);
+  add(new THREE.SphereGeometry(0.14, 12, 8), lampMat, 0, roof - 0.68, 0);
+  add(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 6), iron, 0, roof - 0.44, 0);
+  add(new THREE.CylinderGeometry(0.1, 0.29, 0.14, 16, 1, true), iron, 0, roof - 0.57, 0);
+  const lamp = new THREE.PointLight('#8da4d8', 7, 11, 1.7);
+  lamp.position.set(0, roof - 0.91, 0);
   group.add(lamp);
 
   const dustPos = new Float32Array(DUST * 3).fill(-10);
@@ -139,7 +141,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   let wait = 1.6;
   let flash = 0;
   let spot = 0;
-  let time = 0;
+  let quiet = 0;
 
   return {
     group,
@@ -157,14 +159,15 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       reader = player;
 
       if (!nearBook()) sheet.classList.remove('on');
-      time += dt;
       hint.visible = nearBook() && !sheet.classList.contains('on');
       const inside = player.roomId === room.id;
 
-      wait -= dt;
-      if (inside && (player.noise >= 3 || player.impact)) wait = Math.min(wait, 0.7);
+      if (inside) wait -= dt;
+      quiet = Math.max(0, quiet - dt);
+      if (inside && !quiet && (player.noise >= 3 || player.impact)) wait = Math.min(wait, 0.7);
       if (wait <= 0) {
-        wait = 3.5 + Math.random() * 4.5;
+        quiet = 6;
+        wait = 10 + Math.random() * 6;
         if (HEARD_FROM.includes(player.roomId)) {
           spot = (spot + 1) % SPOTS.length;
           const p = onWall(face, DOOR_20, SPOTS[spot], -0.3);
@@ -173,7 +176,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
           const far = Math.hypot(dx, dz);
           const gain = THREE.MathUtils.clamp(1.1 - far / 20, 0, 1) * (inside ? 1 : 0.35);
           if (gain > 0.03) {
-            player.device('scratch', gain, panFrom(player.yaw, dx, dz));
+            player.device('scratch', gain * 0.72, panFrom(player.yaw, dx, dz));
             flash = 1;
             marks[spot].visible = true;
             shed(SPOTS[spot]);
@@ -184,8 +187,6 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
 
       flash = Math.max(0, flash - dt * 0.9);
       marks.forEach((m, i) => m.material.color.setScalar(i === spot ? 1 + flash * 1.4 : 1));
-      lamp.intensity = Math.sin(time * 1.7) * Math.sin(time * 5.3) > 0.72 ? 3 : 9;
-      lampMat.color.set('#c8d4ee').multiplyScalar(lamp.intensity / 9);
 
       for (let i = 0; i < DUST; i++) {
         const k = i * 3 + 1;

@@ -735,8 +735,13 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   kit.obstacles.push(returnDeck);
   const valve = post(VALVE_ANGLE, pool + 2);
   const signal = beacon(valve, 0, 1.65, 0);
-  const wheel = kit.add(new THREE.TorusGeometry(0.26, 0.05, 6, 6).rotateX(Math.PI / 2), theme.flat('#c94b3c', 0.2), 0, 1.26, 0, valve);
-  kit.add(new THREE.BoxGeometry(0.44, 0.05, 0.05), theme.pale, 0, 0, 0, wheel);
+  const wheel = new THREE.Group();
+  valve.add(wheel);
+  wheel.position.y = 1.31;
+  const handle = createItemModel('valve');
+  handle.scale.setScalar(2.1);
+  handle.rotation.x = -Math.PI / 2;
+  wheel.add(handle);
 
   const fitted = () => game.openLocks.includes('vana') || drainedAll();
   wheel.visible = fitted();

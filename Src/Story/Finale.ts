@@ -155,6 +155,15 @@ export function playFinale(player: RoomPlayerState): void {
   extra.add(dome.mesh);
 
   const WORLD_RINGS = 8;
+  const planet = 425;
+  const surface = (x: number, z: number) => {
+    const r = Math.hypot(x,z);
+    const angle = Math.max(0,r-65)/planet;
+    const reach = Math.min(r,65)+planet*Math.sin(angle);
+    const normal = new THREE.Vector3(x/r*Math.sin(angle),Math.cos(angle),z/r*Math.sin(angle));
+    const center = new THREE.Vector3(x/r*reach,CONFIG.world.wallHeight+planet*(Math.cos(angle)-1),z/r*reach);
+    return { normal, center, scale: reach/r };
+  };
   const radius=CONFIG.world.hexRadius;
   const cell=(q:number,r:number) => [radius*Math.sqrt(3)*(q+r/2),radius*1.5*r] as const;
   const centers: Array<{ x: number; z: number; ring: number }> = [];
@@ -185,9 +194,14 @@ export function playFinale(player: RoomPlayerState): void {
   const matrix = new THREE.Matrix4();
   let n = 0;
   centers.forEach(c => rooms.forEach(([x, z]) => {
-    const y = CONFIG.world.wallHeight - 3;
-    cells.setMatrixAt(n, matrix.makeTranslation(c.x + x, y, c.z + z));
-    seams.setMatrixAt(n++, matrix.makeTranslation(c.x + x, y + 3.1, c.z + z));
+    const { center, normal, scale } = surface(c.x+x,c.z+z);
+    const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
+    const axis = Math.atan2(c.x+x,c.z+z);
+    const squash = new THREE.Matrix4().makeRotationY(axis)
+      .scale(new THREE.Vector3(scale,1,1)).multiply(new THREE.Matrix4().makeRotationY(-axis));
+    matrix.makeRotationFromQuaternion(tilt).multiply(squash);
+    cells.setMatrixAt(n, matrix.setPosition(center.addScaledVector(normal,-3)));
+    seams.setMatrixAt(n++, matrix.setPosition(center.addScaledVector(normal,3.12)));
   }));
   cells.frustumCulled = seams.frustumCulled = false;
   cells.count = seams.count = n;
@@ -199,7 +213,7 @@ export function playFinale(player: RoomPlayerState): void {
     twin.pod.add(rider());
     twin.pod.scale.setScalar(4);
     twin.pod.visible = false;
-    return { ...twin, home, delay: 3 + (i % 7) * 1.4, speed: 0.09 + (i % 4) * 0.03, down: i % 2 === 1 };
+    return { ...twin, ...surface(home.x,home.z), delay: 3 + (i % 7) * 1.4, speed: 0.09 + (i % 4) * 0.03, down: i % 2 === 1 };
   });
 
   const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1800);
@@ -225,11 +239,12 @@ export function playFinale(player: RoomPlayerState): void {
     time = Math.min(LANDING_TIME, time + dt);
     dome.uniforms.time.value += dt;
     for (const twin of travellers) {
-      const u = (time - twin.delay) * twin.speed;
+      const u = ((time - twin.delay) * twin.speed) % 1;
       twin.pod.visible = u > 0 && u < 1;
       const k = twin.down ? 1 - u : u;
-      twin.pod.position.set(twin.home.x, CONFIG.world.wallHeight + 1 + 250 * k * k, twin.home.z);
-      twin.pod.rotation.y = time * 0.6;
+      twin.pod.position.copy(twin.center).addScaledVector(twin.normal, 1+250*k*k);
+      twin.pod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),twin.normal);
+      twin.pod.rotateY(time*0.6);
     }
     own.door(1 - ease(time, 0, 0.75));
     arrival.door(ease(time, LANDING_TIME - 0.8, LANDING_TIME));

@@ -182,6 +182,7 @@ export type Prompt = {
   at: THREE.Vector3;
   ready: boolean;
   go?: boolean;
+  labelOnly?: boolean;
   needs?: Requirement[];
 };
 
@@ -254,7 +255,11 @@ export class PromptView {
     this.root.style.top = THREE.MathUtils.clamp(top, 8, window.innerHeight - height - 12) + 'px';
   }
 
-  private render({ title, ready, go, needs = [] }: Prompt): void {
+  private render({ title, ready, go, labelOnly, needs = [] }: Prompt): void {
+    if (labelOnly) {
+      this.root.textContent = title;
+      return;
+    }
     const span = (className: string, text: string): HTMLSpanElement => {
       const el = document.createElement('span');
       el.className = className;

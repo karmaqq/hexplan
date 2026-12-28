@@ -138,7 +138,7 @@ export class RoomBuilder {
     const old=this.activeRoomId;
     const changed = player.roomId !== old;
     this.activeRoomId = player.roomId;
-    if(changed) this.view?.select(player.roomId);
+    this.view?.updateVisibility(player.roomId,changed,player.position);
     for(const entry of this.roomUpdaters){
       if(entry.always || this.view?.live.has(entry.roomId) || (changed && old===entry.roomId)){
         entry.run(dt,uv,player);

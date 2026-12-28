@@ -139,7 +139,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
     update: (dt, _uv, player) => {
       page.follow(player);
       time += dt;
-      const taken = game.hasSeal || game.openLocks.includes('muhur');
+      const taken = game.openLocks.includes('kasa');
       const lower = taken || quarantine.catching;
       calm = THREE.MathUtils.damp(calm, lower ? 1 : 0, 8, dt);
       plinth.scale.y = 1 - calm * 0.995;

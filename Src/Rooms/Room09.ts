@@ -24,7 +24,12 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const reach = radius * 0.56;
   theme.corners.forEach((angle, i) => {
     if (i % 3 === 0) theme.pillar(angle, radius * 0.82, red);
-    else if (i % 3 === 1) theme.tank(angle, radius * 0.8, toxic);
+    else if (i % 3 === 1) {
+      const { group } = theme.tank(angle, radius * 0.8, toxic);
+      const glass = kit.mat('#95e9ff', 0.15, 0.15);
+      Object.assign(glass, { transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+      kit.add(new THREE.CylinderGeometry(0.752, 0.752, 2.1, 32, 1, true), glass, 0, 1.4, 0, group).castShadow = false;
+    }
     else theme.drums(angle, radius * 0.79, amber);
   });
   theme.freeWalls.forEach((angle) => {
@@ -186,7 +191,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
             quarantine.left = 0;
             quarantine.armed = false;
             quarantine.hold = HOLD;
-            game.hasSeal = true;
+            player.collectSeal();
             if (!game.openLocks.includes('kasa')) game.openLocks.push('kasa');
             saveGame();
             player.device('slam', 0.72);

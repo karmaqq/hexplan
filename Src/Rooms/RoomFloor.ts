@@ -200,8 +200,8 @@ const pattern = `
   } else if (motif == 22) {
     float lane = clamp(floor(p.x/2.2+1.5),0.0,2.0);
     float wire = abs(p.x-(lane-1.0)*2.2)-0.3;
-    float onLine = lane<0.5 ? hpPower.x : lane<1.5 ? hpPower.y : hpPower.z;
-    ink = lane<0.5 ? vec3(0.05,0.66,1.0) : lane<1.5 ? vec3(0.6,0.17,1.0) : vec3(1.0,0.64,0.13);
+    float onLine = lane<0.5 ? hpPower.x : lane<1.5 ? hpPower.z : hpPower.y;
+    ink = lane<0.5 ? vec3(0.05,0.66,1.0) : lane<1.5 ? vec3(1.0,0.64,0.13) : vec3(0.6,0.17,1.0);
     etch = hpMark(wire,0.09)*step(abs(p.x),3.25);
     lightLine = etch*(1.0-smoothstep(4.0,7.0,abs(p.y))) * (0.06 + onLine*(0.63+0.2*sin(abs(p.y)*4.0-t*2.0)));
     intensity = 0.54;

@@ -68,9 +68,10 @@ function waterChannel(p: Parts) {
 
 function mechanism(p: Parts): void {
   waterChannel(p);
-  const stands = CORES.map((core, i) => {
-    const x = (i - 1) * SPREAD;
+  const stands = CORES.map(core => {
+    const x = core.item === 'coreWater' ? -SPREAD : core.item === 'coreSound' ? SPREAD : 0;
     const orb = createItemModel(core.item);
+    if (core.item === 'coreLight') orb.name = 'installed-prism';
     orb.scale.setScalar(2.5);
     orb.position.set(x, 1.48, 0);
     p.kit.group.add(orb);
@@ -88,7 +89,7 @@ function mechanism(p: Parts): void {
     p.tick((dt, _player, inside) => {
       orb.rotation.y += dt;
       orb.visible = has(core.flag);
-      const wanted = inside && !orb.visible && !game.lampOut && game.slots[game.selected] === core.item;
+      const wanted = inside && !orb.visible && game.slots.includes(core.item);
       signal(dt, wanted);
       pulse = wanted ? pulse + dt : 0;
       center.visible = wanted;
@@ -122,7 +123,8 @@ function mechanism(p: Parts): void {
     if (!stand) return null;
     const full = has(stand.core.flag);
     return {
-      title: `${stand.core.name} Çekirdeği · ${full ? 'Takılı' : 'Boş'}`,
+      title: `${stand.core.name} Çekirdeği${full ? '' : ' · Boş'}`,
+      labelOnly: full,
       at: stand.high.clone().setY(2.1),
       ready: !full && close(stand.x) && game.slots[game.selected] === stand.core.item,
     };

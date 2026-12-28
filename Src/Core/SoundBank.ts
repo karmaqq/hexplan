@@ -284,18 +284,28 @@ export const RECIPES = {
       .mode(1.38, 62, 0.08, 0.9, 0.5)
       .noise(1.38, 0.003, 0.05, 'lowpass', 420, 1.4);
   }),
-  scratch: recipe(5, 1.35, 0.6, (l) => {
-    let at = 0;
-    const strokes = 2 + Math.floor(Math.random() * 2);
-    for (let s = 0; s < strokes; s++) {
-      const length = rand(0.18, 0.32);
-      const base = rand(1300, 1900);
-      l.mode(at, rand(150, 210), 0.07, 0.22, 0.2).noise(at, length * 0.6, 0.05, 'bandpass', rand(650, 900), 0.18, 2);
-      for (let t = 0; t < length; t += rand(0.006, 0.018)) {
-        const k = t / length;
-        l.noise(at + t, 0.001, rand(0.003, 0.008), 'bandpass', base * (1 + k * 0.9), Math.sin(Math.PI * k) * rand(0.35, 1), 4);
+  embers: recipe(4, 1.8, 0.33, l => {
+    l.noise(0, 0.36, 0.48, 'lowpass', 680, 0.5);
+    for(let i=0;i<16;i++) l.noise(rand(0,1.5),0.002,rand(0.006,0.026),'bandpass',rand(800,3200),rand(0.12,0.42));
+  }),
+  roar: recipe(3, 2.25, 0.85, l => {
+    l.mode(0,48,0.75,0.82).mode(0.1,91,0.55,0.48);
+    for(let t=0;t<1.64;t+=rand(0.016,0.028)) {
+      const k = Math.sin(Math.PI*Math.pow(t/1.65,0.62));
+      l.noise(t,0.014,0.045,'bandpass',180+430*k,k*1.5,2)
+        .noise(t,0.006,0.028,'bandpass',570+960*k,0.52*k,3)
+        .mode(t,72+55*k+rand(-6,6),0.052,k*0.72);
+    }
+  }),
+  scratch: recipe(4, 2.05, 0.42, l => {
+    for (const at of [0,0.94]) {
+      const base = rand(680,900);
+      for (let t=0;t<0.64;t+=rand(0.014,0.028)) {
+        const k = Math.sin(Math.PI*t/0.64);
+        l.noise(at+t,0.004,0.018,'bandpass',base*(1+0.4*k),k,4)
+          .mode(at+t,base*1.85-t*250,0.036,k*0.16);
       }
-      at += length + rand(0.07, 0.17);
+      l.mode(at+0.59,208,0.21,0.32);
     }
   }),
   growl: recipe(2, 1.7, 0.7, (l) => {

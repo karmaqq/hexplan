@@ -12,10 +12,10 @@ const TABLE = `
 1-2A 1-6A 1-7A 1-8P 1-18A 2-3A 2-8P 2-10L
 3-4A 3-10A 3-11K:muhur3 3-12A 4-5A 4-13A 4-14A
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
-7-18A 19-7K:teras19 7-20T 8-21K:kol21
-9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 10-24K:guc 11-12K:kol11 11-26A 12-27P
+7-18L 19-7K:teras19 7-20T 8-21K:kol21
+9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 11-12K:kol11 11-26A 12-27P
 13-14A 13-29K:bridge 15-16A 17-18K:ekip 17-35K:ekip 18-35A 18-36P 20-19T:kacis20 19-36A
-21-22A 22-23K:kasa 23-24L 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
+21-22A 22-23K:kasa 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
@@ -129,9 +129,9 @@ export const CONFIG = {
     invertY: false,
     glowIntensity: 1.4,
     uvColor: '#8f4dff',
-    uvRange: 3,
-    uvAngle: 0.58,
-    uvBrightness: 1.6,
+    uvRange: 4.5,
+    uvAngle: 0.75,
+    uvBrightness: 4,
     bodyColor: '#f0d7b2',
     accentColor: '#4fc3ff',
     visorColor: '#7dffea',
@@ -243,11 +243,11 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 17, label: 'Ekip Dolabı', role: 'mechanic', note: 'Zehirli sera için koruyucu botlar' },
   { id: 18, label: 'Sandık D', role: 'chest', note: 'Paylaşımlı sandık ağı' },
   { id: 19, label: 'Açık Tavan', role: 'sanctuary', note: 'Dış hava/ışık' },
-  { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Tek kapılı kapan' },
+  { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Gecikmeli gölge parkuru' },
   { id: 21, label: 'Terkedilmiş Hücre', role: 'empty', note: 'Zindan geçidi' },
   { id: 22, label: 'Mühür Arşivi', role: 'mechanic', note: 'Kilitli kayıt' },
   { id: 23, label: 'Vana Köprüsü', role: 'danger', note: 'Yüksek risk' },
-  { id: 24, label: 'Gürültü Odası', role: 'danger', note: 'Gürültü cezası' },
+  { id: 24, label: 'Gürültü Odası', role: 'danger', note: 'Sessizce Ses Çekirdeğini al' },
   { id: 25, label: 'Pres Hattı', role: 'danger', note: 'Hızlı çıkış' },
   { id: 26, label: 'Gölge Odası', role: 'danger', note: 'Tek kapılı kapan' },
   { id: 27, label: 'Ters Yüz Boşluk', role: 'empty', note: 'Psikolojik boşluk' },
@@ -437,8 +437,8 @@ export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
   17: { roomId: 17, focalLabel: 'Ekipman Rafı', focalOffset: [0, 0.6, -0.3], focalYaw: 0, interactRadius: 2.6, decisionKey: 'bag_expand' },
   18: { roomId: 18, focalLabel: 'Sandık D', focalOffset: [0, 0.6, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'shared_chest' },
   19: { roomId: 19, focalLabel: 'Işık Kuyusu', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'skylight_vent' },
-  20: { roomId: 20, focalLabel: 'Kapan Çekirdeği', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'trap_escape' },
-  21: { roomId: 21, focalLabel: 'Boş Çeper', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
+  20: { roomId: 20, focalLabel: 'Gölge Parkuru', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'trap_escape' },
+  21: { roomId: 21, focalLabel: 'Terkedilmiş Hücre', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
   22: { roomId: 22, focalLabel: 'Arşiv Koridoru', focalOffset: [0, 1.2, -2.8], focalYaw: 0, interactRadius: 3.0, decisionKey: 'archive_read' },
   23: { roomId: 23, focalLabel: 'Havuz Çekirdeği', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'piranha_crossing' },
   24: { roomId: 24, focalLabel: 'Yüksek Akustik', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.2, decisionKey: 'noise_control' },
@@ -502,12 +502,12 @@ export const SPAWNS: readonly Spawn[] = [
   { item: 'boots', room: 17, x: 0, z: 0.75 },
   { item: 'valve', room: 27, x: 0, z: -1.5 },
   { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
-  { item: 'coreSound', room: 26, x: 0, z: 0 },
+  { item: 'coreSound', room: 24, x: 0, z: 0 },
   { item: 'coreLight', room: 32, x: 0, z: 0, y: 1.26 },
 ];
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = 4;
+const VERSION = 5;
 export const BRIDGE_COST = { wood: 4, nails: 1, rope: 2 } as const;
 
 const fresh = () => ({
@@ -523,7 +523,6 @@ const fresh = () => ({
   headsetTaken: false,
   headsetOn: false,
   hasBoots: false,
-  hasSeal: false,
   hasUv: false,
   lampOut: false,
   soundSolved: false,
@@ -570,10 +569,11 @@ function restoreLost(state: GameState): void {
   if (open('muhur')) {
     for (const key of ['muhur3', 'muhur10']) if (!open(key)) state.openLocks.push(key);
   }
-  state.hasSeal = !open('muhur') && (state.hasSeal || open('kasa') || !lost('seal'));
-  state.slots = state.slots.map(item => item === 'seal' ? null : item);
-  state.chest = state.chest.map(item => item === 'seal' ? null : item);
-  state.pickups = state.pickups.filter(p => p.item !== 'seal');
+  if (open('kasa') && !open('muhur') && lost('seal')) {
+    const free = state.slots.indexOf(null);
+    if (free >= 0) state.slots[free] = 'seal';
+    else state.pickups.push({ item: 'seal', room: 22, ...SEAL_SITE });
+  }
   (['coreWater', 'coreSound', 'coreLight'] as const).forEach((item, i) => {
     if (!open(`core${i}`) && lost(item)) respawn(item);
   });
@@ -600,8 +600,12 @@ function restoreLost(state: GameState): void {
 function load(): GameState {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
-    if (saved && (saved.version === VERSION || saved.version === 3)) {
+    if (saved && (saved.version === VERSION || saved.version === 4 || saved.version === 3)) {
       const state = { ...fresh(), ...saved, version: VERSION };
+      if ('hasSeal' in state) {
+        if (state.hasSeal && !state.openLocks.includes('kasa')) state.openLocks.push('kasa');
+        delete state.hasSeal;
+      }
       if (saved.version === 3) {
         const migrate = (id: ItemId | null) => String(id) === 'raft' ? 'bridge' as const : id;
         state.slots = state.slots.map(migrate);
@@ -616,6 +620,13 @@ function load(): GameState {
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
         state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0.75 });
+      }
+      if (saved.version !== VERSION) {
+        if (state.room === 24 && !state.openLocks.includes('pres')) state.openLocks.push('pres');
+        if ((state.room === 24 || state.room === 25) && !state.openLocks.includes('golge')) state.openLocks.push('golge');
+        for (const p of state.pickups) {
+          if (p.item === 'coreSound' && p.room === 26 && !p.x && !p.z) p.room = 24;
+        }
       }
       fitStorage(state);
       for (const p of state.pickups) if (p.item === 'gear' && p.room === 25 && p.x === 0 && p.z === 0) Object.assign(p, { x: 4.2, z: 2.4 });

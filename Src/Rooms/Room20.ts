@@ -8,10 +8,10 @@ export type KeeperPose = { speed: number; alert: number; sniff: number; maul?: n
 
 export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
   const { add, mat, group, keep } = kit;
-  const skin = mat('#6e5560', 0.7, 0.1, 0.12);
-  const dark = mat('#38272f', 0.85, 0.05, 0.08);
+  const skin = mat('#3a4550', 0.7, 0.1, 0.12);
+  const dark = mat('#17141f', 0.85, 0.05, 0.08);
   const bone = mat('#d8ccb4', 0.6, 0.05, 0.14);
-  const flesh = mat('#b0525c', 0.55, 0.05, 0.3);
+  const flesh = mat('#913746', 0.55, 0.05, 0.3);
   const ball = keep(new THREE.SphereGeometry(1, 16, 12));
   const spike = keep(new THREE.ConeGeometry(0.06, 0.32, 6));
   const claw = keep(new THREE.ConeGeometry(0.035, 0.24, 6));
@@ -32,7 +32,7 @@ export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
   const head = new THREE.Group();
   head.position.set(0, 0.16, 0.75);
   body.add(head);
-  add(ball, skin, 0, 0, 0.18, head).scale.set(0.27, 0.23, 0.38);
+  add(ball, skin, 0, 0, 0.18, head).scale.set(0.33, 0.285, 0.38);
   add(ball, dark, 0, -0.02, 0.53, head).scale.set(0.09, 0.06, 0.07);
   const jaw = new THREE.Group();
   jaw.position.set(0, -0.13, 0.08);
@@ -71,8 +71,22 @@ export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
     link = seg;
   }
   for (const side of [-1, 1]) {
-    add(ball, dark, side * 0.13, 0.08, 0.43, head).scale.set(0.075, 0.05, 0.05);
-    for (let i = -1; i <= 1; i++) add(new THREE.BoxGeometry(0.008, 0.1, 0.008), bone, side * 0.13 + i * 0.035, 0.08, 0.485, head).rotation.z = i * 0.3;
+    for (let i=0;i<5;i++) {
+      const blade = add(ball, i%2 ? skin : dark, side*(0.09+i*0.042),0.115-i*0.026,0.494-i*0.023,head);
+      blade.scale.set(0.068,0.17-i*0.011,0.078);
+      blade.rotation.z = -side*0.52;
+      const hook = add(spike,bone,side*(0.22+i*0.036),-0.105,0.385-i*0.075,jaw);
+      hook.rotation.set(2.65,0,side*0.5);
+      hook.scale.setScalar(0.92-i*0.08);
+    }
+    for (let i=0;i<7;i++) {
+      const plate = add(ball,dark,side*(0.44-0.012*i),0.22-i*0.039,0.44-i*0.145,body);
+      plate.scale.set(0.19,0.34-i*0.019,0.11);
+      plate.rotation.x = -0.46;
+      const spine = add(spike,bone,side*(0.57-i*0.018),0.42-i*0.032,0.37-i*0.14,body);
+      spine.rotation.set(-0.84,0,-side*0.74);
+      spine.scale.y = 1.6-i*0.12;
+    }
     const fang = add(new THREE.ConeGeometry(0.03, 0.2, 6), bone, side * 0.13, -0.16, 0.42, head);
     fang.rotation.x = Math.PI;
     add(new THREE.CylinderGeometry(0.012, 0.022, 0.26, 5), flesh, side * 0.03, 0.02, 0.56, jaw).rotation.set(Math.PI / 2 + 0.15, 0, -side * 0.18);
@@ -81,12 +95,11 @@ export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
     const ear = new THREE.Group();
     ear.position.set(side * 0.22, 0.14, 0.02);
     head.add(ear);
-    const leaf = add(new THREE.ConeGeometry(0.17, 0.55, 8), skin, side * 0.12, 0.2, -0.05, ear);
-    leaf.scale.z = 0.25;
-    leaf.rotation.z = -side * 0.55;
-    const inner = add(new THREE.ConeGeometry(0.1, 0.38, 8), flesh, side * 0.11, 0.18, -0.018, ear);
-    inner.scale.z = 0.15;
-    inner.rotation.z = -side * 0.55;
+    for (let i=0;i<4;i++) {
+      const frill = add(new THREE.TorusGeometry(0.19-i*0.033,0.019,5,20,4.9),i%2 ? flesh : bone,side*0.17,0.15,0.025*i,ear);
+      frill.scale.y = 1.68;
+      frill.rotation.set(-0.48,side*0.72,side*0.7);
+    }
     return ear;
   });
 
@@ -131,7 +144,7 @@ export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
       });
       head.rotation.x = rest * 0.45 - alert * 0.15 + Math.sin(time * 13) * 0.14 * sniff;
       head.rotation.y = Math.sin(time * 2.7) * 0.5 * sniff + Math.sin(time * 0.5) * 0.12 * (1 - moving);
-      jaw.rotation.x = 0.08 + alert * 0.3 + Math.max(0, breathe) * 0.06;
+      jaw.rotation.x = 0.08 + alert * (0.49 + 0.14*Math.sin(time*8)) + Math.max(0, breathe) * 0.06;
       tail.forEach((seg, i) => {
         seg.rotation.y = Math.sin(time * (1.3 + alert * 4) - i * 0.7) * 0.22;
       });
@@ -365,9 +378,9 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
     goal.set(x, z).clampLength(0, ROAM);
     if ((goal.y < WALL_END || goal.y > GAP_TOP) && Math.abs(goal.x) < 1.2) goal.x = 1.2 * Math.sign(goal.x || pos.x || 1);
     goalSpeed = pace;
-    if (urgent && growlWait <= 0) {
+    if ((urgent || mode === 'sleep' || mode === 'roam') && !lured && growlWait <= 0) {
       growlWait = 3;
-      sound('growl', pos.x, pos.y, 0.9);
+      sound('roar', pos.x, pos.y, 0.95);
     }
     if (mode === 'sleep' || mode === 'roam') {
       mode = 'alert';
@@ -614,6 +627,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       breath -= dt;
       if (breath <= 0) {
         breath = mode === 'sleep' ? 3.6 : 2.2;
+        if (mode === 'sleep') sound('growl', pos.x, pos.y, 0.32);
         sound('breath', pos.x, pos.y, mode === 'sleep' ? 0.6 : 0.9);
       }
       red.intensity = THREE.MathUtils.damp(red.intensity, mode === 'go' ? 34 : 22, 3, dt);

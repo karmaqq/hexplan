@@ -25,10 +25,11 @@ function shadowRoom(p: Parts): void {
     mark: beacon(p.kit.group, x, 1.12, 1.5, '#deb3ff'),
     border: p.theme.ring(0.83, p.theme.flat('#8bffdc', 1), x, 0.064, 1.5),
   }));
+  const direction = Math.random() < 0.5 ? 1 : -1;
   const stages = [
     { x: 0, z: -2.9, title: 'Gölgen mor plakadayken mavi halkanın içine geç', color: '#86f1ff' },
-    { x: -3.75, z: -4.8, title: 'Gölgen mavi halkadayken yeşil halkaya eğilerek gir', color: '#a6f5c1' },
-    { x: 3.3, z: -3.4, title: 'Gölgen yeşil halkadayken turuncu halkanın içinde zıpla', color: '#ffc985' },
+    { x: -3.75 * direction, z: -4.8, title: 'Gölgen mavi halkadayken yeşil halkaya eğilerek gir', color: '#a6f5c1' },
+    { x: 3.3 * direction, z: -3.4, title: 'Gölgen yeşil halkadayken turuncu halkanın içinde zıpla', color: '#ffc985' },
   ].map((point, i) => ({
     ...point,
     ring: p.theme.ring(0.98, p.theme.flat(point.color, 1.1), point.x, 0.072, point.z, undefined, 0.065),
@@ -40,6 +41,21 @@ function shadowRoom(p: Parts): void {
   p.kit.solid(stages[1].x, stages[1].z, 2.05, 0.72, 1.48);
   const barrier = p.kit.obstacles[p.kit.obstacles.length - 1];
   barrier.y0 = 1.45;
+  const rail = p.theme.flat('#8872b3', 0.32);
+  for (const point of stages) {
+    for (const side of [-1, 1]) {
+      const x = point.x + 1.12 * side;
+      const height = point === stages[1] ? 1.67 : 0.65;
+      p.kit.add(new THREE.BoxGeometry(0.19, height, 0.69), p.theme.steel, x, height / 2, point.z);
+      p.kit.solid(x, point.z, 0.19, 0.69, height);
+      p.kit.add(new THREE.BoxGeometry(0.2, 0.045, 0.7), rail, x, height + 0.023, point.z);
+    }
+  }
+  for (const x of [-1.8, 0, 1.8]) {
+    p.kit.add(new THREE.BoxGeometry(1.72, 0.32, 0.46), p.theme.dark, x, 0.16, -0.8);
+    p.kit.add(new THREE.BoxGeometry(1.68, 0.016, 0.08), rail, x, 0.329, -0.8);
+    p.kit.solid(x, -0.8, 1.72, 0.46, 0.336);
+  }
   const hint = p.overlay('hud-card lesson');
   let stage = 0;
   let paired = false;
@@ -57,7 +73,7 @@ function shadowRoom(p: Parts): void {
   let time = 0;
   p.tick((dt, player, inside, px, pz) => {
     ghost.visible = false;
-    const complete = has('ses_cek');
+    const complete = has('golge');
     const playing = inside && !complete && !player.mauled && player.previewTime === undefined;
     if (!playing) {
       paired = false;
@@ -134,7 +150,6 @@ function shadowRoom(p: Parts): void {
     const [a, b] = plates;
     if (!paired && ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x)))) {
       paired = true;
-      set('golge');
       player.cue('solve', 0.9);
     } else if (active && order) {
       const shadowInPlace = stage === 0 ? there(a.x) || there(b.x)
@@ -146,7 +161,7 @@ function shadowRoom(p: Parts): void {
       if (echoReady > 0 && rightMove && near(px, pz, order)) {
         stage++;
         echoReady = 0;
-        if (stage === stages.length) set('ses_cek');
+        if (stage === stages.length) set('golge');
         player.cue(stage === stages.length ? 'solve' : 'step', 0.95 + stage * 0.12);
       }
     }
@@ -226,7 +241,7 @@ function bend(): void {
 function riftRoom(p: Parts): void {
   const { kit, theme } = p;
   const edge = theme.flat('#c07bff', 1.6);
-  const target = kit.keep(new THREE.WebGLRenderTarget(272, 272));
+  const target = kit.keep(new THREE.WebGLRenderTarget(192, 192));
   riftPreview.target = target;
   riftPreview.open = false;
   const fill = kit.keep(new THREE.ShaderMaterial({
@@ -365,22 +380,38 @@ export const storyRooms: RoomModule[] = [
     const lockerMark = beacon(p.kit.group, 0, 2.91, -0.08, '#20ff68');
     p.tick((dt, _player, inside) => lockerMark(dt, inside && has('exposed') && !game.hasBoots));
     const padlock=new THREE.Group();
+    padlock.name = 'locker-padlock';
     p.kit.group.add(padlock);
     p.kit.add(new THREE.BoxGeometry(0.22,0.19,0.08),trim,0,0,0,padlock);
     p.kit.add(new THREE.TorusGeometry(0.075,0.022,8,18,Math.PI),p.theme.steel,0,0.1,0,padlock);
+    p.kit.add(new THREE.CylinderGeometry(0.022,0.022,0.008,12),p.theme.dark,0,0.017,0.041,padlock).rotation.x=Math.PI/2;
+    p.kit.add(new THREE.BoxGeometry(0.018,0.043,0.008),p.theme.dark,0,-0.018,0.041,padlock);
+    const floor = 0.041;
+    const fall = Math.sqrt(2*(1.22-floor)/9.81);
+    const release = 4.7;
+    const settle = fall+0.28;
+    const poseLock = (age: number) => {
+      const t = THREE.MathUtils.clamp(age,0,settle);
+      const bounce = Math.max(0,t-fall);
+      const arc = (length:number, elapsed:number) => 4.905*elapsed*(length-elapsed);
+      const y = t < fall ? 1.22-4.905*t*t
+        : floor + (bounce<0.19 ? arc(0.19,bounce) : arc(0.09,bounce-0.19));
+      const slide = Math.min(t,fall) + 0.14*(1-(1-bounce/0.28)**2);
+      padlock.position.set(0.62*slide,y,0.57+0.88*slide);
+      padlock.rotation.set(-Math.PI/2*THREE.MathUtils.smoothstep(t,0.08,fall),0.84*slide,0,'YXZ');
+    };
     let opened=has('exposed')?1:0;
+    poseLock(opened*settle);
     p.tick((dt,player)=>{
       if(player.previewTime!==undefined){
         const t=player.previewTime;
         opened=THREE.MathUtils.smoothstep(t,5.15,6.4);
-        if(t>=4.7 && t-dt<4.7) player.device('breaker',0.6);
+        if(t>=release && t-dt<release) player.device('breaker',0.6);
         if(t>=5.15 && t-dt<5.15) player.device('creak',0.8);
       }else opened=THREE.MathUtils.damp(opened,has('exposed')?1:0,5,dt);
-      const drop=player.previewTime!==undefined
-        ? THREE.MathUtils.smoothstep(player.previewTime,4.7,5.15) : Number(has('exposed'));
-      padlock.position.set(0,1.22-drop*0.55,0.55);
-      padlock.rotation.z=drop*0.9;
-      padlock.visible=drop<0.99;
+      const age = player.previewTime === undefined ? (has('exposed') ? settle : 0) : player.previewTime-release;
+      poseLock(age);
+      if (player.previewTime !== undefined && age>=fall && age-dt<fall) player.device('clank',0.43);
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),

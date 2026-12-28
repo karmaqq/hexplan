@@ -1,3 +1,4 @@
+import { createDome } from '../Rooms/Room19';
 import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
@@ -39,7 +40,7 @@ export class App {
   readonly sound = new SoundSystem();
 
   private readonly outcome = new OutcomeCamera();
-  private portalTexture: THREE.WebGLRenderTarget | null = null;
+  private readonly space = createDome(125);
   private portalDue = 0;
   private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
   private readonly items: ItemSystem;
@@ -109,7 +110,7 @@ export class App {
     );
     this.player.setCollisionSegments(this.roomBuilder.collisionSegments);
     this.player.setSound(this.sound);
-    this.scene.add(this.player.group);
+    this.scene.add(this.player.group, this.space.mesh);
     this.player.setObstacles(this.obstacles);
     this.player.setLadders(this.roomBuilder.roomLadders);
 
@@ -134,6 +135,7 @@ export class App {
       noise: 0,
       impact: false,
       body: () => this.player.body,
+      collectSeal: () => this.items.collectSeal(),
       grip: () => this.player.carryAnchor.getWorldPosition(new THREE.Vector3()),
       position: this.player.group.position,
       yaw: this.player.yaw,
@@ -520,7 +522,7 @@ export class App {
   }
 
   private veilDust(): void {
-    const blind = this.player.currentRoomId === 3 ? dust.blind : 0;
+    const blind = !CONFIG.debug.god && this.player.currentRoomId === 3 ? dust.blind : 0;
     const reach = this.camera.position.distanceTo(this.player.group.position) + 8;
     this.hideUnfogged(blind > 0.2);
     const far = blind > 0 ? VIEW_FAR * Math.pow(reach / VIEW_FAR, blind) : VIEW_FAR;
@@ -555,10 +557,8 @@ export class App {
     const { target, open } = riftPreview;
     if (!target || this.player.currentRoomId !== 35 || this.paused) return;
     const now = performance.now();
-    const firstRender = this.portalTexture !== target;
-    if ((!open && !firstRender) || (!firstRender && now < this.portalDue)) return;
-    this.portalTexture = target;
-    this.portalDue = now + 85;
+    if (!open || now < this.portalDue) return;
+    this.portalDue = now + 180;
     const home = this.world.rooms[0].center;
     const camera = this.portalCamera;
     camera.position.set(home.x + RIFT_ENTRY.x, CONFIG.player.cameraHeight, home.z + RIFT_ENTRY.z);
@@ -619,6 +619,9 @@ export class App {
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
     });
+    this.space.mesh.visible = CONFIG.debug.god || here === 32;
+    this.space.mesh.position.copy(this.camera.position);
+    this.space.uniforms.time.value += delta;
     this.renderPortal();
     this.renderer.render(this.scene, this.camera);
     this.updateFps();

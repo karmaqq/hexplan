@@ -56,22 +56,12 @@ export class SealSequence {
   }
 
   unlock(door: THREE.Group, key: string): void {
-    if (!game.hasSeal || this.active || this.p.locked || game.openLocks.includes(key)) return;
+    if (!game.slots.includes('seal') || this.active || this.p.locked || game.openLocks.includes(key)) return;
     this.reader = { door, key };
     this.target.copy(door.position).setY(1.24);
     this.forward.set(Math.sin(door.rotation.y), 0, Math.cos(door.rotation.y));
     if (this.p.group.position.clone().sub(door.position).dot(this.forward) > 0) this.forward.negate();
     this.begin();
-  }
-
-  private bind(): void {
-    const hand = this.p.sealRig.arms[0].elbow;
-    if (this.seal.parent !== hand) {
-      hand.add(this.seal);
-      this.seal.position.copy(PALM);
-      this.seal.rotation.set(0, 0, 0);
-      this.seal.scale.setScalar(0.88);
-    }
   }
 
   update(dt: number): void {
@@ -80,8 +70,7 @@ export class SealSequence {
     if (!scene) return;
     const center = p.world.rooms[22].center;
     if (!this.active) {
-      if (game.hasSeal) { this.bind(); return; }
-      if (p.currentRoomId !== 22 || game.openLocks.includes('muhur')) {
+      if (p.currentRoomId !== 22 || game.openLocks.includes('kasa')) {
         if (this.seal.parent) this.seal.removeFromParent();
         return;
       }
@@ -129,7 +118,7 @@ export class SealSequence {
 
   private capture(before: number): void {
     const p = this.p, t = this.t;
-    if (p.currentRoomId !== 22 || (!game.hasSeal && quarantine.left <= 0)) { this.reset(); return; }
+    if (p.currentRoomId !== 22 || (!game.openLocks.includes('kasa') && quarantine.left <= 0)) { this.reset(); return; }
     const { hips, spine, head, legs, arms } = p.sealRig;
     const leap = Math.min(1, t / 0.71);
     const air = 4 * leap * (1 - leap);
@@ -183,14 +172,15 @@ export class SealSequence {
       game.openLocks.push(reader.key);
       if (game.openLocks.includes('muhur3') && game.openLocks.includes('muhur10')) {
         game.openLocks.push('muhur');
-        game.hasSeal = false;
+        const slot = game.slots.indexOf('seal');
+        if (slot >= 0) game.slots[slot] = null;
       }
       p.sealClick();
       saveGame();
     }
-    if (!game.hasSeal) this.seal.scale.multiplyScalar(1 - smooth(t, 0.84, 1.45));
+    if (game.openLocks.includes('muhur')) this.seal.scale.multiplyScalar(1 - smooth(t, 0.84, 1.45));
     if (t >= 1.68) {
-      if (!game.hasSeal) showNotice('Mühür tükendi');
+      if (game.openLocks.includes('muhur')) showNotice('Mühür tükendi');
       this.finish();
     }
   }
@@ -201,7 +191,6 @@ export class SealSequence {
     p.yaw = p.group.rotation.y;
     p.pitch = -0.16;
     this.reset();
-    if (game.hasSeal) this.bind();
     p.poseCamera();
   }
 }

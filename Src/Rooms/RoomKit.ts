@@ -2,7 +2,7 @@ import type { DeathCause } from '../Core/Hazards';
 import * as THREE from 'three';
 import type { Prompt } from '../UI/Hud';
 import type { Gesture } from '../Player/Character';
-import { type RoomFocusSpec, type RoomState, ROOM_FOCUS, edgeAllowsPass } from '../Core/World';
+import { CONFIG, type RoomFocusSpec, type RoomState, ROOM_FOCUS, edgeAllowsPass } from '../Core/World';
 
 export type RoomSurface = 'floor' | 'water' | 'wood' | 'metal';
 
@@ -15,7 +15,7 @@ export type RoomUvState = {
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
-  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
+  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
@@ -32,6 +32,7 @@ export type Maul = {
 export type RoomPlayerState = {
   previewTime?: number;
   body: () => THREE.Object3D;
+  collectSeal: () => void;
   grip?: () => THREE.Vector3;
   mauled?: boolean;
   roomId: number;
@@ -186,6 +187,7 @@ export function orientedPush(
 export const ZONE = { dust: 0, boiler: 1, drift: 2, scratch: 3, sky: 4, lair: 5, poison: 6, cell: 7 } as const;
 const COUNT = 8;
 
+const airTop = { value: CONFIG.world.wallHeight };
 const area = new Float32Array(COUNT * 4);
 const haze = new Float32Array(COUNT * 4);
 
@@ -193,6 +195,7 @@ export function setZone(
   slot: number, x: number, z: number, apothem: number, light: number, color: string, density: number,
 ): void {
   const n = parseInt(color.slice(1), 16);
+  airTop.value = CONFIG.world.wallHeight;
   area.set([x, z, apothem, light], slot * 4);
   haze.set([(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, density], slot * 4);
 }
@@ -204,7 +207,7 @@ export function suspendRoomAir(): () => void {
 }
 
 for (const shader of Object.values(THREE.ShaderLib)) {
-  Object.assign(shader.uniforms, { zoneArea: { value: area }, zoneHaze: { value: haze } });
+  Object.assign(shader.uniforms, { airTop, zoneArea: { value: area }, zoneHaze: { value: haze } });
 }
 
 const chunk = THREE.ShaderChunk;
@@ -223,6 +226,7 @@ chunk.fog_pars_fragment += `
 #ifdef USE_FOG
   varying vec3 vZonePos;
   varying vec3 vZoneEye;
+  uniform float airTop;
   uniform vec4 zoneArea[${COUNT}];
   uniform vec4 zoneHaze[${COUNT}];
 #endif`;
@@ -255,7 +259,15 @@ chunk.fog_fragment += `
       t0 = 0.0;
       t1 = 1.0;
     }
-    if (edge < -0.02) gl_FragColor.rgb *= a.w;
+    float dy = vZonePos.y - vZoneEye.y;
+    if (abs(dy) < 0.00001) {
+      if (vZoneEye.y > airTop) continue;
+    } else {
+      float cut = (airTop - vZoneEye.y) / dy;
+      if (dy > 0.0) t1 = min(t1, cut);
+      else t0 = max(t0, cut);
+    }
+    if (vZonePos.y <= airTop && edge < -0.02) gl_FragColor.rgb *= a.w;
     float len = max(t1 - t0, 0.0) * distance(vZoneEye, vZonePos) * zoneHaze[i].w;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, zoneHaze[i].rgb, 1.0 - exp(-len * len));
   }

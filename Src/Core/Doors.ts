@@ -12,7 +12,7 @@ export type MechanicContext = {
   items: ItemSystem;
   cue: (name: "step" | "fail" | "solve", rate?: number) => void;
   slam?: () => void;
-  clank?: (name: "chain" | "clank" | "unlatch", x: number, z: number) => void;
+  clank?: (name: "chain" | "clank" | "unlatch" | "hiss", x: number, z: number) => void;
 };
 
 export type Mechanic = {
@@ -264,6 +264,7 @@ type Door = {
   style?: DoorStyle;
   pulled?: boolean;
   swing?: number;
+  drive?: ReturnType<typeof clockwork>;
   lift?: number;
   latch?: (t: number) => void;
 };
@@ -311,13 +312,14 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         d.flag === "teras19" ? "terrace" : d.flag === "kacis20" ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
       const dungeon = style ? createDungeonDoor(style) : undefined;
       const group = dungeon?.group ?? createBarrier(rule.kind);
+      const drive = rule.kind === 'gear' ? clockwork(group) : undefined;
       ctx.scene.add(group);
       if (d.flag === 'kol21') {
         const plate = new THREE.Mesh(
-          new THREE.BoxGeometry(CONFIG.world.doorWidth - 0.08, CONFIG.world.doorHeight - 0.06, 0.137),
+          new THREE.BoxGeometry(CONFIG.world.doorWidth + 0.02, CONFIG.world.doorHeight, 0.09),
           new THREE.MeshStandardMaterial({ color: '#4a3128', metalness: 0.6, roughness: 0.75 }),
         );
-        plate.position.y = (CONFIG.world.doorHeight - 0.06) / 2;
+        plate.position.set(0, CONFIG.world.doorHeight / 2, 0.12);
         group.add(plate);
       }
       return {
@@ -327,6 +329,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         type: d.type,
         rule,
         group,
+        drive,
         latch: d.flag === 'kol11' || d.flag === 'kol21' ? installLatch(group, d.flag === 'kol11') : undefined,
         dungeon,
         style,
@@ -390,7 +393,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     }
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (item) {
-      const have = (item === 'seal' ? game.hasSeal : ctx.items.has(item)) ? 1 : 0;
+      const have = ctx.items.has(item) ? 1 : 0;
       list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
     }
     if (manual) list.push({ label: manual, met: false });
@@ -425,6 +428,14 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       return;
     }
     const { item, keep } = door.rule;
+    if (door.drive) {
+      const player = ctx.player;
+      player.faceTowards(door.group.position.x, door.group.position.z);
+      player.act('insert');
+      player.cine = true;
+      const start = player.carryAnchor.getWorldPosition(new THREE.Vector3());
+      door.drive.begin(door.group.worldToLocal(start));
+    }
     if (item && !keep) ctx.items.consume(item);
     game.openLocks.push(door.flag!);
     if(door.flag==='kol11' || door.flag==='kol21') {
@@ -432,7 +443,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     }else if(door.flag!=='disli'){
       for(const d of doors) if(d.flag===door.flag) d.open=true;
     }
-    if(door.flag!=='kol11' && door.flag!=='kol21') ctx.cue("solve");
+    if(!door.drive && door.flag!=='kol11' && door.flag!=='kol21') ctx.cue("solve");
   }
 
   return {
@@ -496,6 +507,21 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const lift = d.lift ?? 0;
         d.latch?.(THREE.MathUtils.smoothstep(lift, 0, 0.23));
         d.group.position.set(x, THREE.MathUtils.smoothstep(lift, d.latch ? 0.23 : 0, 1) * CONFIG.world.doorHeight, z);
+        if (d.drive) {
+          const time = d.drive.advance(dt);
+          const progress = time < 0 ? Number(d.open) : THREE.MathUtils.smoothstep(time, 2.1, 4.2);
+          d.group.position.set(x,0,z);
+          if (time >= 0 && time < 4.2) {
+            const camera = ctx.player.camera;
+            camera.position.copy(d.group.localToWorld(new THREE.Vector3(1.24-0.12*time,1.72,-2.8)));
+            camera.lookAt(d.group.localToWorld(new THREE.Vector3(0,1.12,0)));
+            if (time-dt < 0.8 && time >= 0.8) ctx.clank?.('clank',x,z);
+            if (time-dt < 1.24 && time >= 1.24) ctx.clank?.('hiss',x,z);
+            if (time-dt < 1.95 && time >= 1.95) ctx.clank?.('chain',x,z);
+          } else if (time >= 4.2 && time-dt < 4.2) ctx.player.cine = false;
+          d.group.translateX(progress * (CONFIG.world.doorWidth + 0.1));
+          d.lift = progress;
+        }
         if (d.dungeon) {
           const { x: px, z: pz } = ctx.player.group.position;
           const room = ctx.player.currentRoomId;
@@ -511,8 +537,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         }
         const armed = d.flag === "kasa" && quarantine.armed;
         const unstable = d.flag === "ekip" && (d.a === 6 || d.b === 6) && !game.driftSolved && d.open;
-        const shut = (!unstable || rising) && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
-        d.group.visible = !!d.dungeon || shut;
+        const shut = d.drive ? d.lift! < 1 : (!unstable || rising) && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
+        d.group.visible = !!d.dungeon || !!d.drive || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);
           d.moat.rotation.y = yaw;
@@ -523,6 +549,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
             const close = 1 - THREE.MathUtils.smoothstep(Math.hypot(player.x - x, player.z - z), 2.5, 8);
             d.edge.opacity = 0.25 + close * (0.55 + Math.sin(now / 180) * 0.2);
           }
+        }
+        if (d.drive) {
+          boxes.push({ x:d.group.position.x,z:d.group.position.z,w:CONFIG.world.doorWidth,d:0.53,y0:0,y1:CONFIG.world.doorHeight,rot:yaw });
+          continue;
         }
         if (!shut) continue;
         for (let i = -2; i <= 2; i++) {
@@ -632,19 +662,66 @@ function createBarrier(kind: Kind): THREE.Group {
     const pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);
     mat.clippingPlanes = [pocket];
     group.userData.pocket = pocket;
-  } else if (kind !== "bridge" && kind !== "hatch") {
-    bar(width, height, 0.12, 0, height / 2);
-    for (const side of [-1, 1]) {
-      const face = kind === "gear" ? createItemModel("gear") : new THREE.Mesh(
-        new THREE.TorusGeometry(0.28, 0.05, 8, 6),
-        new THREE.MeshBasicMaterial({ color: "#f4f8ff" }),
-      );
-      if (kind === "gear") face.scale.setScalar(2.4);
-      face.position.set(0, 1.3, side * 0.11);
-      group.add(face);
-    }
   }
   return group;
+}
+
+function clockwork(group: THREE.Group) {
+  const metal = new THREE.MeshStandardMaterial({color:'#423934',metalness:0.6,roughness:0.42});
+  const rim = new THREE.MeshStandardMaterial({color:'#b67e42',metalness:0.62,roughness:0.36});
+  const h = CONFIG.world.doorHeight;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(CONFIG.world.doorWidth,h,0.38),metal);
+  slab.position.y = h/2;
+  group.add(slab);
+  const drums: THREE.Group[] = [], gears: THREE.Group[] = [];
+  const key = createItemModel('gear');
+  group.add(key);
+  key.visible = false;
+  for (const side of [-1,1]) {
+    const drum = new THREE.Group();
+    drum.position.set(0,h/2,side*0.202);
+    group.add(drum);
+    drums.push(drum);
+    const rimMesh = new THREE.Mesh(new THREE.TorusGeometry(0.798,0.034,8,64),rim);
+    drum.add(rimMesh);
+    const seat = new THREE.Mesh(new THREE.TorusGeometry(0.295,0.014,6,40),rim);
+    seat.position.z = side*0.016;
+    drum.add(seat);
+    for (let i=0;i<8;i++) {
+      const a = i*Math.PI/4;
+      const cog = createItemModel('gear');
+      cog.position.set(0.49*Math.cos(a),0.49*Math.sin(a),0.065*side);
+      cog.scale.setScalar(1.47);
+      drum.add(cog);
+      gears.push(cog);
+    }
+    if (side === 1) {
+      const hub = createItemModel('gear');
+      hub.scale.setScalar(2);
+      hub.position.z = 0.074;
+      drum.add(hub);
+    }
+  }
+  let elapsed = -1;
+  const origin = new THREE.Vector3(), seat = new THREE.Vector3(0,h/2,-0.48);
+  return {
+    begin(start: THREE.Vector3) { elapsed = 0; origin.copy(start); },
+    advance(dt: number) {
+      if (elapsed < 0 && !game.openLocks.includes('disli')) return -1;
+      if (elapsed >= 4.2) return -1;
+      elapsed = elapsed < 0 ? 5 : elapsed + dt;
+      key.visible = true;
+      const t = THREE.MathUtils.smoothstep(elapsed,0,0.8);
+      key.position.lerpVectors(origin,seat,t);
+      key.position.z += 0.205*THREE.MathUtils.smoothstep(elapsed,1.24,1.93);
+      key.scale.setScalar(1.4+0.6*t);
+      const spin = -Math.PI*2*THREE.MathUtils.smoothstep(elapsed,1.95,4.2);
+      key.rotation.z = spin;
+      for (const drum of drums) drum.rotation.z = spin*0.38;
+      gears.forEach((cog,i) => cog.rotation.z = (i%2 ? 0.31 : 0)-spin*0.86);
+      return elapsed;
+    },
+  };
 }
 
 function createMoat(scene: THREE.Scene): {

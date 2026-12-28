@@ -68,6 +68,9 @@ export class SoundSystem {
   private tone!: { gain: GainNode; filter: BiquadFilterNode };
   private hum!: { gain: GainNode; filter: BiquadFilterNode };
   private rift: { gain: GainNode; filter: BiquadFilterNode }[] = [];
+  private cellNote = 0;
+  private cellDue = 0;
+  private cellBus?: GainNode;
   private blaze!: { gain: GainNode; filter: BiquadFilterNode };
   private readonly bank = new Map<SoundName, Array<AudioBuffer | undefined>>();
   private readonly last = new Map<SoundName, number>();
@@ -229,6 +232,29 @@ export class SoundSystem {
     set(this.sfx.gain, a.sfxVolume, 0.05);
     set(this.ui.gain, a.uiVolume, 0.05);
 
+    if (room.id === 21 && !this.cellBus) {
+      this.cellBus = this.ctx!.createGain();
+      this.cellBus.gain.value = 0;
+      this.cellBus.connect(this.master);
+    }
+    if (this.cellBus) {
+      set(this.cellBus.gain, room.id === 21 ? a.ambienceVolume * 0.22 : 0, 0.36);
+      if (room.id === 21 && now >= this.cellDue) {
+        this.cellDue = now + 2.4;
+        const freq = [220,261.6,246.9,196,220,174.6,196,164.8][this.cellNote++ % 8];
+        for (const f of [freq,freq*1.004]) {
+          const osc = this.ctx!.createOscillator();
+          const env = this.ctx!.createGain();
+          osc.frequency.value = f;
+          env.gain.setValueAtTime(0,now);
+          env.gain.linearRampToValueAtTime(0.5,now+0.8);
+          env.gain.linearRampToValueAtTime(0,now+3.4);
+          osc.connect(env).connect(this.cellBus);
+          osc.start(now);
+          osc.stop(now+3.5);
+        }
+      }
+    }
     set(this.send16.gain, room.id === 16 ? 1 : 0, 0.01);
     set(this.return16.gain, room.id === 16 ? 0.58 : 0, 0.015);
     const space = ROOMS[room.role];

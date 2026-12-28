@@ -1,3 +1,4 @@
+import { createItemModel } from '../Player/Inventory';
 import * as THREE from 'three';
 import { BOOTS_SPEED, CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
@@ -25,18 +26,100 @@ function wallGap(p: Parts, from: THREE.Vector2, direction: THREE.Vector2): numbe
   }));
 }
 
+function lightRibbon(p: Parts, tone: string, width: number) {
+  const clock = { value: 0 };
+  const offset = { value: 0 };
+  const material = p.kit.keep(new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
+    uniforms: { clock, offset, tint: { value: new THREE.Color(tone === CYAN ? '#00ceff' : tone === AMBER ? '#ff9208' : tone) } },
+    vertexShader: `
+      uniform float offset;
+      varying vec2 path;
+      void main() {
+        vec3 axis = modelViewMatrix[0].xyz;
+        vec3 mid = modelViewMatrix[3].xyz;
+        vec3 side = cross(axis,mid);
+        side = dot(side,side) < 0.000001 ? vec3(0.,1.,0.) : normalize(side);
+        path = vec2(uv.x * length(axis) + offset, uv.y * 2. - 1.);
+        gl_Position = projectionMatrix * vec4(mid + axis*position.x + side*position.y, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 path;
+      uniform vec3 tint;
+      uniform float clock;
+      void main() {
+        float travel = path.x - clock*3.8;
+        float packet = pow(max(0.,cos(travel*1.62)),14.);
+        float band = sin(path.x*5.4-clock*6.) * sin(path.x*1.7-clock*2.);
+        float y = abs(path.y);
+        float aa = clamp(fwidth(path.y),0.002,0.38);
+        float radius = 0.045 + 0.026*packet + 0.006*band;
+        float center = 1.-smoothstep(max(0.,radius-aa*.5),radius+aa*.5,y);
+        float sheath = exp(-y*10.5)*(0.77+0.37*packet);
+        float halo = exp(-y*y*4.9)*(0.21+0.15*packet+0.03*band);
+        float strand = exp(-abs(path.y-.14*sin(travel*3.4+clock))*65.);
+        float dust = pow(max(0.,cos(travel*7.8+sin(travel*2.))),26.) *
+          exp(-abs(path.y-.31*sin(travel*8.2))*49.);
+        vec3 color = mix(tint,vec3(1.),0.66*center+0.2*packet*center);
+        float intensity = center+sheath+halo+strand*.19+dust*.64;
+        gl_FragColor = vec4(color, min(1.,intensity) * (1.-smoothstep(.79,1.,y)));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const mesh = p.kit.add(new THREE.PlaneGeometry(1,width),material,0,BEAM_Y,0);
+  mesh.visible = mesh.castShadow = mesh.receiveShadow = false;
+  mesh.raycast = () => {};
+  mesh.renderOrder = 1;
+  p.tick(dt => clock.value += dt);
+  return { mesh, offset };
+}
+
 function beam(p: Parts, tone: string) {
-  const shaft = p.kit.add(new THREE.CylinderGeometry(0.034, 0.034, 1, 8).rotateZ(Math.PI / 2), p.theme.flat(tone, 1.5), 0, BEAM_Y, 0);
-  p.kit.add(new THREE.CylinderGeometry(0.1, 0.1, 1, 8).rotateZ(Math.PI / 2), p.kit.light(tone, 0.18), 0, 0, 0, shaft);
-  shaft.castShadow = false;
-  shaft.visible = false;
-  return (from: THREE.Vector2 | null, direction?: THREE.Vector2, length = 0) => {
-    shaft.visible = !!from;
+  const { mesh, offset } = lightRibbon(p,tone,0.68);
+  return (from: THREE.Vector2 | null, direction?: THREE.Vector2, length = 0, distance = 0) => {
+    mesh.visible = !!from && !!direction && length > 0;
     if (!from || !direction) return;
-    shaft.position.set(from.x + (direction.x * length) / 2, BEAM_Y, from.y + (direction.y * length) / 2);
-    shaft.scale.x = length;
-    shaft.rotation.y = -Math.atan2(direction.y, direction.x);
+    mesh.position.set(from.x + direction.x*length/2, BEAM_Y, from.y + direction.y*length/2);
+    mesh.scale.x = length;
+    mesh.rotation.y = -Math.atan2(direction.y,direction.x);
+    offset.value = distance;
   };
+}
+
+function glint(p: Parts, at: THREE.Vector2, tone: string, size: number) {
+  const clock = { value: 0 };
+  const material = p.kit.keep(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { clock, tint: { value: new THREE.Color(tone === CYAN ? '#00ceff' : tone === AMBER ? '#ff9208' : tone) } },
+    vertexShader: `
+      varying vec2 v;
+      void main() {
+        v = uv*2.-1.;
+        vec4 center = modelViewMatrix[3];
+        center.z += .085;
+        center.xy += position.xy;
+        gl_Position = projectionMatrix*center;
+      }`,
+    fragmentShader: `
+      varying vec2 v;
+      uniform vec3 tint;
+      uniform float clock;
+      void main() {
+        float d = length(v);
+        float spark = exp(-abs(v.y)*64.-abs(v.x)*2.8)+.68*exp(-abs(v.x)*82.-abs(v.y)*5.);
+        float glow = exp(-d*4.1) * (.84+.09*sin(clock*4.));
+        float white = 1.-smoothstep(.035,.18,d);
+        gl_FragColor = vec4(mix(tint,vec3(1.),white),min(1.,white+glow+spark)*(1.-smoothstep(.7,1.,d)));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const spot = p.kit.add(new THREE.PlaneGeometry(size,size),material,at.x,BEAM_Y,at.y);
+  spot.castShadow = spot.receiveShadow = false;
+  spot.raycast = () => {};
+  spot.renderOrder = 2;
+  p.tick(dt => clock.value += dt);
+  return spot;
 }
 
 function pedestal(p: Parts, at: THREE.Vector2, tone: string) {
@@ -62,6 +145,7 @@ function reflect(into: THREE.Vector2, index: number, count: number): THREE.Vecto
 
 function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start: number, title: string, locked: () => boolean, fed: () => boolean) {
   const glow = pedestal(p, at, tone);
+  const reflection = glint(p,at,tone,1.56);
   const stem = new THREE.Group();
   stem.position.set(at.x, BEAM_Y, at.y);
   p.kit.group.add(stem);
@@ -85,6 +169,7 @@ function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start:
     state,
     pose(index: number, on: boolean) {
       stem.rotation.y = (-index * Math.PI) / count;
+      reflection.visible = on;
       glow(on);
     },
   };
@@ -100,6 +185,7 @@ function firstLine(p: Parts) {
   const emitter = pedestal(p, origin, CYAN);
   p.theme.hex(0.14, 0.62, p.theme.flat(CYAN, 1.5), origin.x, BEAM_Y - 0.3, origin.y);
   emitter(true);
+  glint(p,origin,CYAN,0.94);
   const answers = [solution(down, east, 12), solution(east, out, 12)];
   const mirrors = [first, corner].map((at, i) => mirror(p, at, CYAN, 12, 6, `Ayna ${i + 1}`, lit30, () => true));
   const rays = [beam(p, CYAN), beam(p, CYAN), beam(p, CYAN)];
@@ -107,14 +193,16 @@ function firstLine(p: Parts) {
     let start = origin;
     let direction = down;
     let connected = true;
+    let distance = 0;
     mirrors.forEach((m, i) => {
       const index = lit30() ? answers[i] : m.state.index;
       const reached = connected && direction.dot(m.at.clone().sub(start).normalize()) > 0.999;
-      if (connected) rays[i](start, direction, reached ? start.distanceTo(m.at) : wallGap(p, start, direction));
+      if (connected) rays[i](start, direction, reached ? start.distanceTo(m.at) : wallGap(p, start, direction), distance);
       else rays[i](null);
       m.pose(index, reached);
       connected = reached;
       if (!reached) return;
+      distance += start.distanceTo(m.at);
       start = m.at;
       direction = reflect(direction, index, m.count);
     });
@@ -123,7 +211,7 @@ function firstLine(p: Parts) {
       return;
     }
     const through = direction.dot(out) > 0.999;
-    rays[2](start, direction, through ? p.kit.apothem - start.dot(out) : wallGap(p, start, direction));
+    rays[2](start, direction, through ? p.kit.apothem - start.dot(out) : wallGap(p, start, direction), distance);
     if (inside && through && !lit30()) {
       set('ray30');
       set('exposed');
@@ -218,7 +306,7 @@ function greenhouse(p: Parts) {
     const direction = reflect(into, index, turner.count);
     const through = lit && direction.dot(out) > 0.999;
     incoming(lit ? door : null, into, p.kit.apothem);
-    outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction));
+    outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction), p.kit.apothem);
     turner.pose(index, lit);
     const sprint = CONFIG.player.speed * CONFIG.player.sprintMultiplier;
     const limit = 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95;
@@ -306,9 +394,14 @@ function lightPocket(p: Parts) {
   const plasma = createMotes(p.kit, 90, '#ffe08a', 0.09, 0.9);
   const core = new THREE.Group();
   p.kit.group.add(core);
-  const heart = p.kit.add(new THREE.IcosahedronGeometry(0.2, 2), p.theme.flat('#fff6d0', 3), 0, 0, 0, core);
-  const cage = p.kit.add(new THREE.IcosahedronGeometry(0.34, 1), new THREE.MeshBasicMaterial({ color: '#7fe8ff', wireframe: true, transparent: true, opacity: 0.6 }), 0, 0, 0, core);
-  const orbits = ['#ff7ad9', '#7fe8ff', '#ffd45e'].map((color) => p.kit.add(new THREE.TorusGeometry(0.46, 0.012, 6, 48), p.theme.flat(color, 2), 0, 0, 0, core));
+  const prism = createItemModel('coreLight');
+  prism.scale.setScalar(2);
+  core.add(prism);
+  const column = lightRibbon(p,'#9aeaff',1.28).mesh;
+  column.rotation.z = Math.PI/2;
+  column.position.y = BEAM_Y+60;
+  column.scale.x = 120;
+  const focus = glint(p,new THREE.Vector2(),'#fff0b5',1.78);
   const wall: Box = { x: p.room.center.x, z: p.room.center.z, w: 1.15, d: 1.15, y0: 0, y1: 2.35 };
   p.kit.obstacles.push(wall);
   let time = 0;
@@ -328,11 +421,11 @@ function lightPocket(p: Parts) {
     wall.y0 = has('isik') ? -2 : 0;
     wall.y1 = has('isik') ? -1 : 2.35;
     plasma.points.visible = (lit || has('ray2')) && !has('isik');
-    core.visible = plasma.points.visible;
-    core.position.y = 1.5;
-    heart.scale.setScalar(1 + Math.sin(time * 7) * 0.12);
-    cage.rotation.set(time * 0.7, time, 0);
-    orbits.forEach((o, i) => o.rotation.set(time * (1.1 + i * 0.4) + i * 2, time * 0.8 + i, 0));
+    core.visible = lit || has('ray2');
+    core.position.y = BEAM_Y;
+    core.rotation.y = time * 0.65;
+    column.visible = lit && has('ray2');
+    focus.visible = column.visible;
     plasma.place((i) => {
       const t = (time * 0.6 + i * 0.0413) % 1;
       const a = i * 2.4 + time * (i % 2 ? 2.2 : -1.6);
@@ -351,6 +444,7 @@ function secondLine(p: Parts) {
   const emitter = pedestal(p, origin, AMBER);
   p.theme.hex(0.14, 0.62, p.theme.flat(AMBER, 1.5), origin.x, BEAM_Y - 0.3, origin.y);
   emitter(true);
+  glint(p,origin,AMBER,0.94);
   const answer = solution(into, out, 24);
   const locked = () => has('ray2');
   const turner = mirror(p, center, AMBER, 24, (answer + 17) % 24, 'Ayna', locked, () => true);
@@ -361,7 +455,7 @@ function secondLine(p: Parts) {
     const direction = reflect(into, index, turner.count);
     const through = direction.dot(out) > 0.999;
     incoming(origin, into, origin.y);
-    outgoing(center, direction, through ? p.kit.apothem : wallGap(p, center, direction));
+    outgoing(center, direction, through ? p.kit.apothem : wallGap(p, center, direction), origin.y);
     turner.pose(index, true);
     if (inside && through && !locked()) {
       set('ray2');

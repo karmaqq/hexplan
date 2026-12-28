@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {edgeAllowsPass,type WorldState} from '../Core/World';
+import {CONFIG,edgeAllowsPass,type WorldState} from '../Core/World';
 
 type Lamp = {id:number; light:THREE.PointLight};
 type Groups = Map<number,THREE.Group>;
@@ -26,7 +26,18 @@ export class RoomView {
     this.select(0,true);
   }
 
-  select(id:number,all=false){
+  private compact = false;
+
+  updateVisibility(id:number, changed:boolean, position:THREE.Vector3) {
+    const center = this.world.rooms[id].center;
+    const radius = this.world.radius;
+    const compact = !CONFIG.debug.god && id !== 19 && CONFIG.world.showCeiling &&
+      Math.hypot(position.x-center.x,position.z-center.z) < radius*(this.compact ? 0.48 : 0.42);
+    if (changed || compact !== this.compact) this.select(id,false,compact);
+  }
+
+  select(id:number,all=false,compact=false){
+    this.compact = compact;
     const rooms=this.world.rooms;
     const start=rooms[id];
     if(!start) return;
@@ -38,6 +49,10 @@ export class RoomView {
       const room=rooms[mid];
       room.neighbors.forEach((n,i)=>{
         if(n===null || !edgeAllowsPass(room.edges[i])) return;
+        if (compact) {
+          const a = start.center, b = room.center, c = rooms[n].center;
+          if (Math.hypot(c.x+a.x-2*b.x,c.z+a.z-2*b.z) > 0.01) return;
+        }
         this.live.add(n);
         let previous:number=mid, current:number=n;
         for(let k=0;k<rooms.length;k++){
@@ -56,7 +71,7 @@ export class RoomView {
     }
     for(const [key,group] of this.rooms) group.visible=all || this.live.has(key);
     for(const [key,group] of this.shells) group.visible=all || this.live.has(key) ||
-      rooms[key].neighbors.some(n=>n!==null && this.live.has(n));
+      !compact && rooms[key].neighbors.some(n=>n!==null && this.live.has(n));
     const distance=({id:key}:Lamp)=>{
       const c=rooms[key].center;
       return Math.hypot(c.x-start.center.x,c.z-start.center.z);

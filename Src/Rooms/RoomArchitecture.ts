@@ -71,21 +71,22 @@ function canopy(id: number, draw: Pen) {
     case 6: case 35: case 36:
       for(let i=0;i<6;i++) rim(1.52+i*1.49,6,id===36?0.045:0.21,0.09+0.022*i,i%2?3:1,id===36?0:i*(id===6?0.51:0.21),id===6?3:0);
       break;
-    case 7: case 20: case 21:
-      if (id===20) {
-        for (let i=0;i<15;i++) {
-          const a=i*TAU/15;
-          ray(a,3.1+Math.cos(i*2.86),9.73,0.24,0.29,1,0.34);
-          ray(a+0.12,1.9+Math.sin(i*2.28),6.7,0.09,0.18,2,0.51);
-        }
-        break;
+    case 7:
+      for (let i=-3;i<=3;i++) {
+        const x=i*2.7;
+        const length=(10.30-Math.abs(x)*0.5)/Math.sqrt(0.75);
+        draw(x,-length,x,length,0.24,0.30,1);
       }
-      for(let i=-4;i<=4;i++) {
-        const len=8.7-Math.abs(i)*0.78;
-        draw(i*2,-len,i*2,len,0.21,0.18,1);
-        for(const s of sides) draw(i*2,s*len,i*2-s*0.89,s*(len-2.24),0.13,0.21,2);
+      for (const s of sides) draw(-10.29,s*3.6,10.29,s*3.6,0.18,0.16,2);
+      break;
+    case 21:
+      break;
+    case 20:
+      for (let i=0;i<15;i++) {
+        const a=i*TAU/15;
+        ray(a,3.1+Math.cos(i*2.86),9.73,0.24,0.29,1,0.34);
+        ray(a+0.12,1.9+Math.sin(i*2.28),6.7,0.09,0.18,2,0.51);
       }
-      if(id===21) rack(4,3.9,0.052,0.23,3,true);
       break;
     case 9: case 10: case 23: case 25:
       if(id===25) {

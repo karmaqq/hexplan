@@ -1,8 +1,10 @@
+import { lightSurfaces, prismHeart } from './Prism';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BRIDGE_COST as RECIPE } from '../Core/World';
 import { beacon } from '../Rooms/RoomKit';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset } from '../Core/World';
+import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset } from '../Core/World';
 import type { PlayerController } from './PlayerController';
 import { poolStones } from '../Rooms/Room13_23';
 import { renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/Hud';
@@ -116,6 +118,8 @@ export class HeadsetWear {
 
 const cache = new Map<ItemId, THREE.Group>();
 
+const coreTime = { value: 0 };
+
 export function createItemModel(id: ItemId): THREE.Group {
   let base = cache.get(id);
   if (!base) cache.set(id, (base = build(id)));
@@ -178,7 +182,7 @@ function build(id: ItemId): THREE.Group {
       add(new THREE.OctahedronGeometry(0.035), mat('#ff6f6f', 0.2, 0.2, 1.2), [0, 0, 0.025]);
       for (const s of [-1, 1]) add(ring(0.078, 0.005), mat('#ffba62', 0.3, 0.2, 1.4), [0, 0, s * 0.014]);
       break;
-    case 'gear':
+    case 'gear': {
       add(ring(0.085, 0.028), brass);
       add(rod(0.03, 0.03, 0.05), steel);
       for (let i = 0; i < 10; i++) {
@@ -186,29 +190,106 @@ function build(id: ItemId): THREE.Group {
         add(box(0.04, 0.035, 0.035), brass, [Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0], [0, 0, a]);
         if (i % 3 === 0) add(box(0.075, 0.016, 0.02), brass, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], [0, 0, a]);
       }
+      const pieces = g.children.filter((m): m is THREE.Mesh => m instanceof THREE.Mesh && m.material === brass);
+      const merged = mergeGeometries(pieces.map(m => {
+        m.updateMatrix();
+        const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+        return geo.applyMatrix4(m.matrix);
+      }));
+      g.remove(...pieces);
+      add(merged,brass);
       break;
-    case 'valve':
-      add(ring(0.09, 0.018), mat('#c94b3c', 0.5, 0.3));
-      add(box(0.17, 0.025, 0.025), steel);
+    }
+    case 'valve': {
+      const red = mat('#ba382c', 0.48, 0.35);
+      add(ring(0.125, 0.019), red);
+      for (let i = 0; i < 3; i++) add(box(0.24, 0.019, 0.021), red, [0, 0, 0], [0, 0, i * Math.PI / 3]);
+      add(rod(0.038, 0.038, 0.056, 6), steel);
+      add(rod(0.019, 0.019, 0.059, 6), dark);
       break;
-    case 'coreWater':
-    case 'coreSound':
+    }
+    case 'coreWater': {
+      const fluid = new THREE.ShaderMaterial({
+        uniforms: { clock: coreTime },
+        vertexShader: `
+          uniform float clock;
+          varying vec3 p, n, v;
+          void main() {
+            p = normal;
+            n = normalMatrix * normal;
+            float wave = sin(9.*p.y+clock*2.)*cos(7.*p.x-clock)*sin(p.z*8.+clock);
+            vec4 pos = modelViewMatrix * vec4(position*(1.+0.038*wave),1.);
+            v = -pos.xyz;
+            gl_Position = projectionMatrix * pos;
+          }`,
+        fragmentShader: `
+          uniform float clock;
+          varying vec3 p, n, v;
+          void main() {
+            vec3 q = p*5.;
+            for(int i=1;i<5;i++) q += sin(q.yzx*float(i)+clock*0.72)/float(i);
+            float foam = pow(1.-abs(sin(q.x+q.y+q.z)),5.);
+            float rim = pow(1.-max(0.,dot(normalize(n),normalize(v))),2.);
+            gl_FragColor = vec4(mix(vec3(.006,.12,.42),vec3(.19,1.,1.),.2+.18*sin(q.y)+foam*.65+rim),1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+      add(new THREE.SphereGeometry(0.158, 48, 32), fluid);
+      const film = mat('#92edff', 0.15, 0.09, 0.4);
+      Object.assign(film, { transparent: true, opacity: 0.19, depthWrite: false });
+      add(new THREE.SphereGeometry(0.166, 36, 24), film);
+      break;
+    }
+    case 'coreSound': {
+      const metal = mat('#101522', 0.72, 0.22, 0.05);
+      metal.onBeforeCompile = shader => {
+        shader.uniforms.clock = coreTime;
+        shader.vertexShader = 'uniform float clock;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+          vec3 axis = normalize(vec3(cos(clock*.76),sin(clock*.92),sin(clock*.76)));
+          float r = acos(clamp(abs(dot(normal,axis)),0.,1.));
+          float wave = sin(39.*r-clock*4.);
+          float pit = (1.-smoothstep(.18,1.14,r))*(.16+.085*tanh(4.*wave)+.04*sin(clock*3.));
+          vec3 transformed = position*(1.-pit+.018*sin(normal.y*18.+clock*2.));
+        `);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+          #include <normal_fragment_begin>
+          normal = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+        `);
+      };
+      add(new THREE.SphereGeometry(0.17, 112, 80), metal);
+      break;
+    }
     case 'coreLight': {
-      const tone = id === 'coreWater' ? '#37c8ff' : id === 'coreSound' ? '#c07bff' : '#ffc83d';
-      const glow = mat(tone, 0.28, 0.18, 1.6);
-      const gem = new THREE.OctahedronGeometry(0.118);
-      add(gem.scale(0.86, 1.45, 0.86), glow);
-      for (const tilt of [-1, 1]) {
-        add(ring(0.19, 0.013), brass, [0, 0, 0], [tilt * 0.68, 0.4, 0]);
-        add(ring(0.17, 0.006, 4.6), glow, [0, 0, 0], [tilt * 0.68, 0.4, tilt]);
+      const lens = new THREE.ShaderMaterial({
+        uniforms: { clock: coreTime },
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec3 facet;
+          void main() {
+            facet = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+          }`,
+        fragmentShader: `
+          uniform float clock;
+          varying vec3 facet;
+          void main() {
+            float radius = length(facet.xy);
+            float a = atan(facet.y,facet.x+0.00001);
+            float phase = a + clock*.43 + facet.z*12.;
+            vec3 glass = 0.5 + 0.5*cos(phase + vec3(0.,-2.0944,2.0944));
+            float bevel = pow(abs(cos(3.*a)),12.);
+            vec3 color = .055 + .5*glass*glass + .2*bevel;
+            gl_FragColor = vec4(mix(vec3(1.),color,smoothstep(.035,.098,radius)),.62);
+            #include <colorspace_fragment>
+          }`,
+      });
+      add(rod(0.182, 0.182, 0.064, 3), lens);
+      for (let i = 0; i < 3; i++) {
+        const a = i * Math.PI * 2 / 3;
+        add(box(0.316, 0.013, 0.072), brass, [-0.091*Math.sin(a), 0.091*Math.cos(a), 0], [0, 0, a]);
       }
-      const count = id === 'coreLight' ? 12 : id === 'coreSound' ? 8 : 6;
-      for (let i = 0; i < count; i++) {
-        const a = i * 2 * Math.PI / count;
-        const h = id === 'coreSound' ? 0.08 + 0.08 * (i % 2) : 0.06;
-        add(new THREE.OctahedronGeometry(0.028).scale(1, h / 0.028, 1), glow,
-          [0.234 * Math.sin(a), 0.234 * Math.cos(a), 0], [0, 0, -a]);
-      }
+      prismHeart(g);
       break;
     }
     case 'stone':
@@ -376,6 +457,14 @@ export class ItemSystem {
     if (id === 'uvLamp') return game.hasUv;
     if (id === 'headset') return game.headsetTaken;
     return this.slots.includes(id);
+  }
+
+  collectSeal(): void {
+    if (!this.add('seal')) {
+      this.place({ item: 'seal', room: 22, ...SEAL_SITE });
+      showNotice('Çanta dolu. Mühür yerde. G ile yer açıp E ile al.');
+    }
+    this.render();
   }
 
   consume(id: ItemId): void {
@@ -912,6 +1001,7 @@ export class ItemSystem {
   }
 
   update(time: number): void {
+    if (this.slots.includes(null)) bagFull.at = Number.NEGATIVE_INFINITY;
     const dt = Math.min(0.05, time - this.last);
     this.last = time;
     this.animate(dt);
@@ -943,10 +1033,10 @@ export class ItemSystem {
       } else p.model.rotation.y = time;
       const available = !mounted && !(p.item === 'boots' && p.room === 17);
       p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
-      const sealed = (mounted && !game.hatchOpen)
+      const sealed = (p.item === 'seal' && this.player.seals.active)
+        || (mounted && !game.hatchOpen)
         || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
-        || (p.item === 'coreSound' && !game.openLocks.includes('ses_cek'))
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
     }
@@ -957,6 +1047,17 @@ export class ItemSystem {
     this.player.uvEnabled = game.lampOut && this.player.lampReady;
     const item = game.lampOut || this.player.lampRaise > 0.2 ? 'uvLamp' : selected;
     const first = this.player.mode === 'first';
+    coreTime.value = time;
+    this.syncHeld(item, first);
+    const held = item === 'coreLight' ? this.held : undefined;
+    const installed = game.openLocks.includes('core2');
+    const source = held ?? (installed ? this.roomBuilder.named.get('installed-prism')
+      : this.tweens.find(t => t.model.name === 'light-core')?.model
+        ?? this.pickups.find(p => p.item === 'coreLight' && p.model.visible)?.model);
+    lightSurfaces(source, time, held ? this.player.yaw : 0, installed ? 7.2 : 4.8);
+  }
+
+  private syncHeld(item: ItemId | null, first: boolean): void {
     const heldKey = `${item}:${first}`;
     const carry = item === 'gear' || item === 'bridge' || item === 'wood' || item === 'bag';
     const parent: THREE.Object3D = first ? this.camera : carry ? this.player.carryAnchor : this.player.handAnchor;
@@ -967,7 +1068,11 @@ export class ItemSystem {
     this.player.lamp = null;
     this.held = item ? createItemModel(item) : null;
     if (!this.held) return;
-    if (first && item === 'bridge') {
+    if (first && item === 'coreLight') {
+      this.held.scale.setScalar(0.82);
+      this.held.position.set(0.235,-0.15,-0.60);
+      this.held.rotation.set(-0.1,-0.24,0);
+    } else if (first && item === 'bridge') {
       this.held.scale.setScalar(0.83);
       this.held.position.set(0.115, -0.235, -0.77);
       this.held.rotation.set(0.24, -0.19, -0.055);
