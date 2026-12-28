@@ -18,7 +18,6 @@ const DEATHS = {
   golge: 'Kendi gölgene çarptın. 4 saniye önce nerede olduğunu unutma.',
   gurultu: 'Gürültü göstergesi doldu, seni duydu. Bu odada C ile eğilerek yürü.',
   pres: 'Presin altında kaldın. Ritmini bekle.',
-  cukur: 'Boş havuza düştün. Taş yoldan ayrılma.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;

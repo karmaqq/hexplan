@@ -19,6 +19,7 @@ Depo: https://github.com/karmaqq/hexplan
 
 **Doğrula**
 - `npx tsc --noEmit` ve `npm run build`. Geliştirme sunucusu: `npm run dev`.
+- Kullanılmayan yerel tanımlar ve parametreler için `npm run check:unused`.
 - Otomatik test yoktur (`npm test` yer tutucudur); davranış tarayıcıda denenir. Çalıştıramadıysan bunu açıkça söyle.
 
 ## 2. Yapı kuralları
@@ -133,7 +134,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.
 - Kayıtlı panel ayarları `CONFIG`'i ezer. `applyStoredWorldSizes` değerleri Türkçe kontrol etiketiyle okur; etiket değişirse kayıtlı ölçü okunmaz.
-- `CONFIG` içindeki her değer kodda okunur ve panelde vardır; tek istisna `debug.freeCam` (okunmaz, panelde "etkisiz" yazar) ve `debug.devPanel` (panelin kendisini gizler, bilerek panelde yok). Yeni `CONFIG` anahtarı eklenince `GuiPanel` içine de kontrolünü ekle; yoksa panelden düzenlenemez.
+- `CONFIG` içindeki her değer kodda okunur ve panelde vardır; tek istisna `debug.devPanel` (panelin kendisini gizler, bilerek panelde yok). Yeni `CONFIG` anahtarı eklenince `GuiPanel` içine de kontrolünü ekle; yoksa panelden düzenlenemez.
 - Her ayar uygulaması `App.applyConfig()` üzerinden geçer (pozlama, çözünürlük, gölge, görüş açısı, ışık, sis, yardım yazısı, nişan). Yeni bir görüntü ayarı için ayrı uygulama yolu yazma, buraya ekle.
 - Dünya geometrisini değiştiren `CONFIG.world` anahtarları `WORLD_BUILD_KEYS` listesindedir; yeni biri eklenirse buraya da yaz, yoksa sıfırlama dünyayı yeniden kurmaz.
 - Üç ayrı kayıt vardır ve birbirine dokunmaz: oyun ilerlemesi (`hexplan-save`), geliştirici paneli (`hexplan-gui`), oyuncu seçimleri (`hexplan-settings`). Öncelik: kod varsayılanı < panel kaydı < oyuncu seçimi. Ölüm, çıkış, otomatik kayıt ve oyunu sıfırlama ayar kayıtlarını silmez.

@@ -698,10 +698,6 @@ export class CharacterModel {
     return [this.arms[1].shoulder, this.arms[0].shoulder, this.head];
   }
 
-  setHeadVisible(visible: boolean): void {
-    this.head.visible = visible;
-  }
-
   punch(strength: number): void {
     this.squashSpeed += strength;
   }

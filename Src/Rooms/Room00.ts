@@ -24,8 +24,6 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const cornerAngle = Math.PI / 6;
   const dirX = Math.cos(cornerAngle);
   const dirZ = Math.sin(cornerAngle);
-  const tanX = -dirZ;
-  const tanZ = dirX;
   const apothem = radius * Math.cos(Math.PI / 6);
   const wallDist = apothem - CONFIG.world.boardDistance;
   const boardX = dirX * wallDist;

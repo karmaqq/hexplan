@@ -450,26 +450,6 @@ const pointer = new THREE.ConeGeometry(0.13, 0.16, 6).rotateZ(Math.PI);
 const halo = new THREE.TorusGeometry(0.23, 0.019, 5, 6).rotateX(Math.PI / 2);
 const inks = new Map<string, THREE.MeshBasicMaterial>();
 
-export function drawPipe(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const u = Math.min(width, height) / 10;
-  ctx.fillStyle = '#10151f';
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = '#ffd23f';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = u * 1.5;
-  ctx.beginPath();
-  ctx.moveTo(u, u * 7);
-  ctx.lineTo(u * 9, u * 7);
-  ctx.stroke();
-  ctx.lineWidth = u * 0.7;
-  ctx.beginPath();
-  ctx.moveTo(u * 5, u * 7);
-  ctx.lineTo(u * 5, u * 3.6);
-  ctx.moveTo(u * 7.2, u * 3);
-  ctx.arc(u * 5, u * 3, u * 2.2, 0, Math.PI * 2);
-  ctx.stroke();
-}
-
 export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, color = '#ffce64') {
   if (!inks.has(color)) inks.set(color, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
   const marker = new THREE.Group();

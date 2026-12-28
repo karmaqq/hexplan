@@ -179,7 +179,6 @@ export const CONFIG = {
     showAxes: false,
     showFps: true,
     showRoomInfo: true,
-    freeCam: false,
     teleport: true,
     devPanel: true,
   },

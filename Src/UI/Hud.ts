@@ -716,7 +716,6 @@ export class GuiPanel {
     f.add(CONFIG.debug, 'showFps').name('FPS göster');
     f.add(CONFIG.debug, 'showRoomInfo').name('Oda bilgisi (sağ alt)');
     f.add(CONFIG.debug, 'teleport').name('Işınlanma panosu');
-    f.add(CONFIG.debug, 'freeCam').name('Serbest kamera (henüz etkisiz)');
     const rooms: Record<string, number> = {};
     for (const room of ROOM_DEFS) rooms[`${room.id} · ${room.label}`] = room.id;
     f.add({ room: 0 }, 'room', rooms)
