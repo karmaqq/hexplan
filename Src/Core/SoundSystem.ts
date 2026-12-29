@@ -220,7 +220,6 @@ export class SoundSystem {
     this.room = room;
     this.calm(room.id);
     if (!this.ready()) return;
-    if (!this.preparedAlarm && (room.id === 10 || room.id === 9)) this.prepareAlarm();
 
     const a = CONFIG.audio;
     this.spatial.setOutput(a.output === 'surround');
@@ -553,25 +552,13 @@ export class SoundSystem {
     return clip;
   }
 
-  private preparedAlarm = false;
-
-  private prepareAlarm(): void {
-    this.preparedAlarm = true;
-    const queue: SoundName[] = ['alarm', 'heartbeat', 'breaker', 'hiss'];
-    let index = 0;
-    const next = () => {
-      const name = queue[0];
-      if (!name || !this.ctx) return;
-      this.clip(name, index++);
-      if (index === RECIPES[name].count) {
-        queue.shift();
-        index = 0;
-      }
-      if (queue.length) schedule();
-    };
-    const schedule = () => typeof requestIdleCallback === 'function'
-      ? requestIdleCallback(next, { timeout: 350 }) : window.setTimeout(next, 60);
-    schedule();
+  async preload(report: (done: number) => Promise<void>): Promise<void> {
+    if (!this.ctx) this.createGraph();
+    const names = Object.keys(RECIPES) as SoundName[];
+    for (const [i, name] of names.entries()) {
+      for (let index = 0; index < RECIPES[name].count; index++) this.clip(name, index);
+      await report((i + 1) / names.length);
+    }
   }
 
   private play(

@@ -56,7 +56,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/ItemModels.ts` UV feneri, kulaklık ve diğer eşyaların ortak model kurucuları ve çekirdeklerin shader saati.
 
 **Rooms**
-- `Rooms/RoomView.ts`: oda merkezinde düz görüş hatları, kapı yakınında genişleyen görünür oda kümesi, kapalı duvarların gerisindeki dekoru eleme, sabit altı ışık yuvası ve finalde tüm odaları açma.
+- `Rooms/RoomView.ts`: oda merkezinde düz görüş hatları, kapı yakınında genişleyen görünür oda kümesi, kapalı duvarların gerisindeki dekoru eleme, sabit dokuz ışık yuvası ve finalde tüm odaları açma.
 - `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), tek malzemeli hareketli koniler (beacon), ortak örneklemeli çizim (batchDecor), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
 - `Rooms/RoomArchitecture.ts`: tavan taşıyıcıları, ortak geometri ve malzeme, görev durumuna bağlı örnek renkleri. Tavan grubu final için `userData.ceiling` taşır.
 - `Rooms/RoomFloor.ts`: oda işlevine göre zemin malzemesi, döşeme biçimi, hareket tepkileri ve tavan vurgu rengi. 2, 13 ve 24 kendi yüzeylerini kurar.

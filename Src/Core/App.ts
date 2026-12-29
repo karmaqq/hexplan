@@ -23,7 +23,9 @@ import { dust } from '../Rooms/Room03';
 
 import '#local-tools';
 
-const VIEW_FAR = 140;
+type Step = (text: string, done: number) => Promise<void>;
+
+const VIEW_FAR = 260;
 const DUST_TINT = new THREE.Color('#6e5a3e');
 
 const appearanceKey = (): string => {
@@ -80,6 +82,7 @@ export class App {
     );
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.localClippingEnabled = true;
+    this.renderer.debug.checkShaderErrors = __LOCAL__;
     this.renderer.shadowMap.enabled = CONFIG.render.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -263,13 +266,62 @@ export class App {
     this.outcome.reset(this);
     this.roomBuilder.endPreview(0);
     this.intro = new Intro(this.scene, this.camera, this.player, this.sound, camera);
+    this.warmup();
     this.save();
+  }
+
+  async load(step: Step): Promise<void> {
+    await this.sound.preload(done => step('Sesler sentezleniyor…', 0.15 + done * 0.5));
+    await step('Odalar, ışıklar, gölgeler ve dokular ayarlanıyor…', 0.7);
+    this.warmup();
+    await step('Final sahnesi önceden kuruluyor…', 0.9);
+    playFinale(this.roomState, () => this.warmup());
+    await step('Her şey hazır', 1);
   }
 
   start(): void {
     cancelAnimationFrame(this.frameId);
     this.clock.start();
     this.loop();
+  }
+
+  private warmup(): void {
+    const { renderer, scene, camera } = this;
+    const undo: Array<() => void> = [];
+    const set = <T, K extends keyof T>(target: T, key: K, value: T[K]): void => {
+      const old = target[key];
+      target[key] = value;
+      undo.push(() => { target[key] = old; });
+    };
+    const lit = new Set<THREE.Object3D>();
+    scene.traverseVisible(node => { if (node instanceof THREE.Light) lit.add(node); });
+    const anisotropy = renderer.capabilities.getMaxAnisotropy();
+    scene.traverse(node => {
+      if (node instanceof THREE.Light) {
+        if (!lit.has(node)) set(node.layers, 'mask', 1 << 3);
+        return;
+      }
+      set(node, 'visible', true);
+      set(node, 'frustumCulled', false);
+      if (!(node instanceof THREE.Mesh)) return;
+      for (const material of [node.material].flat() as THREE.MeshStandardMaterial[]) {
+        if (material.map && material.map.anisotropy !== anisotropy) {
+          material.map.anisotropy = anisotropy;
+          material.map.needsUpdate = true;
+        }
+      }
+    });
+    const target = new THREE.WebGLRenderTarget(4, 4);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setRenderTarget(null);
+      target.dispose();
+      for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+    }
   }
 
   closeChest(): void {
@@ -367,6 +419,7 @@ export class App {
     this.roomBuilder.build();
     this.player.setCollisionSegments(this.roomBuilder.collisionSegments);
     if (moved) this.recenterPlayer();
+    this.warmup();
   }
 
   recenterPlayer(): void {
@@ -406,17 +459,17 @@ export class App {
       CONFIG.world.sunIntensity,
     );
     sun.name = "sun-light";
-    sun.position.set(22, 34, 14);
+    sun.position.set(44, 68, 28);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const d = 42;
+    sun.shadow.mapSize.set(4096, 4096);
+    const d = 75;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 100;
-    sun.shadow.bias = -0.0004;
+    sun.shadow.camera.far = 180;
+    sun.shadow.bias = -0.00022;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
 
@@ -646,5 +699,24 @@ export class App {
 
 installPauseGate();
 
-const app = new App();
-app.start();
+const screen = document.getElementById('loading')!;
+const step: Step = async (text, done) => {
+  screen.querySelector('p')!.textContent = text;
+  screen.querySelector('progress')!.value = done;
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+};
+
+void (async () => {
+  try {
+    await step('Harita ve odalar yükleniyor…', 0.05);
+    const app = new App();
+    await app.load(step);
+    const button = screen.querySelector('button')!;
+    button.hidden = false;
+    button.focus();
+    button.onclick = () => { screen.remove(); app.start(); };
+  } catch (error) {
+    console.error(error);
+    screen.querySelector('p')!.textContent = 'Yükleme başarısız oldu. Oyunu yeniden başlat.';
+  }
+})();

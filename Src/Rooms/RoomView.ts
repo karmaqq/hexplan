@@ -19,7 +19,7 @@ export class RoomView {
         this.lamps.push({id,light:node});
       });
     }
-    for(let i=0;i<Math.min(this.lamps.length,6);i++){
+    for(let i=0;i<Math.min(this.lamps.length,9);i++){
       const light=new THREE.PointLight(0xffffff,0);
       this.pool.push(light);
       scene.add(light);
@@ -75,14 +75,12 @@ export class RoomView {
       this.live.add(15);
       this.live.add(31);
     }
-    for(const [key,group] of this.rooms) group.visible=all || this.live.has(key);
-    for(const [key,group] of this.shells) group.visible=all || this.live.has(key) || start.neighbors.includes(key) ||
-      !compact && rooms[key].neighbors.some(n=>n!==null && this.live.has(n));
+    for(const group of [...this.rooms.values(),...this.shells.values()]) group.visible=true;
     const distance=({id:key}:Lamp)=>{
       const c=rooms[key].center;
       return Math.hypot(c.x-start.center.x,c.z-start.center.z);
     };
-    this.selected=this.lamps.filter(l=>this.live.has(l.id)).sort((a,b)=>distance(a)-distance(b)).slice(0,this.pool.length);
+    this.selected=this.lamps.filter(l=>this.live.has(l.id)||!start.neighbors.includes(l.id)).sort((a,b)=>Number(!this.live.has(a.id))-Number(!this.live.has(b.id))||distance(a)-distance(b)).slice(0,this.pool.length);
     this.refresh();
   }
 

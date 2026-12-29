@@ -53,19 +53,23 @@ function track(time: number, keys: ReadonlyArray<readonly [number, number]>): nu
     + duration * t * (1 - t) * ((1 - t) * slope(next - 1) - t * slope(next));
 }
 
-export function playFinale(player: RoomPlayerState): void {
+export function playFinale(player: RoomPlayerState, rehearse?: () => void): void {
   if (flight || starting) return;
   let scene: THREE.Object3D = player.body();
   while (scene.parent) scene = scene.parent;
   if (!(scene instanceof THREE.Scene)) return;
   const world = scene;
 
-  player.cue('solve');
-  player.device('powerUp', 1);
-  starting = true;
-  stage.settle(player);
-  starting = false;
-  document.body.classList.add('cinematic');
+  if (!rehearse) {
+    player.cue('solve');
+    player.device('powerUp', 1);
+    starting = true;
+    stage.settle(player);
+    starting = false;
+    document.body.classList.add('cinematic');
+  }
+  const fills = ['ambient-light', 'hemi-light'].map(name => world.getObjectByName(name) as THREE.Light);
+  for (const light of fills) light.intensity *= 2;
 
   const avatar = player.body().parent ?? player.body();
   const shown = avatar.visible;
@@ -250,7 +254,8 @@ export function playFinale(player: RoomPlayerState): void {
     for (const node of hidden) node.visible = true;
     restoreAir();
     world.remove(extra);
-    trash.forEach((asset) => asset.dispose());
+    trash.forEach((asset) => { if (!rehearse || !(asset instanceof THREE.Material)) asset.dispose(); });
+    for (const light of fills) light.intensity /= 2;
     world.background = sky;
     if (fog) {
       fog.density = density;
@@ -258,8 +263,14 @@ export function playFinale(player: RoomPlayerState): void {
     }
     avatar.visible = shown;
     document.body.classList.remove('cinematic');
-    stage.restart(camera);
+    if (!rehearse) stage.restart(camera);
   };
+
+  if (rehearse) {
+    rehearse();
+    restore();
+    return;
+  }
 
   flight = (dt, renderer) => {
     time = Math.min(LANDING_TIME + 0.65, time + dt);

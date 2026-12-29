@@ -1,4 +1,4 @@
-export type SoundPoint = Readonly<{ x: number; y: number; z: number }>;
+export type SoundPoint = Readonly<{ x: number; y: number; z: number; cut?: number }>;
 export type SoundOrigin = SoundPoint | (() => SoundPoint);
 
 type Voice = {
@@ -84,7 +84,8 @@ export class SpatialAudio {
     const level = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = clean ? 20000 : this.muffle;
+    const { cut = 20000 } = typeof origin === 'function' ? origin() : origin;
+    filter.frequency.value = Math.min(clean ? 20000 : this.muffle, cut);
     input.connect(filter).connect(level);
     const voice: Voice = { origin, clean, level };
     if (this.surround) {

@@ -497,3 +497,9 @@ body.chest-interaction #crosshair { visibility: hidden; }
 
 .archive-reader .archive-prev{left:6px}
 .archive-reader .archive-next{right:6px}
+
+#loading { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(circle at 50% 40%, #16224a, #05070f 70%); color: #cfe9ff; font: 15px system-ui; }
+#loading h1 { margin: 0; letter-spacing: 0.5em; font-weight: 300; font-size: 42px; }
+#loading progress { width: min(360px, 70vw); height: 6px; accent-color: #7ffaff; }
+#loading button { padding: 10px 26px; border: 1px solid #7ffaff; border-radius: 20px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+#loading button[hidden] { display: none; }

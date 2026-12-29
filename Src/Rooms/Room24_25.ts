@@ -206,14 +206,15 @@ function pressRoom(p: Parts): void {
       s.rod.scale.y = reach;
       s.rod.position.y = HEAD + reach / 2;
       const crossed = (at: number) => s.last < at && t >= at;
-      if (inside) {
-        const dx = p.room.center.x + s.x - player.position.x;
-        const dz = p.room.center.z + s.z - player.position.z;
-        const gain = THREE.MathUtils.clamp(1 - Math.hypot(dx, dz) / 14, 0.12, 0.8);
-        const at = { x: p.room.center.x + s.x, y, z: p.room.center.z + s.z };
+      const dx = p.room.center.x + s.x - player.position.x;
+      const dz = p.room.center.z + s.z - player.position.z;
+      const far = Math.hypot(dx, dz);
+      if (inside || (far < 24 && i % 3 === 0)) {
+        const gain = inside ? THREE.MathUtils.clamp(1 - far / 14, 0.12, 0.8) : 0.45 * (1 - far / 24);
+        const at = { x: p.room.center.x + s.x, y, z: p.room.center.z + s.z, cut: inside ? 20000 : far < 11 ? 1800 : 650 };
         if (crossed(WARN)) player.device('hiss', gain * 0.6, at);
         if (crossed(HIT)) player.device('slam', gain, at);
-        if (!player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
+        if (inside && !player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
           player.device('crush', 1, at);
           player.die('pres');
         }
