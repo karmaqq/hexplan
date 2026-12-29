@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import http from 'node:http';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -40,7 +40,6 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/,
 const writeJson = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + '\n');
 const createIfMissing = (p, text) => fs.existsSync(p) || fs.writeFileSync(p, text);
 const posix = (p) => p.split(path.sep).join('/');
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 
 const fmtDuration = (ms) => {
@@ -739,46 +738,34 @@ function openUrl(url, { app = false, browsers = ['brave'] } = {}) {
 
 function probe(port = PORT) {
   return new Promise((resolve) => {
-    const req = http.get({ host: 'localhost', port, path: '/', timeout: 400 }, (res) => {
-      res.resume();
-      resolve(true);
-    });
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(false);
-    });
-    req.on('error', () => resolve(false));
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    const finish = (ready) => {
+      socket.destroy();
+      resolve(ready);
+    };
+    socket.setTimeout(800, () => finish(false));
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
   });
 }
 
-async function sunucu({ brave = false } = {}) {
-  title(brave ? 'Tarayıcı' : 'Önizleme', brave ? 'Brave ile aç' : 'Vite sunucusu');
+async function sunucu() {
+  title('Önizleme', 'VS Code');
   if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
   if (await probe()) {
     ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
-    if (brave && !openUrl(DEV_URL)) info('Brave bulunamadı, varsayılan tarayıcı açıldı');
     return;
   }
   line(paint('dim', 'Sunucu başlıyor…'));
-  const child = spawn(`npx vite --port ${PORT} --strictPort --logLevel error --clearScreen false`, { shell: true, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
-  child.on('exit', (code) => process.exit(code ?? 0));
-  process.on('SIGINT', () => {
-    child.kill();
+  const { createServer } = await import('vite');
+  const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error', clearScreen: false });
+  await server.listen();
+  process.once('SIGINT', async () => {
+    await server.close();
     process.exit(0);
   });
-  let ready = false;
-  for (let i = 0; i < 150 && !ready; i++) {
-    ready = await probe();
-    if (!ready) await sleep(400);
-  }
-  if (!ready) {
-    bad('Sunucu başlamadı');
-    child.kill();
-    process.exit(1);
-  }
   ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
   info('Durdurmak için Ctrl+C');
-  if (brave && !openUrl(DEV_URL)) info('Brave bulunamadı, varsayılan tarayıcı açıldı');
 }
 
 async function hazirla() {
@@ -792,7 +779,8 @@ async function hazirla() {
   pkg.scripts = {
     ...pkg.scripts,
     dev: 'vite',
-    build: 'vite build',
+    build: 'npm run check:unused && vite build',
+    'check:unused': 'tsc --noEmit --noUnusedLocals --noUnusedParameters',
     preview: 'vite preview',
     araclar: 'node araclar.mjs',
   };
@@ -816,11 +804,11 @@ export default defineConfig({
   ensureGitignore();
   ok('Yapılandırma dosyaları hazır');
 
-  await step('Paketler kuruluyor', 'npm install three lil-gui @dimforge/rapier3d-compat');
-  await step('Geliştirme paketleri kuruluyor', 'npm install -D vite typescript @types/three @tauri-apps/cli');
+  await step('Oyun paketi kuruluyor', 'npm install three');
+  await step('Geliştirme paketleri kuruluyor', 'npm install -D vite typescript @types/three @tauri-apps/cli lil-gui');
 
   if (!fs.existsSync('src-tauri')) {
-    await step('Tauri iskeleti oluşturuluyor', 'npx tauri init --ci --app-name Hexplan --window-title Hexplan --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command "npm run dev" --before-build-command "npm run build"');
+    await step('Tauri iskeleti oluşturuluyor', 'npx tauri init --ci --app-name Hexplan --window-title Hexplan --frontend-dist ../dist --dev-url http://127.0.0.1:5173 --before-dev-command "npm run dev" --before-build-command "npm run build"');
     const confPath = 'src-tauri/tauri.conf.json';
     const conf = readJson(confPath);
     conf.identifier = 'com.hexplan.game';
@@ -854,8 +842,7 @@ async function panel() {
 }
 
 const COMMANDS = {
-  tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve Brave\'de aç', run: () => sunucu({ brave: true }) },
-  sunucu: { group: 'Önizleme', info: 'Yalnızca sunucu (VS Code önizlemesi bunu kullanır)', run: () => sunucu() },
+  sunucu: { group: 'Önizleme', info: 'VS Code önizlemesi için yerel sunucuyu başlat', run: sunucu },
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },
@@ -866,7 +853,7 @@ const COMMANDS = {
   hazirla: { group: 'Proje', info: 'İlk kurulum: yapılandırma, paketler, Tauri iskeleti', run: hazirla },
 };
 
-const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duzelt' };
+const ALIASES = { onizle: 'sunucu', tarayici: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duzelt' };
 
 const normalize = (s) => s.toLowerCase().replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 

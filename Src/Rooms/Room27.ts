@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ropeTension } from '../Player/Character';
-import { createItemModel } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 import { CONFIG, carrier, game } from '../Core/World';
 import { beacon, createUse } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';

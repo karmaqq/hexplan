@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, game, type RoomState } from '../Core/World';
-import { ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomRuntime } from './RoomKit';
+import { ZONE, setZone, createRoomKit, drawClaws, type RoomModule, type RoomRuntime } from './RoomKit';
 import { onWall } from './Room05';
 import { noteStand } from './RoomShell';
 
@@ -95,15 +95,6 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles: kit.obstacles,
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Tırmalama',
-      focalOffset: [0, 0.05, 0],
-      focalYaw: 0,
-      interactRadius: 0,
-      decisionKey: 'quiet_pass',
-    },
     prompt: page.prompt,
     update: (dt, _uv, player) => {
       page.follow(player, dt);
@@ -123,11 +114,12 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
           const far = Math.hypot(dx, dz);
           const gain = THREE.MathUtils.clamp(1.1 - far / 20, 0, 1) * (inside ? 1 : 0.35);
           if (gain > 0.03) {
-            player.device('scratch', gain * 0.72, panFrom(player.yaw, dx, dz));
+            const at = { x: room.center.x + p.x, y: 1.45, z: room.center.z + p.z };
+            player.device('scratch', gain * 0.72, at);
             flash = 1;
             marks[spot].visible = true;
             shed(SPOTS[spot]);
-            if (inside && Math.random() < 0.18) player.device('growl', gain * 0.3, panFrom(player.yaw, dx, dz));
+            if (inside && Math.random() < 0.18) player.device('growl', gain * 0.3, at);
           }
         }
       }

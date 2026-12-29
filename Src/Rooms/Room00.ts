@@ -49,7 +49,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   }, approach.x * 0.56, approach.z * 0.56, 1.66);
 
   const extension = __LOCAL__ ? tools.hub(ctx) : undefined;
-  const theme = finalizeTheme(ctx, "floor");
+  const theme = finalizeTheme(ctx);
   theme.prompt = () => launch.prompt();
   theme.update = (dt, _uv, player) => {
     extension?.update(player);

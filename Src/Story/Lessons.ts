@@ -1,3 +1,4 @@
+import { actionCode, actionLabel, type Action } from '../Core/Bindings';
 import { game, echoLesson, bagFull } from '../Core/World';
 import { cursorMode } from '../UI/Hud';
 import type { StoryContext } from './Context';
@@ -22,7 +23,11 @@ const W = key('W', 'KeyW');
 const A = key('A', 'KeyA');
 const S = key('S', 'KeyS');
 const D = key('D', 'KeyD');
-const E = key('E', 'KeyE');
+const actionKey = (action: Action): LessonKey => ({
+  get label() { return actionLabel(action); },
+  get codes() { return [actionCode(action)]; },
+});
+const E = actionKey('interact');
 const SPACE = key('BOŞLUK', 'Space');
 const SHIFT = key('SHIFT', 'ShiftLeft', 'ShiftRight');
 const CROUCH = key('C', 'KeyC');
@@ -49,7 +54,7 @@ export const LESSONS: Lesson[] = [
     done: () => game.hasUv,
   },
   {
-    id: 'uvLight', title: 'UV feneri', text: 'Bazı yazılar yalnız mor ışıkta görünür.', keys: [key('F', 'KeyF')],
+    id: 'uvLight', title: 'UV feneri', text: 'Bazı yazılar yalnız mor ışıkta görünür.', keys: [actionKey('lamp')],
     when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: () => game.lampOut,
   },
   {
@@ -69,7 +74,7 @@ export const LESSONS: Lesson[] = [
     done: (c) => c.position.y > 1.4,
   },
   {
-    id: 'headset', title: 'Kulaklık', text: 'Kulaklığı tak ve sesleri takip et.', keys: [key('Q', 'KeyQ')],
+    id: 'headset', title: 'Kulaklık', text: 'Kulaklığı tak ve sesleri takip et.', keys: [actionKey('headset')],
     when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved && game.openLocks.includes('bridge') && game.visited.includes(29), done: () => game.headsetOn,
   },
   {
@@ -82,7 +87,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'drop', title: 'Ellerin dolu', text: 'Eşyalarını sandıklara koy veya yere at.',
-    keys: [key('G', 'KeyG')], urgent: true, repeat: true,
+    keys: [actionKey('drop')], urgent: true, repeat: true,
     when: () => performance.now() - bagFull.at < 5000, done: () => game.slots.includes(null),
   },
   {

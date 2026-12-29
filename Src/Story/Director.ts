@@ -130,7 +130,7 @@ export class Director {
     const learned = active.held.map((t) => t > 0);
     const share = lesson.id === 'move' ? active.distance / 0.75
       : learned.filter(Boolean).length / Math.max(1, learned.length);
-    this.card.light(live, learned, share);
+    this.card.light(live, learned, share, lesson.keys);
 
     const finished = lesson.done ? lesson.done(c, active) : learned.every(Boolean);
     if (finished) {

@@ -256,15 +256,6 @@ function buildRoom01Uv(
   return {
     group,
     obstacles,
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'UV Panel',
-      focalOffset: [0, boardY, boardZ],
-      focalYaw: 0,
-      interactRadius: 3.0,
-      decisionKey: 'uv_decode',
-    },
     update: (dt, uv, player) => {
       const pending = player.roomId === room.id && !game.codeSolved && !game.listenDone[2];
       if (pending) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { noteStand } from './RoomShell';
-import { type RoomState, ROOM_FOCUS, game, quarantine, SEAL_SITE as SEAL } from '../Core/World';
+import { type RoomState, game, quarantine, SEAL_SITE as SEAL } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const CORES: Array<{ title: string; color: string; shape: 'water' | 'sound' | 'light' }> = [
@@ -134,8 +134,6 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   return {
     group: kit.group,
     obstacles: kit.obstacles,
-    surface: 'metal',
-    focus: ROOM_FOCUS[room.id],
     prompt: page.prompt,
     update: (dt, _uv, player) => {
       page.follow(player, dt);

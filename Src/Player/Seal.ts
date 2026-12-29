@@ -2,7 +2,7 @@ import { sealCharges } from '../Core/World';
 import * as THREE from 'three';
 import { game, quarantine, saveGame, SEAL_SITE } from '../Core/World';
 import { showNotice } from '../UI/Hud';
-import { createItemModel } from './Inventory';
+import { createItemModel } from './ItemModels';
 import type { PlayerController } from './PlayerController';
 
 const smooth = THREE.MathUtils.smoothstep;

@@ -19,8 +19,9 @@ Depo: https://github.com/karmaqq/hexplan
 
 **Doğrula**
 - `npx tsc --noEmit` ve `npm run build`. Geliştirme sunucusu: `npm run dev`.
+- Oyunu VS Code içinde açmak için **Önizle** görevini kullan. Terminalde **Önizleme hazır** göründüğünde `localhost` bağlantısına Ctrl+sol tıkla. Önizleme komutu yerel sunucuyu başlatır.
 - Kullanılmayan yerel tanımlar ve parametreler için `npm run check:unused`.
-- Otomatik test yoktur (`npm test` yer tutucudur); davranış tarayıcıda denenir. Çalıştıramadıysan bunu açıkça söyle.
+- Sürekli çalışan otomatik test paketi yoktur. Davranış üretim derlemesinde `npm run preview` ile denenir. Çalıştıramadıysan bunu açıkça söyle.
 
 ## 2. Yapı kuralları
 
@@ -36,11 +37,13 @@ Depo: https://github.com/karmaqq/hexplan
 - `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS. İlk kareden önce compileAsync ile sahne programlarını hazırla, tuval dokularını küçük gruplarla yükle ve yarık hedefini bir kez çiz.
 - `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
 - `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve kapı önündeki üçlü yön okları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
-- `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
+- `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 29–30 için `clockwork` dişli sinematiği, 11 ve 21 kapılarının sürgü ve kol modelleri, 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
 - `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme. İniş kamerası Story/Intro.ts içindeki ortak iniş ve bakış bölümüne aktarılır. Karakter seçimi yalnız ilk giriştedir. `Story/Capsule.ts` girişte, merkezde ve uçuşta kullanılır.
 - `Core/SoundBank.ts`: ses sentez tarifleri (ses dosyası yoktur). `Core/SoundSystem.ts`: çalma, karışım, yankı.
+- `Core/SpatialAudio.ts` dünya konumlarını dinleyici yönüne çevirir. Uyumlu çıkışta 7.1 hoparlörlere dağıtır, stereo çıkışta HRTF uygular.
+- `Core/Bindings.ts` etkileşim, fener, kulaklık ve eşya atma tuşlarının ortak kaynağıdır. Tuş dinleyicileri `matchesAction`, oyun içi etiketler `actionLabel` kullanır.
 
 **Player**
 - `Player/PlayerCamera.ts`: oyuncunun ortak durumu (alanlar), kamera, nişan, UV ışığı, karakter görünümü.
@@ -49,7 +52,8 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/Character.ts`: prosedürel karakter, animasyon, jestler.
 - `Player/Seal.ts`: Mührü yakalama ve iki kapının okuyucu animasyonları. Sol avuç modeli yalnız sinematik sırasında görünür. Temas anı `quarantine.impact` ile 9. odanın sayacına aktarılır.
 - `Player/Prism.ts` Işık Çekirdeğinin beyaz merkezi ve halesi, standart ve fiziksel malzemelerde yüzey yönü ve mesafeye göre renk dağılımı. `Inventory.update` eldeki, hareket eden, yerdeki veya 29’daki `installed-prism` konumunu aktarır.
-- `Player/Inventory.ts`: ortak eşya parçaları, UV fener, kulaklık ve diğer eşya modelleri; envanter (`ItemSystem`), al ve at, sandık, birleştirme, slot çubuğu (Q, 1-4, F).
+- `Player/Inventory.ts`: envanter (`ItemSystem`), al ve at, sandık, birleştirme, kulaklık takma animasyonu ve slot çubuğu (Q, 1-4, F).
+- `Player/ItemModels.ts` UV feneri, kulaklık ve diğer eşyaların ortak model kurucuları ve çekirdeklerin shader saati.
 
 **Rooms**
 - `Rooms/RoomView.ts`: oda merkezinde düz görüş hatları, kapı yakınında genişleyen görünür oda kümesi, kapalı duvarların gerisindeki dekoru eleme, sabit altı ışık yuvası ve finalde tüm odaları açma.
@@ -80,17 +84,20 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room24_25`: Ses Çekirdeği, bas hoparlörleri, gürültü göstergesi, presler ve pres şalteri.
 - `Room27`: UV izi, ip, açılır tavan kutusu ve tek seferlik vana düşüşü.
 - `Room29`: çekirdek kaideleri (nişanla seçim), su kanalı, sabit ses kaidesi ve çevreyi aydınlatan prizma. X ekseninde Su, Işık, Ses sırası kullanılır. Kayıt bayrakları sırasıyla `core0`, `core2`, `core1` olarak korunur. Zemin hatları `RoomFloor` içindedir. Dolu kaidelerde `Prompt.labelOnly` tuş ipucunu gizler.
-- `Room30_31_32_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışıksız dik altın mercek, tepesi açık kubbe. İki hat etkinleşince isik bayrağı ters üçgen eşyayı görünür yapar. Eşyanın tek modeli Player/Inventory.ts içindedir.
+- `Room30_31_32_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışıksız dik altın mercek, tepesi açık kubbe. İki hat etkinleşince isik bayrağı ters üçgen eşyayı görünür yapar. Eşya modeli `Player/ItemModels.ts` içindedir.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı.
 - `UI/Hud.ts` ayrıca envanter simgeleri (`renderIcons`), tezgâh malzeme listesi ve geri sayım (`createCountdown`).
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
+- `UI/Game.css` başlatma ekranı, HUD, ESC menüsü ve oda arayüzlerinin stilleri.
+- `UI/Display.ts` ekran modu tercihini Tauri pencere komutuna veya web tam ekran API'sine uygular.
 
 **Kök**
-- `index.html`: sağ alt bilgi iskeleti (`#dev-info`), ESC menüsü CSS'i, tuş yardımı.
+- `index.html` uygulama iskeleti ile oyun ve stil girişleri.
 - `vite.config.ts`, `tsconfig.json`, `package.json`: derleme ve komutlar.
 - `araclar.mjs`: komutlar (derleme, zip, yorum temizliği, önizleme). `panel.mjs`: proje durumu paneli, araçlar yalnız buradan ve VS Code görevlerinden çalışır; oda, eşya ve açık iş bilgisini `Core/World.ts`, `Rooms/RoomBuilder.ts` ve `Level.md`'den okur, bu biçimler değişirse paneli de güncelle.
+- `panel-ui.mjs` yerel proje panelinin HTML, CSS ve tarayıcı kodu.
 - `src-tauri/`: masaüstü kabuğu.
 - `Level.md`: tek tasarım belgesi. "Boş" odadaki ve "yok" işaretli özellikler kodda değildir.
 
@@ -134,10 +141,10 @@ Depo: https://github.com/karmaqq/hexplan
 - `Box.pit` > 0 zeminde boşluktur (zemin deliği `RoomModule.floor` ile). Düzenek başında `RoomPlayerState.station` + `act` birlikte kullanılır. `game.selected === -1` eller boş demektir.
 - Boşluk basılı tutulunca zıplama yinelenir. Eğikken Boşluk alçak ve sessiz zıplamadır (gürültü ve darbe üretmez).
 - Eğilme yalnız C iledir; tavan altında eğik kalınır.
-- `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
+- Oda üreticileri `RoomRuntime` döndürür. Oda etkileşimleri `prompt`, merdivenler `ladders` üzerinden bağlanır. Ayak sesi yüzeyini `Player/PlayerMovement.ts` belirler.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
-- Dev.local.ts ve ModelViewer.local.ts Git ve ZIP dışında tutulur. Vite yalnız geliştirme sunucusunda bu dosyaları yükler. ESC menüsündeki Debug → Model izleyici kapısı odaları, ana model gruplarını ve eşyaları bir bütün olarak gösterir. Dağıtımda __LOCAL__ sabit olarak kapalıdır.
+- `Dev.local.ts` ve `ModelViewer.local.ts` Git ve kaynak ZIP'i dışında tutulur. Bunları yükleyen geliştirme sunucusu yalnız yerel adreste açılır. Debug → Model izleyici odaları, ana model gruplarını ve eşyaları gösterir. Üretimde `__LOCAL__` kapalıdır ve Vite, geliştirici araçları veya kaynak haritası pakete girerse derlemeyi durdurur. Web yayını `dist/` içeriğini kullanır. Windows dağıtımı Tauri'nin release çıktısını kullanır.
 - Köprü tarifi World.BRIDGE_COST içindedir. 5. sürüm 3 ve 4. sürüm kayıtlarını kabul eder. 3. sürümdeki eski eşya ve geçit adlarını dönüştürür.
 - Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. Görev oku değişir, terminal bildirimi veya kamera kesmesi yapılmaz. kol34 hem kapsül inişini hem dönüş yarığını açar.
 - Debug içindeki Hayalet, nişan yönünde W/S, sağa ve sola D/A, dikey Space/C ile çalışır. Oda 0 panosu, görünüm ayarları, FPS ve yardımcılar aynı yerel dosyadadır.
@@ -157,4 +164,4 @@ Depo: https://github.com/karmaqq/hexplan
 - Geliştirici paneli (lil-gui) yalnız ESC menüsü açıkken görünür (`body.menu-open`).
 - ESC menüsü sabit boyutludur (`.pause-panel` yükseklik kilitli); sayfa uzunsa yalnız içerik kayar. Arayüz sekmesi ilk sekmedir; karakter adı ve renkleri `CONFIG.player` üzerinden `App.applyConfig` ile modeli yeniler.
 - ESC menüsü oyunu durdurur: `App.setPaused` benzetimi, oyun saatini ve sesi durdurur, çizim sürer. Menü açıkken oyun tuşları `installPauseGate` ile yutulur; `Core/App.ts` sonunda `new App()` öncesinde kurulur, sırası bozulmasın. Menüye geliştirici aracı koyma; onlar lil-gui panelindedir.
-- ESC açılırken yerel panel genişler ve yalnız Debug klasörü açık kalır.
+- ESC açılırken yerel panel genişler, Debug ve İşlemler klasörleri açık kalır.

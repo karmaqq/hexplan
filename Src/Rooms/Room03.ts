@@ -92,15 +92,6 @@ function buildRoom03Dust(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles: [],
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Toz Odası',
-      focalOffset: [0, 0.05, 0],
-      focalYaw: 0,
-      interactRadius: 0,
-      decisionKey: 'quiet_pass',
-    },
     update: (dt, _uv, player) => {
       elapsed += dt;
       const inside = player.roomId === room.id;

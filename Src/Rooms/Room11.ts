@@ -1,3 +1,4 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { batchDecor, createUse } from './RoomKit';
 import { make } from './RoomShell';
@@ -84,18 +85,7 @@ export const room11 = make(11, '#97634c', p => {
   const dialog=document.createElement('dialog');
   p.overlay('archive-reader').append(dialog);
   dialog.setAttribute('aria-label','Kadim kitap');
-  dialog.innerHTML=`<style>
-    .archive-reader dialog{background:radial-gradient(ellipse,#fff0ca,#dfc28c 76%,#9e6d39);color:#412712;border:7px solid #533328;box-shadow:inset 0 0 0 2px #b28449,0 14px 90px #000;width:min(640px,94vw);padding:0;text-align:center;font:18px Georgia,serif;max-height:92vh}
-    .archive-reader dialog::backdrop{background:#080809c9}
-    .archive-reader article{margin:14px;border:1px solid #82502d;padding:18px 48px}
-    .archive-reader h2{font:italic 600 clamp(22px,4vw,34px) Georgia;color:#692818;margin:10px 0}
-    .archive-reader svg{width:100%;height:min(30vh,205px)}
-    .archive-reader p{font:italic 18px/1.38 Georgia;margin:12px auto}
-    .archive-reader button{position:absolute;top:43%;font:42px Georgia;background:none;color:#612f16;border:none;cursor:pointer;width:56px;height:68px}
-    .archive-reader button:hover{color:#be5325}
-    .archive-reader button:disabled{opacity:.18;cursor:default}
-    .archive-reader button:last-child{top:6px;right:6px;font-size:26px;height:50px}
-  </style><article></article><button style="left:6px" aria-label="Önceki sayfa">&lt;</button><button style="right:6px" aria-label="Sonraki sayfa">&gt;</button><button aria-label="Kapat">×</button>`;
+  dialog.innerHTML=`<article></article><button class="archive-prev" aria-label="Önceki sayfa">&lt;</button><button class="archive-next" aria-label="Sonraki sayfa">&gt;</button><button aria-label="Kapat">×</button>`;
   const [prev,next,close]=Array.from(dialog.querySelectorAll('button'));
   let page=0;
   const render=(n:number)=>{
@@ -113,7 +103,7 @@ export const room11 = make(11, '#97634c', p => {
     e.stopPropagation();
     if(e.key==='ArrowRight') next.click();
     if(e.key==='ArrowLeft') prev.click();
-    if(e.code==='KeyE' && !e.repeat) dialog.close();
+    if(matchesAction(e, 'interact') && !e.repeat) dialog.close();
   };
   kit.keep({dispose:()=>{if(dialog.open){dialog.close();setChestOpen(false);}}});
   p.watch(createUse(p.room,0,0,player=>cursorMode()!=='play'?null:{

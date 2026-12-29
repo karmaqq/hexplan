@@ -1,6 +1,7 @@
+import { matchesAction } from '../Core/Bindings';
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { createRoomKit, ZONE, setZone, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { createRoomKit, ZONE, setZone, drawClaws, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { type RoomState, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { onWall } from './Room05';
@@ -371,7 +372,11 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
     const dx = room.center.x + x - state.position.x;
     const dz = room.center.z + z - state.position.z;
     const g = gain * THREE.MathUtils.clamp(1.15 - Math.hypot(dx, dz) / 22, 0.15, 1);
-    state.device(name, g, panFrom(state.yaw, dx, dz));
+    const ground = { x: room.center.x + x, y: 0.2, z: room.center.z + z };
+    const moving = name === 'stone' ? ground : name === 'scratch'
+      ? () => ({ x: room.center.x + pos.x, y: 0.2, z: room.center.z + pos.y })
+      : keeper.mouth;
+    state.device(name, g, moving);
   };
 
   const hear = (x: number, z: number, pace: number, urgent = false): void => {
@@ -428,7 +433,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   };
 
   const onKey = (e: KeyboardEvent): void => {
-    if (!state || state.roomId !== room.id || e.repeat || mode === 'maul' || e.code !== 'KeyE') return;
+    if (!state || state.roomId !== room.id || e.repeat || mode === 'maul' || !matchesAction(e, 'interact')) return;
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     if (near(exit.x, exit.z, 2.2)) return;
     if (hasStone() && !flight) {
@@ -540,15 +545,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles: kit.obstacles,
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Kör Bekçi',
-      focalOffset: [0, 1, 0],
-      focalYaw: 0,
-      interactRadius: 3.2,
-      decisionKey: 'trap_escape',
-    },
     prompt: () => {
       if (!state || state.roomId !== room.id || mode === 'maul') return null;
       if (hasStone()) return { title: 'Taşı fırlat', at: local(marker.position.x, 0.5, marker.position.z), ready: true };

@@ -1,3 +1,4 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { type RoomState, game, saveGame } from '../Core/World';
 import { cursorMode, hideNote, noteIsOpen, showNote } from '../UI/Hud';
@@ -52,7 +53,7 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
         prompt: (fn) => prompts.push(fn),
         press: (fn) => {
           const onKey = (e: KeyboardEvent) => {
-            if (e.code === 'KeyE' && !e.repeat && (e.target as HTMLInputElement).type !== 'text') fn();
+            if (matchesAction(e, 'interact') && !e.repeat && (e.target as HTMLInputElement).type !== 'text') fn();
           };
           window.addEventListener('keydown', onKey);
           cleanup.push(() => window.removeEventListener('keydown', onKey));
@@ -68,8 +69,6 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
       return {
         group: kit.group,
         obstacles: kit.obstacles,
-        surface: 'metal',
-        focus: { roomId: id, focalLabel: room.label, focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'none' },
         prompt: () => [...prompts, ...uses.map((u) => u.prompt)].reduce<ReturnType<NonNullable<RoomRuntime['prompt']>>>((found, next) => found ?? next(), null),
         update: (dt, uv, player) => {
           uses.forEach((u) => u.follow(player, dt));

@@ -1,5 +1,6 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
-import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, driftPlate, game, saveGame } from '../Core/World';
+import { type RoomState, CONFIG, reachable, ROOM_DEFS, driftPlate, game, saveGame } from '../Core/World';
 import { doorOpening, ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
@@ -490,7 +491,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
   };
 
   const onKey = (e: KeyboardEvent) => {
-    const dial = e.code === 'KeyE' && !e.repeat ? nearest() : null;
+    const dial = matchesAction(e, 'interact') && !e.repeat ? nearest() : null;
     if (!dial || !player) return;
     dial.next();
     dial.show();
@@ -510,8 +511,6 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
     obstacles: anchors.dials.map((d) => ({
       x: room.center.x + d.x, z: room.center.z + d.z, w: 0.6, d: 0.6, y0: 0, y1: 1.1,
     })),
-    surface: 'floor',
-    focus: ROOM_FOCUS[room.id],
     prompt: () => {
       const dial = nearest();
       return dial && {

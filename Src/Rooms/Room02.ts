@@ -1,7 +1,8 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { type RoomState, game, echoLesson } from '../Core/World';
 import { beacon, type Box, type RoomModule, type RoomRuntime, createLadder } from './RoomKit';
-import { createItemModel } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 
 const COLORS = ['#e8f4ff', '#35e0ff', '#4dff88', '#ffd93d', '#ff8a3d', '#ff3df0'].map((c) => new THREE.Color(c));
 const WANT = [1, 2, 3, 4, 5];
@@ -182,7 +183,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   const last = new THREE.Vector3(), local = new THREE.Vector3();
   let toggle = false, shown = 0, shownFor = 0;
   const onKey = (e: KeyboardEvent) => {
-    if(e.code!=='KeyE'||e.repeat) return;
+    if(!matchesAction(e, 'interact')||e.repeat) return;
     if(canTake()) collect=true;
     else if(canStart()) toggle=true;
   };
@@ -199,8 +200,6 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       canTake() ? {title:'Kulaklığı al',at:promptAt,ready:true} : canStart()
         ? { title: 'Parkuru başlat', at: promptAt, ready: true }
         : null,
-    surface: 'floor',
-    focus: { roomId: room.id, focalLabel: 'Yankı Pisti', focalOffset: [0, 1, 0], focalYaw: 0, interactRadius: 1.2, decisionKey: 'noise_control' },
     update: (dt, _uv, player) => {
       clock += dt;
       uniforms.time.value = clock;

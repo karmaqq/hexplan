@@ -10,13 +10,14 @@ import { RIFT_ENTRY, riftPreview } from '../Rooms/Room15_16_17_26_28_34_35_36';
 import { PlayerController } from '../Player/PlayerController';
 import { PromptView } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
+import { restoreDisplayMode, type DisplayMode } from '../UI/Display';
 import { ItemSystem } from '../Player/Inventory';
 import { createLockSystem, type Mechanic } from './Doors';
 import { createDeathSystem, createElectricShock } from './Hazards';
 import { SoundSystem } from './SoundSystem';
 import { Director } from '../Story/Director';
 import { Intro } from '../Story/Intro';
-import { panFrom, type Box, type RoomPlayerState } from '../Rooms/RoomKit';
+import { type Box, type RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
 import { dust } from '../Rooms/Room03';
 
@@ -59,6 +60,10 @@ export class App {
   private unfogged: THREE.Material[] | null = null;
   private look = appearanceKey();
   private gameTime = 0;
+  private readonly ear = new THREE.Vector3();
+  private readonly fps = document.createElement('output');
+  private fpsSpan = 0;
+  private fpsFrames = 0;
 
   constructor() {
     const container = document.getElementById("app");
@@ -81,6 +86,9 @@ export class App {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = CONFIG.render.exposure;
     container.appendChild(this.renderer.domElement);
+    this.fps.className = 'fps-counter';
+    this.fps.hidden = true;
+    container.append(this.fps);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.world.background);
@@ -139,10 +147,10 @@ export class App {
       position: this.player.group.position,
       yaw: this.player.yaw,
       cue: (name, rate) => this.sound.cue(name, rate),
-      locate: (name, gain, pan, rate) =>
-        name === "pulse" ? this.sound.beacon(gain, pan, rate) : this.sound.beaconFlee(pan, gain),
+      locate: (name, gain, at, rate) =>
+        name === "pulse" ? this.sound.beacon(gain, at, rate) : this.sound.beaconFlee(gain, at),
       act: (name) => this.player.act(name),
-      device: (name, gain, pan) => this.sound.device(name, gain, pan),
+      device: (name, gain, at) => this.sound.device(name, gain, at),
       usingStation: () => this.player.usingStation,
       station: (x, z, faceX, faceZ, time, arrive) => this.player.useStation(x, z, faceX, faceZ, time, arrive),
       melt: (amount) => this.player.melt(amount),
@@ -208,6 +216,7 @@ export class App {
     this.guide = createGuide(this.scene, this.world.rooms);
     this.setupLights();
     applyStoredSettings();
+    restoreDisplayMode(CONFIG.render.displayMode as DisplayMode);
     this.applyConfig();
     this.pause = new PauseMenu(this);
     if (__LOCAL__) tools.mount();
@@ -227,7 +236,7 @@ export class App {
         const dx = x - this.player.group.position.x;
         const dz = z - this.player.group.position.z;
         const gain = THREE.MathUtils.clamp(1.2 - Math.hypot(dx, dz) / 30, 0.25, 1);
-        this.sound.device(name, gain, panFrom(this.player.yaw, dx, dz));
+        this.sound.device(name, gain, { x, y: 1.2, z });
       },
       scene: this.scene,
       world: this.world,
@@ -328,7 +337,6 @@ export class App {
       this.look = look;
       this.player.refreshAppearance();
     }
-    this.player.applyCrosshair();
     if (mode === 'light') return;
     const ratio = Math.min(window.devicePixelRatio, render.pixelRatioCap);
     if (this.renderer.getPixelRatio() !== ratio) {
@@ -532,6 +540,8 @@ export class App {
     this.sound.update(
       this.player.audioMotion,
       this.world.rooms[this.player.currentRoomId],
+      this.ear.copy(this.player.group.position).setY(this.player.group.position.y + CONFIG.player.cameraHeight),
+      this.player.yaw,
     );
     this.saveTimer += dt;
     if (this.saveTimer >= 1) {
@@ -608,6 +618,17 @@ export class App {
   private loop(): void {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
+    this.fps.hidden = !CONFIG.ui.showFps;
+    if (CONFIG.ui.showFps) {
+      this.fpsSpan += delta;
+      this.fpsFrames++;
+      if (this.fpsSpan >= 0.5) {
+        this.fps.value = `${Math.round(this.fpsFrames / this.fpsSpan)} FPS`;
+        this.fpsSpan = this.fpsFrames = 0;
+      }
+    } else {
+      this.fpsSpan = this.fpsFrames = 0;
+    }
     if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
       this.outcome.cancel(this);
       this.player.cine = departing() || !!this.intro?.phase;

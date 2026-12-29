@@ -1,4 +1,5 @@
 import { CONFIG } from './World';
+import { SpatialAudio, type SoundOrigin, type SoundPoint } from './SpatialAudio';
 import { RECIPES, LOOPS, type SoundName } from './SoundBank';
 import type { DeviceSound } from '../Rooms/RoomKit';
 
@@ -26,6 +27,7 @@ interface PlayOptions {
   gain: number;
   rate?: number;
   pan?: number;
+  origin?: SoundOrigin;
   ui?: boolean;
   clean?: boolean;
   steady?: boolean;
@@ -54,6 +56,7 @@ const jitter = (amount: number): number => 1 + (Math.random() * 2 - 1) * amount;
 export class SoundSystem {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private spatial!: SpatialAudio;
   private send16!: GainNode;
   private return16!: GainNode;
   private sfx!: GainNode;
@@ -112,7 +115,7 @@ export class SoundSystem {
     limiter.threshold.value = -6;
     limiter.knee.value = 4;
     limiter.ratio.value = 12;
-    limiter.connect(ctx.destination);
+    this.spatial = new SpatialAudio(ctx, limiter);
 
     const gain = (value: number, to: AudioNode): GainNode => {
       const node = ctx.createGain();
@@ -212,7 +215,7 @@ export class SoundSystem {
     this.reverb.buffer = impulse;
   }
 
-  update(motion: AudioMotion, room: RoomAcoustics): void {
+  update(motion: AudioMotion, room: RoomAcoustics, listener: SoundPoint, yaw: number): void {
     const changed = this.room !== null && this.room.id !== room.id;
     this.room = room;
     this.calm(room.id);
@@ -220,6 +223,8 @@ export class SoundSystem {
     if (!this.preparedAlarm && (room.id === 10 || room.id === 9)) this.prepareAlarm();
 
     const a = CONFIG.audio;
+    this.spatial.setOutput(a.output === 'surround');
+    this.spatial.update(listener, yaw, a.enabled ? a.masterVolume : 0, a.sfxVolume, this.muffle.frequency.value);
     const now = this.ctx!.currentTime;
     const set = (param: AudioParam, value: number, ease: number): void => {
       param.setTargetAtTime(value, now, ease);
@@ -392,12 +397,12 @@ export class SoundSystem {
     );
   }
 
-  beacon(gain: number, pan: number, rate = 1): void {
-    this.play("beacon", { gain, pan, rate, steady: true, clean: true });
+  beacon(gain: number, at: number | SoundOrigin, rate = 1): void {
+    this.play("beacon", { gain, ...this.location(at), rate, steady: true, clean: true });
   }
 
-  beaconFlee(pan: number, gain = 0.8): void {
-    this.play("beaconFlee", { gain, pan, steady: true, clean: true });
+  beaconFlee(gain: number, at: number | SoundOrigin): void {
+    this.play("beaconFlee", { gain, ...this.location(at), steady: true, clean: true });
   }
 
   private calm(roomId: number): void {
@@ -442,8 +447,12 @@ export class SoundSystem {
     this.breezeLevel = clamp(level);
   }
 
-  device(name: DeviceSound, gain: number, pan = 0): void {
-    this.play(name, { gain, pan });
+  private location(at: number | SoundOrigin): Pick<PlayOptions, "pan" | "origin"> {
+    return typeof at === "number" ? { pan: at } : { origin: at };
+  }
+
+  device(name: DeviceSound, gain: number, at: number | SoundOrigin = 0): void {
+    this.play(name, { gain, ...this.location(at) });
   }
 
   lamp(on: boolean): void {
@@ -567,7 +576,7 @@ export class SoundSystem {
 
   private play(
     name: SoundName,
-    { gain, rate = 1, pan = 0, ui = false, steady = false, clean = false }: PlayOptions,
+    { gain, rate = 1, pan = 0, origin, ui = false, steady = false, clean = false }: PlayOptions,
   ): void {
     if (!CONFIG.audio.enabled || !this.ready() || gain <= 0.001) return;
     const ctx = this.ctx!;
@@ -582,12 +591,19 @@ export class SoundSystem {
       ui || steady ? rate : rate * jitter(CONFIG.audio.variation);
     const level = ctx.createGain();
     level.gain.value = gain;
+    const target = clean ? this.clean : ui ? this.ui : this.sfx;
+    if (origin) {
+      source.connect(level);
+      this.spatial.connect(source, level, origin, clean, target);
+      source.start();
+      return;
+    }
     const panner = ctx.createStereoPanner();
     panner.pan.value = clamp(pan, -1, 1);
     source
       .connect(level)
       .connect(panner)
-      .connect(clean ? this.clean : ui ? this.ui : this.sfx);
+      .connect(target);
     source.onended = () => panner.disconnect();
     source.start();
   }

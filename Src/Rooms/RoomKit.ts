@@ -1,10 +1,10 @@
+import type { SoundOrigin } from '../Core/SpatialAudio';
+import { matchesAction } from '../Core/Bindings';
 import type { DeathCause } from '../Core/Hazards';
 import * as THREE from 'three';
 import type { Prompt } from '../UI/Hud';
 import type { Gesture } from '../Player/Character';
-import { CONFIG, type RoomFocusSpec, type RoomState, ROOM_FOCUS, edgeAllowsPass } from '../Core/World';
-
-export type RoomSurface = 'floor' | 'water' | 'wood' | 'metal';
+import { CONFIG, type RoomState, edgeAllowsPass } from '../Core/World';
 
 export type RoomUvState = {
   active: boolean;
@@ -49,9 +49,9 @@ export type RoomPlayerState = {
   electrocute: (time: number, origin?: THREE.Vector3) => void;
   fire: (level: number) => void;
   cue: (name: 'step' | 'fail' | 'solve', rate?: number) => void;
-  locate: (name: 'pulse' | 'flee', gain: number, pan: number, rate?: number) => void;
+  locate: (name: 'pulse' | 'flee', gain: number, at: number | SoundOrigin, rate?: number) => void;
   act: (name: Gesture) => void;
-  device: (name: DeviceSound, gain: number, pan?: number) => void;
+  device: (name: DeviceSound, gain: number, at?: number | SoundOrigin) => void;
   usingStation: () => boolean;
   station(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void;
   melt(amount: number): void;
@@ -82,8 +82,6 @@ export type RoomRuntime = {
   obstacles: Box[];
   ladders?: Ladder[];
   prompt?: () => Prompt | null;
-  focus: RoomFocusSpec;
-  surface?: RoomSurface;
   update?: (dt: number, uv: RoomUvState, player: RoomPlayerState) => void;
   dispose: () => void;
 };
@@ -398,20 +396,10 @@ export function addRing(
   return mesh;
 }
 
-export function finalizeTheme(ctx: RoomBuildContext, surface?: RoomSurface): RoomRuntime {
-  const focus = ROOM_FOCUS[ctx.room.id] ?? {
-    roomId: ctx.room.id,
-    focalLabel: ctx.room.label,
-    focalOffset: [0, 0.05, 0] as [number, number, number],
-    focalYaw: 0,
-    interactRadius: 0,
-    decisionKey: 'none' as const,
-  };
+export function finalizeTheme(ctx: RoomBuildContext): RoomRuntime {
   return {
     group: ctx.group,
     obstacles: ctx.obstacles,
-    surface,
-    focus,
     dispose: () => {
       ctx.geometries.forEach((g) => g.dispose());
       ctx.materials.forEach((m) => m.dispose());
@@ -635,7 +623,7 @@ export function createUse(room: RoomState, x: number, z: number, state: (player:
     return state(player);
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (e.code !== 'KeyE' || e.repeat || (e.target as HTMLInputElement).type === 'text') return;
+    if (!matchesAction(e, 'interact') || e.repeat || (e.target as HTMLInputElement).type === 'text') return;
     current()?.run?.();
   };
   window.addEventListener('keydown', onKey);

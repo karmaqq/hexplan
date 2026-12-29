@@ -1,9 +1,11 @@
+import { matchesAction } from './Bindings';
 import { driftGateReady } from './World';
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
+import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, type ItemId, game, quarantine } from './World';
 import type { PlayerController } from '../Player/PlayerController';
-import { createItemModel, type ItemSystem, NAMES, type ItemId } from '../Player/Inventory';
+import { type ItemSystem, NAMES } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 import type { Prompt, Requirement } from '../UI/Hud';
 import { type Box, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomKit';
 
@@ -62,7 +64,7 @@ export class DoorSystem {
   private player: RoomPlayerState | null = null;
   private clock = 0;
   private readonly onKey = (e: KeyboardEvent): void => {
-    if (e.code !== "KeyE" || e.repeat || !this.player) return;
+    if (!matchesAction(e, 'interact') || e.repeat || !this.player) return;
     if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
     const best = this.nearestPanel();
     if (!best || best.target === 1) return;
@@ -358,7 +360,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
 
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
-    if (e.code === "KeyE" && !e.repeat && !ctx.player.locked && !ctx.player.mauled && !ctx.player.usingStation) tryOpen();
+    if (matchesAction(e, 'interact') && !e.repeat && !ctx.player.locked && !ctx.player.mauled && !ctx.player.usingStation) tryOpen();
   };
   window.addEventListener("keydown", onKey);
 

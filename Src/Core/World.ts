@@ -269,78 +269,6 @@ export function buildWorldState(): WorldState {
   return { rooms, coordIndex, radius };
 }
 
-export type RoomDecisionKey =
-  | 'spawn_route'
-  | 'uv_decode'
-  | 'noise_control'
-  | 'quiet_pass'
-  | 'bridge_craft'
-  | 'headset_check'
-  | 'drift_verify'
-  | 'shared_chest'
-  | 'security_purge'
-  | 'pressure_escape'
-  | 'mission_lock'
-  | 'piranha_crossing'
-  | 'sanctuary_stay'
-  | 'bag_expand'
-  | 'skylight_vent'
-  | 'trap_escape'
-  | 'archive_read'
-  | 'mechanism_sync'
-  | 'terminal_scan'
-  | 'portal_jump'
-  | 'none';
-
-export type RoomFocusSpec = {
-  roomId: number;
-  focalLabel: string;
-  focalOffset: [number, number, number];
-  focalYaw: number;
-  interactRadius: number;
-  decisionKey: RoomDecisionKey;
-};
-
-export const ROOM_FOCUS: Record<number, RoomFocusSpec> = {
-  0: { roomId: 0, focalLabel: '6-Yön Çıkışı', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'spawn_route' },
-  1: { roomId: 1, focalLabel: 'UV Panel', focalOffset: [0, 1.5, -4.8], focalYaw: 0, interactRadius: 2.8, decisionKey: 'uv_decode' },
-  2: { roomId: 2, focalLabel: 'Akustik Dizi', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.0, decisionKey: 'noise_control' },
-  3: { roomId: 3, focalLabel: 'Toz Odası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  4: { roomId: 4, focalLabel: 'Tezgâh', focalOffset: [-2.4, 0.6, -1.6], focalYaw: 0.4, interactRadius: 2.4, decisionKey: 'bridge_craft' },
-  5: { roomId: 5, focalLabel: 'Kulaklık Eşikleri', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.0, decisionKey: 'headset_check' },
-  6: { roomId: 6, focalLabel: 'Sapma Halkası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 2.6, decisionKey: 'drift_verify' },
-  7: { roomId: 7, focalLabel: 'Sahte İz', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  8: { roomId: 8, focalLabel: 'Sandık A', focalOffset: [0, 0.6, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'shared_chest' },
-  9: { roomId: 9, focalLabel: 'İmha Kulesi', focalOffset: [0, 1.1, -3.6], focalYaw: 0, interactRadius: 2.8, decisionKey: 'security_purge' },
-  10: { roomId: 10, focalLabel: 'Basınç Plakası', focalOffset: [0, 0.1, 0], focalYaw: 0, interactRadius: 3.4, decisionKey: 'pressure_escape' },
-  11: { roomId: 11, focalLabel: 'Görev Kapısı', focalOffset: [4.2, 1.5, 0], focalYaw: -Math.PI / 2, interactRadius: 2.5, decisionKey: 'mission_lock' },
-  12: { roomId: 12, focalLabel: 'Sandık B', focalOffset: [0, 0.6, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'shared_chest' },
-  13: { roomId: 13, focalLabel: 'İskele Hattı', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
-  14: { roomId: 14, focalLabel: 'Sandık C', focalOffset: [0, 0.6, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'shared_chest' },
-  15: { roomId: 15, focalLabel: 'Sera Yatağı', focalOffset: [2.8, 0.4, -1.8], focalYaw: 0.3, interactRadius: 2.8, decisionKey: 'sanctuary_stay' },
-  16: { roomId: 16, focalLabel: 'Yankı Noktası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  17: { roomId: 17, focalLabel: 'Ekipman Rafı', focalOffset: [0, 0.6, -0.3], focalYaw: 0, interactRadius: 2.6, decisionKey: 'bag_expand' },
-  18: { roomId: 18, focalLabel: 'Sandık D', focalOffset: [0, 0.6, 0], focalYaw: 0, interactRadius: 2.2, decisionKey: 'shared_chest' },
-  19: { roomId: 19, focalLabel: 'Işık Kuyusu', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'skylight_vent' },
-  20: { roomId: 20, focalLabel: 'Gölge Parkuru', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'trap_escape' },
-  21: { roomId: 21, focalLabel: 'Terkedilmiş Hücre', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  22: { roomId: 22, focalLabel: 'Arşiv Koridoru', focalOffset: [0, 1.2, -2.8], focalYaw: 0, interactRadius: 3.0, decisionKey: 'archive_read' },
-  23: { roomId: 23, focalLabel: 'Havuz Çekirdeği', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'piranha_crossing' },
-  24: { roomId: 24, focalLabel: 'Yüksek Akustik', focalOffset: [0, 1.4, -4.6], focalYaw: 0, interactRadius: 3.2, decisionKey: 'noise_control' },
-  25: { roomId: 25, focalLabel: 'Hızlı Çıkış', focalOffset: [0, 0.1, 0], focalYaw: 0, interactRadius: 3.4, decisionKey: 'pressure_escape' },
-  26: { roomId: 26, focalLabel: 'Kapan Çekirdeği', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 3.2, decisionKey: 'trap_escape' },
-  27: { roomId: 27, focalLabel: 'Boşluk', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  28: { roomId: 28, focalLabel: 'Eşik Kilidi', focalOffset: [4.2, 1.5, 0], focalYaw: -Math.PI / 2, interactRadius: 2.5, decisionKey: 'mission_lock' },
-  29: { roomId: 29, focalLabel: 'Mekanizma', focalOffset: [0, 1.0, 0], focalYaw: 0, interactRadius: 2.8, decisionKey: 'mechanism_sync' },
-  30: { roomId: 30, focalLabel: 'Gizli Sapma', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 2.6, decisionKey: 'drift_verify' },
-  31: { roomId: 31, focalLabel: 'Bozuk Sera', focalOffset: [2.8, 0.4, -1.8], focalYaw: 0.3, interactRadius: 2.8, decisionKey: 'sanctuary_stay' },
-  32: { roomId: 32, focalLabel: 'Seyir Sekisi', focalOffset: [0, 0.5, -3.6], focalYaw: 0, interactRadius: 2.8, decisionKey: 'sanctuary_stay' },
-  33: { roomId: 33, focalLabel: 'Dış Hücre', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-  34: { roomId: 34, focalLabel: 'Yedek Terminal', focalOffset: [0, 0.9, -3.6], focalYaw: 0, interactRadius: 2.5, decisionKey: 'terminal_scan' },
-  35: { roomId: 35, focalLabel: 'Portal Halkası', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 2.8, decisionKey: 'portal_jump' },
-  36: { roomId: 36, focalLabel: 'Son Boşluk', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' },
-};
-
 export const POOL_ROOMS = [13, 23];
 export const QUARANTINE_TIME = 12;
 export const echoLesson = { step: -1 };
@@ -568,12 +496,14 @@ export function resetRun(): void {
   saveGame();
 }
 
-export function resetGame(): void {
-  wiped = true;
+export function resetGame(): boolean {
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch (error) {
     console.warn('Kayıt silinemedi', error);
+    return false;
   }
+  wiped = true;
   location.reload();
+  return true;
 }

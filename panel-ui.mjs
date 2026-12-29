@@ -116,7 +116,7 @@ body{min-width:0;padding:0}
 #top .go{cursor:pointer}#top .go:hover{border-color:var(--folder)}
 #top .go .ico{color:var(--folder);background:#ffca451f;fill:var(--folder)}
 #work,#work.nogit{flex:1;min-height:0;margin:0;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr) 330px;grid-template-areas:"commit log hex" "files term hex"}
-#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:minmax(0,1fr) 310px 240px;grid-template-areas:"commit hex" "log hex" "files term"}
+#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:minmax(0,1fr) 340px 240px;grid-template-areas:"commit hex" "log hex" "files term"}
 #work>.card{min-height:0;overflow:hidden}
 .a-log{display:flex;flex-direction:column}.a-term{grid-area:term;display:flex;flex-direction:column}
 #commits{flex:1;min-height:0;overflow:hidden}#commits .row{height:28px;padding-top:0;padding-bottom:0}#commits .mini{padding:1px 9px}
@@ -134,8 +134,8 @@ body{min-width:0;padding:0}
 .prompt{display:flex;align-items:center;gap:8px;background:#05070a;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r2) var(--r2);padding:4px 10px;font:12px Consolas,monospace;color:var(--good)}
 #cmd{flex:1;min-width:0;border:0;background:transparent;box-shadow:none;padding:3px 0;font:12px Consolas,monospace}
 .a-hex{display:flex!important;flex-direction:column}
-#map{flex:1;min-height:0}#map svg{width:100%;height:100%;max-height:none}
-#room{flex:none;height:auto;min-height:0;margin-top:6px}
+#map{flex:none;height:190px}#map svg{width:100%;height:100%;max-height:none}
+#room{flex:1;height:auto;min-height:0;margin-top:6px}
 .bar{margin:1px 0}#folders{margin-top:8px;padding-top:6px;white-space:nowrap;overflow:hidden}#folders span{margin-right:10px}
 .actions{flex:none;grid-template-columns:repeat(7,minmax(0,1fr))}
 .actions button{background:#08090b;border-color:#ff8a1f66;color:#ffe4c7}
@@ -143,6 +143,7 @@ body{min-width:0;padding:0}
 .actions svg{background:#ff8a1f1f;color:var(--orange)}
 button:disabled{opacity:.35;pointer-events:none}
 [hidden]{display:none!important}
+#top .web .ico{color:#4aa8ff;background:#4aa8ff1f;fill:none}
 </style>
 </head>
 <body>
@@ -153,7 +154,7 @@ button:disabled{opacity:.35;pointer-events:none}
 <div class="card gitcard a-commit"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
 <input id="msg" placeholder="Commit mesajı (Enter: commit)" autocomplete="off">
 <div class="tools"><button class="mini main" data-a="commit">Commit</button><button class="mini" data-a="sync">⇅ Eşitle</button><button class="mini" data-a="amend" title="Son commite ekle (amend). Mesaj boşsa eskisi kalır.">＋ Üstüne ekle</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
-<div class="card gitcard a-log"><div class="label">Son 7 commit</div><div id="commits"></div>
+<div class="card gitcard a-log"><div class="label">Son 8 commit</div><div id="commits"></div>
 <div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a><div id="stashes"></div></div></div>
 <div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal · MINGW64</div><button class="mini danger" id="stop" hidden></button></div><pre id="console"></pre>
 <div class="prompt"><span>$</span><input id="cmd" placeholder="komut yaz, Enter" autocomplete="off" spellcheck="false"></div></div>
@@ -167,7 +168,7 @@ button:disabled{opacity:.35;pointer-events:none}
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var ACTIONS=[['sunucu','Önizle','Vite sunucusu'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['duzelt','Import','yolları düzelt'],['zip','Zip','Claude paketi']];
+var ACTIONS=[['sunucu','Önizle','VS Code için yerel sunucu'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['duzelt','Import','yolları düzelt'],['zip','Zip','Claude paketi']];
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function num(n){return Number(n).toLocaleString('tr-TR');}
@@ -275,10 +276,10 @@ var ts=d.ts.state==='ok'?['Temiz','0 hata','ok']:d.ts.state==='bad'?[d.ts.count+
 var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.state==='bad'?['Kaldı',d.build.first,'bad']:['…','kontrol ediliyor','muted'];
 $('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'));
 $('maplabel').textContent='Petek haritası · '+built+' / '+g.rooms.length;
-game=g;files=d.roomFiles;$('map').innerHTML=hexMap(g.rooms);renderRoom();sizeRoom();
+game=g;files=d.roomFiles;$('map').innerHTML=hexMap(g.rooms);renderRoom();
 $('files').innerHTML=d.largest.map(function(f){var c=f.lines>d.limits.max?'var(--bad)':f.lines>d.limits.warn?'var(--warn)':'var(--accent)';return '<div class="bar"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+Math.min(100,f.lines/d.limits.max*100)+'%;background:'+c+'"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('');
 $('folders').innerHTML=d.folders.map(function(f){return '<span>'+esc(f.name)+' <b>'+num(f.lines)+'</b></span>';}).join('');
-$('top').innerHTML+=card('Kod',num(d.lineCount)+' satır',num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · '+d.fileCount+' dosya',d.commentCount?'warn':'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Claude zip',d.zip,'henüz üretilmedi','klasor','zip',d.zipTokens?'~'+(d.zipTokens/1000).toFixed(1)+'k token':'')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted','sunucu').replace('class="card"',d.server?'class="card go" data-url="'+d.serverUrl+'"':'class="card"')+card('Uyum',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
+$('top').innerHTML+=card('Kod',num(d.lineCount)+' satır',num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · '+d.fileCount+' dosya',d.commentCount?'warn':'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Claude zip',d.zip,'henüz üretilmedi','klasor','zip',d.zipTokens?'~'+(d.zipTokens/1000).toFixed(1)+'k token':'')+card('Önizleme sunucusu',d.server?'Açık':'Kapalı',d.serverUrl,d.server?'ok':'muted','tarayici').replace('class="card"','class="card web"')+card('Uyum',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
 showJob(d.job);
 }
 function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
@@ -298,17 +299,7 @@ function poll(){polling=false;fetch('/api/is',{headers:{'x-token':TOKEN}}).then(
 function confirmBox(text,yes){var d=$('ask');$('asktext').textContent=text;d.returnValue='';d.onclose=function(){if(d.returnValue==='yes')yes();};d.showModal();}
 function run(k){if(job.running||gitBusy)return;asked=k!=='yorum';job={running:true,key:k};lock();
 fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Başlatılamadı');});}
-var roomKey='';
-function fit(){var narrow=innerWidth/innerHeight<1.3,w=narrow?1040:1660,h=narrow?1280:990,s=Math.min(innerWidth/w,innerHeight/h),st=$('stage');st.className=narrow?'narrow':'';st.style.width=innerWidth/s+'px';st.style.height=innerHeight/s+'px';st.style.transform='scale('+s+')';sizeRoom();}
-function sizeRoom(){
-if(!game)return;
-var room=$('room'),card=room.parentNode,key=JSON.stringify([game.info,game.items,card.clientWidth,card.clientHeight]);
-if(key===roomKey)return;roomKey=key;
-var keep=selected,top=0;room.style.height='auto';
-game.rooms.forEach(function(r){selected=r.id;renderRoom();top=Math.max(top,room.offsetHeight);});
-selected=keep;renderRoom();
-room.style.height=Math.min(top+2,card.clientHeight-275)+'px';
-}
+function fit(){var narrow=innerWidth/innerHeight<1.3,w=narrow?1040:1660,h=narrow?1280:990,s=Math.min(innerWidth/w,innerHeight/h),st=$('stage');st.className=narrow?'narrow':'';st.style.width=innerWidth/s+'px';st.style.height=innerHeight/s+'px';st.style.transform='scale('+s+')';}
 var history_=[],at=0;
 $('cmd').addEventListener('keydown',function(e){
 var el=this;
@@ -324,10 +315,25 @@ document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.key==='c'&&job.r
 document.addEventListener('change',function(e){if(e.target.id==='stashsel')e.target.nextElementSibling.dataset.hash=e.target.value;});
 addEventListener('resize',fit);fit();
 $('stop').addEventListener('click',function(){fetch('/api/durdur',{method:'POST',headers:{'x-token':TOKEN}}).then(tick);});
-document.addEventListener('click',function(e){var el=e.target.closest('[data-show]');if(el)fetch('/api/goster?k='+el.dataset.show,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)toast('Dosya bulunamadı');});var u=e.target.closest('[data-url]');if(u)window.open(u.dataset.url,'_blank','noopener');});
+document.addEventListener('click',function(e){var el=e.target.closest('[data-show]');if(el)fetch('/api/goster?k='+el.dataset.show,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)toast('Dosya bulunamadı');});});
 $('actions').innerHTML=ACTIONS.map(function(a){return '<button data-k="'+a[0]+'" onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]])+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
-function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('alerts').innerHTML=chip('bad','Panel bağlantısı koptu');});}
+var checkingStatus=false;
+async function tick(){
+  if(checkingStatus)return;
+  checkingStatus=true;
+  var response;
+  try{
+    response=await fetch('/api/durum',{headers:{'x-token':TOKEN}});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    render(await response.json());
+  }catch(error){
+    console.error('Panel durumu:',error);
+    $('alerts').innerHTML=chip('bad',response?'Panel durumu okunamadı':'Panel bağlantısı koptu');
+  }finally{checkingStatus=false;}
+}
 setInterval(tick,2500);tick();
+document.addEventListener('visibilitychange',function(){if(!document.hidden)tick();});
+window.addEventListener('pageshow',tick);
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
 </body>

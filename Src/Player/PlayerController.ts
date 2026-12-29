@@ -243,7 +243,6 @@ export class PlayerController extends PlayerMovement {
     this.viewYaw = this.yaw;
     this.viewPitch = this.pitch;
     this.bindEvents();
-    this.applyCrosshair();
     this.updateCamera(0);
   }
 
@@ -260,7 +259,7 @@ export class PlayerController extends PlayerMovement {
   }
 
   protected bindEvents(): void {
-    window.addEventListener(
+    if (__LOCAL__) window.addEventListener(
       "wheel",
       (e) => {
         if (cursorMode() !== "play" || e.target !== this.domElement) return;
@@ -507,7 +506,6 @@ export class PlayerController extends PlayerMovement {
     if (this.mode === this.lastMode) return;
     this.lastMode = this.mode;
     if (this.mode === "third") this.viewDistance = 0.4;
-    this.applyCrosshair();
   }
 }
 

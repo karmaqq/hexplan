@@ -29,7 +29,8 @@ export class LessonView {
     this.root.className = `hud-card lesson on${lesson.danger ? ' danger' : ''}`;
   }
 
-  light(live: boolean[], learned: boolean[], progress: number): void {
+  light(live: boolean[], learned: boolean[], progress: number, keys: Lesson['keys']): void {
+    this.caps.forEach((cap, i) => { if (cap.textContent !== keys[i]?.label) cap.textContent = keys[i]?.label ?? ''; });
     this.caps.forEach((cap, i) => {
       cap.classList.toggle('live', live[i]);
       cap.classList.toggle('ok', learned[i]);

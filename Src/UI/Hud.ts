@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { AppConfig, ItemId } from '../Core/World';
+import { actionLabel } from '../Core/Bindings';
+import type { ItemId } from '../Core/World';
 
 export function renderIcons(items: ItemId[], createItemModel: (id: ItemId) => THREE.Group): Map<ItemId, string> {
   const icons = new Map<ItemId, string>();
@@ -130,27 +131,6 @@ const regain = (e: Event): void => {
 window.addEventListener('keydown', regain, true);
 window.addEventListener('mousedown', regain, true);
 
-type CrosshairUi = Pick<AppConfig['ui'], 'crosshairSize' | 'crosshairColor' | 'crosshairStyle'>;
-
-export function crosshairShape(ui: CrosshairUi): Partial<CSSStyleDeclaration> {
-  const size = ui.crosshairSize;
-  const color = ui.crosshairColor;
-  const cross = ui.crosshairStyle === 'artı';
-  return {
-    width: `${size}px`,
-    height: `${size}px`,
-    marginLeft: `${-size / 2}px`,
-    marginTop: `${-size / 2}px`,
-    border: ui.crosshairStyle === 'halka' ? `2px solid ${color}` : 'none',
-    borderRadius: cross ? '0' : '50%',
-    background: cross
-      ? `linear-gradient(${color},${color}) center/2px 100% no-repeat, linear-gradient(${color},${color}) center/100% 2px no-repeat`
-      : ui.crosshairStyle === 'nokta'
-        ? color
-        : 'none',
-  };
-}
-
 let box: HTMLDivElement | null = null;
 let timer = 0;
 
@@ -272,7 +252,7 @@ export class PromptView {
     const onScreen = best !== null && this.point.z > -1 && this.point.z < 1 && x >= 2 && x <= 98 && y >= 2 && y <= 98;
     this.root.style.display = onScreen ? 'block' : 'none';
     if (!onScreen || !best) return;
-    const needKey = (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
+    const needKey = actionLabel('interact') + (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
     if (this.shown !== best || this.shownNeedKey !== needKey) {
       this.shown = best;
       this.shownNeedKey = needKey;
@@ -298,7 +278,7 @@ export class PromptView {
     };
     const head = document.createElement('div');
     head.append(title);
-    if (ready) head.append(' ', span(go ? 'key go' : 'key', 'E'));
+    if (ready) head.append(' ', span(go ? 'key go' : 'key', actionLabel('interact')));
     const rows = needs.map((r) => {
       const count = r.need === undefined ? '' : ` ${r.have ?? 0}/${r.need}`;
       const row = document.createElement('div');

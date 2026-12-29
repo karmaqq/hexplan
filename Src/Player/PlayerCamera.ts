@@ -1,6 +1,5 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { crosshairShape } from '../UI/Hud';
 import { CONFIG, POOL_DEPTH, type WorldState } from '../Core/World';
 import { type RestSpot, type Box, type NoiseLevel, orientedTouches, type Ladder, type Point } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
@@ -259,21 +258,6 @@ export abstract class PlayerCamera {
     );
   }
 
-  applyCrosshair(): void {
-    const ui = CONFIG.ui;
-    const first = this.mode === "first";
-    const cx = first ? 50 : ui.crosshairX;
-    const cy = first ? 50 : ui.crosshairY;
-    this.aimNdc.set(cx / 50 - 1, 1 - cy / 50);
-    const el = document.getElementById("crosshair");
-    if (!el) return;
-    Object.assign(el.style, {
-      display: ui.showCrosshair ? "" : "none",
-      left: `${cx}%`,
-      top: `${cy}%`,
-      ...crosshairShape(ui),
-    });
-  }
 
   protected collectAimTargets(): void {
     this.aimTargets.length = 0;

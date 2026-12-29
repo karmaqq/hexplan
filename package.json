@@ -1,40 +1,35 @@
 {
   "name": "hexplan",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
     "check:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
-    "build": "vite build",
+    "build": "npm run check:unused && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "oyun:dev": "vite --host 127.0.0.1 --port 5173 --open",
-    "oyun:exe": "npm run build && tauri build",
+    "oyun:dev": "node araclar.mjs sunucu",
+    "oyun:exe": "npm run tauri:build",
     "web": "vite",
-    "deploy": "vite build && npx --yes netlify-cli deploy --prod --dir=dist",
+    "deploy": "npm run build && npx --yes netlify-cli deploy --prod --dir=dist",
     "desktop": "tauri dev",
     "exe": "tauri build --no-bundle",
     "oyna": "tauri build --no-bundle && start \"\" src-tauri\\target\\release\\app.exe",
     "kurulum": "tauri build --bundles nsis",
     "araclar": "node araclar.mjs"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
-    "lil-gui": "^0.21.0",
+    "@tauri-apps/api": "2.13.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
-    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/three": "^0.188.0",
+    "lil-gui": "^0.21.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

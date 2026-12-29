@@ -620,8 +620,6 @@ const room31: RoomModule = {
       setZone(ZONE.poison, 0, 0, 0, 1, '#000000', 0);
       dispose?.();
     };
-    runtime.surface = 'floor';
-    runtime.focus = { roomId: room.id, focalLabel: 'Zehirli Sera', focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'quiet_pass' };
     return runtime;
   },
 };

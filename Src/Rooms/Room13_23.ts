@@ -1,7 +1,7 @@
 import { sauna } from './Sauna';
-import { createItemModel } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 import * as THREE from 'three';
-import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
+import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
 import { batchDecor, beacon, breakerHandle, createRoomKit, createUse, createTheme, createMotes, createLadder, type Box, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const BREAK_AT = 0.75;
@@ -451,8 +451,6 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     group,
     obstacles,
     ladders: [ladder,bath.ladder],
-    surface: drainedAll() ? 'floor' : 'water',
-    focus: { roomId: room.id, focalLabel: 'Pirana Havuzu', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
     prompt: () => {
       const prompt = dig.prompt();
       if (!prompt) return bath.prompt();
@@ -841,8 +839,6 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   return {
     group: kit.group,
     obstacles: kit.obstacles,
-    surface: 'metal',
-    focus: ROOM_FOCUS[room.id],
     prompt: () => use.prompt() ?? slot.prompt(),
     update: (dt, _uv, player) => {
       use.follow(player);

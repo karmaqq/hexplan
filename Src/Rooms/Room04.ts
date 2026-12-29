@@ -144,15 +144,6 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles,
-    surface: 'wood',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Tezgâh',
-      focalOffset: [BX, 0.9, BZ],
-      focalYaw: 0,
-      interactRadius: 2.4,
-      decisionKey: 'bridge_craft',
-    },
     update: (dt, _uv, player) => {
       const built = game.crafted;
       jig.visible=!built;

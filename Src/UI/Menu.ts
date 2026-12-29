@@ -1,6 +1,8 @@
 import { tools } from '../Tools';
-import { CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
-import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
+import { CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
+import { ACTION_KEYS, actionLabel, bindAction, getBindings, loadBindings, type Action } from '../Core/Bindings';
+import { applyDisplayMode, type DisplayMode } from './Display';
+import { cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
 export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
@@ -75,15 +77,6 @@ const VISOR_COLORS = [
   { value: '#ff9f43', label: 'Turuncu' },
   { value: '#ffffff', label: 'Beyaz' },
 ];
-const CROSSHAIR_COLORS = [
-  { value: '#ffffff', label: 'Beyaz' },
-  { value: '#ffd83d', label: 'Sarı' },
-  { value: '#5dff9a', label: 'Yeşil' },
-  { value: '#ff6b6b', label: 'Kırmızı' },
-  { value: '#ff9f43', label: 'Turuncu' },
-  { value: '#c9a0ff', label: 'Mor' },
-];
-
 export const CHARACTER_ITEMS: SettingGroup['items'] = [
   { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
   { type: 'swatch', path: 'player.bodyColor', label: 'Gövde', colors: BODY_COLORS },
@@ -97,22 +90,8 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: 'Arayüz',
     items: [
       { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
-      { type: 'toggle', path: 'ui.showCrosshair', label: 'Nişan', section: 'Nişan' },
-      {
-        type: 'choice',
-        path: 'ui.crosshairStyle',
-        label: 'Nişan şekli',
-        options: [
-          { value: 'halka', label: 'Halka' },
-          { value: 'nokta', label: 'Nokta' },
-          { value: 'artı', label: 'Artı' },
-        ],
-      },
-      { type: 'slider', path: 'ui.crosshairSize', label: 'Nişan boyutu', min: 4, max: 32, step: 1, unit: ' px' },
-      { type: 'slider', path: 'ui.crosshairX', label: 'Yatay konum', min: 10, max: 90, step: 0.5, digits: 1, unit: '%' },
-      { type: 'slider', path: 'ui.crosshairY', label: 'Dikey konum', min: 10, max: 90, step: 0.5, digits: 1, unit: '%' },
-      { type: 'swatch', path: 'ui.crosshairColor', label: 'Nişan rengi', colors: CROSSHAIR_COLORS },
-      { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları', section: 'Genel' },
+      { type: 'toggle', path: 'ui.showFps', label: 'FPS göster' },
+      { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları' },
     ],
   },
   {
@@ -125,6 +104,10 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: 'Ses',
     items: [
       { type: 'toggle', path: 'audio.enabled', label: 'Ses açık (M)' },
+      { type: 'choice', path: 'audio.output', label: 'Ses çıkışı', options: [
+        { value: 'surround', label: '7.1 çevresel' },
+        { value: 'headphones', label: '3B kulaklık' },
+      ] },
       { type: 'slider', path: 'audio.masterVolume', label: 'Ana ses', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
       { type: 'slider', path: 'audio.sfxVolume', label: 'Efektler', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
       { type: 'slider', path: 'audio.uiVolume', label: 'Arayüz sesi', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
@@ -136,19 +119,17 @@ export const SETTING_GROUPS: SettingGroup[] = [
     id: 'goruntu',
     title: 'Görüntü',
     items: [
-      { type: 'slider', path: 'player.fov', label: 'Görüş açısı', min: 50, max: 100, step: 1, unit: '°' },
+      { type: 'choice', path: 'render.displayMode', label: 'Ekran modu', options: [
+        { value: 'windowed', label: 'Pencereli' },
+        { value: 'fullscreen', label: 'Tam ekran' },
+        { value: 'borderless', label: 'Pencereli tam ekran' },
+      ] },
+      { type: 'choice', path: 'render.quality', label: 'Grafik kalitesi', options: [
+        { value: 'low', label: 'Düşük' },
+        { value: 'medium', label: 'Orta' },
+        { value: 'high', label: 'Yüksek' },
+      ] },
       { type: 'slider', path: 'render.exposure', label: 'Parlaklık', min: 0.5, max: 1.8, step: 0.05, scale: 100, unit: '%' },
-      { type: 'toggle', path: 'render.shadows', label: 'Gölgeler' },
-      {
-        type: 'choice',
-        path: 'render.pixelRatioCap',
-        label: 'Piksel oranı sınırı',
-        options: [
-          { value: 1, label: '1×' },
-          { value: 1.5, label: '1,5×' },
-          { value: 2, label: '2×' },
-        ],
-      },
     ],
   },
   {
@@ -156,12 +137,10 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: 'Kontroller',
     items: [
       { type: 'slider', path: 'player.lookSensitivity', label: 'Fare hassasiyeti', min: 0.0008, max: 0.005, step: 0.0001, scale: 1000, digits: 1 },
-      { type: 'slider', path: 'player.lookSmoothing', label: 'Fare yumuşatma', min: 0, max: 60, step: 1 },
       { type: 'toggle', path: 'player.invertY', label: 'Fareyi dikey ters çevir' },
-      { type: 'slider', path: 'player.cameraDistance', label: 'Kamera uzaklığı', min: 2, max: 9, step: 0.1, digits: 1, unit: ' m' },
-      { type: 'slider', path: 'player.shoulderOffset', label: 'Omuz kayması (sol / sağ)', min: -1, max: 1, step: 0.05, digits: 2 },
     ],
   },
+  { id: 'kayit', title: 'Kayıt', items: [] },
 ];
 
 const DEFS = new Map<string, SettingDef>(
@@ -181,6 +160,10 @@ export function getSetting(path: SettingPath): Value {
 export function setSetting(path: SettingPath, value: Value): void {
   const [section, key] = split(path);
   (CONFIG[section] as Record<string, Value>)[key] = value;
+  if (path === 'render.quality') {
+    CONFIG.render.pixelRatioCap = value === 'low' ? 1 : value === 'medium' ? 1.5 : 2;
+    CONFIG.render.shadows = value !== 'low';
+  }
 }
 
 export function formatSetting(def: Extract<SettingDef, { type: 'slider' }>, value: number): string {
@@ -230,7 +213,9 @@ export function persistSetting(path: SettingPath): boolean {
 }
 
 export function applyStoredSettings(): void {
-  for (const [path, value] of Object.entries(readStore())) {
+  const stored = readStore();
+  loadBindings(stored.bindings);
+  for (const [path, value] of Object.entries(stored)) {
     const def = DEFS.get(path);
     if (!def || !accepts(def, value)) continue;
     if (def.type === 'slider' && typeof value === 'number') {
@@ -254,6 +239,7 @@ export function resetAllSettings(): boolean {
     }
   }
   restoreDefaultConfig();
+  loadBindings(null);
   return cleared;
 }
 
@@ -271,27 +257,13 @@ export class NameBar {
   }
 }
 
-export class CrosshairPreview {
-  readonly root = div('pv-cross');
-  private readonly mark = div('pv-mark');
-
-  constructor() {
-    this.root.append(this.mark);
-  }
-
-  refresh(): void {
-    Object.assign(this.mark.style, crosshairShape(CONFIG.ui));
-    this.mark.style.left = CONFIG.ui.crosshairX + '%';
-    this.mark.style.top = CONFIG.ui.crosshairY + '%';
-    this.mark.style.opacity = CONFIG.ui.showCrosshair ? '1' : '0';
-    this.root.classList.toggle('off', !CONFIG.ui.showCrosshair);
-  }
-}
-
 let current: PauseMenu | null = null;
 
 const ESC_ECHO = 300;
 const DEFAULT_NOTE = '';
+const ACTION_NAMES: Record<Action, string> = {
+  interact: 'Etkileşim', lamp: 'UV feneri', headset: 'Kulaklık', drop: 'Eşyayı at',
+};
 
 export function installPauseGate(): void {
   const blocked = new Set<string>();
@@ -302,6 +274,12 @@ export function installPauseGate(): void {
     if (document.querySelector('dialog[open]')) return;
     const menu = current;
     if (!menu) return;
+    if (menu.isOpen && menu.captureKey(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      blocked.add(e.code);
+      return;
+    }
     if (e.code === 'Escape' || e.key === 'Escape') {
       if (e.isComposing) return;
       e.preventDefault();
@@ -347,15 +325,14 @@ export class PauseMenu {
   private readonly refreshers: Array<() => void> = [];
   private readonly tabs: Array<{ id: string; tab: HTMLButtonElement; page: HTMLElement }> = [];
   private readonly resumeButton = el('button', 'pause-btn primary');
-  private readonly resetButton = el('button', 'pause-btn');
   private readonly note = el('span', 'pause-note', DEFAULT_NOTE);
   private readonly replayButton = el('button', 'pause-btn');
   private opened = false;
-  private resetArmed = false;
-  private resetTimer = 0;
+  private binding: Action | null = null;
+  private displayPending = false;
+  private readonly confirmation = el('dialog', 'pause-confirm');
   private noteTimer = 0;
   private readonly nameBar = new NameBar();
-  private readonly crosshair = new CrosshairPreview();
   private readonly dirty = new Set<SettingPath>();
   private readonly portrait = el('div', 'pv-char');
 
@@ -391,7 +368,7 @@ export class PauseMenu {
     }
     this.flush();
     this.opened = false;
-    this.disarmReset();
+    this.binding = null;
     window.clearTimeout(this.noteTimer);
     this.note.textContent = DEFAULT_NOTE;
     this.note.classList.remove('flash', 'error');
@@ -491,19 +468,15 @@ export class PauseMenu {
       page.id = 'pause-page-' + group.id;
       tab.setAttribute('aria-controls', page.id);
       page.setAttribute('aria-labelledby', tab.id);
-      if (group.id === 'arayuz' || group.id === 'karakter') {
+      if (group.id === 'karakter') {
         const previews = el('div', 'pause-previews');
         const frame = el('div', 'pv');
-        if (group.id === 'karakter') {
-          this.portrait.setAttribute('aria-label', 'Karakter renkleri önizlemesi');
-          this.portrait.setAttribute('role', 'img');
-          const helmet = el('span', 'pv-helmet');
-          helmet.append(el('span', 'pv-visor'));
-          this.portrait.append(helmet, el('span', 'pv-scarf'));
-          frame.append(this.nameBar.root, this.portrait);
-        } else {
-          frame.append(el('div', 'pv-name', 'Nişan'), this.crosshair.root);
-        }
+        this.portrait.setAttribute('aria-label', 'Karakter renkleri önizlemesi');
+        this.portrait.setAttribute('role', 'img');
+        const helmet = el('span', 'pv-helmet');
+        helmet.append(el('span', 'pv-visor'));
+        this.portrait.append(helmet, el('span', 'pv-scarf'));
+        frame.append(this.nameBar.root, this.portrait);
         previews.append(frame);
         const rows = el('div', 'pause-rows');
         for (const def of group.items) this.addRow(rows, def);
@@ -511,6 +484,8 @@ export class PauseMenu {
         page.append(previews, rows);
       } else {
         for (const def of group.items) this.addRow(page, def);
+        if (group.id === 'kontrol') this.addBindingRows(page);
+        if (group.id === 'kayit') this.addResetRows(page);
       }
       nav.append(tab);
       body.append(page);
@@ -519,9 +494,6 @@ export class PauseMenu {
     this.select(SETTING_GROUPS[0].id);
 
     const foot = el('footer', 'pause-foot');
-    this.resetButton.type = 'button';
-    this.resetButton.textContent = 'Varsayılana dön';
-    this.resetButton.addEventListener('click', () => this.askReset());
     this.resumeButton.type = 'button';
     this.resumeButton.append('Devam et ', el('kbd', '', 'ESC'));
     this.resumeButton.addEventListener('click', () => this.hide());
@@ -531,16 +503,15 @@ export class PauseMenu {
       this.hide();
       this.app.replayFinale();
     });
-    foot.append(this.resetButton, this.note, this.replayButton, this.resumeButton);
+    foot.append(this.note, this.replayButton, this.resumeButton);
 
     panel.append(head, nav, body, foot);
-    root.append(panel);
+    root.append(panel, this.confirmation);
   }
 
   private syncPreviews(): void {
     this.nameBar.refresh();
     this.nameBar.root.hidden = !CONFIG.ui.showPlayerName;
-    this.crosshair.refresh();
     this.portrait.style.setProperty('--suit', CONFIG.player.bodyColor);
     this.portrait.style.setProperty('--trim', CONFIG.player.accentColor);
     this.portrait.style.setProperty('--visor', CONFIG.player.visorColor);
@@ -556,36 +527,106 @@ export class PauseMenu {
   }
 
   private select(id: string): void {
-    this.disarmReset();
+    this.binding = null;
     for (const t of this.tabs) {
       const on = t.id === id;
       t.tab.setAttribute('aria-selected', String(on));
       t.tab.tabIndex = on ? 0 : -1;
       t.page.classList.toggle('active', on);
     }
-    this.syncPreviews();
+    this.refresh();
   }
 
-  private askReset(): void {
-    if (!this.resetArmed) {
-      this.resetArmed = true;
-      this.resetButton.textContent = 'Sıfırlamayı onayla';
-      this.flash('Tüm ayarlar sıfırlanır. İlerlemen korunur.');
-      this.resetButton.classList.add('danger');
-      this.resetTimer = window.setTimeout(() => this.disarmReset(), 4000);
-      return;
+  captureKey(event: KeyboardEvent): boolean {
+    if (!this.binding) return false;
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return true;
+    if (event.code !== 'Escape' && !bindAction(this.binding, event.code)) {
+      this.flash('Atanabilir bir harf tuşuna bas. Hareket tuşları sabittir.', true);
+      return true;
     }
-    this.disarmReset();
-    this.dirty.clear();
-    const cleared = this.app.resetSettings();
-    this.flash(cleared ? 'Ayarlar sıfırlandı. İlerlemen korundu.' : 'Kayıt silinemedi. Ayarlar yalnızca bu oturumda sıfırlandı.', !cleared);
+    if (event.code !== 'Escape') {
+      const saved = writeStore({ ...readStore(), bindings: getBindings() });
+      if (!saved) this.flash('Tuş ayarı yalnızca bu oturumda geçerli.', true);
+    }
+    this.binding = null;
+    this.refresh();
+    return true;
   }
 
-  private disarmReset(): void {
-    window.clearTimeout(this.resetTimer);
-    this.resetArmed = false;
-    this.resetButton.textContent = 'Varsayılana dön';
-    this.resetButton.classList.remove('danger');
+  private addBindingRows(page: HTMLElement): void {
+    page.append(el('h2', 'pause-section', 'Tuş atama'));
+    page.append(el('p', 'pause-description', 'Bir eylem seçip yeni harf tuşuna bas. Başka bir eylemin tuşunu seçersen iki tuş yer değiştirir.'));
+    for (const action of Object.keys(ACTION_KEYS) as Action[]) {
+      const row = el('div', 'pause-row');
+      const button = el('button', 'pause-btn bind-key');
+      button.type = 'button';
+      button.setAttribute('aria-label', ACTION_NAMES[action] + ' tuşunu değiştir');
+      const paint = () => {
+        button.textContent = this.binding === action ? 'Tuşa bas…' : actionLabel(action);
+      };
+      button.addEventListener('click', () => { this.binding = action; this.refresh(); });
+      row.append(el('span', 'pause-label', ACTION_NAMES[action]), button);
+      page.append(row);
+      this.refreshers.push(paint);
+    }
+  }
+
+  private addResetRows(page: HTMLElement): void {
+    const settings = el('button', 'pause-btn', 'Ayarları varsayılana döndür');
+    const progress = el('button', 'pause-btn danger', 'İlerlemeyi sil ve baştan başla');
+    settings.type = progress.type = 'button';
+    settings.onclick = () => this.confirmReset(false);
+    progress.onclick = () => this.confirmReset(true);
+    page.append(el('h2', 'pause-section', 'Ayarlar'),
+      el('p', 'pause-description', 'Ses, görüntü, karakter ve tuş tercihlerini sıfırlar. Oyun ilerlemen korunur.'), settings,
+      el('h2', 'pause-section', 'Oyun ilerlemesi'),
+      el('p', 'pause-description', 'Bu cihazdaki oyun ilerlemesini ve envanteri siler. Ayarların korunur.'), progress);
+  }
+
+  private confirmReset(progress: boolean): void {
+    const title = el('h2', '', progress ? 'Oyunu baştan başlat?' : 'Ayarları sıfırla?');
+    title.id = 'reset-title';
+    const copy = el('p', '', progress
+      ? 'Bu cihazdaki ilerlemen ve envanterin silinecek. Ses, görüntü, kontrol ve karakter ayarların korunacak.'
+      : 'Tüm oyuncu ayarları varsayılana dönecek. Oyun ilerlemen korunacak.');
+    const cancel = el('button', 'pause-btn', 'Vazgeç');
+    const confirm = el('button', 'pause-btn danger', progress ? 'İlerlemeyi sil ve baştan başla' : 'Ayarları sıfırla');
+    cancel.type = confirm.type = 'button';
+    cancel.onclick = () => this.confirmation.close();
+    confirm.onclick = () => {
+      this.confirmation.close();
+      if (progress) {
+        this.flush();
+        if (!resetGame()) this.flash('Oyun kaydı silinemedi. İlerlemen korundu.', true);
+        return;
+      }
+      this.dirty.clear();
+      const cleared = this.app.resetSettings();
+      void this.setDisplay('borderless');
+      this.flash(cleared ? 'Ayarlar sıfırlandı. İlerlemen korundu.' : 'Ayarlar yalnızca bu oturumda sıfırlandı.', !cleared);
+    };
+    const actions = el('div', 'pause-confirm-actions');
+    actions.append(cancel, confirm);
+    this.confirmation.setAttribute('aria-labelledby', title.id);
+    this.confirmation.replaceChildren(title, copy, actions);
+    this.confirmation.showModal();
+    cancel.focus();
+  }
+
+  private async setDisplay(mode: DisplayMode): Promise<void> {
+    if (this.displayPending) return;
+    this.displayPending = true;
+    try {
+      await applyDisplayMode(mode);
+      this.dirty.add('render.displayMode');
+      setSetting('render.displayMode', mode);
+      this.flush();
+    } catch {
+      this.flash('Bu ekran modu burada açılamadı.', true);
+    } finally {
+      this.displayPending = false;
+      this.refresh();
+    }
   }
 
   private flash(text: string, error = false): void {
@@ -600,7 +641,6 @@ export class PauseMenu {
   }
 
   private commit(def: SettingDef, value: number | boolean | string, save: boolean): void {
-    this.disarmReset();
     setSetting(def.path, value);
     const light = def.path === 'render.exposure' || def.path.startsWith('ui.') || def.path.startsWith('audio.') || def.path.startsWith('player.');
     this.app.applyConfig(light ? 'light' : 'all');
@@ -717,6 +757,10 @@ export class PauseMenu {
         button.textContent = option.text;
       }
       button.addEventListener('click', () => {
+        if (def.path === 'render.displayMode') {
+          void this.setDisplay(option.value as DisplayMode);
+          return;
+        }
         this.commit(def, option.value, true);
         paint();
       });

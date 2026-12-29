@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createItemModel } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 import { game } from '../Core/World';
 import { beacon, type RoomPlayerState } from './RoomKit';
 import { CORES, has, make, set, type Parts } from './RoomShell';

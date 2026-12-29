@@ -1,6 +1,7 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { type RoomState, game } from '../Core/World';
-import { ZONE, setZone, createRoomKit, panFrom, type RestSpot, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { ZONE, setZone, createRoomKit, type RestSpot, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { onWall } from './Room05';
 
 const VERT = `
@@ -427,7 +428,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
     Math.hypot(state.position.x - room.center.x - x, state.position.z - room.center.z - z) < REACH;
 
   const onKey = (e: KeyboardEvent): void => {
-    if (e.code !== 'KeyE' || e.repeat || !state || state.roomId !== room.id) return;
+    if (!matchesAction(e, 'interact') || e.repeat || !state || state.roomId !== room.id) return;
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     if (state.resting()) state.rest(null);
     else if (near(BED.x, BED.z)) state.rest(bedSpot);
@@ -448,15 +449,6 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   return {
     group,
     obstacles: kit.obstacles,
-    surface: 'wood',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Açık Tavan',
-      focalOffset: [0, 0.05, 0],
-      focalYaw: 0,
-      interactRadius: 3.2,
-      decisionKey: 'skylight_vent',
-    },
     prompt: () => {
       if (!state || state.resting()) return null;
       const at = (x: number, y: number, z: number) => new THREE.Vector3(room.center.x + x, y, room.center.z + z);
@@ -524,7 +516,12 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
       cricket -= dt;
       if (cricket <= 0) {
         cricket = 0.8 + Math.random() * 2.6;
-        player.device('cricket', 0.25 + Math.random() * 0.4, Math.random() * 1.6 - 0.8);
+        const angle = Math.random() * Math.PI * 2;
+        player.device('cricket', 0.25 + Math.random() * 0.4, {
+          x: room.center.x + Math.sin(angle) * apothem * 0.85,
+          y: 0.15,
+          z: room.center.z + Math.cos(angle) * apothem * 0.85,
+        });
       }
       if (game.openLocks.includes('kacis20')) return;
       breath -= dt;
@@ -534,7 +531,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
         const bx = room.center.x + p.x - player.position.x;
         const bz = room.center.z + p.z - player.position.z;
         const gain = THREE.MathUtils.clamp(1 - Math.hypot(bx, bz) / 8, 0, 1);
-        if (gain > 0.05) player.device('breath', gain * 0.8, panFrom(player.yaw, bx, bz));
+        if (gain > 0.05) player.device('breath', gain * 0.8, { x: room.center.x + p.x, y: 1.4, z: room.center.z + p.z });
       }
     },
     dispose: () => {

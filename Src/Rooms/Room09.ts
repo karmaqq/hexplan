@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, type RoomState, ROOM_FOCUS, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
+import { CONFIG, type RoomState, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
 import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const CONSOLE_ANGLE = (-Math.PI * 2) / 3;
@@ -159,8 +159,6 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   return {
     group: kit.group,
     obstacles: kit.obstacles,
-    surface: 'metal',
-    focus: ROOM_FOCUS[room.id],
     prompt: use.prompt,
     update: (dt, _uv, player) => {
       use.follow(player);

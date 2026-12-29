@@ -113,15 +113,6 @@ function buildChestRoom(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles: kit.obstacles,
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Sandık Odası',
-      focalOffset: [0, 0.05, 0],
-      focalYaw: 0,
-      interactRadius: 0,
-      decisionKey: 'quiet_pass',
-    },
     update: (dt,_uv,player) => {
       mark(dt,player.roomId===room.id && !chest.userData.open && !game.crafted && game.chest.includes('nails'));
       open = THREE.MathUtils.damp(open, chest.userData.open ? 1 : 0, 7, dt);

@@ -28,17 +28,14 @@
   "render": {
     "exposure": 1.05,
     "pixelRatioCap": 2,
-    "shadows": true
+    "shadows": true,
+    "displayMode": "borderless",
+    "quality": "high"
   },
   "ui": {
     "showHelp": true,
+    "showFps": false,
     "showPlayerName": true,
-    "showCrosshair": true,
-    "crosshairX": 50,
-    "crosshairY": 50,
-    "crosshairSize": 10,
-    "crosshairColor": "#ffffff",
-    "crosshairStyle": "halka",
     "pickupReach": 1.8
   },
   "player": {
@@ -82,6 +79,7 @@
   },
   "audio": {
     "enabled": true,
+    "output": "surround",
     "masterVolume": 0.8,
     "sfxVolume": 1,
     "ambienceVolume": 0.3,

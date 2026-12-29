@@ -1,3 +1,4 @@
+import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { beacon, orientedTouches, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
@@ -737,7 +738,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       if (!e.repeat) press(digit ?? '⌫');
       return;
     }
-    if (e.code !== 'KeyE' || e.repeat || !player || !inside) return;
+    if (!matchesAction(e, 'interact') || e.repeat || !player || !inside) return;
     const i = handle();
     if (working < 0 && i !== undefined) use(i);
     else if (game.listenSolved && hatchNear() && opening < 0) {
@@ -759,15 +760,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   return {
     group,
     obstacles,
-    surface: 'floor',
-    focus: {
-      roomId: room.id,
-      focalLabel: 'Kör Frekans',
-      focalOffset: [0, 1.4, -3],
-      focalYaw: 0,
-      interactRadius: 3,
-      decisionKey: 'headset_check',
-    },
     prompt: () => {
       if (!inside) return null;
       const i = handle();
@@ -806,7 +798,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       }
       if (opening > 0) {
         opening = Math.max(0, opening - dt);
-        if (opening === 0) state.device('hatch', 1);
+        if (opening === 0) state.device('hatch', 1, { x: room.center.x + hatchAt.x, y: 0.1, z: room.center.z + hatchAt.z });
       }
 
       hatchSignal(dt, inside && game.listenSolved && !game.hatchOpen && opening < 0);
@@ -836,14 +828,13 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       else dwell = 0;
       const dwellK = dwell / DWELL;
 
-      const side = dist > 0.001 ? (-Math.cos(state.yaw) * dx + Math.sin(state.yaw) * dz) / dist : 0;
-      const pan = side * THREE.MathUtils.smoothstep(dist, 0.3, 2);
+      const soundAt = { x: room.center.x + target.stand.x, y: 0.85, z: room.center.z + target.stand.y };
 
       if (live && dwell >= DWELL) {
         found.add(aim);
         dwell = 0;
         state.cue('step', 1 + step * 0.25);
-        state.device('reveal', 0.9, pan);
+        state.device('reveal', 0.9, soundAt);
       }
 
       const close = THREE.MathUtils.clamp(1 - dist / HEAR, 0, 1);
@@ -852,9 +843,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
         if (nextPing <= 0) {
           const drive = Math.max(close, dwellK);
           nextPing = THREE.MathUtils.lerp(1.45, 0.095, Math.pow(drive, 0.85));
-          const behind = dist > 0.001 && Math.sin(state.yaw) * dx + Math.cos(state.yaw) * dz < 0;
-          const gain = (0.3 + 0.7 * close * close) * (behind ? 0.55 : 1);
-          if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
+          const gain = 0.3 + 0.7 * close * close;
+          state.locate('pulse', Math.min(1, gain), soundAt, 0.9 + 0.35 * close + 0.45 * dwellK);
         }
       }
       niches.forEach((niche, i) => niche.update(dt, solved(i) || found.has(i), instant));
@@ -871,7 +861,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       field.style.color = verdict === 'ok' ? '#46ff9a' : verdict === 'bad' ? '#ff5a47' : '#7dffea';
 
       if (hatch.update(dt, step, game.hatchOpen || opening === 0, instant) && inside) {
-        state.device('spark', Math.max(0, 0.8 - Math.hypot(px - hatchAt.x, pz - hatchAt.z) * 0.08));
+        state.device('spark', Math.max(0, 0.8 - Math.hypot(px - hatchAt.x, pz - hatchAt.z) * 0.08),
+          { x: room.center.x + hatchAt.x, y: 0.2, z: room.center.z + hatchAt.z });
       }
       if (opening === 0 && hatch.accessible) game.hatchOpen = true;
       pitBox.pit = game.hatchOpen ? PIT.depth : 0;

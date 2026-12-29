@@ -1,7 +1,7 @@
 import { echoFloor } from './Room02';
 import * as THREE from 'three';
 import { CONFIG } from '../Core/World';
-import { batchDecor, beacon, breakerHandle, createUse, panFrom } from './RoomKit';
+import { batchDecor, beacon, breakerHandle, createUse } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
 const LEVER_TIME = 1.4;
@@ -210,11 +210,11 @@ function pressRoom(p: Parts): void {
         const dx = p.room.center.x + s.x - player.position.x;
         const dz = p.room.center.z + s.z - player.position.z;
         const gain = THREE.MathUtils.clamp(1 - Math.hypot(dx, dz) / 14, 0.12, 0.8);
-        const pan = panFrom(player.yaw, dx, dz);
-        if (crossed(WARN)) player.device('hiss', gain * 0.6, pan);
-        if (crossed(HIT)) player.device('slam', gain, pan);
+        const at = { x: p.room.center.x + s.x, y, z: p.room.center.z + s.z };
+        if (crossed(WARN)) player.device('hiss', gain * 0.6, at);
+        if (crossed(HIT)) player.device('slam', gain, at);
         if (!player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
-          player.device('crush', 1);
+          player.device('crush', 1, at);
           player.die('pres');
         }
       }

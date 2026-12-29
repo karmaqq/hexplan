@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { type RoomState, ROOM_FOCUS, game, saveGame } from '../Core/World';
+import { type RoomState, game, saveGame } from '../Core/World';
 import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
-import { createItemModel } from '../Player/Inventory';
+import { createItemModel } from '../Player/ItemModels';
 
 const PANEL_ANGLE = Math.PI / 3;
 const LIMIT = 2;
@@ -248,8 +248,6 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   return {
     group: kit.group,
     obstacles: kit.obstacles,
-    surface: 'metal',
-    focus: ROOM_FOCUS[room.id],
     prompt: () => {
       const shown = use.prompt();
       return shown && { ...shown, at: game.fuseIn ? leverSign : socketSign };
