@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
 import type { PlayerController } from '../Player/PlayerController';
@@ -215,7 +216,7 @@ export class DoorSystem {
       laser.mat.emissive.set(color);
       laser.mat.emissiveIntensity = on ? 2 : warn ? (flicker ? 2 : 0.4) : 1.6;
       laser.mat.opacity = on || warn ? 1 : 0.85;
-      if (!on || player.mauled || CONFIG.debug.god) continue;
+      if (!on || player.mauled || (__LOCAL__ && tools.ghostActive)) continue;
       if (!orientedTouches(laser.zone, p.x, p.z, radius)) continue;
       const top = p.y + CONFIG.player.height;
       const hit = LASER_HEIGHTS.some((h) => h > p.y + BODY_CONTACT && h < top);

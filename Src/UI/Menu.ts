@@ -1,8 +1,8 @@
+import { tools } from '../Tools';
 import { CONFIG, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { crosshairShape, cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
-export const GUI_STORAGE_KEY = 'hexplan-gui';
 export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
 
 type Sections = Pick<AppConfig, 'audio' | 'ui' | 'player' | 'render'>;
@@ -109,6 +109,8 @@ export const SETTING_GROUPS: SettingGroup[] = [
         ],
       },
       { type: 'slider', path: 'ui.crosshairSize', label: 'Nişan boyutu', min: 4, max: 32, step: 1, unit: ' px' },
+      { type: 'slider', path: 'ui.crosshairX', label: 'Yatay konum', min: 10, max: 90, step: 0.5, digits: 1, unit: '%' },
+      { type: 'slider', path: 'ui.crosshairY', label: 'Dikey konum', min: 10, max: 90, step: 0.5, digits: 1, unit: '%' },
       { type: 'swatch', path: 'ui.crosshairColor', label: 'Nişan rengi', colors: CROSSHAIR_COLORS },
       { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları', section: 'Genel' },
     ],
@@ -125,6 +127,8 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { type: 'toggle', path: 'audio.enabled', label: 'Ses açık (M)' },
       { type: 'slider', path: 'audio.masterVolume', label: 'Ana ses', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
       { type: 'slider', path: 'audio.sfxVolume', label: 'Efektler', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
+      { type: 'slider', path: 'audio.uiVolume', label: 'Arayüz sesi', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
+      { type: 'toggle', path: 'audio.roomAcoustics', label: 'Oda akustiği' },
       { type: 'slider', path: 'audio.ambienceVolume', label: 'Ortam sesi', min: 0, max: 1, step: 0.01, scale: 100, unit: '%' },
     ],
   },
@@ -152,6 +156,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
     title: 'Kontroller',
     items: [
       { type: 'slider', path: 'player.lookSensitivity', label: 'Fare hassasiyeti', min: 0.0008, max: 0.005, step: 0.0001, scale: 1000, digits: 1 },
+      { type: 'slider', path: 'player.lookSmoothing', label: 'Fare yumuşatma', min: 0, max: 60, step: 1 },
       { type: 'toggle', path: 'player.invertY', label: 'Fareyi dikey ters çevir' },
       { type: 'slider', path: 'player.cameraDistance', label: 'Kamera uzaklığı', min: 2, max: 9, step: 0.1, digits: 1, unit: ' m' },
       { type: 'slider', path: 'player.shoulderOffset', label: 'Omuz kayması (sol / sağ)', min: -1, max: 1, step: 0.05, digits: 2 },
@@ -240,7 +245,7 @@ export function applyStoredSettings(): void {
 
 export function resetAllSettings(): boolean {
   let cleared = true;
-  for (const key of [SETTINGS_STORAGE_KEY, GUI_STORAGE_KEY]) {
+  for (const key of [SETTINGS_STORAGE_KEY]) {
     try {
       localStorage.removeItem(key);
     } catch (error) {
@@ -276,6 +281,8 @@ export class CrosshairPreview {
 
   refresh(): void {
     Object.assign(this.mark.style, crosshairShape(CONFIG.ui));
+    this.mark.style.left = CONFIG.ui.crosshairX + '%';
+    this.mark.style.top = CONFIG.ui.crosshairY + '%';
     this.mark.style.opacity = CONFIG.ui.showCrosshair ? '1' : '0';
     this.root.classList.toggle('off', !CONFIG.ui.showCrosshair);
   }
@@ -318,7 +325,7 @@ export function installPauseGate(): void {
       return;
     }
     blocked.add(e.code);
-    if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
+    if (e.target instanceof Element && e.target.closest('[data-controls]')) return;
     menu.handleKey(e);
     e.stopImmediatePropagation();
   }, true);
@@ -366,6 +373,7 @@ export class PauseMenu {
   show(): void {
     if (this.opened) return;
     this.opened = true;
+    if (__LOCAL__) tools.open();
     this.replayButton.style.display = this.app.canReplayFinale ? '' : 'none';
     this.refresh();
     this.root.classList.add('open');
@@ -377,7 +385,7 @@ export class PauseMenu {
 
   hide(): void {
     if (!this.opened) return;
-    if (document.activeElement instanceof HTMLElement && (this.root.contains(document.activeElement) || document.activeElement.closest('.lil-gui'))) {
+    if (document.activeElement instanceof HTMLElement && (this.root.contains(document.activeElement) || document.activeElement.closest('[data-controls]'))) {
       document.activeElement.blur();
     }
     this.flush();
@@ -543,7 +551,7 @@ export class PauseMenu {
     for (const key of this.dirty) values[key] = getSetting(key);
     if (writeStore(values)) this.dirty.clear();
     else this.flash('Kaydedilemedi. Ayarlar bu oturumda geçerli.', true);
-    this.app.gui.syncDisplay();
+    if (__LOCAL__) tools.sync();
   }
 
   private select(id: string): void {

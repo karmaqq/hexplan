@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { make } from './RoomShell';
-import { toward } from './Room30_33';
+import { toward } from './Room30_31_32_33';
 import { onWall } from './Room05';
 import { CONFIG } from '../Core/World';
 import { batchDecor, PLATE_H, PLATE_LIFT, PLATE_W, setZone, ZONE } from './RoomKit';

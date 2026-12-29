@@ -184,6 +184,16 @@ export function orientedPush(
   return { x: px * c + pz * s, z: -px * s + pz * c };
 }
 
+export const FRAME_W = 0.12;
+export const CAP_H = 0.12;
+
+export function doorOpening(radius: number) {
+  const w = CONFIG.world;
+  const width = Math.min(w.doorWidth, radius - w.wallThickness * 0.9 - 0.2);
+  const top = Math.min(w.doorHeight, w.wallHeight - CAP_H);
+  return { width, top, inner: width - FRAME_W * 2, clear: top - FRAME_W };
+}
+
 export const ZONE = { dust: 0, boiler: 1, drift: 2, scratch: 3, sky: 4, lair: 5, poison: 6, cell: 7 } as const;
 const COUNT = 8;
 
@@ -196,8 +206,8 @@ export function setZone(
 ): void {
   const n = parseInt(color.slice(1), 16);
   airTop.value = CONFIG.world.wallHeight;
-  area.set([x, z, apothem, light], slot * 4);
-  haze.set([(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, density], slot * 4);
+  area.set([x, z, apothem, 1 - (1 - light) * CONFIG.world.zoneDimming], slot * 4);
+  haze.set([(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, density * CONFIG.world.zoneDensity], slot * 4);
 }
 
 export function suspendRoomAir(): () => void {
@@ -267,7 +277,9 @@ chunk.fog_fragment += `
       if (dy > 0.0) t1 = min(t1, cut);
       else t0 = max(t0, cut);
     }
-    if (vZonePos.y <= airTop && edge < -0.02) gl_FragColor.rgb *= a.w;
+    float ceilingMask = 1.0 - smoothstep(airTop + 0.005, airTop + 0.035, vZonePos.y);
+    float wallMask = 1.0 - smoothstep(-0.04, 0.0, edge);
+    gl_FragColor.rgb *= mix(1.0, a.w, ceilingMask * wallMask);
     float len = max(t1 - t0, 0.0) * distance(vZoneEye, vZonePos) * zoneHaze[i].w;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, zoneHaze[i].rgb, 1.0 - exp(-len * len));
   }

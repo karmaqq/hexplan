@@ -1,5 +1,6 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
-import { cursorLockAge, cursorMode, roomAt } from '../UI/Hud';
+import { cursorMode } from '../UI/Hud';
 import { CONFIG, type WorldState, game } from '../Core/World';
 import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
@@ -263,12 +264,6 @@ export class PlayerController extends PlayerMovement {
 
     window.addEventListener("blur", () => this.releaseKeys());
 
-    this.domElement.addEventListener("click", () => {
-      if (cursorMode() !== "play" || !this.pointerLocked) return;
-      if (cursorLockAge() < 250 || this.locked) return;
-      this.tryTeleportBoard();
-    });
-
     document.addEventListener("pointerlockchange", () => {
       this.pointerLocked = document.pointerLockElement === this.domElement;
       if (!this.pointerLocked && cursorMode() !== "chest") {
@@ -295,32 +290,6 @@ export class PlayerController extends PlayerMovement {
       this.pitch -= e.movementY * lookSensitivity * (invertY ? -1 : 1);
       this.clampPitch();
     });
-  }
-
-  protected tryTeleportBoard(): void {
-    const scene = this.group.parent;
-    if (!CONFIG.debug.teleport || !scene || this.currentRoomId !== 0) return;
-
-    const targets: THREE.Object3D[] = [];
-    scene.traverse((obj) => {
-      if (
-        obj.name === "teleport-board" ||
-        obj.parent?.name === "teleport-board"
-      ) {
-        targets.push(obj);
-      }
-    });
-    if (targets.length === 0) return;
-
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(this.aimNdc, this.camera);
-    const hits = raycaster.intersectObjects(targets, true);
-    const hit = hits.find((h) => h.uv && h.distance <= 14);
-    if (!hit || !hit.uv) return;
-
-    const targetId = roomAt(hit.uv);
-    if (targetId === null) return;
-    this.teleportToRoom(targetId);
   }
 
   restart(): void {
@@ -434,7 +403,7 @@ export class PlayerController extends PlayerMovement {
     this.prevPos.copy(this.group.position);
     this.moveHeading = null;
     const { x, z } = this.group.position;
-    const free = CONFIG.debug.god;
+    const free = (__LOCAL__ && tools.ghostActive);
     const floating = !free && this.currentRoomId === 6 && this.downTime === null && !this.stunned;
     if (!floating) this.hover = this.hoverTarget = 0;
     this.hover = THREE.MathUtils.damp(this.hover, Math.min(1, this.hoverTarget * 1.8), 3.8, dt);

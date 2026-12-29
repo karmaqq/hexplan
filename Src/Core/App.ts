@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import { createDome } from '../Rooms/Room19';
 import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
@@ -5,9 +6,9 @@ import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
-import { RIFT_ENTRY, riftPreview } from '../Rooms/Room11_36';
+import { RIFT_ENTRY, riftPreview } from '../Rooms/Room11_15_16_17_26_28_34_35_36';
 import { PlayerController } from '../Player/PlayerController';
-import { Hud, GuiPanel, applyStoredWorldSizes, PromptView } from '../UI/Hud';
+import { PromptView } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
 import { ItemSystem } from '../Player/Inventory';
 import { createLockSystem, type Mechanic } from './Doors';
@@ -18,6 +19,8 @@ import { Intro } from '../Story/Intro';
 import { panFrom, type Box, type RoomPlayerState } from '../Rooms/RoomKit';
 import '../Rooms/RoomKit';
 import { dust } from '../Rooms/Room03';
+
+import '#local-tools';
 
 const VIEW_FAR = 140;
 const DUST_TINT = new THREE.Color('#6e5a3e');
@@ -34,8 +37,6 @@ export class App {
   readonly world: WorldState;
   readonly roomBuilder: RoomBuilder;
   readonly player: PlayerController;
-  readonly hud: Hud;
-  readonly gui: GuiPanel;
   readonly pause: PauseMenu;
   readonly sound = new SoundSystem();
 
@@ -53,9 +54,7 @@ export class App {
   private readonly roomState: RoomPlayerState;
   private readonly clock = new THREE.Clock();
   private frameId = 0;
-  private fpsFrames = 0;
   private saveTimer = 0;
-  private fpsSince = performance.now();
   private paused = false;
   private unfogged: THREE.Material[] | null = null;
   private look = appearanceKey();
@@ -98,7 +97,7 @@ export class App {
     );
     this.camera.position.set(0, 10, 10);
 
-    applyStoredWorldSizes();
+    if (__LOCAL__) tools.prepare(this);
     this.world = buildWorldState();
     this.roomBuilder = new RoomBuilder(this.scene, this.world);
     this.roomBuilder.build();
@@ -157,9 +156,9 @@ export class App {
       die: (cause) => death.die(cause),
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
-      teleport: (roomId, offset) => { if (!CONFIG.debug.god) this.player.teleportToRoom(roomId, offset); },
+      teleport: (roomId, offset) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.teleportToRoom(roomId, offset); },
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
-      push: (x, z) => { if (!CONFIG.debug.god) this.player.push(x, z); },
+      push: (x, z) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.push(x, z); },
       electrocute: (time) => shock.start(time),
       fire: (level) => this.sound.fire(level),
     };
@@ -205,14 +204,13 @@ export class App {
     ];
     this.prompts = new PromptView(this.camera);
     this.story = new Director();
-    this.hud = new Hud();
-    this.gui = new GuiPanel(this);
 
     this.guide = createGuide(this.scene, this.world.rooms);
     this.setupLights();
     applyStoredSettings();
     this.applyConfig();
     this.pause = new PauseMenu(this);
+    if (__LOCAL__) tools.mount();
     this.bindEvents();
     this.resume();
     this.intro = !game.introDone && CONFIG.player.spawnRoom === 0
@@ -391,17 +389,16 @@ export class App {
   }
 
   recenterPlayer(): void {
-    const spawn = this.world.rooms[CONFIG.player.spawnRoom].center;
-    this.player.group.position.set(spawn.x, 0, spawn.z);
+    this.player.teleportToRoom(CONFIG.player.spawnRoom);
   }
 
   resetSettings(): boolean {
-    const signature = (): string => JSON.stringify(WORLD_BUILD_KEYS.map((k) => CONFIG.world[k]));
+    const signature = (): string => JSON.stringify([CONFIG.player.height, CONFIG.player.spawnRoom, ...WORLD_BUILD_KEYS.map(k => CONFIG.world[k])]);
     const before = signature();
     const cleared = resetAllSettings();
     if (signature() !== before) this.rebuildWorld();
     this.applyConfig();
-    this.gui.syncDisplay();
+    if (__LOCAL__) tools.reset();
     this.pause.refresh();
     return cleared;
   }
@@ -475,19 +472,6 @@ export class App {
     saveGame();
   }
 
-  private updateFps(): void {
-    this.fpsFrames++;
-    const now = performance.now();
-    const elapsed = now - this.fpsSince;
-    if (elapsed < 500) return;
-    const fps = (this.fpsFrames * 1000) / elapsed;
-    this.hud.setStats(
-      `${Math.round(fps)} FPS  ${(1000 / fps).toFixed(1)} ms  ${this.renderer.info.render.calls} çizim`,
-    );
-    this.fpsFrames = 0;
-    this.fpsSince = now;
-  }
-
   previewRoom(id:number,dt:number,previewTime:number):void {
     this.prompts.bench(null);
     this.prompts.update([],this.player.group.position);
@@ -550,7 +534,7 @@ export class App {
   }
 
   private veilDust(): void {
-    const blind = !CONFIG.debug.god && this.player.currentRoomId === 3 ? dust.blind : 0;
+    const blind = !(__LOCAL__ && tools.ghostActive) && this.player.currentRoomId === 3 ? dust.blind : 0;
     const reach = this.camera.position.distanceTo(this.player.group.position) + 8;
     this.hideUnfogged(blind > 0.2);
     const far = blind > 0 ? VIEW_FAR * Math.pow(reach / VIEW_FAR, blind) : VIEW_FAR;
@@ -623,7 +607,7 @@ export class App {
       return;
     }
     if (this.paused) {
-      if (CONFIG.debug.devPanel) this.player.refreshView();
+      if (__LOCAL__) this.player.refreshView();
     } else {
       if(this.outcome.render(this,Math.min(delta,0.08))){
         return;
@@ -636,7 +620,6 @@ export class App {
       }
     }
     this.veilDust();
-    this.hud.update(this.player.currentRoomId, this.world);
     const here = this.player.currentRoomId;
     const { position } = this.player.group;
     const { center } = this.world.rooms[here];
@@ -651,12 +634,12 @@ export class App {
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
     });
-    this.space.mesh.visible = CONFIG.debug.god || here === 32;
+    this.space.mesh.visible = (__LOCAL__ && tools.ghostActive) || here === 32;
     this.space.mesh.position.copy(this.camera.position);
     this.space.uniforms.time.value += delta;
     this.renderPortal();
     this.renderer.render(this.scene, this.camera);
-    this.updateFps();
+    if (__LOCAL__) tools.frame();
   }
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { batchDecor, type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
+import { CAP_H, FRAME_W, doorOpening, batchDecor, type RoomModule, type Ladder, type Box, type RoomPlayerState, type RoomRuntime, type RoomUvState, LASER_PERIOD, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate } from './RoomKit';
 import { createRoomFloor, roomAccent } from './RoomFloor';
 import { architectureKit, dressRoom } from './RoomArchitecture';
 import { RoomView } from './RoomView';
@@ -20,18 +20,23 @@ import { room20 } from './Room20';
 import { soundRooms } from './Room24_25';
 import { room27 } from './Room27';
 import { room29 } from './Room29';
-import { DOME_RADIUS, lightRooms } from './Room30_33';
+import { DOME_RADIUS, lightRooms } from './Room30_31_32_33';
 import { chestRooms } from './Room08_12_14_18';
-import { storyRooms } from './Room11_36';
+import { room21 } from './Room21';
+import { storyRooms } from './Room11_15_16_17_26_28_34_35_36';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, driftPlate, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room22, room23, ...soundRooms, room27, room29, ...lightRooms, ...chestRooms, ...storyRooms];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room21, room22, room23, ...soundRooms, room27, room29, ...lightRooms, ...chestRooms, ...storyRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
 );
+
+if (MODULES.length !== ROOM_DEFS.length || ROOM_DEFS.some(room => !ROOMS[room.id])) {
+  throw new Error('Oda kaydı eksik veya tekrarlı.');
+}
 
 export function getRoomModule(id: number): RoomModule | undefined {
   return ROOMS[id];
@@ -45,10 +50,8 @@ export type WallSegment = {
 };
 
 const PLINTH_H = 0.18;
-const CAP_H = 0.12;
 export const DUCT_RADIUS = 1.3;
 const PILLAR_EXTRA = 0.14;
-const FRAME_W = 0.12;
 const STEP = Math.PI / 3;
 
 type Materials = Record<
@@ -365,6 +368,7 @@ export class RoomBuilder {
       mat.map?.dispose();
       mat.dispose();
     }
+    this.six = null;
     this.labelMats.length = 0;
     this.pillars = [];
     this.roomGroups.clear();
@@ -632,11 +636,11 @@ export class RoomBuilder {
   }
 
   private doorWidth(): number {
-    return Math.min(CONFIG.world.doorWidth, this.wallLength() - 0.2);
+    return doorOpening(this.radius).width;
   }
 
   private doorTop(): number {
-    return Math.min(CONFIG.world.doorHeight, CONFIG.world.wallHeight - CAP_H);
+    return doorOpening(this.radius).top;
   }
 
   private addOpening(edge: THREE.Group, frame: THREE.Material): void {

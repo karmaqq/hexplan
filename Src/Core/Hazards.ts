@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import { CONFIG, game, visit, reachable } from './World';
 import type { PlayerController } from '../Player/PlayerController';
@@ -89,7 +90,7 @@ export function createElectricShock(player: PlayerController, die: () => void, z
 
   return {
     start(time: number): void {
-      if (CONFIG.debug.god || left > 0) return;
+      if ((__LOCAL__ && tools.ghostActive) || left > 0) return;
       joints = player.beginShock();
       if (!joints.length) return;
       left = time;
@@ -304,7 +305,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const gore = new THREE.MeshBasicMaterial({ color: '#8d1016' });
 
   function die(cause: DeathCause = 'genel'): void {
-    if (doom || CONFIG.debug.god) return;
+    if (doom || (__LOCAL__ && tools.ghostActive)) return;
     if (cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
     cleanAttack();
     doom = { cause, t: 0, chunks: [] };
@@ -445,7 +446,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   };
 
   const maul = (attack: Maul): void => {
-    if (CONFIG.debug.god || doom) { attack.end(); return; }
+    if ((__LOCAL__ && tools.ghostActive) || doom) { attack.end(); return; }
     if (scene) return;
     scene = { attack, t: 0, next: 0, bits: [], hidden: [] };
     ctx.player.mauled = true;

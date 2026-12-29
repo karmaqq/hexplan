@@ -526,7 +526,7 @@ function zipla(args) {
     const rel = posix(path.relative('.', file));
     const ext = path.extname(rel).toLowerCase();
     const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('Src/') && ZIP_TEXT_EXT.has(ext));
-    if (!wanted) return;
+    if (!wanted || rel === 'Src/Dev.local.ts') return;
     if (prefixes.length && !prefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return;
     if (fs.statSync(file).size > ZIP_MAX_BYTES) {
       skipped.push(rel);

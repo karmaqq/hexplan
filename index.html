@@ -61,8 +61,8 @@
       .materials li i { position: relative; flex: none; width: 16px; height: 16px; border: 1px solid var(--line-bright); border-radius: 4px; }
       .materials li.done i { background: #5dff9a; border-color: #5dff9a; }
       .materials li.done i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #0b1a12; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-      body.shot :is(.quest, .materials, .lesson, .prompt, .hotbar, #dev-info, #crosshair) { visibility: hidden; }
-      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, #dev-info, #crosshair) { visibility: hidden; }
+      body.shot :is(.quest, .materials, .lesson, .prompt, .hotbar, #crosshair) { visibility: hidden; }
+      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, #crosshair) { visibility: hidden; }
       .intro-veil { position: absolute; inset: 0; z-index: 25; pointer-events: none; background: #000; }
       .intro-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 0 2px 12px #000; }
       .banner {
@@ -113,17 +113,6 @@
       .prompt .key.off { color: rgba(255, 255, 255, 0.38); }
       .prompt .met { color: #5dff9a; }
       .prompt .unmet { color: #ff6b6b; }
-      #dev-info {
-        position: absolute;
-        right: 14px;
-        bottom: 12px;
-        text-align: right;
-        font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
-        color: rgba(255, 255, 255, 0.78);
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-        pointer-events: none;
-        user-select: none;
-      }
       .lesson {
         left: 50%; bottom: 100px; width: min(400px, calc(100% - 32px)); box-sizing: border-box; overflow: hidden;
         transform: translate(-50%, 12px); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
@@ -292,7 +281,6 @@
         border: 1px solid var(--line-bright);
         border-radius: 8px;
       }
-      body:not(.menu-open) .lil-gui.root { display: none !important; }
       .pause-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
@@ -505,10 +493,6 @@
 </head>
   <body>
     <div id="app">
-      <div id="dev-info">
-        <div id="dev-room"></div>
-        <div id="dev-stats"></div>
-      </div>
       <div id="crosshair"></div>
     </div>
     <script type="module" src="/Src/Core/App.ts"></script>

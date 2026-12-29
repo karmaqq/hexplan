@@ -1,4 +1,3 @@
-import { room21 } from './Room21';
 import * as THREE from 'three';
 import { game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
@@ -415,7 +414,6 @@ export const storyRooms: RoomModule[] = [
       for(const {hinge,side} of panels) hinge.rotation.y=side*opened*1.62;
     });
   }),
-  room21,
   make(26, '#5c4a7d', shadowRoom),
   make(28, '#5a6e62', p => {
     const plate = p.disc(0, 0, 0.95, '#8b95a5', 0.12);

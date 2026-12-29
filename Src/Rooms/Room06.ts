@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, driftPlate, game, saveGame } from '../Core/World';
-import { ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
+import { doorOpening, ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
 export const PURPLE = '#a36bff';
@@ -107,8 +107,9 @@ type Dial = ReturnType<typeof createAnchors>['dials'][number];
 
 export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[]) {
   const group = new THREE.Group();
-  const width = CONFIG.world.doorWidth;
-  const height = Math.min(CONFIG.world.doorHeight, CONFIG.world.wallHeight - 0.4);
+  const { inner: width, clear, top } = doorOpening(apothem * 2 / Math.sqrt(3));
+  const sill = 0.02;
+  const height = clear - sill;
   const portalGeo = new THREE.PlaneGeometry(width, height);
   const veinGeo = new THREE.BoxGeometry(1, 0.012, 0.08);
   const portalMat = new THREE.ShaderMaterial({
@@ -136,10 +137,10 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
     group.add(door);
 
     const sign = panel(PLATE_W, PLATE_H);
-    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, height + PLATE_LIFT, 0);
+    sign.mesh.position.set(apothem - CONFIG.world.wallThickness * 0.65 - 0.05, top + PLATE_LIFT, 0);
     sign.mesh.rotation.y = -Math.PI / 2;
     const portal = new THREE.Mesh(portalGeo, portalMat);
-    portal.position.set(apothem - 0.28, height / 2, 0);
+    portal.position.set(apothem, sill + height / 2, 0);
     portal.rotation.y = -Math.PI / 2;
     door.add(sign.mesh, portal);
 

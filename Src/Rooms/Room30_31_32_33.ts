@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import { BOOTS_SPEED, CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
@@ -315,7 +316,7 @@ function greenhouse(p: Parts) {
       player.cue('solve');
       showNotice('Ayna kilitlendi. Seradan çık.');
     }
-    if (dose >= limit && !CONFIG.debug.god) {
+    if (dose >= limit && !(__LOCAL__ && tools.ghostActive)) {
       dose = 0;
       if (!game.hasBoots) set('gassed');
       player.die(game.hasBoots ? 'seraBot' : 'sera');

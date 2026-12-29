@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import { cursorMode } from "../UI/Hud";
 import * as THREE from 'three';
 import { BOOTS_SPEED, game, CONFIG, POOL_DEPTH, basinExtent, poolAt } from '../Core/World';
@@ -147,11 +148,19 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected updateMovement(dt: number): void {
-    if (CONFIG.debug.god) {
+    if (__LOCAL__ && tools.ghostActive) {
       this.crouch = this.down = this.velocityY = 0;
       this.downTime = null;
       this.grounded = false;
-    } else this.updateStance(dt);
+      this.velocity.set(0, 0, 0);
+      if (!this.station && !this.stunned && cursorMode() === 'play') {
+        tools.flyCamera(this.velocity, this.keys, this.isSprinting());
+        this.group.position.addScaledVector(this.velocity, dt);
+      }
+      this.velocity.y = 0;
+      return;
+    }
+    this.updateStance(dt);
     const forward = this.tmpForward.set(
       Math.sin(this.yaw),
       0,
@@ -168,15 +177,6 @@ export abstract class PlayerMovement extends PlayerCamera {
     }
 
     const sprint = this.isSprinting();
-    if (CONFIG.debug.god) {
-      if (!this.station && !this.stunned && cursorMode() === 'play') {
-        move.y = Number(!!this.keys.Space) - Number(!!this.keys.KeyC);
-      }
-      this.velocity.copy(move.normalize()).multiplyScalar(CONFIG.player.speed * (sprint ? 4 : 1.6));
-      this.group.position.addScaledVector(this.velocity, dt);
-      this.velocity.y = 0;
-      return;
-    }
     const speed =
       CONFIG.player.speed *
       (this.inWater()
@@ -437,7 +437,7 @@ export abstract class PlayerMovement extends PlayerCamera {
   }
 
   protected inWater(): boolean {
-    if (CONFIG.debug.god) return false;
+    if ((__LOCAL__ && tools.ghostActive)) return false;
     const p = this.group.position;
     const pool = poolAt(p.x, p.z, this.world);
     return p.y < -0.3 && pool !== null && !this.emptied(pool);

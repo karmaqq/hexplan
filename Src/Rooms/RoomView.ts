@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import {CONFIG,edgeAllowsPass,type WorldState} from '../Core/World';
 
@@ -31,7 +32,7 @@ export class RoomView {
   updateVisibility(id:number, changed:boolean, position:THREE.Vector3) {
     const center = this.world.rooms[id].center;
     const radius = this.world.radius;
-    const compact = !CONFIG.debug.god && id !== 19 && CONFIG.world.showCeiling &&
+    const compact = !(__LOCAL__ && tools.ghostActive) && id !== 19 && CONFIG.world.showCeiling &&
       Math.hypot(position.x-center.x,position.z-center.z) < radius*(this.compact ? 0.48 : 0.42);
     if (changed || compact !== this.compact) this.select(id,false,compact);
   }
@@ -43,7 +44,7 @@ export class RoomView {
     if(!start) return;
     this.live.clear();
     this.live.add(id);
-    const enclosed = !all && CONFIG.world.showCeiling && !CONFIG.debug.god && id !== 19;
+    const enclosed = !all && CONFIG.world.showCeiling && !(__LOCAL__ && tools.ghostActive) && id !== 19;
     for(const [side,mid] of start.neighbors.entries()){
       if(mid===null || (enclosed && !edgeAllowsPass(start.edges[side]))) continue;
       this.live.add(mid);

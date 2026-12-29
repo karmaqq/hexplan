@@ -94,7 +94,7 @@ function canopy(id: number, draw: Pen) {
         rack(7,2.54,0.22,0.32,2,true);
         for(const s of sides) draw(s*3.38,-8.08,s*3.38,8.08,0.073,0.39,3);
       } else if(id===23) {
-        for(let i=0;i<6;i++) for(let j=-1;j<=1;j++) ray(i*TAU/6+j*0.05,2.92,9.89,0.19,0.26,j===0?2:1);
+        for(let i=0;i<6;i++) for(let j=-1;j<=1;j++) ray(i*TAU/6+j*0.05,2.92,9.89,0.19,j===0?0.28:0.26,j===0?2:1);
         rim(2.64,12,0.18,0.19,3);
       } else {
         const n=id===9?6:12;

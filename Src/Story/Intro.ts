@@ -67,7 +67,7 @@ export class Intro {
     };
     this.pad = new THREE.Group();
     this.tube.add(this.pad);
-    add(this.pad, new THREE.CylinderGeometry(RADIUS, RADIUS * 0.93, 0.16, 40), metal, -0.08);
+    add(this.pad, new THREE.CylinderGeometry(RADIUS, RADIUS * 0.93, 0.16, 40), metal, -0.068);
     add(this.pad, new THREE.TorusGeometry(RADIUS, 0.022, 8, 40).rotateX(Math.PI / 2), trim, -0.03);
     add(this.tube, new THREE.CylinderGeometry(RADIUS * 0.8, RADIUS, 0.16, 40), metal, TOP + 0.08);
     const band = (r: number, width: number, mat: THREE.Material, y: number, parent = this.tube) =>
@@ -76,7 +76,7 @@ export class Intro {
     band(RADIUS - 0.04, 0.04, inset, TOP + 0.055);
     band(RADIUS - 0.14, 0.02, white, TOP + 0.154);
     band(RADIUS - 0.12, 0.014, trim, TOP - 0.008);
-    band(RADIUS - 0.09, 0.018, white, 0.005, this.pad);
+    band(RADIUS - 0.09, 0.018, white, 0.017, this.pad);
     for (let i = 0; i < 24; i++) {
       const a = i * Math.PI / 12;
       const latch = add(this.tube, new THREE.BoxGeometry(0.094, 0.092, 0.067), i%3 ? metal : trim, TOP + 0.091);

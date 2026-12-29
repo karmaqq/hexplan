@@ -1,6 +1,7 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import { createRoomKit, ZONE, setZone, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
-import { CONFIG, type RoomState, game } from '../Core/World';
+import { type RoomState, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { onWall } from './Room05';
 
@@ -499,7 +500,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
       }
     }
     const blocked = (me.y < WALL_END || me.y > GAP_TOP) && Math.sign(me.x) !== Math.sign(pos.x);
-    if (inside && !CONFIG.debug.god && !blocked && me.distanceTo(pos) < ATTACK) attack(me);
+    if (inside && !(__LOCAL__ && tools.ghostActive) && !blocked && me.distanceTo(pos) < ATTACK) attack(me);
   };
 
   const attack = (me: THREE.Vector2): void => {

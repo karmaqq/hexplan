@@ -1,3 +1,4 @@
+import { tools } from '../Tools';
 import * as THREE from 'three';
 import { crosshairShape } from '../UI/Hud';
 import { CONFIG, POOL_DEPTH, type WorldState } from '../Core/World';
@@ -210,7 +211,7 @@ export abstract class PlayerCamera {
 
   protected updateBody(dt: number): void {
     this.turnRate = 0;
-    if (this.mode === "first" || CONFIG.debug.god) {
+    if (this.mode === "first" || (__LOCAL__ && tools.ghostActive)) {
       this.group.rotation.y = this.yaw;
       return;
     }
@@ -559,7 +560,7 @@ export abstract class PlayerCamera {
       CONFIG.player.cameraHeight *
       (1 - 0.3 * this.crouchPose() - 0.7 * this.down - 0.45 * this.sit);
     goal.y -= 0.48 * this.hover;
-    if (!CONFIG.debug.god && CONFIG.world.showCeiling && (this.currentRoomId === 2 || this.currentRoomId === 6)) {
+    if (!(__LOCAL__ && tools.ghostActive) && CONFIG.world.showCeiling && (this.currentRoomId === 2 || this.currentRoomId === 6)) {
       goal.y = Math.min(goal.y, CONFIG.world.wallHeight - CAMERA_CEILING);
     }
     this.followPivot(goal, dt);
@@ -602,7 +603,7 @@ export abstract class PlayerCamera {
     desired.z += Math.sin(this.viewYaw) * CONFIG.player.shoulderOffset;
     desired.y += CONFIG.player.cameraLift;
 
-    if (CONFIG.debug.god) {
+    if (__LOCAL__ && tools.ghostActive) {
       this.camera.position.copy(desired);
       this.camera.lookAt(look.add(this.camera.position));
       this.setBodyVisible(true);

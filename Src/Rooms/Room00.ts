@@ -1,9 +1,9 @@
+import { tools } from '../Tools';
 import { glassDoor, canLaunch, playFinale } from '../Story/Finale';
 import * as THREE from 'three';
-import { type RoomState, LAMP_STAND, lampStandOffset, game, CONFIG } from '../Core/World';
+import { type RoomState, LAMP_STAND, lampStandOffset, game } from '../Core/World';
 import { type RoomModule, type RoomPlayerState, type RoomRuntime, createIsolatedGroup, addRing, createUse, finalizeTheme, type RoomBuildContext } from './RoomKit';
-import { BOARD_H, BOARD_NAME, BOARD_W, createTeleportBoard, cursorMode, roomAt } from '../UI/Hud';
-import { getRoomModule } from './RoomBuilder';
+import { cursorMode } from '../UI/Hud';
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
@@ -44,53 +44,11 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     && player.previewTime === undefined && !player.mauled && !player.usingStation()
     ? { title: 'Kapsüle bin', run: () => playFinale(player) } : null);
 
-  const cornerAngle = Math.PI / 6;
-  const dirX = Math.cos(cornerAngle);
-  const dirZ = Math.sin(cornerAngle);
-  const apothem = radius * Math.cos(Math.PI / 6);
-  const wallDist = apothem - CONFIG.world.boardDistance;
-  const boardX = dirX * wallDist;
-  const boardZ = dirZ * wallDist;
-  const boardY = BOARD_H / 2 + CONFIG.world.boardHeightOffset;
-  const yaw = Math.atan2(-dirX, -dirZ);
-
-  const maxSpan = Math.max(3.6, radius * 0.72);
-  const boardW = Math.min(BOARD_W, maxSpan);
-  const boardH = boardW * (BOARD_H / BOARD_W);
-
-  const panel = createTeleportBoard((id) => !!getRoomModule(id));
-  const { texture } = panel;
-  const geo = new THREE.PlaneGeometry(boardW, boardH);
-  const mat = new THREE.MeshBasicMaterial({
-    map: texture,
-    toneMapped: false,
-    fog: false,
-    transparent: true,
-    opacity: 0.96,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const board = new THREE.Mesh(geo, mat);
-  board.name = BOARD_NAME;
-  board.position.set(boardX, boardY, boardZ);
-  board.rotation.y = yaw;
-  board.visible = CONFIG.debug.teleport;
-  ctx.group.add(board);
-  ctx.geometries.push(geo);
-  ctx.materials.push(mat);
-
+  const extension = __LOCAL__ ? tools.hub(ctx) : undefined;
   const theme = finalizeTheme(ctx, "floor");
   theme.prompt = () => launch.prompt();
-  const caster = new THREE.Raycaster();
   theme.update = (dt, _uv, player) => {
-    board.visible = CONFIG.debug.teleport;
-    let aimed: number | null = null;
-    if (board.visible && player.roomId === room.id) {
-      caster.ray.copy(player.aim());
-      const hit = caster.intersectObject(board, false)[0];
-      if (hit?.uv && hit.distance <= 14) aimed = roomAt(hit.uv);
-    }
-    panel.hover(aimed);
+    extension?.update(player);
     const ready=canLaunch();
     circuits.forEach((ring,i)=>{
       const k=THREE.MathUtils.smoothstep(player.previewTime??3,i*0.43,i*0.43+0.42);
@@ -112,7 +70,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   theme.dispose = () => {
     launch.dispose();
     dispose();
-    texture.dispose();
+    extension?.dispose();
   };
   return theme;
 }
