@@ -37,6 +37,8 @@ let menuOpen = false;
 let chestOpen = false;
 let leaving = false;
 let pendingLock = false;
+let hadLock = false;
+let escapePressed = false;
 let retryTimer = 0;
 let blurAt = Number.NEGATIVE_INFINITY;
 let exitAt = Number.NEGATIVE_INFINITY;
@@ -51,7 +53,7 @@ const focused = (): boolean => document.hasFocus() && !document.hidden;
 
 function lock(again = true): void {
   window.clearTimeout(retryTimer);
-  if (!canvas || pendingLock || leaving || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
+  if (!canvas || pendingLock || leaving || escapePressed || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
   pendingLock = true;
   const retry = (): void => {
     pendingLock = false;
@@ -92,6 +94,14 @@ export function setChestOpen(on: boolean): void {
 export function initCursor(el: HTMLElement, userExit: () => void): void {
   canvas = el;
   onUserExit = userExit;
+  hadLock = isCursorLocked();
+}
+
+export function setEscapePressed(on: boolean): void {
+  const released = escapePressed && !on;
+  escapePressed = on;
+  exitAt = Number.NEGATIVE_INFINITY;
+  if (released && cursorMode() === 'play') requestAnimationFrame(() => lock());
 }
 
 document.addEventListener('pointerlockerror', () => { pendingLock = false; });
@@ -99,17 +109,20 @@ document.addEventListener('pointerlockchange', () => {
   pendingLock = false;
   if (!canvas) return;
   if (isCursorLocked()) {
+    hadLock = true;
     leaving = false;
     if (cursorMode() !== 'play') { release(); return; }
     lockAt = performance.now();
     return;
   }
+  const lost = hadLock;
+  hadLock = false;
   if (leaving) {
     leaving = false;
     if (cursorMode() === 'play') lock();
     return;
   }
-  if (cursorMode() !== 'play') return;
+  if (!lost || cursorMode() !== 'play') return;
   if (!focused() || performance.now() - blurAt < FOCUS_GRACE) return;
   exitAt = performance.now();
   onUserExit?.();
@@ -117,6 +130,8 @@ document.addEventListener('pointerlockchange', () => {
 
 window.addEventListener('blur', () => {
   blurAt = performance.now();
+  escapePressed = false;
+  exitAt = Number.NEGATIVE_INFINITY;
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) blurAt = performance.now();

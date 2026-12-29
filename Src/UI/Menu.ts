@@ -2,7 +2,7 @@ import { tools } from '../Tools';
 import { CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { ACTION_KEYS, actionLabel, bindAction, getBindings, loadBindings, type Action } from '../Core/Bindings';
 import { applyDisplayMode, hasGameWindow, quitGame, type DisplayMode } from './Display';
-import { cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
+import { cursorExitAge, initCursor, setEscapePressed, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
 export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
@@ -259,7 +259,7 @@ export class NameBar {
 
 let current: PauseMenu | null = null;
 
-const ESC_ECHO = 300;
+const ESC_ECHO = 40;
 const DEFAULT_NOTE = '';
 const ACTION_NAMES: Record<Action, string> = {
   interact: 'Etkileşim', lamp: 'UV feneri', headset: 'Kulaklık', drop: 'Eşyayı at',
@@ -267,8 +267,10 @@ const ACTION_NAMES: Record<Action, string> = {
 
 export function installPauseGate(): void {
   const blocked = new Set<string>();
-  let exitHandled = -Infinity;
-  window.addEventListener('keyup', e => blocked.delete(e.code), true);
+  window.addEventListener('keyup', e => {
+    blocked.delete(e.code);
+    if (e.code === 'Escape' || e.key === 'Escape') setEscapePressed(false);
+  }, true);
   window.addEventListener('blur', () => blocked.clear());
   window.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
@@ -285,14 +287,11 @@ export function installPauseGate(): void {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
+      const openedBySameEscape = menu.isOpen && cursorExitAge() < ESC_ECHO;
+      setEscapePressed(true);
+      if (openedBySameEscape) return;
       if (!menu.isOpen && cursorMode() === 'chest') {
         menu.dismissChest();
-        return;
-      }
-      const age = cursorExitAge();
-      const stamp = performance.now() - age;
-      if (menu.isOpen && age < ESC_ECHO && Math.abs(stamp - exitHandled) > 5) {
-        exitHandled = stamp;
         return;
       }
       menu.toggle();
@@ -358,7 +357,7 @@ export class PauseMenu {
     if (this.dirty.size) this.flash('Bazı ayarlar kaydedilemedi.', true);
     this.app.setPaused(true);
     setMenuOpen(true);
-    this.resumeButton.focus({ preventScroll: true });
+    this.tabs.find(({ tab }) => tab.getAttribute('aria-selected') === 'true')?.tab.focus({ preventScroll: true });
   }
 
   hide(): void {
