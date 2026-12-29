@@ -83,7 +83,10 @@ export class OutcomeCamera {
       target = 29;
       game.openLocks.push(key);
     }
-    if(cores.includes(key)) target=cores.every(k=>next.has(k))?34:19;
+    if(cores.includes(key)) {
+      if(cores.every(k=>next.has(k))) return;
+      target=19;
+    }
     const found=DOORS.find(d=>d.flag===key);
     if(found && doorFlags.includes(key)){
       target=found.b===id?found.b:found.a;
@@ -181,9 +184,11 @@ export class OutcomeCamera {
     }else if(id===0){
       cam.position.set(x+2.4-t,2.1,z+6.2);
       cam.lookAt(x, 1.2+5*(1-THREE.MathUtils.smoothstep(this.elapsed,0,2.6)),z);
-    }else if(id===34){
-      cam.position.set(x+0.8-t*0.7,1.9,z+2.9-t*0.7);
-      cam.lookAt(x,1.5,z-0.45);
+    }else if(id===32){
+      const angle=app.world.rooms[32].edgeAngles[app.world.rooms[32].neighbors.indexOf(31)]+0.19;
+      const back=3.1+t*0.8;
+      cam.position.set(x-Math.sin(angle)*back,1.72-t*0.4,z+Math.cos(angle)*back);
+      cam.lookAt(x,1.93+3.5*THREE.MathUtils.smoothstep(t,0.35,1),z);
     }else if(id===19){
       cam.position.set(x,2,z+1);
       cam.lookAt(x,10,z-2.6+t*2);
@@ -196,13 +201,13 @@ export class OutcomeCamera {
     if (id === 0) app.scene.getObjectByName('room-0')?.traverse(node => {
       if (node.visible && node.userData.ceiling) { roof.push(node); node.visible = false; }
     });
-    const visible = p.group.visible;
-    if (id === 32 || id === 34 || id === 0) {
+    const hidden = p.group.children.filter(node => node.visible && !(node instanceof THREE.Light));
+    if (id === 32 || id === 0) {
       p.clearTrail();
-      p.group.visible = false;
+      for(const node of hidden) node.visible = false;
     }
     try { app.renderer.render(app.scene,cam); }
-    finally { p.group.visible = visible; for (const node of roof) node.visible = true; }
+    finally { for(const node of hidden) node.visible = true; for (const node of roof) node.visible = true; }
     return true;
   }
 }

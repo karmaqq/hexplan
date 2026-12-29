@@ -149,7 +149,7 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number, las
   return createUse(room, x, z, () => ({
     title: last ? 'Bekçinin son notu' : 'Bekçinin üçüncü notu',
     run: () => showNotice(last
-      ? 'MAVİ IŞINI SEYİR CEBİNDEKİ İKİNCİ AYNAYA DÜŞÜRDÜM. SARI IŞINI DA AYNI ODAYA GÖNDERİNCE CAM KALKTI.'
+      ? 'İKİ IŞIN DA ALTIN MERCEĞE VURUNCA IŞIK GÖĞE YÜKSELDİ. ALTINDA BİR ÇEKİRDEK BELİRDİ. BU SATIRLARI DAHA ÖNCE DE YAZMIŞIM.'
       : 'GÖZ GÖZÜ GÖRMESE BİLE BU MÜHÜR BİR ANAHTAR!'),
   }));
 }

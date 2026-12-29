@@ -49,7 +49,7 @@ UV varsayılanları 4,0 parlaklık, 4,5 m menzil ve 0,75 radyan açıdır. Hayal
 
 Tablo önerilen hedefleri gösterir. Aradaki bağlantı odaları oyuncunun bulunduğu yere ve açtığı kapılara bağlıdır. Önceden tamamlanan adımlar atlanır. Üç çekirdek ve çalışan terminal gerekir. Tüm odaları gezmek veya yarığı kullanmak gerekmez.
 
-**Final:** 0'daki platform kapsülle yükselir, tavanlar açılır ve gerçek 37 oda değişmiş haliyle görünür; Dünya manzarasının önünde binlerce tavanlı petek gezegenin eğimine uyar, Atlas kapsülleri yüzeye inip kalkar, ayrılınan merkeze yeni bir Atlas iner. Tamamlanan oyunda ESC menüsünden tekrar izlenir. 19'daki gökyüzü deseni bunun habercisidir.
+**Final:** 0'daki platform kapsülle yükselir, tavanlar açılır ve gerçek 37 oda değişmiş haliyle görünür; Dünya manzarasının önünde binlerce tavanlı petek gezegenin eğimine uyar, Atlas kapsülleri yüzeye inip kalkar, kapsül aynı merkeze geri iner. Kamera inişten karaktere geçer. Yeni tur karakter seçimi olmadan başlar. İlk düşüşte ve final dönüşünde oyuncu iki yana bakar. Tek repliği “<seçilen ad>: Burası tanıdık geldi.” olur. 19'daki gökyüzü deseni bunun habercisidir.
 
 Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi köprüyü, sarı gücü, kırmızı mührü, mor sesi, mavi suyu, açık sarı ışığı ve beyaz terminal veya dönüş hedefini belirtir.
 
@@ -66,7 +66,7 @@ Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi
 | Vana başa düştü | 27’ye dön. Yerdeki kolu alıp 23’e götür. Tak ve ayrıca çevir. |
 | Su çekildi | Doğrudan 13’teki hazineye git. Kazdıktan sonra çekirdeği 29’a taşı. |
 | Eşya ölümde yere düştü | Kayıttaki güncel odayı kullan. Sandığa bırakılan eşya için erişilebilir ortak sandığı göster. |
-| İkinci ışın 32’ye ulaştı | İki ışın birleşince cam yükselir. Çekirdeği 32’den alıp 29’a götür. |
+| İkinci ışın 32’ye ulaştı | Üst mercekten göğe ışın çıkar ve altında çekirdek belirir. Çekirdeği 32’den alıp 29’a götür. |
 | Üç çekirdek takıldı | 34’teki terminali kullanarak 0’a kapsül çağır. |
 | Üç çekirdek takılıyken terminal 34’te çalıştı | 35’te yarığı aç ve içinden geç. Merkezde platformun ortasına yaklaş. |
 
@@ -317,19 +317,19 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 32. Seyir Cebi (Kurulu)
 - **Kapılar:** 31 (bot gerekli), 33 (açık)
-- **Kural:** 30’dan 31 üzerinden gelen ışın ve 33’ün ışını ters üçgen mercekte birleşip cam kubbenin merkezinden uzaya yükselir. Cam yükselince ışık çekirdeği alınabilir. Merceğin merkezi parlak beyazdır. Renkli ışığın menzili elde ve yerde 4,8 m, orta kaidede 7,2 m’dir. Elde ve yerde renkler çevredeki yüzeylere yayılır, uzaklaştıkça solar. Eşya seçimi kaldırılınca eldeki ışık söner.
+- **Kural:** 31 ve 33’ten gelen ışınlar tabanı yatay altın üçgenin iki kenarına vurur. Mercek kendiliğinden parlamaz. İki ışın da gelince tepeden çıkan ışın kubbenin çemberle çevrili açıklığından geçer. Altında beyaz merkezli, ters üçgen Işık Çekirdeği belirir ve alınabilir. Renkli ışığın menzili elde ve yerde 4,8 m, orta kaidede 7,2 m’dir. Elde ve yerde renkler çevredeki yüzeylere yayılır, uzaklaştıkça solar. Eşya seçimi kaldırılınca eldeki ışık söner.
 - **Kazanım:** Işık Çekirdeği
 - **His:** Hayranlık, kalma isteği
 
 ### 33. Dış Hücre (Kurulu)
 - **Kapılar:** 32 (açık), 34 (lazer)
-- **Kural:** Aynayı 7,5° adımlarla döndürüp kehribar renkli ışını 32’ye gönder. Son not isteğe bağlıdır.
+- **Kural:** Aynayı 7,5° adımlarla döndürüp kehribar renkli ışını 32’ye gönder. Bekçinin isteğe bağlı son notu merceği tarif eder ve döngüyü sezdirir.
 - **Kazanım:** 2. ışın
 - **His:** Uzaklık
 
 ### 34. Yedek Terminal (Kurulu)
 - **Kapılar:** 33 (lazer), 35 (kilit: 34 terminali)
-- **Kural:** Üç çekirdek 29’da takılınca terminal hazır olur. Terminali kullanınca kapsül merkeze iner ve 35’e geçiş açılır.
+- **Kural:** Üç çekirdek 29’da takılınca görev oku terminale yönelir. Hazır bilgisi yalnız terminalin kendi ekranında görünür. Terminali kullanınca kapsül merkeze iner ve 35’e geçiş açılır.
 - **Kazanım:** 35 kestirmesi
 - **His:** Zekâ ödülü
 

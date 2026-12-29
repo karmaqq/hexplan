@@ -25,6 +25,11 @@ export const DOORS: Door[] = TABLE.trim().split(/\s+/).map((s) => {
   return { a: Number(m[1]), b: Number(m[2]), type: m[3] as DoorType, flag: m[4] };
 });
 
+export function driftPlate(tick: number, offset: number): number {
+  const id = (tick * 17 + offset) % (ROOM_DEFS.length - 1);
+  return id < 34 ? id : id + 1;
+}
+
 export function driftNumber(id: number): number {
   for (const [first, last] of [[1, 6], [7, 18], [19, 36]]) {
     if (id >= first && id <= last) return id === last ? first : id + 1;

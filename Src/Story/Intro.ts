@@ -11,6 +11,7 @@ const DROP_HEIGHT = 22;
 const SEAL_TIME = 0.56;
 const FALL_TIME = 2.45;
 const SETTLE_TIME = 1.22;
+const LOOK_TIME = 3.2;
 const SHIFT = 0.2;
 const RADIUS = 0.82;
 const TOP = 2.33;
@@ -29,6 +30,8 @@ export class Intro {
   private readonly travelLights: THREE.LineSegments;
   private readonly travelMat: THREE.LineBasicMaterial;
   private spin = 0;
+  private readonly returning: boolean;
+  private readonly line = document.createElement("div");
 
   private readonly screen = document.createElement('div');
   private readonly center = new THREE.Vector3();
@@ -42,6 +45,7 @@ export class Intro {
     private readonly camera: THREE.PerspectiveCamera,
     private readonly player: PlayerController,
     private readonly sound: SoundSystem,
+    arrival?: THREE.PerspectiveCamera,
   ) {
     const origin = player.world.rooms[0].center;
     this.center.set(origin.x, 0, origin.z);
@@ -106,8 +110,17 @@ export class Intro {
     this.travelLights = new THREE.LineSegments(lineGeo, this.travelMat);
     scene.add(this.tube, this.sky.mesh, this.travelLights);
     player.cine = true;
-    this.buildScreen();
-    setChestOpen(true);
+    this.returning = !!arrival;
+    if (arrival) {
+      this.from.copy(arrival.position);
+      this.turn.copy(arrival.quaternion);
+      this.tube.position.y = 0;
+      this.openShell(1);
+      this.next('settle');
+    } else {
+      this.buildScreen();
+      setChestOpen(true);
+    }
     document.body.classList.add('cinematic');
   }
 
@@ -259,21 +272,31 @@ export class Intro {
 
   private settle(): void {
     const k = Math.min(1, this.t / SETTLE_TIME);
-    this.openShell(THREE.MathUtils.smoothstep(k, 0, 0.31));
+    if (!this.returning) this.openShell(THREE.MathUtils.smoothstep(k, 0, 0.31));
     this.tube.position.y = (CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
     this.pad.position.y = -(CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
     this.player.group.position.copy(this.center).setY(0);
-    this.player.group.rotation.y = this.yaw;
-    this.player.yaw = this.yaw;
-    this.player.pitch = this.pitch;
+    const t = Math.max(0, this.t - SETTLE_TIME);
+    const easeAt = (a: number, b: number) => THREE.MathUtils.smootherstep(t, a, b);
+    const glance = 0.74 * easeAt(0, 0.7) - 1.44 * easeAt(0.95, 1.98) + 0.70 * easeAt(2.4, LOOK_TIME);
+    this.player.group.rotation.y = this.yaw + glance;
+    this.player.yaw = this.yaw + glance * (this.player.mode === 'first' ? 1 : 0.38);
+    this.player.pitch = this.pitch + 0.11 * Math.sin(t * Math.PI / LOOK_TIME);
+    if (t > 0.32 && !this.line.isConnected) {
+      this.line.textContent = (CONFIG.player.name.trim() || 'NOVA') + ': Burası tanıdık geldi.';
+      this.line.style.cssText = 'position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:#081425df;border-radius:10px;padding:10px 20px;font:600 clamp(16px,2vw,24px) system-ui;color:white;text-align:center;pointer-events:none;z-index:40;width:max-content;max-width:85%';
+      this.line.setAttribute('role', 'status');
+      document.getElementById('app')?.append(this.line);
+    }
     this.player.poseCamera();
     const ease = THREE.MathUtils.smootherstep(k, 0.13, 1);
     this.camera.position.lerp(this.from, 1 - ease);
     this.camera.quaternion.slerp(this.turn, 1 - ease);
-    if (k >= 1) this.finish();
+    if (t >= LOOK_TIME) this.finish();
   }
 
   private finish(): void {
+    this.line.remove();
     this.done = true;
     this.player.cine = false;
     game.introDone = true;

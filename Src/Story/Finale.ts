@@ -40,7 +40,7 @@ const FOG = 0.00045;
 
 export const stage = {
   settle: (_player: RoomPlayerState): void => {},
-  restart: (): void => {},
+  restart: (_camera: THREE.PerspectiveCamera): void => {},
 };
 
 let flight: ((dt: number, renderer: THREE.WebGLRenderer) => boolean) | undefined;
@@ -232,11 +232,11 @@ export function playFinale(player: RoomPlayerState): void {
     }
     avatar.visible = shown;
     document.body.classList.remove('cinematic');
-    stage.restart();
+    stage.restart(camera);
   };
 
   flight = (dt, renderer) => {
-    time = Math.min(LANDING_TIME, time + dt);
+    time = Math.min(LANDING_TIME + 0.65, time + dt);
     dome.uniforms.time.value += dt;
     for (const twin of travellers) {
       const u = ((time - twin.delay) * twin.speed) % 1;
@@ -268,7 +268,7 @@ export function playFinale(player: RoomPlayerState): void {
     camera.lookAt(look);
     camera.aspect = renderer.domElement.width / renderer.domElement.height;
     camera.updateProjectionMatrix();
-    if (time >= LANDING_TIME) {
+    if (time >= LANDING_TIME + 0.65) {
       restore();
       return true;
     }

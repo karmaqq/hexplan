@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, game, saveGame } from '../Core/World';
+import { type RoomState, CONFIG, reachable, ROOM_FOCUS, ROOM_DEFS, driftPlate, game, saveGame } from '../Core/World';
 import { ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
@@ -170,7 +170,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         const tick = Math.floor(time * 6 + seed);
         const locker = shot && room.neighbors[edge] === 17;
         const settled = locker || stable(dial, edge);
-        const n = locker ? 17 : settled ? dial.number(edge) : (tick * 17 + edge * 5) % 37;
+        const n = locker ? 17 : settled ? dial.number(edge) : driftPlate(tick, edge * 5);
         portal.visible = !settled;
         sign.draw(String(n), settled ? GREEN : PURPLE, ROOM_DEFS[n]?.label ?? '');
         mat.color.set(settled ? GREEN : PURPLE);

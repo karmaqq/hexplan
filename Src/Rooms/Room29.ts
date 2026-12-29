@@ -147,8 +147,6 @@ function mechanism(p: Parts): void {
       showNotice(`${stand.core.name} Çekirdeği yerine oturdu.`);
     } else if (has('kol34')) {
       showNotice('Mekanizma uyandı. Merkez platformuna dön.');
-    } else {
-      showNotice('Üç çekirdek de aktif. 34. odadan kapsülü çağır.');
     }
   });
 }

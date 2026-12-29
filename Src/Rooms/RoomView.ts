@@ -43,9 +43,10 @@ export class RoomView {
     if(!start) return;
     this.live.clear();
     this.live.add(id);
-    for(const n of start.neighbors) if(n!==null) this.live.add(n);
-    for(const mid of start.neighbors){
-      if(mid===null) continue;
+    const enclosed = !all && CONFIG.world.showCeiling && !CONFIG.debug.god && id !== 19;
+    for(const [side,mid] of start.neighbors.entries()){
+      if(mid===null || (enclosed && !edgeAllowsPass(start.edges[side]))) continue;
+      this.live.add(mid);
       const room=rooms[mid];
       room.neighbors.forEach((n,i)=>{
         if(n===null || !edgeAllowsPass(room.edges[i])) return;
@@ -70,7 +71,7 @@ export class RoomView {
       });
     }
     for(const [key,group] of this.rooms) group.visible=all || this.live.has(key);
-    for(const [key,group] of this.shells) group.visible=all || this.live.has(key) ||
+    for(const [key,group] of this.shells) group.visible=all || this.live.has(key) || start.neighbors.includes(key) ||
       !compact && rooms[key].neighbors.some(n=>n!==null && this.live.has(n));
     const distance=({id:key}:Lamp)=>{
       const c=rooms[key].center;

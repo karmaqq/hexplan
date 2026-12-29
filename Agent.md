@@ -33,13 +33,13 @@ Depo: https://github.com/karmaqq/hexplan
 ## 3. Harita (`Src/`)
 
 **Core: çekirdek, mekanik, ses**
-- `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS.
+- `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS. İlk kareden önce compileAsync ile sahne programlarını hazırla, tuval dokularını küçük gruplarla yükle ve yarık hedefini bir kez çiz.
 - `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
 - `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve kapı önündeki üçlü yön okları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 29–30 için `clockwork` dişli sinematiği, 11 ve 21 kapılarının sürgü ve kol modelleri, 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
-- `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme. glassDoor girişte, merkezde ve uçuşta kullanılır.
+- `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme. İniş kamerası Story/Intro.ts içindeki ortak iniş ve bakış bölümüne aktarılır. Karakter seçimi yalnız ilk giriştedir. glassDoor girişte, merkezde ve uçuşta kullanılır.
 - `Core/SoundBank.ts`: ses sentez tarifleri (ses dosyası yoktur). `Core/SoundSystem.ts`: çalma, karışım, yankı.
 
 **Player**
@@ -52,7 +52,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Player/Inventory.ts`: ortak eşya parçaları, UV fener, kulaklık ve diğer eşya modelleri; envanter (`ItemSystem`), al ve at, sandık, birleştirme, slot çubuğu (Q, 1-4, F).
 
 **Rooms**
-- `Rooms/RoomView.ts`: oda merkezinde düz görüş hatları, kapı yakınında genişleyen görünür oda kümesi, sabit altı ışık yuvası ve finalde tüm odaları açma.
+- `Rooms/RoomView.ts`: oda merkezinde düz görüş hatları, kapı yakınında genişleyen görünür oda kümesi, kapalı duvarların gerisindeki dekoru eleme, sabit altı ışık yuvası ve finalde tüm odaları açma.
 - `Rooms/RoomKit.ts`: oda sözleşmesi (`RoomRuntime`, `RoomModule`, `Box`, `RoomPlayerState`), kapı zamanlaması, döndürülmüş kutu çarpışması, karartma ve sis (`setZone`), merdiven (`createLadder`), tek malzemeli hareketli koniler (beacon), ortak örneklemeli çizim (batchDecor), sera bitkileri (garden), oda yardımcıları (`createRoomKit`, `addBox`, `finalizeTheme`).
 - `Rooms/RoomArchitecture.ts`: tavan taşıyıcıları, ortak geometri ve malzeme, görev durumuna bağlı örnek renkleri. Tavan grubu final için `userData.ceiling` taşır.
 - `Rooms/RoomFloor.ts`: oda işlevine göre zemin malzemesi, döşeme biçimi, hareket tepkileri ve tavan vurgu rengi. 2, 13 ve 24 kendi yüzeylerini kurar.
@@ -78,7 +78,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room24_25`: Ses Çekirdeği, bas hoparlörleri, gürültü göstergesi, presler ve pres şalteri.
 - `Room27`: UV izi, ip, açılır tavan kutusu ve tek seferlik vana düşüşü.
 - `Room29`: çekirdek kaideleri (nişanla seçim), su kanalı, sabit ses kaidesi ve çevreyi aydınlatan prizma. X ekseninde Su, Işık, Ses sırası kullanılır. Kayıt bayrakları sırasıyla `core0`, `core2`, `core1` olarak korunur. Zemin hatları `RoomFloor` içindedir. Dolu kaidelerde `Prompt.labelOnly` tuş ipucunu gizler.
-- `Room30_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışık camı, kubbe ve son not.
+- `Room30_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışıksız dik altın mercek, tepesi açık kubbe ve son not. İki hat etkinleşince isik bayrağı ters üçgen eşyayı görünür yapar. Eşyanın tek modeli Player/Inventory.ts içindedir.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı, sağ alt bilgi (`Hud`), geliştirici paneli (`GuiPanel`), ışınlanma panosu (petek harita, üzerine gelinen oda bilgisi).
@@ -137,7 +137,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
 - Sahne nesnesi adları sözleşmedir: `teleport-board` (Room00, PlayerController).
 - Köprü tarifi World.BRIDGE_COST içindedir. 5. sürüm 3 ve 4. sürüm kayıtlarını kabul eder. 3. sürümdeki eski eşya ve geçit adlarını dönüştürür.
-- Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. kol34 hem kapsül inişini hem dönüş yarığını açar.
+- Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. Görev oku değişir, terminal bildirimi veya kamera kesmesi yapılmaz. kol34 hem kapsül inişini hem dönüş yarığını açar.
 - Debug menüsünde tek `god-mode` anahtarı (`debug.god`) uçuşu (Boşluk/C), çarpışmasız geçişi ve ölümsüzlüğü birlikte açar. Fare normal bakış ayarlarını kullanır.
 - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.hatchOpen` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
 - Işınların parlak merkezi ve akışı `lightRibbon`, temas parlaması `glint` ile çizilir. Yansıma yönü `reflect` üzerinden hesaplanır. Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).

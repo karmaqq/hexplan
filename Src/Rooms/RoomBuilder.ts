@@ -23,7 +23,7 @@ import { room29 } from './Room29';
 import { DOME_RADIUS, lightRooms } from './Room30_33';
 import { chestRooms } from './Room08_12_14_18';
 import { storyRooms } from './Room11_36';
-import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, ROOM_DEFS, game } from '../Core/World';
+import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, driftPlate, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
@@ -146,7 +146,7 @@ export class RoomBuilder {
     }
     this.view?.refresh();
     this.doors?.update(dt, player);
-    this.glitchSix(dt);
+    if (this.view?.live.has(6) || game.driftSolved) this.glitchSix(dt);
   }
 
   preview(id:number,dt:number,uv:RoomUvState,player:RoomPlayerState):void {
@@ -232,7 +232,7 @@ export class RoomBuilder {
     const canvas = map.image as HTMLCanvasElement;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const id = game.driftSolved ? 6 : (tick * 17 + 3) % 37;
+    const id = game.driftSolved ? 6 : driftPlate(tick, 3);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawDoorPlate(ctx, `${id}`, ROOM_DEFS[id].label, "#c59bff", "rgba(46, 22, 74, 0.94)");
     if (!game.driftSolved) {

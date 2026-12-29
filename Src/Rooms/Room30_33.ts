@@ -1,15 +1,14 @@
-import { createItemModel } from '../Player/Inventory';
 import * as THREE from 'three';
 import { BOOTS_SPEED, CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
-import { beacon, createMotes, createUse, garden, setZone, ZONE, type Box, type RoomModule } from './RoomKit';
+import { beacon, createUse, garden, setZone, ZONE, type RoomModule } from './RoomKit';
 import { archivePage, has, make, set, type Parts } from './RoomShell';
 
 const BEAM_Y = 1.9;
 
 const CYAN = '#74ebff';
 const AMBER = '#ffbd58';
-const GLASS_LIFT = 1.6;
+
 
 const lit30 = () => has('ray30') || has('ray1');
 
@@ -345,7 +344,10 @@ function observatory(p: Parts) {
   glass.opacity = 0.29;
   glass.side = THREE.DoubleSide;
   glass.depthWrite = false;
-  const shell = p.kit.add(new THREE.SphereGeometry(r, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 0, 0, roof);
+  const aperture = 0.83;
+  const arc = Math.acos(aperture / r);
+  const top = r * 0.61 * Math.sin(arc);
+  const shell = p.kit.add(new THREE.SphereGeometry(r, 64, 16, 0, Math.PI * 2, Math.PI / 2 - arc, arc), glass, 0, 0, 0, roof);
   shell.scale.y = 0.61;
   shell.castShadow = false;
   const gold = p.kit.mat('#bd8d56', 0.32, 0.68, 0.16);
@@ -357,19 +359,18 @@ function observatory(p: Parts) {
   };
   ring(r, 0, 0.14, p.theme.steel);
   ring(r - 0.13, -0.045, 0.022, sky);
-  for (const t of [0.48, 0.82, 0.98]) ring(r * Math.sqrt(1 - t * t), r * 0.61 * t, 0.048, gold);
-  const rib = new THREE.TorusGeometry(r, 0.066, 6, 32, Math.PI);
-  for (let i = 0; i < 6; i++) {
+  for (const t of [0.48, 0.82]) ring(r * Math.sqrt(1 - t * t), r * 0.61 * t, 0.048, gold);
+  const rib = new THREE.TorusGeometry(r, 0.066, 6, 16, arc);
+  for (let i = 0; i < 12; i++) {
     const arch = p.kit.add(rib, p.theme.steel, 0, 0, 0, roof);
     arch.rotation.y = i * Math.PI / 6;
     arch.scale.y = 0.61;
     arch.castShadow = false;
   }
-  const lens = p.kit.add(new THREE.CylinderGeometry(0.48, 0.65, 0.14, 6), sky, 0, r * 0.61, 0, roof);
-  p.tick(() => {
-    sky.color.set(has('isik') ? '#fff2c1' : has('ray2') ? AMBER : CYAN);
-    lens.visible = has('ray1') || has('ray2');
-  });
+  ring(aperture, top, 0.087, gold);
+  ring(aperture + 0.14, top - 0.015, 0.041, p.theme.steel);
+  ring(aperture - 0.08, top, 0.018, sky);
+  p.tick(() => sky.color.set(has('isik') ? '#fff2c1' : has('ray2') ? AMBER : CYAN));
 }
 
 function lightPocket(p: Parts) {
@@ -382,56 +383,40 @@ function lightPocket(p: Parts) {
   const opposite = toward(p, 33);
   const amberStart = opposite.clone().multiplyScalar(p.kit.apothem);
   const amberDir = opposite.clone().negate();
-  const shell = p.kit.mat('#bfe9ff', 0.08, 0.3, 0.2);
-  shell.transparent = true;
-  shell.opacity = 0.22;
-  shell.depthWrite = false;
-  const glass = new THREE.Group();
-  p.kit.group.add(glass);
-  p.kit.add(new THREE.CylinderGeometry(0.62, 0.62, 2.2, 6, 1, true), shell, 0, 1.25, 0, glass).castShadow = false;
-  for (const y of [0.15, 2.35]) p.theme.ring(0.63, p.theme.flat('#ffcf78', 1), 0, y, 0, glass);
-  p.theme.ring(0.8, p.theme.flat('#ffcf78', 1), 0, 0.08, 0);
-  const plasma = createMotes(p.kit, 90, '#ffe08a', 0.09, 0.9);
-  const core = new THREE.Group();
-  p.kit.group.add(core);
-  const prism = createItemModel('coreLight');
-  prism.scale.setScalar(2);
-  core.add(prism);
+  const lens = new THREE.Group();
+  lens.position.y = BEAM_Y;
+  lens.rotation.y = -Math.atan2(source.y, source.x);
+  p.kit.group.add(lens);
+  const gold = p.kit.mat('#ffc551', 0.29, 0.52, 0);
+  const glass = p.kit.mat('#b3d4e5', 0.14, 0.18, 0);
+  glass.transparent = true;
+  glass.opacity = 0.21;
+  glass.depthWrite = false;
+  const radius = 0.5;
+  const pane = new THREE.CylinderGeometry(radius, radius, 0.085, 3).rotateX(-Math.PI / 2);
+  p.kit.add(pane, glass, 0, 0, 0, lens).castShadow = false;
+  const rail = new THREE.BoxGeometry(radius * Math.sqrt(3) + 0.025, 0.048, 0.12);
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    p.kit.add(rail, gold, 0.25 * Math.sin(a), -0.25 * Math.cos(a), 0, lens).rotation.z = a;
+  }
+  const reach = p.kit.apothem - radius / Math.sqrt(3);
   const column = lightRibbon(p,'#9aeaff',1.28).mesh;
   column.rotation.z = Math.PI/2;
-  column.position.y = BEAM_Y+60;
+  column.position.y = BEAM_Y+radius+60;
   column.scale.x = 120;
-  const focus = glint(p,new THREE.Vector2(),'#fff0b5',1.78);
-  const wall: Box = { x: p.room.center.x, z: p.room.center.z, w: 1.15, d: 1.15, y0: 0, y1: 2.35 };
-  p.kit.obstacles.push(wall);
-  let time = 0;
-  let lift = has('isik') ? GLASS_LIFT : 0;
-  p.tick((dt, player) => {
-    time += dt;
+  const focus = glint(p,new THREE.Vector2(),'#fff0b5',0.48);
+  focus.position.y = BEAM_Y + radius;
+  p.tick((_dt, player) => {
     const lit = has('ray1');
-    blue(lit ? start : null, incoming, p.kit.apothem);
-    amber(has('ray2') ? amberStart : null, amberDir, p.kit.apothem);
+    blue(lit ? start : null, incoming, reach);
+    amber(has('ray2') ? amberStart : null, amberDir, reach);
     if (!has('isik') && lit && has('ray2')) {
       set('isik');
       player.cue('solve');
       player.device('powerUp', 0.8);
     }
-    lift = THREE.MathUtils.damp(lift, has('isik') ? GLASS_LIFT : 0, 2.5, dt);
-    glass.position.y = lift;
-    wall.y0 = has('isik') ? -2 : 0;
-    wall.y1 = has('isik') ? -1 : 2.35;
-    plasma.points.visible = (lit || has('ray2')) && !has('isik');
-    core.visible = lit || has('ray2');
-    core.position.y = BEAM_Y;
-    core.rotation.y = time * 0.65;
-    column.visible = lit && has('ray2');
-    focus.visible = column.visible;
-    plasma.place((i) => {
-      const t = (time * 0.6 + i * 0.0413) % 1;
-      const a = i * 2.4 + time * (i % 2 ? 2.2 : -1.6);
-      const r = 0.1 + Math.abs(Math.sin(time * 1.3 + i)) * 0.36;
-      return [Math.cos(a) * r, lift + 1.5 + Math.sin(t * Math.PI * 2 + i) * 0.55, Math.sin(a) * r];
-    });
+    focus.visible = column.visible = lit && has('ray2');
   });
 }
 

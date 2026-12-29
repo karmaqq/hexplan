@@ -44,11 +44,11 @@ export class App {
   private portalDue = 0;
   private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
   private readonly items: ItemSystem;
-  private guide?: ReturnType<typeof createGuide>;
+  private readonly guide: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
   private readonly story: Director;
-  private readonly intro: Intro | null;
+  private intro: Intro | null;
   private readonly obstacles: Box[] = [];
   private readonly roomState: RoomPlayerState;
   private readonly clock = new THREE.Clock();
@@ -197,7 +197,7 @@ export class App {
         },
       );
     };
-    stage.restart = () => this.restartRun();
+    stage.restart = camera => this.restartRun(camera);
     this.mechanics = [
       this.createLocks(),
       death,
@@ -208,6 +208,7 @@ export class App {
     this.hud = new Hud();
     this.gui = new GuiPanel(this);
 
+    this.guide = createGuide(this.scene, this.world.rooms);
     this.setupLights();
     applyStoredSettings();
     this.applyConfig();
@@ -241,7 +242,7 @@ export class App {
     });
   }
 
-  private restartRun(): void {
+  private restartRun(camera: THREE.PerspectiveCamera): void {
     resetRun();
     this.mechanics[0].dispose?.();
     this.roomBuilder.build();
@@ -254,11 +255,39 @@ export class App {
     this.story.reset();
     this.outcome.reset(this);
     this.roomBuilder.endPreview(0);
+    this.intro = new Intro(this.scene, this.camera, this.player, this.sound, camera);
     this.save();
   }
 
-  start(): void {
+  async start(): Promise<void> {
     cancelAnimationFrame(this.frameId);
+    const loading = document.createElement('div');
+    loading.textContent = 'HEXPLAN · Hazırlanıyor…';
+    loading.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#091322;color:#d8faff;font:600 18px system-ui;letter-spacing:2px;z-index:9999';
+    document.body.append(loading);
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+      const maps = new Set<THREE.CanvasTexture>();
+      this.scene.traverse(node => {
+        if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite)) return;
+        const material = node.material;
+        if ('map' in material && material.map instanceof THREE.CanvasTexture) maps.add(material.map);
+      });
+      let since = performance.now();
+      for (const map of maps) {
+        this.renderer.initTexture(map);
+        if (performance.now() - since > 12) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          since = performance.now();
+        }
+      }
+      if (riftPreview.target) this.drawPortal(riftPreview.target);
+    } catch (error) {
+      console.warn('Grafik ön hazırlığı tamamlanamadı', error);
+    } finally {
+      loading.remove();
+    }
     this.clock.start();
     this.loop();
   }
@@ -499,7 +528,6 @@ export class App {
     );
     this.gameTime+=dt;
     this.items.update(this.gameTime);
-    this.guide ??= createGuide(this.scene, this.world.rooms);
     this.guide.update(dt, this.player.currentRoomId);
     const introducing = !!this.intro?.phase;
     this.intro?.update(dt);
@@ -559,6 +587,10 @@ export class App {
     const now = performance.now();
     if (!open || now < this.portalDue) return;
     this.portalDue = now + 180;
+    this.drawPortal(target);
+  }
+
+  private drawPortal(target: THREE.WebGLRenderTarget): void {
     const home = this.world.rooms[0].center;
     const camera = this.portalCamera;
     camera.position.set(home.x + RIFT_ENTRY.x, CONFIG.player.cameraHeight, home.z + RIFT_ENTRY.z);
@@ -587,8 +619,8 @@ export class App {
     const delta = this.clock.getDelta();
     if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
       this.outcome.cancel(this);
-      this.player.cine = departing();
-      if (departing()) return;
+      this.player.cine = departing() || !!this.intro?.phase;
+      return;
     }
     if (this.paused) {
       if (CONFIG.debug.devPanel) this.player.refreshView();

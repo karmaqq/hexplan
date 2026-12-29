@@ -1019,19 +1019,25 @@ export class ItemSystem {
     }
     for (const p of this.pickups) {
       const mounted = mountedFuse(p);
+      const inLens = p.item === 'coreLight' && p.room === 32 && p.x === 0 && p.z === 0 && p.y === 1.26;
       const onStand = p.item === 'uvLamp';
       const lowered = p.item === 'valve' && p.room === 27;
       const y = (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
-      if (mounted) {
+      if (inLens) {
+        const room = this.world.rooms[32];
+        p.model.scale.setScalar(2.28);
+        p.model.position.y = 1.36;
+        p.model.rotation.y = -room.edgeAngles[room.neighbors.indexOf(31)];
+      } else if (mounted) {
         p.model.position.y = -0.98;
         p.model.rotation.y = Math.PI / 2;
       } else if (p.item === 'boots' && p.room === 17) {
         p.model.position.copy(this.at(17, 0, 0.47, -0.05));
         p.model.rotation.y = 0;
       } else p.model.rotation.y = time;
-      const available = !mounted && !(p.item === 'boots' && p.room === 17);
+      const available = !inLens && !mounted && !(p.item === 'boots' && p.room === 17);
       p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
       const sealed = (p.item === 'seal' && this.player.seals.active)
         || (mounted && !game.hatchOpen)
