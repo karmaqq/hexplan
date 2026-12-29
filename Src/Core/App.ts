@@ -159,7 +159,7 @@ export class App {
       teleport: (roomId, offset) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.teleportToRoom(roomId, offset); },
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
       push: (x, z) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.push(x, z); },
-      electrocute: (time) => shock.start(time),
+      electrocute: (time, origin) => shock.start(time, origin),
       fire: (level) => this.sound.fire(level),
     };
     this.player.onDeath = () => death.die();
@@ -472,6 +472,13 @@ export class App {
     saveGame();
   }
 
+  renderOutcome(camera: THREE.PerspectiveCamera, room: number): void {
+    const shown = this.space.mesh.visible;
+    this.space.mesh.visible = room === 0 || room === 32 || room === 19;
+    try { this.renderer.render(this.scene, camera); }
+    finally { this.space.mesh.visible = shown; }
+  }
+
   previewRoom(id:number,dt:number,previewTime:number):void {
     this.prompts.bench(null);
     this.prompts.update([],this.player.group.position);
@@ -579,7 +586,7 @@ export class App {
     const camera = this.portalCamera;
     camera.position.set(home.x + RIFT_ENTRY.x, CONFIG.player.cameraHeight, home.z + RIFT_ENTRY.z);
     camera.lookAt(home.x, 0.66, home.z);
-    const roots = this.roomBuilder.portalDestination();
+    const roots = this.roomBuilder.roomRoots(0);
     const visible = new Set(roots);
     const altered = this.scene.children.filter(node =>
       node instanceof THREE.Group && node !== this.player.group && node.visible !== visible.has(node),

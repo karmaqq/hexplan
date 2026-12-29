@@ -262,7 +262,7 @@ function signal(room: number, player: RoomPlayerState, uv: RoomUvState) {
     case 0: return Number(has('core0') && has('core1') && has('core2'));
     case 1: case 27: return Number(active && uv.active);
     case 4: return (game.counts.wood + game.counts.rope + game.counts.nails) / 7;
-    case 5: return game.listenDone.filter(Boolean).length / 3;
+    case 5: return Number(game.pickups.some(p => p.item === 'fuse' && p.room === 5 && p.needs === 'headset'));
     case 6: return game.driftSolved ? 0 : 0.65;
     case 9: return Number(quarantine.left > 0);
     case 17: return Number(has('exposed'));
@@ -288,7 +288,7 @@ export function createRoomFloor(room: RoomState, base: THREE.MeshStandardMateria
   material.roughness = style === 'workshop' || style === 'sediment' ? 0.89 : 0.66;
   material.metalness = style === 'garden' || style === 'workshop' ? 0.08 : 0.29;
   const x = style === 'workshop' ? BENCH.x : 0;
-  const z = style === 'workshop' ? BENCH.z : style === 'frequency' ? -3 : style === 'seal' ? 1 : 0;
+  const z = style === 'workshop' ? BENCH.z : style === 'seal' ? 1 : 0;
   const yaw = style === 'cargo' ? Math.atan2(-room.center.x, -room.center.z) : 0;
   const uniforms = {
     hpStyle: { value: new THREE.Vector4(motifs[style], x, z, yaw) },
@@ -323,6 +323,7 @@ export function createRoomFloor(room: RoomState, base: THREE.MeshStandardMateria
       peak = pulse.w = 0;
       return;
     }
+    if (room.id === 11 || room.id === 26) return;
     if (player.impact || (player.noise > 0 && pulse.z > (player.noise >= 3 ? 0.52 : 0.86))) {
       peak = player.impact ? 1 : player.noise / 4;
       pulse.set(player.position.x - room.center.x - x, player.position.z - room.center.z - z, 0, peak);

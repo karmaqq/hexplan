@@ -201,17 +201,13 @@ export class OutcomeCamera {
       cam.lookAt(x,0.1,z);
     }
     app.previewRoom(room,dt,this.elapsed);
-    const roof: THREE.Object3D[] = [];
-    if (id === 0) app.scene.getObjectByName('room-0')?.traverse(node => {
-      if (node.visible && node.userData.ceiling) { roof.push(node); node.visible = false; }
-    });
     const hidden = p.group.children.filter(node => node.visible && !(node instanceof THREE.Light));
     if (id === 32 || id === 0) {
       p.clearTrail();
       for(const node of hidden) node.visible = false;
     }
-    try { app.renderer.render(app.scene,cam); }
-    finally { for(const node of hidden) node.visible = true; for (const node of roof) node.visible = true; }
+    try { app.renderOutcome(cam, id); }
+    finally { for (const node of hidden) node.visible = true; }
     return true;
   }
 }

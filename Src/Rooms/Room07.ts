@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG, game, type RoomState } from '../Core/World';
-import { ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { ZONE, setZone, createRoomKit, drawClaws, panFrom, type RoomModule, type RoomRuntime } from './RoomKit';
 import { onWall } from './Room05';
+import { noteStand } from './RoomShell';
 
 const DOOR_20 = 60;
 const SPOTS = [-3.9, 3.0, 4.8];
@@ -39,63 +40,11 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   });
   floorMark(blood, DOOR_20, 0, 0.9, 0.016);
 
-  const noteAt = onWall(face, DOOR_20, -2.2, 0.03);
-  const paper = decal(0.8, 1, (ctx, w, h) => {
-    ctx.fillStyle = '#d9c9a0';
-    ctx.fillRect(6, 6, w - 12, h - 12);
-    ctx.strokeStyle = '#4a2b1c';
-    ctx.lineWidth = 3;
-    for (let y = 40; y < h - 24; y += 16) {
-      ctx.beginPath();
-      ctx.moveTo(20, y);
-      ctx.lineTo(w - 20 - Math.random() * 30, y);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#8b1a1a';
-    ctx.beginPath();
-    ctx.arc(w / 2, 18, 9, 0, Math.PI * 2);
-    ctx.fill();
+  const noteAt = onWall(face, DOOR_20, -2.2, 0.93);
+  const page = noteStand(kit, room, noteAt.x, noteAt.z, {
+    title: NOTE[0], text: NOTE.slice(1).join(' '), facing: noteAt.rot, mark: 'I',
+    onRead: () => { game.journalRead = true; },
   });
-  paper.position.set(noteAt.x, 1.45, noteAt.z);
-  paper.rotation.y = noteAt.rot;
-  const book = onWall(face, DOOR_20, -2.2, 0.7);
-
-  const hint = decal(0.68, 0.17, (ctx, w, h) => {
-    ctx.fillStyle = 'rgba(16,18,24,0.92)';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#f4f1e8';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Notu oku (E)', w / 2, h / 2);
-  });
-  const hintAt = onWall(face, DOOR_20, -2.2, 0.04);
-  hint.position.set(hintAt.x, 2.05, hintAt.z);
-  hint.rotation.y = hintAt.rot;
-  hint.visible = false;
-  const sheet = document.createElement('div');
-  sheet.className = 'hud-card lesson journal-sheet';
-  const head = document.createElement('b');
-  head.textContent = NOTE[0];
-  const body = document.createElement('span');
-  body.textContent = NOTE.slice(1).join(' ');
-  sheet.append(head, body);
-  document.getElementById('app')?.append(sheet);
-
-  let reader: RoomPlayerState | null = null;
-  const nearBook = (): boolean =>
-    !!reader && reader.roomId === room.id &&
-    Math.hypot(reader.position.x - room.center.x - book.x, reader.position.z - room.center.z - book.z) < 1.7;
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.code !== 'KeyE' || e.repeat) return;
-    if (sheet.classList.contains('on')) sheet.classList.remove('on');
-    else if (nearBook()) {
-      sheet.classList.add('on');
-      game.journalRead = true;
-      reader!.act('reach');
-    }
-  };
-  window.addEventListener('keydown', onKey);
 
   const bucket = add(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 12, 1, true), rust, -5.2, 0.2, 3.6);
   bucket.rotation.z = 1.45;
@@ -155,11 +104,9 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       interactRadius: 0,
       decisionKey: 'quiet_pass',
     },
+    prompt: page.prompt,
     update: (dt, _uv, player) => {
-      reader = player;
-
-      if (!nearBook()) sheet.classList.remove('on');
-      hint.visible = nearBook() && !sheet.classList.contains('on');
+      page.follow(player, dt);
       const inside = player.roomId === room.id;
 
       if (inside) wait -= dt;
@@ -198,8 +145,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       dustGeo.attributes.position.needsUpdate = true;
     },
     dispose: () => {
-      window.removeEventListener('keydown', onKey);
-      sheet.remove();
+      page.dispose();
       setZone(ZONE.scratch, 0, 0, 0, 1, '#000000', 0);
       lamp.dispose();
       kit.dispose();

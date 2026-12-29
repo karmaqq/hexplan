@@ -1,13 +1,15 @@
-import { CONFIG } from '../Core/World';
+import { buildWorldState, CONFIG } from '../Core/World';
 
 import * as THREE from 'three';
 import { createDome } from '../Rooms/Room19';
 import { suspendRoomAir, type RoomPlayerState } from '../Rooms/RoomKit';
 import { CORES, has } from '../Rooms/RoomShell';
 
-import { buildCapsule } from './Capsule';
+import { buildCapsule, CAPSULE_HATCH_YAW } from './Capsule';
 
-const LANDING_TIME = 23.6;
+const LANDING_TIME = 28.2;
+const IMPACT = 16.3;
+const EARTH = new THREE.Vector3(-0.94, 0.31, -0.72).normalize();
 const FOG = 0.00045;
 
 export const stage = {
@@ -38,7 +40,17 @@ function track(time: number, keys: ReadonlyArray<readonly [number, number]>): nu
   if (next < 0) return keys[keys.length - 1][1];
   const [from, a] = keys[next - 1];
   const [to, b] = keys[next];
-  return THREE.MathUtils.lerp(a, b, ease(time, from, to));
+  const slope = (i: number) => {
+    if (i === 0 || i === keys.length - 1) return 0;
+    const left = (keys[i][1] - keys[i - 1][1]) / (keys[i][0] - keys[i - 1][0]);
+    const right = (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]);
+    return left * right <= 0 ? 0 : 2 * left * right / (left + right);
+  };
+  const duration = to - from;
+  const t = (time - from) / duration;
+  const h = t * t * (3 - 2 * t);
+  return THREE.MathUtils.lerp(a, b, h)
+    + duration * t * (1 - t) * ((1 - t) * slope(next - 1) - t * slope(next));
 }
 
 export function playFinale(player: RoomPlayerState): void {
@@ -71,7 +83,7 @@ export function playFinale(player: RoomPlayerState): void {
   const hidden: THREE.Object3D[] = [];
   world.traverse(node => {
     if (!node.visible) return;
-    if (!node.userData.ceiling && !node.userData.skyDome && !(node instanceof THREE.Points) && node.name !== 'final-capsule') return;
+    if (!node.userData.skyDome && !(node instanceof THREE.Points) && node.name !== 'final-capsule') return;
     hidden.push(node);
     node.visible = false;
   });
@@ -90,9 +102,11 @@ export function playFinale(player: RoomPlayerState): void {
   const capsule = () => {
     const pod = new THREE.Group();
     const { open: door } = buildCapsule(pod);
+    const assets = new Set<THREE.BufferGeometry | THREE.Material>();
     pod.traverse(node => {
-      if (node instanceof THREE.Mesh) { keep(node.geometry); keep(node.material); }
+      if (node instanceof THREE.Mesh) { assets.add(node.geometry); assets.add(node.material); }
     });
+    assets.forEach(keep);
     const flame = new THREE.Mesh(jet, neon);
     flame.position.y = -1.48;
     pod.add(flame);
@@ -107,15 +121,63 @@ export function playFinale(player: RoomPlayerState): void {
     return copy;
   };
   const own = capsule();
+  own.pod.rotation.y = CAPSULE_HATCH_YAW;
   own.pod.add(rider());
-  const arrival = capsule();
-  arrival.pod.add(rider());
-  arrival.pod.visible = false;
   avatar.visible = false;
 
   const dome = keep(createDome(1300));
   dome.mesh.visible = true;
   extra.add(dome.mesh);
+
+  const optical = buildWorldState().rooms[32].center;
+  const emitter = new THREE.Vector3(optical.x, CONFIG.world.wallHeight + 2, optical.z);
+  const orbit = new THREE.Vector3(optical.x, 305, optical.z);
+  const mirror = new THREE.Group();
+  mirror.position.copy(orbit);
+  const mirrorFace = keep(new THREE.CylinderGeometry(35, 37, 2.2, 6).rotateX(Math.PI / 2));
+  const mirrorSteel = keep(new THREE.MeshBasicMaterial({ color: '#253c62' }));
+  const mirrorGlass = keep(new THREE.MeshBasicMaterial({ color: '#9edaff', side: THREE.DoubleSide, toneMapped: false }));
+  const frame = new THREE.Mesh(mirrorFace, mirrorSteel);
+  mirror.add(frame);
+  const facets = keep(new THREE.CircleGeometry(9.4, 6));
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI / 3;
+    const r = i === 6 ? 0 : 18;
+    const pane = new THREE.Mesh(facets, mirrorGlass);
+    pane.position.set(Math.cos(angle) * r, Math.sin(angle) * r, 1.14);
+    mirror.add(pane);
+  }
+  const gasket = new THREE.Mesh(keep(new THREE.TorusGeometry(35, 0.65, 6, 6)), neon);
+  mirror.add(gasket);
+  extra.add(mirror);
+  const colors = ['#8ceaff', '#cf9dff', '#fff0bc'];
+  const beamMesh = (color: string, radius: number) => {
+    const mat = keep(new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true,
+      depthWrite: false, opacity: 0.82, blending: THREE.AdditiveBlending }));
+    const mesh = new THREE.Mesh(keep(new THREE.CylinderGeometry(radius, radius, 1, 12, 1, true)), mat);
+    mesh.frustumCulled = false;
+    extra.add(mesh);
+    return mesh;
+  };
+  const lines = colors.map((color, i) => beamMesh(color, 0.38 + i * 0.65));
+  const strike = beamMesh('#fff3b0', 1.4);
+  const vertical = new THREE.Vector3(0, 1, 0);
+  const axis = new THREE.Vector3();
+  const end = new THREE.Vector3();
+  const earthHit = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const poseBeam = (mesh: typeof strike, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
+    mesh.visible = t > 0;
+    if (!mesh.visible) return;
+    end.copy(a).lerp(b, t);
+    mesh.position.copy(a).lerp(end, 0.5);
+    mesh.scale.y = axis.subVectors(end, a).length();
+    mesh.quaternion.setFromUnitVectors(vertical, axis.normalize());
+  };
+  const line = document.createElement('p');
+  line.className = 'finale-caption';
+  line.setAttribute('role', 'status');
+  document.getElementById('app')?.append(line);
 
   const WORLD_RINGS = 8;
   const planet = 425;
@@ -184,6 +246,7 @@ export function playFinale(player: RoomPlayerState): void {
   let time = 0;
 
   const restore = () => {
+    line.remove();
     for (const node of hidden) node.visible = true;
     restoreAir();
     world.remove(extra);
@@ -209,26 +272,44 @@ export function playFinale(player: RoomPlayerState): void {
       twin.pod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),twin.normal);
       twin.pod.rotateY(time*0.6);
     }
-    own.door(1 - ease(time, 0, 0.75));
-    arrival.door(ease(time, LANDING_TIME - 0.8, LANDING_TIME));
-    if ((time >= 0.52 && time - dt < 0.52) || (time >= LANDING_TIME - 0.8 && time - dt < LANDING_TIME - 0.8)) player.device('hiss', 0.9);
-    own.flame.visible = time > 0.78;
-    own.pod.position.y = track(time, [[0.8, 0], [4, 7], [9, 45], [15, 190], [20, 700]]);
-    own.pod.visible = time < 19;
+    own.door(1 - ease(time, 0, 0.75) + ease(time, LANDING_TIME, LANDING_TIME + 0.5));
+    if (time >= 0.52 && time - dt < 0.52) player.device('hiss', 0.9);
+    if (time >= IMPACT && time - dt < IMPACT) player.device('breaker', 1);
+    if (time >= 13 && time - dt < 13) player.device('powerUp', 0.9);
+    if (time >= LANDING_TIME && time - dt < LANDING_TIME) player.device('hiss', 0.75);
+    const podY = track(time, [[0.8, 0], [4, 15], [9, 130], [16, 342], [24, 74], [26.8, 12], [LANDING_TIME, 0]]);
+    own.pod.position.y = podY;
+    own.flame.visible = podY > 1.8;
     own.flame.scale.y = 1 + Math.sin(time * 33) * 0.1;
-
-    arrival.pod.visible = time > 18.5;
-    arrival.pod.position.y = track(time, [[18.5, 150], [LANDING_TIME, 0]]);
-    arrival.flame.visible = time < LANDING_TIME;
-
-    const height = track(time, [[0, 3.6], [3, 14], [9, 225], [13, 364], [18, 390], [21, 215], [LANDING_TIME, 3.6]]);
-    const back = track(time, [[0, 6], [3, 11], [9, 62], [13, 71], [18, 65], [21, 52], [LANDING_TIME, 6]]);
-    const turn = track(time, [[0, 0], [13, 0.7], [17, 0.95], [LANDING_TIME, 0.2]]);
+    const height = podY + track(time, [[0, 2.65], [7, 9], [12, 36], [19, 28], [LANDING_TIME, 2.65]]);
+    const radial = track(time, [[0, 4.6], [6, 24], [12, 94], [19, 60], [LANDING_TIME, 4.6]]);
+    const clearance = ease(Math.abs(height - CONFIG.world.wallHeight), 0.65, 4.1);
+    const back = THREE.MathUtils.lerp(0.84, radial, clearance);
+    const turn = track(time, [[0, CAPSULE_HATCH_YAW + 0.82], [13, CAPSULE_HATCH_YAW + 1.7],
+      [21, CAPSULE_HATCH_YAW + 2.55], [LANDING_TIME, CAPSULE_HATCH_YAW + 0.82]]);
     camera.position.set(Math.sin(turn) * back, height, Math.cos(turn) * back);
-    look.set(0, track(time, [[0, 1.4], [2, 3], [6, 8], [10, 0], [21, 0], [LANDING_TIME, 1.4]]), 0);
-    const horizon = ease(time, 13, 16.7) * (1 - ease(time, 18.5, 21));
-    look.y = THREE.MathUtils.lerp(look.y, height + 9, horizon);
+    const reveal = ease(time, 10, 13.8) * (1 - ease(time, 17.7, 21.5));
+    earthHit.copy(camera.position).addScaledVector(EARTH, 1150);
+    normal.subVectors(earthHit, orbit).normalize().sub(vertical).normalize();
+    mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    mirrorGlass.color.set('#9edaff').lerp(new THREE.Color('#fff4c9'), ease(time, 14.2, 15.4) * (1 - ease(time, 16.9, 18.2)));
+    lines.forEach((beam, i) => {
+      const lit = ease(time, 12.7 + i * 0.22, 14.5 + i * 0.22);
+      poseBeam(beam, emitter, orbit, lit);
+      beam.material.opacity = lit * (1 - ease(time, IMPACT + 0.4, IMPACT + 1.8)) * (0.33 + 0.16 * Math.sin(time * (21 + i * 3)));
+      if (beam.material.opacity <= 0) beam.visible = false;
+    });
+    poseBeam(strike, orbit, earthHit, ease(time, 14.85, IMPACT));
+    strike.material.opacity = 0.88 * (1 - ease(time, IMPACT + 0.1, IMPACT + 1.05));
+    if (strike.material.opacity <= 0) strike.visible = false;
+    dome.uniforms.rupture.value = ease(time, IMPACT, IMPACT + 2.8);
+    look.set(0, podY + 1.35, 0);
+    const target = orbit.clone().lerp(earthHit, ease(time, 13.7, IMPACT) * 0.65);
+    look.lerp(target, reveal);
     camera.lookAt(look);
+    const caption = time >= IMPACT + 0.35 && time < 20.5 ? 'DÜNYA SUSTU. DÖNGÜ YENİDEN BAŞLIYOR.'
+      : time > 12.2 && time < IMPACT ? 'YÖRÜNGE AYNASI · HEDEF DÜNYA' : '';
+    if (line.textContent !== caption) line.textContent = caption;
     camera.aspect = renderer.domElement.width / renderer.domElement.height;
     camera.updateProjectionMatrix();
     if (time >= LANDING_TIME + 0.65) {

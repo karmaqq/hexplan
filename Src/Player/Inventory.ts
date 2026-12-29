@@ -914,7 +914,9 @@ export class ItemSystem {
     if (id) {
       const img = document.createElement('img');
       img.src = this.icons.get(id) ?? '';
-      img.style.cssText = 'position:absolute;inset:4px;width:56px;height:56px';
+      const large = (slot === 'bag:0' || slot === 'bag:1') && id.startsWith('core');
+      img.style.cssText = large ? 'position:absolute;inset:0;width:64px;height:64px'
+        : 'position:absolute;inset:4px;width:56px;height:56px';
       img.draggable = false;
       cell.append(img);
     }
@@ -1028,7 +1030,8 @@ export class ItemSystem {
       if (inLens) {
         const room = this.world.rooms[32];
         p.model.scale.setScalar(2.28);
-        p.model.position.y = 1.36;
+        p.model.position.y = 1.9;
+        p.model.rotation.z = Math.PI;
         p.model.rotation.y = -room.edgeAngles[room.neighbors.indexOf(31)];
       } else if (mounted) {
         p.model.position.y = -0.98;

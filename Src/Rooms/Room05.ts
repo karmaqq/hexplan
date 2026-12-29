@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { beacon, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { beacon, orientedTouches, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { game, saveGame, CONFIG, type RoomState } from '../Core/World';
 import { UV_CODE } from './Room01';
 
@@ -127,26 +127,14 @@ export function buildDecor(
   });
   group.add(leds);
 
-  const bulbGeo = new THREE.SphereGeometry(0.42, 24, 12, 0, Math.PI * 2, half, half);
-  const capGeo = new THREE.CylinderGeometry(0.2, 0.48, 0.18, 24);
-  const rimGeo = new THREE.TorusGeometry(0.45, 0.035, 8, 28).rotateX(half);
-  const cordGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6);
-  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd04a' });
   const lampY = height - 1.3;
-  for (const [geo, mat, y] of [
-    [bulbGeo, bulbMat, lampY], [capGeo, mats.iron, lampY + 0.09], [rimGeo, mats.copper, lampY], [cordGeo, mats.cable, lampY + 0.7],
-  ] as const) {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.y = y;
-    group.add(mesh);
-  }
   const lamp = new THREE.PointLight('#ffc23d', 40, face + 1.5, 1.6);
   lamp.position.set(0, lampY - 0.45, 0);
   group.add(lamp);
   const fire = new THREE.PointLight('#ff6a22', 10, 6, 1.8);
   fire.position.set(0, 0.9, bz - 1.6);
   group.add(fire);
-  geometries.push(ledGeo, bulbGeo, capGeo, rimGeo, cordGeo);
+  geometries.push(ledGeo);
 
   const obstacles: Box[] = [{ x: cx, z: cz + bz, w: 2.5, d: 2.5, y0: 0, y1: 3 }];
 
@@ -157,7 +145,6 @@ export function buildDecor(
       const glitch = Math.sin(time * 0.9) * Math.sin(time * 2.3) > 0.7 ? (Math.sin(time * 47) > 0 ? 0.25 : 0.8) : 1;
       const k = glitch * (0.9 + Math.sin(time * 13) * 0.06 + Math.sin(time * 31) * 0.04);
       lamp.intensity = 40 * k;
-      bulbMat.color.set('#ffd04a').multiplyScalar(0.35 + 0.65 * k);
       fire.intensity = 9 + Math.sin(time * 7) * 1.5 + Math.sin(time * 17) * 1;
       tick -= dt;
       if (tick > 0) return;
@@ -171,7 +158,6 @@ export function buildDecor(
     dispose(): void {
       geometries.forEach((g) => g.dispose());
       Object.values(mats).forEach((m) => m.dispose());
-      bulbMat.dispose();
       ledMat.dispose();
       leds.dispose();
     },
@@ -351,8 +337,8 @@ export function createConsole(kit: Kit) {
       const key = text + state;
       if (key === shown) return;
       shown = key;
-      if (state === 'ok') screen.draw('CORRECT', '#04210f', '#46ff9a', 82);
-      else if (state === 'bad') screen.draw('WRONG', '#2b0503', '#ff5a47', 88);
+      if (state === 'ok') screen.draw('DOĞRU', '#04210f', '#46ff9a', 82);
+      else if (state === 'bad') screen.draw('YANLIŞ', '#2b0503', '#ff5a47', 88);
       else screen.draw(text.padEnd(4, '_').split('').join(' '), '#7dffea', '#07181a', 80);
     },
   };
@@ -547,6 +533,8 @@ const DWELL = 1.2;
 const FLEE_TIME = 0.9;
 const SHOCK_TIME = 3;
 
+const coilPowered = () => game.pickups.some(s => s.item === 'fuse' && s.room === 5 && s.needs === 'headset');
+
 function coil(group: THREE.Group, kit: Kit, height: number) {
   const steel=kit.std('#334151'), copper=kit.std('#dd834f',0.66,0.31), tip=kit.std('#9caeca');
   const glow=kit.flat('#8fdfff');
@@ -573,7 +561,7 @@ function coil(group: THREE.Group, kit: Kit, height: number) {
     const frame=Math.floor(time*19);
     if(frame===last) return;
     last=frame;
-    arcs.visible=game.pickups.some(s=>s.item==='fuse' && s.room===5 && s.needs==='headset');
+    arcs.visible = coilPowered();
     glow.color.set(arcs.visible?'#9ffaff':'#354453');
     if(!arcs.visible) return;
     for(let n=0;n<6;n++){
@@ -604,8 +592,13 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
 
   const hidden = LAYOUT.izler.flatMap((iz) => (iz.kayma === undefined ? [] : [[iz.aci, iz.kayma] as const]));
   const decor = buildDecor(group, room.center.x, room.center.z, face, wallHeight, hidden);
-  const electricity = coil(group,kit,wallHeight);
-  const obstacles = [...decor.obstacles, {x:room.center.x,z:room.center.z,w:0.86,d:0.86,y0:0,y1:1.76}];
+  const electricity = coil(group, kit, wallHeight);
+  const coilLight = new THREE.PointLight('#75bbff', 0, 5, 1.9);
+  coilLight.position.y = 1.69;
+  group.add(coilLight);
+  const coilBody: Box = { x: room.center.x, z: room.center.z, w: 1.04, d: 1.04, y0: 0, y1: 1.76 };
+  const coilOrigin = new THREE.Vector3(coilBody.x, 0, coilBody.z);
+  const obstacles = [...decor.obstacles, coilBody];
 
   const hatchSignal = beacon(group, hatchAt.x, 0.97, hatchAt.z);
   const hx = room.center.x + hatchAt.x;
@@ -672,10 +665,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   entry.append(title, field);
   document.getElementById('app')?.append(entry);
 
-  const signals = sources.map(({at,stand,floor}) => {
-    const point = at.clone().lerp(stand, 0.35);
-    return beacon(group, point.x, floor ? 2.15 : PANEL_Y + 0.92, point.y);
-  });
   const COUNT = sources.length;
   let elapsed = 0;
   const found = new Set<number>();
@@ -868,7 +857,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
           if (gain > 0.02) state.locate('pulse', Math.min(1, gain), pan, (0.9 + 0.35 * close + 0.45 * dwellK) * (behind ? 0.75 : 1));
         }
       }
-      signals.forEach((signal, i) => signal(dt, inside && open(i) && working < 0));
       niches.forEach((niche, i) => niche.update(dt, solved(i) || found.has(i), instant));
       breaker.update(dt, solved(0) || working === 0, instant);
       valve.update(dt, solved(1) || working === 1, instant);
@@ -879,7 +867,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       postBox.y1 = post.visible ? 1.8 : 0;
       panel.show(solved(2) ? UV_CODE : code, solved(2) ? 'ok' : verdict);
       entry.style.display = typing() ? 'block' : 'none';
-      field.value = verdict === 'ok' ? 'CORRECT' : verdict === 'bad' ? 'WRONG' : code;
+      field.value = verdict === 'ok' ? 'DOĞRU' : verdict === 'bad' ? 'YANLIŞ' : code;
       field.style.color = verdict === 'ok' ? '#46ff9a' : verdict === 'bad' ? '#ff5a47' : '#7dffea';
 
       if (hatch.update(dt, step, game.hatchOpen || opening === 0, instant) && inside) {
@@ -895,6 +883,13 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const boiler = decor.obstacles[0];
       const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);
       state.fire(inside ? THREE.MathUtils.clamp(1 - far / (radius * 1.8), 0.15, 1) : 0);
+      const powered = coilPowered();
+      const feet = state.position.y;
+      if (powered && inside && !state.mauled && feet <= coilBody.y1 + 0.05 && feet + CONFIG.player.height > coilBody.y0
+          && orientedTouches(coilBody, state.position.x, state.position.z, CONFIG.player.radius + 0.04)) {
+        state.electrocute(SHOCK_TIME, coilOrigin);
+      }
+      coilLight.intensity = powered ? 9 + 4 * Math.sin(elapsed * 28) ** 2 : 0;
       electricity(elapsed);
       decor.update(elapsed, dt);
       instant = false;

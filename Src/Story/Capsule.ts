@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import { LAMP_STAND } from '../Core/World';
+
+export const CAPSULE_HATCH_YAW = Math.PI - LAMP_STAND.angle;
+export const CAPSULE_STEP_OUT = 1.72;
+
+export function capsuleExitOffset(distance = CAPSULE_STEP_OUT) {
+  return { x: Math.sin(CAPSULE_HATCH_YAW) * distance, z: Math.cos(CAPSULE_HATCH_YAW) * distance };
+}
 
 export function buildCapsule(root: THREE.Group) {
   const pad = new THREE.Group(), hatch = new THREE.Group();

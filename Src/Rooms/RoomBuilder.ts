@@ -173,8 +173,8 @@ export class RoomBuilder {
     this.activeRoomId = -1;
   }
 
-  portalDestination(): THREE.Group[] {
-    return [this.roomGroups.get(0), this.roomOverrideGroups.get(0)]
+  roomRoots(id: number): THREE.Group[] {
+    return [this.roomGroups.get(id), this.roomOverrideGroups.get(id)]
       .filter((group): group is THREE.Group => !!group);
   }
 

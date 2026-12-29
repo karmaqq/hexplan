@@ -1,6 +1,6 @@
-import { buildCapsule } from './Capsule';
+import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from './Capsule';
 import * as THREE from 'three';
-import { CONFIG, game, saveGame } from '../Core/World';
+import { CONFIG, game, LAMP_STAND, lampStandOffset, saveGame } from '../Core/World';
 import { setChestOpen } from '../UI/Hud';
 import { CHARACTER_ITEMS, persistSetting } from '../UI/Menu';
 import { createDome } from '../Rooms/Room19';
@@ -10,8 +10,7 @@ import type { SoundSystem } from '../Core/SoundSystem';
 const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
 const FALL_TIME = 5.2;
-const SETTLE_TIME = 1.22;
-const LOOK_TIME = 3.2;
+const SETTLE_TIME = 4.8;
 const SHIFT = 0.2;
 const BRAKE_AT = 0.81;
 
@@ -23,7 +22,6 @@ export class Intro {
   private done = false;
   private readonly tube = new THREE.Group();
   private readonly openShell: (amount: number) => void;
-  private readonly pad: THREE.Group;
   private readonly sky = createDome(120);
   private readonly travelLights: THREE.LineSegments;
   private readonly travelMat: THREE.LineBasicMaterial;
@@ -35,8 +33,9 @@ export class Intro {
   private readonly center = new THREE.Vector3();
   private readonly from = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
-  private readonly yaw: number;
-  private readonly pitch: number;
+  private readonly exit = capsuleExitOffset();
+  private readonly stand = new THREE.Vector3();
+  private readonly targetYaw: number;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -47,12 +46,13 @@ export class Intro {
   ) {
     const origin = player.world.rooms[0].center;
     this.center.set(origin.x, 0, origin.z);
-    this.yaw = player.yaw;
-    this.pitch = player.pitch;
-    const pod = buildCapsule(this.tube);
-    this.pad = pod.pad;
-    this.openShell = pod.open;
-    this.tube.rotation.y = this.yaw;
+    const stand = lampStandOffset(player.world.radius);
+    this.stand.set(origin.x + stand.x, LAMP_STAND.height + 0.35, origin.z + stand.z);
+    const angle = Math.atan2(stand.x - this.exit.x, stand.z - this.exit.z);
+    const turn = angle - CAPSULE_HATCH_YAW;
+    this.targetYaw = CAPSULE_HATCH_YAW + Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.openShell = buildCapsule(this.tube).open;
+    this.tube.rotation.y = CAPSULE_HATCH_YAW;
     this.openShell(1);
     this.tube.position.copy(this.center).setY(DROP_HEIGHT);
     this.sky.mesh.position.copy(this.center);
@@ -164,7 +164,7 @@ export class Intro {
     if (this.done) return;
     this.t += dt;
     this.sky.uniforms.time.value += dt;
-    if (this.phaseName === 'settle') return this.settle();
+    if (this.phaseName === 'settle') return this.settle(dt);
     const ease = (k: number) => THREE.MathUtils.smootherstep(k, 0, 1);
     const mix = THREE.MathUtils.lerp;
     let shift = SHIFT;
@@ -194,7 +194,7 @@ export class Intro {
       const drop = k < BRAKE_AT ? k * k / BRAKE_AT : 1 - (1 - k) ** 2 / (1 - BRAKE_AT);
       const speed = Math.min(k / BRAKE_AT, (1 - k) / (1 - BRAKE_AT));
       height = DROP_HEIGHT * (1 - drop);
-      az = mix(0.44, Math.PI, ease(Math.max(0, (k-0.58)/0.42)));
+      az = mix(0.44, 0.82, ease(Math.max(0, (k - 0.58) / 0.42)));
       dist = mix(4.04, 3.32, ease(k)) + speed * 0.14;
       lift = mix(2.25, 1.72, ease(k));
       const through = 1 - THREE.MathUtils.smoothstep(Math.abs(height + lift - CONFIG.world.wallHeight - 0.25), 0.65, 3.4);
@@ -209,11 +209,11 @@ export class Intro {
     this.player.group.position.copy(this.center).setY(height);
     this.tube.position.y = height;
     this.sky.mesh.position.y = height;
-    this.player.group.rotation.y = this.yaw + this.spin;
-    this.player.yaw = this.yaw;
-    this.player.pitch = this.pitch;
+    this.player.group.rotation.y = CAPSULE_HATCH_YAW + this.spin;
+    this.player.yaw = CAPSULE_HATCH_YAW;
+    this.player.pitch = 0;
 
-    const a = this.yaw + az;
+    const a = CAPSULE_HATCH_YAW + az;
     this.camera.position.set(this.center.x + Math.sin(a) * dist, height + lift, this.center.z + Math.cos(a) * dist);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.center.x, height + lookHeight, this.center.z);
@@ -232,35 +232,44 @@ export class Intro {
     }
   }
 
-  private settle(): void {
-    const k = Math.min(1, this.t / SETTLE_TIME);
-    if (!this.returning) this.openShell(THREE.MathUtils.smoothstep(k, 0, 0.31));
-    this.tube.position.y = (CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
-    this.pad.position.y = -(CONFIG.world.wallHeight + 4) * THREE.MathUtils.smoothstep(k, 0.24, 0.96);
-    this.player.group.position.copy(this.center).setY(0);
-    const t = Math.max(0, this.t - SETTLE_TIME);
-    const easeAt = (a: number, b: number) => THREE.MathUtils.smootherstep(t, a, b);
-    const glance = 0.74 * easeAt(0, 0.7) - 1.44 * easeAt(0.95, 1.98) + 0.70 * easeAt(2.4, LOOK_TIME);
-    this.player.group.rotation.y = this.yaw + glance;
-    this.player.yaw = this.yaw + glance * (this.player.mode === 'first' ? 1 : 0.38);
-    this.player.pitch = this.pitch + 0.11 * Math.sin(t * Math.PI / LOOK_TIME);
-    if (t > 0.32 && !this.line.isConnected) {
+  private settle(dt: number): void {
+    const ease = THREE.MathUtils.smootherstep;
+    const passing = ease(this.t, 0.75, 2.02);
+    const hatch = this.returning ? 1 : ease(this.t, 0.04, 0.68);
+    this.openShell(hatch * (1 - ease(this.t, 2.11, 2.64)));
+    this.tube.position.y = (CONFIG.world.wallHeight + 6) * ease(this.t, 2.65, 4.24);
+    const position = this.player.group.position;
+    position.set(this.center.x + this.exit.x * passing, 0, this.center.z + this.exit.z * passing);
+
+    const turned = ease(this.t, 1.83, 3.25);
+    const yaw = THREE.MathUtils.lerp(CAPSULE_HATCH_YAW, this.targetYaw, turned);
+    this.player.group.rotation.y = yaw;
+    this.player.yaw = yaw;
+    this.player.pitch = Math.atan2(this.stand.y - CONFIG.player.cameraHeight,
+      Math.hypot(this.stand.x - position.x, this.stand.z - position.z)) * turned;
+    const step = (this.t - 0.75) / (2.02 - 0.75);
+    this.player.cinematicStride(dt, step > 0 && step < 1 ? 2 * Math.sin(step * Math.PI) : 0);
+
+    if (this.t > 2.94 && !this.line.isConnected) {
       this.line.textContent = (CONFIG.player.name.trim() || 'NOVA') + ': Burası tanıdık geldi.';
       this.line.style.cssText = 'position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:#081425df;border-radius:10px;padding:10px 20px;font:600 clamp(16px,2vw,24px) system-ui;color:white;text-align:center;pointer-events:none;z-index:40;width:max-content;max-width:85%';
       this.line.setAttribute('role', 'status');
       document.getElementById('app')?.append(this.line);
     }
+
     this.player.poseCamera();
-    const ease = THREE.MathUtils.smootherstep(k, 0.13, 1);
-    this.camera.position.lerp(this.from, 1 - ease);
-    this.camera.quaternion.slerp(this.turn, 1 - ease);
-    if (t >= LOOK_TIME) this.finish();
+    const handoff = ease(this.t, 0.86, 4.4);
+    this.camera.position.lerp(this.from, 1 - handoff);
+    this.camera.quaternion.slerp(this.turn, 1 - handoff);
+    if (handoff < 0.77) this.player.body.visible = true;
+    if (this.t >= SETTLE_TIME) this.finish();
   }
 
   private finish(): void {
     this.line.remove();
     this.done = true;
     this.player.cine = false;
+    this.player.releaseKeys();
     game.introDone = true;
     saveGame();
     document.body.classList.remove('cinematic');

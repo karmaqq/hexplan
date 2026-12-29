@@ -280,7 +280,6 @@ function firstLine(p: OpticalRoom) {
       set('ray30');
       set('exposed');
       player.cue('solve');
-      showNotice('Işın sera kapısından geçti.');
     }
   });
 }
@@ -392,7 +391,7 @@ function greenhouse(p: OpticalRoom) {
     if (inside && through && !locked() && game.hasBoots) {
       set('ray1');
       player.cue('solve');
-      showNotice('Ayna kilitlendi. Seradan çık.');
+      showNotice('Ayna kilitlendi');
     }
     if (dose >= limit && !(__LOCAL__ && tools.ghostActive)) {
       dose = 0;
@@ -402,7 +401,7 @@ function greenhouse(p: OpticalRoom) {
     dose = Math.min(limit, dose);
     const left = limit - dose;
     timer.classList.toggle('on', inside && dose > 0);
-    label.textContent = `Zehir · ${left.toFixed(1).replace('.', ',')} sn`;
+    label.textContent = `☣ ZEHİRLİ SERA · ${left.toFixed(1).replace('.', ',')}`;
     line.style.width = `${(1-dose / limit) * 100}%`;
     line.style.background = left > limit * 0.65 ? '#8fd14f' : left > limit * 0.32 ? '#ffc53d' : '#ff4a3d';
     veil.style.opacity = String(inside ? Math.min(1, dose / limit) : 0);
@@ -472,6 +471,11 @@ function lightPocket(p: OpticalRoom) {
   glass.opacity = 0.21;
   glass.depthWrite = false;
   const radius = 0.5;
+  const yaw = lens.rotation.y;
+  p.kit.obstacles.push({
+    x: p.room.center.x, z: p.room.center.z,
+    w: radius * Math.sqrt(3), d: 0.12, y0: BEAM_Y - radius, y1: BEAM_Y + radius / 2, rot: yaw,
+  });
   const pane = new THREE.CylinderGeometry(radius, radius, 0.085, 3).rotateX(-Math.PI / 2);
   p.kit.add(pane, glass, 0, 0, 0, lens).castShadow = false;
   const rail = new THREE.BoxGeometry(radius * Math.sqrt(3) + 0.025, 0.048, 0.12);
@@ -600,7 +604,6 @@ function secondLine(p: OpticalRoom) {
       set('ray2');
       if (has('ray1') && !has('isik')) { set('isik'); player.device('powerUp', 0.8); }
       player.cue('solve');
-      showNotice('Işın 32. odaya ulaştı.');
     }
   });
 }

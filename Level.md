@@ -49,7 +49,7 @@ UV varsayılanları 4,0 parlaklık, 4,5 m menzil ve 0,75 radyan açıdır. Hayal
 
 Tablo önerilen hedefleri gösterir. Aradaki bağlantı odaları oyuncunun bulunduğu yere ve açtığı kapılara bağlıdır. Önceden tamamlanan adımlar atlanır. Üç çekirdek ve çalışan terminal gerekir. Tüm odaları gezmek veya yarığı kullanmak gerekmez.
 
-**Final:** 0'daki platform kapsülle yükselir, tavanlar açılır ve gerçek 37 oda değişmiş haliyle görünür; Dünya manzarasının önünde binlerce tavanlı petek gezegenin eğimine uyar, Atlas kapsülleri yüzeye inip kalkar, kapsül aynı merkeze geri iner. Kamera inişten karaktere geçer. Yeni tur karakter seçimi olmadan başlar. İlk düşüşte ve final dönüşünde oyuncu iki yana bakar. Tek repliği “<seçilen ad>: Burası tanıdık geldi.” olur. 19'daki gökyüzü deseni bunun habercisidir.
+**Final:** 0’daki kapsül tavan açıklığından yükselir. Tesla hattı ve üç çekirdek robotların yörünge aynasını besler. Oda 32’nin ışını aynadan Dünya’ya döner ve Dünya parçalanır. Kapsül merkeze döner. Oyuncu tavan açıklığından iner, kapsülden çıkar ve kapsül yukarı çekilir. Yeni döngü karakter seçimi olmadan başlar.
 
 Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi köprüyü, sarı gücü, kırmızı mührü, mor sesi, mavi suyu, açık sarı ışığı ve beyaz terminal veya dönüş hedefini belirtir.
 
@@ -136,7 +136,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 2. Dinleyen Duvar (Kurulu)
 - **Kapılar:** 0 (açık), 1 (açık), 3 (açık), 8 (panel), 10 (lazer)
-- **Kural:** Gürültü düzeylerini sırayla uygula. Hata parkuru sıfırlar. Bariyerin üzerinden zıpla, merdivenden platforma tırman ve kaideden kulaklığı al.
+- **Kural:** Gürültü düzeylerini sırayla uygula. Hata parkuru sıfırlar. Bariyeri geçip merdivenden platforma tırman. Zemine sert iniş yapınca parkur kapanır. Kulaklığı kaideden al.
 - **Kazanım:** Kulaklık
 - **His:** Dikkat
 
@@ -154,7 +154,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 5. Kör Frekans (Kurulu)
 - **Kapılar:** 0 (açık), 4 (açık), 6 (açık), 14 (panel), 15 (açık), 16 (açık)
-- **Kural:** Kulaklıkla şalter, vana ve şifre panelini istenen sırayla bul ve çöz; panel 1’deki kodu ister. Oda 29’a ilk geçişten sonra dönünce kulaklık öğreticisi gösterilir. Ses, hedefe yaklaştıkça hızlanır. Hedefin yakınında 1,2 saniye kalınca görünür. Her çözüm ayrı kaydedilir ve üçü bitince ortadaki sigorta kapağında görev simgesi belirir. Kapağı açıp sigortayı al. Delikli zemine düşen ölür.
+- **Kural:** Kulaklıkla şalter, vana ve şifre panelini istenen sırayla bul ve çöz; panel 1’deki kodu ister. Oda 29’a ilk geçişten sonra dönünce kulaklık öğreticisi gösterilir. Ses, hedefe yaklaştıkça hızlanır. Hedefin yakınında 1,2 saniye kalınca görünür. Her çözüm ayrı kaydedilir ve üçü bitince sigorta kapağında görev simgesi belirir. Zeminin ortasındaki Tesla bobinine dokunmak elektrik çarpmasına yol açar. Kapağı açıp sigortayı alınca bobin söner.
 - **Kazanım:** Sigorta
 - **His:** İlk gerçek sınav
 
@@ -196,7 +196,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Ürperti
 
 ### 12. Sandık Odası (Kurulu)
-- **Kapılar:** 3 (açık), 11 (kilit: Mühür), 27 (panel)
+- **Kapılar:** 3 (açık), 11 (kilit: Mühür), 27 (demir parmaklık, 27 tarafından açılır)
 - **Kural:** Ortak sandık.
 - **Kazanım:** Depo
 - **His:** Sığınak
@@ -286,8 +286,8 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Kendi geçmişinden kaçma
 
 ### 27. Ters Yüz Boşluk (Kurulu)
-- **Kapılar:** 12 (panel), 28 (kilit: 28 kolu)
-- **Kural:** UV ile zemindeki üç izi ara. İpe asılınca üçüncü sert çekiş kapağı açar ve tavandaki kutudan düşen vana ilk seferde oyuncuyu öldürür. Yeniden doğup 27’ye dönerek vanayı al.
+- **Kapılar:** 12 (demir parmaklık, 27 tarafından açılır), 28 (kilit: 28 kolu)
+- **Kural:** UV ile zemindeki üç izi ara. İpe asılınca üçüncü sert çekiş kapağı açar ve tavandaki kutudan düşen vana ilk seferde oyuncuyu öldürür. Yeniden doğunca 29 ve 28 üzerinden 27’ye dönerek vanayı al.
 - **Kazanım:** Vana kolu
 - **His:** Yabancılık
 

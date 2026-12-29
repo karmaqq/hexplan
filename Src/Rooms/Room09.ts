@@ -228,14 +228,14 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         const seconds = held ? quarantine.result : quarantine.left;
         const tick = Math.ceil(seconds * 100 - 1e-7);
         if (lastTick !== tick) {
-          value.textContent = formatTime(seconds);
+          value.textContent = '⚠ KARANTİNA · ' + formatTime(seconds);
           lastTick = tick;
         }
         const tone = held ? '#75ffab' : ratio > 0.55 ? '#ffe4ac' : ratio > 0.25 ? '#ffc53d' : '#ff4a3d';
         line.style.transform = 'scaleX(' + (held ? 1 : ratio) + ')';
         line.style.background = value.style.color = tone;
         order.style.color = held ? '#75ffab' : '#ff5353';
-        const text = held ? 'GAZ KESİLDİ' : 'ZEHİRLİ GAZ · ' + (quarantine.armed
+        const text = held ? 'GAZ KESİLDİ' : (quarantine.armed
           ? player.roomId === 22 ? quarantine.catching ? 'HAT KAPANIYOR' : 'MÜHRE KOŞ' : '22. ODAYA KOŞ'
           : player.roomId === 23 ? 'ŞALTERİ İNDİR' : '23. ODAYA KOŞ');
         if (order.textContent !== text) order.textContent = text;

@@ -939,8 +939,23 @@ addEventListener('resize',fit);fit();
 $('stop').addEventListener('click',function(){fetch('/api/durdur',{method:'POST',headers:{'x-token':TOKEN}}).then(tick);});
 document.addEventListener('click',function(e){var el=e.target.closest('[data-show]');if(el)fetch('/api/goster?k='+el.dataset.show,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)toast('Dosya bulunamadı');});var u=e.target.closest('[data-url]');if(u)window.open(u.dataset.url,'_blank','noopener');});
 $('actions').innerHTML=ACTIONS.map(function(a){return '<button data-k="'+a[0]+'" onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]])+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
-function tick(){fetch('/api/durum',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(render).catch(function(){$('alerts').innerHTML=chip('bad','Panel bağlantısı koptu');});}
+var checkingStatus=false;
+async function tick(){
+  if(checkingStatus)return;
+  checkingStatus=true;
+  var response;
+  try{
+    response=await fetch('/api/durum',{headers:{'x-token':TOKEN}});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    render(await response.json());
+  }catch(error){
+    console.error('Panel durumu:',error);
+    $('alerts').innerHTML=chip('bad',response?'Panel durumu okunamadı':'Panel bağlantısı koptu');
+  }finally{checkingStatus=false;}
+}
 setInterval(tick,2500);tick();
+document.addEventListener('visibilitychange',function(){if(!document.hidden)tick();});
+window.addEventListener('pageshow',tick);
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
 </body>
@@ -953,6 +968,12 @@ export async function runPanel(tools) {
   let seen = false;
   let lastSeen = Date.now();
   let closing = null;
+  const touch = () => {
+    seen = true;
+    lastSeen = Date.now();
+    if (closing !== null) clearTimeout(closing);
+    closing = null;
+  };
 
   process.on('exit', () => {
     killTree(server);
@@ -969,18 +990,16 @@ export async function runPanel(tools) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(403, 'text/plain');
     if (url.pathname === '/') {
       if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
+      touch();
       return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token));
     }
-    if (url.pathname === '/api/kapat' && url.searchParams.get('t') === token) {
-      const mark = Date.now();
-      closing = mark;
-      setTimeout(() => closing === mark && process.exit(0), 2500);
+    if (url.pathname === '/api/kapat' && req.method === 'POST' && url.searchParams.get('t') === token) {
+      if (closing !== null) clearTimeout(closing);
+      closing = setTimeout(() => process.exit(0), 30000);
       return send(204, 'text/plain');
     }
     if (req.headers['x-token'] !== token) return send(403, 'text/plain');
-    seen = true;
-    lastSeen = Date.now();
-    closing = null;
+    touch();
     if (url.pathname === '/api/durum') {
       try {
         return send(200, 'application/json', JSON.stringify(await status(tools)));

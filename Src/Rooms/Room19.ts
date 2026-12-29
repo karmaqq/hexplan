@@ -14,6 +14,7 @@ const FRAG = `
 uniform float time;
 uniform float reveal;
 uniform float known;
+uniform float rupture;
 uniform vec3 traces;
 varying vec3 vDir;
 
@@ -115,14 +116,23 @@ void main() {
       vec3 surface = mix(vec3(0.015,0.15,0.48),vec3(0.2,0.38,0.21),smoothstep(0.49,0.54,coast));
       float cloud = fbm(normal * 13.0 + vec3(time * 0.009,0.0,0.0));
       surface = mix(surface,vec3(0.92),smoothstep(0.48,0.64,cloud));
-      sky = surface * (0.055 + sun) + vec3(0.1,0.46,0.95) * pow(r, 9.0) * (0.25 + sun);
+      sky = mix(sky, surface * (0.055 + sun) + vec3(0.1,0.46,0.95) * pow(r, 9.0) * (0.25 + sun), 1.0 - smoothstep(0.12, 0.66, rupture));
+      float cracks = smoothstep(0.55, 0.63, abs(sin(coast * 39.0 + r * 8.0)));
+      sky += vec3(1.0, 0.21, 0.035) * cracks * smoothstep(0.0, 0.44, rupture) * (1.0 - smoothstep(0.46, 0.9, rupture));
     }
+  }
+  if (axis > 0.0 && rupture > 0.0) {
+    float ring = exp(-abs(r - (0.1 + rupture * 2.1)) * 18.0);
+    float flash = exp(-r * r * 3.0) * sin(rupture * 3.14159);
+    float debris = stars(normalize(d - earth * rupture * 0.08), 100.0, 0.82);
+    sky += vec3(1.0, 0.48, 0.16) * (ring * 1.5 + debris * exp(-abs(r - rupture * 2.6) * 2.9)) * (1.0 - rupture);
+    sky += vec3(1.0, 0.95, 0.74) * flash * 2.5;
   }
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
 export function createDome(size: number) {
-  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 }, traces: { value: new THREE.Vector3() } };
+  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 }, rupture: { value: 0 }, traces: { value: new THREE.Vector3() } };
   const geo = new THREE.SphereGeometry(size, 48, 32);
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false,

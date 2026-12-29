@@ -62,7 +62,7 @@
       .materials li.done i { background: #5dff9a; border-color: #5dff9a; }
       .materials li.done i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #0b1a12; border-width: 0 2px 2px 0; transform: rotate(45deg); }
       body.shot :is(.quest, .materials, .lesson, .prompt, .hotbar, #crosshair) { visibility: hidden; }
-      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, #crosshair) { visibility: hidden; }
+      body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-timer, .journal-sheet, #crosshair) { visibility: hidden; }
       .intro-veil { position: absolute; inset: 0; z-index: 25; pointer-events: none; background: #000; }
       .intro-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 0 2px 12px #000; }
       .banner {
@@ -128,6 +128,7 @@
       .drift-warning { display: none; position: fixed; top: 7vh; left: 50%; transform: translateX(-50%); width: min(600px, 90vw); text-align: center; color: #edddff; z-index: 12; pointer-events: none; text-shadow: 0 2px 7px #1a092c; }
       .drift-warning.on { display: grid; gap: .35rem; }
       .drift-warning b { color: #dc9aff; font-size: clamp(22px, 4vw, 40px); font-weight: 850; }
+      .course-meter { --alarm: #79dfff; }
       .quarantine-order { display: none; position: fixed; inset: 80px 12px auto; z-index: 12; text-align: center; color: #ff3946; font-size: clamp(15px, 2.2vw, 29px); letter-spacing: .055em; font-weight: 850; text-shadow: 0 2px 8px #170306; pointer-events: none; }
       .quarantine-order.on { display: block; }
       .lesson-keys { display: flex; gap: 8px; margin-top: 4px; }
@@ -485,9 +486,13 @@
 .start-button:hover{filter:brightness(1.15);transform:scale(1.03)}
 </style>
 <style>
-.q-timer{position:fixed;top:18px;left:50%;transform:translateX(-50%);width:min(560px,86vw);text-align:center;display:none;pointer-events:none;z-index:20}
-.q-timer.on{display:block}.q-timer b{font:700 30px "Segoe UI",sans-serif;color:#fff;text-shadow:0 2px 6px #000}
-.q-timer i{display:block;height:12px;margin:4px auto 0;border-radius:6px}
+.q-timer{position:fixed;top:18px;left:50%;transform:translateX(-50%);width:min(530px,86vw);text-align:center;display:none;pointer-events:none;z-index:20;--alarm:#ffd390;background:#0b101de8;border:1px solid #4b4e63;padding:8px 16px 0;border-radius:8px;box-shadow:0 5px 24px #0008}
+.q-timer.on{display:block}.q-timer b{font:850 clamp(20px,3.5vw,34px) "Segoe UI",sans-serif;letter-spacing:.07em;color:var(--alarm);text-shadow:0 2px 6px #000;font-variant-numeric:tabular-nums}
+.q-timer i{display:block;height:5px;margin:7px auto 0;border-radius:4px;background:var(--alarm);transform-origin:left;box-shadow:0 0 8px var(--alarm)}
+.q-timer.course-meter{--alarm:#79dfff}
+.journal-sheet{display:none;position:absolute;left:50%;bottom:96px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 24px));box-sizing:border-box;padding:10px 17px;text-align:center;font-size:clamp(14px,2vw,18px);line-height:1.4;z-index:25;pointer-events:none}
+.finale-caption{position:fixed;bottom:9vh;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;margin:0;padding:10px 20px;text-align:center;color:#fff1c4;background:#080d19e8;border-bottom:2px solid #efba72;font:750 clamp(14px,2vw,25px) "Segoe UI",sans-serif;letter-spacing:.09em;z-index:35;pointer-events:none}.finale-caption:empty{display:none}
+.journal-sheet.on{display:block}.journal-sheet b{display:block;margin-bottom:3px;font-size:.84em;color:var(--muted)}.journal-sheet b[hidden]{display:none}.journal-sheet p{margin:0}
 .hud-card.lesson.danger{border:2px solid #ff4a3d;background:#3a0b0bee;color:#fff}
 </style>
 </head>

@@ -22,9 +22,9 @@ function shadowRoom(p: Parts): void {
   }));
   const direction = Math.random() < 0.5 ? 1 : -1;
   const stages = [
-    { x: 0, z: -2.9, title: 'Gölgen mor plakadayken mavi halkanın içine geç', color: '#86f1ff' },
-    { x: -3.75 * direction, z: -4.8, title: 'Gölgen mavi halkadayken yeşil halkaya eğilerek gir', color: '#a6f5c1' },
-    { x: 3.3 * direction, z: -3.4, title: 'Gölgen yeşil halkadayken turuncu halkanın içinde zıpla', color: '#ffc985' },
+    { x: 0, z: -2.9, color: '#86f1ff' },
+    { x: -3.75 * direction, z: -4.8, color: '#a6f5c1' },
+    { x: 3.3 * direction, z: -3.4, color: '#ffc985' },
   ].map((point, i) => ({
     ...point,
     ring: p.theme.ring(0.98, p.theme.flat(point.color, 1.1), point.x, 0.072, point.z, undefined, 0.065),
@@ -51,7 +51,6 @@ function shadowRoom(p: Parts): void {
     p.kit.add(new THREE.BoxGeometry(1.68, 0.016, 0.08), rail, x, 0.329, -0.8);
     p.kit.solid(x, -0.8, 1.72, 0.46, 0.336);
   }
-  const hint = p.overlay('hud-card lesson');
   let stage = 0;
   let paired = false;
   let echoReady = 0;
@@ -91,9 +90,6 @@ function shadowRoom(p: Parts): void {
     barrier.y0 = complete ? -3 : 1.45;
     barrier.y1 = complete ? -2 : 1.67;
     const order = stages[stage];
-    hint.classList.toggle('on', playing);
-    const title = paired ? order?.title ?? '' : 'Bir mor plakada bekle, sonra diğerine geç';
-    if (playing && hint.textContent !== title) hint.textContent = title;
     if (!playing) {
       trail.length = time = 0;
       return;
@@ -207,12 +203,12 @@ function terminal(p: Parts): void {
     if (!ctx || shown === state) return;
     shown = state;
     if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL İNDİ', 'MERKEZ • 00'], '#5dff9a');
-    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['YEDEK TERMİNAL', 'HAZIR'], '#7ce3ff');
+    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['YÖRÜNGE AYNASI', 'HAT HAZIR'], '#7ce3ff');
     else drawScreen(ctx, canvas.width, canvas.height, ['ÇEKİRDEK EKSİK', `${placed} / ${CORES.length} TAKILI`], '#ff7a70');
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: ready() ? 'Kapsülü merkeze çağır' : 'Çekirdekleri 29. odada tak',
+    title: 'Terminali kullan',
     needs: ready() ? undefined : CORES.map(core => ({ label: `${core.name} çekirdeği`, met: has(core.flag) })),
     run: ready() ? () => {
       set('kol34');
@@ -281,7 +277,7 @@ function riftRoom(p: Parts): void {
   let open = -1;
   let time = 0;
   let last: number | null = null;
-  const signal = beacon(kit.group, 0, 1.35, 1.6);
+  const signal = beacon(kit.group, 0, 2.24, 1.6);
   p.tick((dt, _player, inside) => signal(dt, inside && open < 0 && enabled()));
   p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 || !enabled() ? null : {
     title: 'Yarığı aç',
@@ -290,7 +286,7 @@ function riftRoom(p: Parts): void {
       player.act('press');
       player.device('reveal', 1);
     },
-  })));
+  }), 0, 1.6, 1.65));
   const stand=new THREE.Group();
   kit.group.add(stand);
   let rise=aligned()?1:0;
@@ -302,9 +298,9 @@ function riftRoom(p: Parts): void {
     const a=i*Math.PI/3;
     theme.hex(0.047,0.62,edge,0.24*Math.cos(a),0.5,1.6+0.24*Math.sin(a),stand);
   }
-  const gyre=kit.add(new THREE.TorusGeometry(0.28,0.022,6,32),bronze,0,1.29,1.6,stand);
-  const shard=kit.add(new THREE.OctahedronGeometry(0.138),edge,0,1.29,1.6,stand);
-  p.tick(dt=>{gyre.rotation.y+=dt;shard.rotation.y-=dt*1.7;shard.position.y=1.29+Math.sin(time*3)*0.05;});
+  const gyre=kit.add(new THREE.TorusGeometry(0.28,0.022,6,32),bronze,0,1.43,1.6,stand);
+  const shard=kit.add(new THREE.OctahedronGeometry(0.138),edge,0,1.43,1.6,stand);
+  p.tick(dt=>{gyre.rotation.y+=dt;shard.rotation.y-=dt*1.7;shard.position.y=1.43+Math.sin(time*3)*0.05;});
   theme.hex(0.22, 0.9, theme.steel, 0, 0.45, 1.6, stand);
   theme.hex(0.3, 0.12, edge, 0, 0.96, 1.6, stand);
   const base={x:p.room.center.x,z:p.room.center.z+1.6,w:0.8,d:0.8,y0:-2,y1:rise?1:-1};
@@ -358,7 +354,9 @@ export const storyRooms: RoomModule[] = [
     p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
     p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
     p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
-    note(p, 0, 0, 'DOĞAYI ÖZLEDİM, TEMİZ HAVAYI.. Bİ DAKİKA BENİM BURNUM YOK Kİ.');
+    const edges = [16, 5].map(id => p.room.edgeAngles[p.room.neighbors.indexOf(id)]);
+    const corner = Math.atan2(edges.reduce((z, a) => z + Math.sin(a), 0), edges.reduce((x, a) => x + Math.cos(a), 0));
+    note(p, 0, 0, 'Doğayı özledim, temiz havayı… Bir dakika, benim burnum yok ki.', Math.PI / 2 - corner);
   }, true),
   make(16, '#5f7896', p => {
     const {kit,room}=p;
@@ -472,7 +470,7 @@ export const storyRooms: RoomModule[] = [
   make(34, '#3f6b5e', terminal),
   make(35, '#4d6fa8', riftRoom),
   make(36, '#55607a', (p) => {
-    note(p,0,0,'UMARIM BUNLARI GERÇEKTEN UNUTURUZ',true);
+    note(p,0,0,'UMARIM BUNLARI GERÇEKTEN UNUTURUZ','player');
     CORES.forEach((core, i) => {
     const line = p.disc(0, (i - 1) * 0.9, 0.3, core.color);
     p.tick(() => (line.visible = has(core.flag)));

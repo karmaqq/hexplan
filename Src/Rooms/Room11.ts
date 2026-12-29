@@ -45,6 +45,7 @@ export const room11 = make(11, '#97634c', p => {
   floating.rotation.y=Math.PI;
   kit.group.add(floating);
   book.rotation.x=0.26;
+  book.scale.setScalar(0.84);
   let phase=0;
   floating.position.y=1.55;
   p.tick(dt=>{

@@ -5,3 +5,4 @@ optimizations.md
 *.zip
 *.patch
 /Src/Dev.local.ts
+/Src/ModelViewer.local.ts

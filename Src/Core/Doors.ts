@@ -286,6 +286,7 @@ const RULES: Record<string, Rule> = {
   pres: { kind: "side", from: [25], manual: "Pres şalteri" },
   ekip: { kind: "side", manual: "Serayı bul" },
   kol28: { kind: "side", from: [28] },
+  parmaklik27: { kind: "side", from: [27] },
   suited: { kind: "side", from: [31], manual: "Koruyucu bot gerekli" },
   kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
 };
@@ -311,7 +312,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         throw new Error("Kapı kuralı eksik: " + d.flag);
       const flip = !!rule.from && !rule.from.includes(d.a);
       const style: DoorStyle | undefined =
-        d.flag === "teras19" ? "terrace" : d.flag === "kacis20" ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
+        d.flag === "teras19" ? "terrace" : (d.flag === "kacis20" || d.flag === "parmaklik27") ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
       const dungeon = style ? createDungeonDoor(style) : undefined;
       const group = dungeon?.group ?? createBarrier(rule.kind);
       const drive = rule.kind === 'gear' ? clockwork(group) : undefined;
@@ -471,7 +472,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const { x, z } = d.group.position;
         const at = new THREE.Vector3(x, 1.7, z);
         if (state === "wrong") {
-          const label = d.style === "exit" ? "Buradan giremezsin" : "Diğer taraftan açılır";
+          const label = d.flag === "kacis20" ? "Buradan giremezsin" : "Diğer taraftan açılır";
           return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
         }
         const title = state === "shut" ? "Aç" : "Kilitli";

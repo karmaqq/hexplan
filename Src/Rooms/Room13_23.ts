@@ -291,9 +291,13 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const bellyMat = new THREE.MeshStandardMaterial({ color: '#d63b22', roughness: 0.4, metalness: 0.2 });
   const toothMat = new THREE.MeshBasicMaterial({ color: '#fff6d8' });
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffd21f' });
+  const school = new THREE.Group();
+  school.name = 'Pirana sürüsü';
+  group.add(school);
   const tails: THREE.Object3D[] = [];
   const fish = Array.from({ length: 16 }, (_, i) => {
     const f = new THREE.Group();
+    f.name = 'Pirana';
     const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x, y, z);
@@ -312,7 +316,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
     part(finGeo, bellyMat, 0, -0.17, -0.09).rotation.x = Math.PI + 0.5;
     tails.push(part(tailGeo, fishMat, 0, 0, -0.23));
     f.scale.setScalar(0.9 + (i % 4) * 0.12);
-    group.add(f);
+    school.add(f);
     const r = 1.9 + Math.random() * (pool - 2.4);
     let lie = i * 2.4;
     for (let n = 0; n < 90 && covered(Math.cos(lie) * r, Math.sin(lie) * r); n++) lie += 0.07;
@@ -461,7 +465,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       dig.follow(player);
       const find = buried();
       if (!find) dug = 1;
-      flag(dt, drainedAll() && !!find && !digging);
+      flag(dt, player.previewTime === undefined && drainedAll() && !!find && !digging);
       if (digging) {
         dug = Math.min(1, dug + dt / DIG_TIME);
         if ((beat -= dt) <= 0) {

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { archivePage } from './RoomShell';
+import { noteStand } from './RoomShell';
 import { type RoomState, ROOM_FOCUS, game, quarantine, SEAL_SITE as SEAL } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const CORES: Array<{ title: string; color: string; shape: 'water' | 'sound' | 'light' }> = [
   { title: 'SU', color: '#37c8ff', shape: 'water' },
-  { title: 'SES', color: '#c07bff', shape: 'sound' },
   { title: 'IŞIK', color: '#ffc83d', shape: 'light' },
+  { title: 'SES', color: '#c07bff', shape: 'sound' },
 ];
 
 function drawCore(core: (typeof CORES)[number]) {
@@ -122,7 +122,9 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   beam.side = THREE.DoubleSide;
   const block = { x: room.center.x + SEAL.x, z: room.center.z + SEAL.z, w: 1, d: 1, y0: 0, y1: 1.15 };
   kit.obstacles.push(block);
-  const page = archivePage(kit, room, -4.9, -2.1);
+  const page = noteStand(kit, room, -4.9, -2.1, {
+    title: 'Bekçinin üçüncü notu', text: 'Göz gözü görmese bile bu mühür bir anahtar!', mark: 'III',
+  });
   const sparks = createMotes(kit, 90, '#ffd9a0', 0.07);
 
   let time = 0;
@@ -136,7 +138,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
     focus: ROOM_FOCUS[room.id],
     prompt: page.prompt,
     update: (dt, _uv, player) => {
-      page.follow(player);
+      page.follow(player, dt);
       time += dt;
       const taken = game.openLocks.includes('kasa');
       const lower = taken || quarantine.catching;

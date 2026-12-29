@@ -142,7 +142,7 @@ function passable(flag: string | undefined, at: number): boolean {
   if (SEAL_KEYS.includes(flag)) return held('seal');
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
-  const opener: Record<string, number> = { kol21: 21, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26 };
+  const opener: Record<string, number> = { kol21: 21, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26, parmaklik27: 27 };
   return opener[flag] === at;
 }
 

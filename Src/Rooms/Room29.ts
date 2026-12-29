@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { createItemModel } from '../Player/Inventory';
 import { game } from '../Core/World';
-import { showNotice } from '../UI/Hud';
 import { beacon, type RoomPlayerState } from './RoomKit';
 import { CORES, has, make, set, type Parts } from './RoomShell';
 
@@ -144,9 +143,7 @@ function mechanism(p: Parts): void {
     viewer.act('give');
     viewer.device('itemPut', 1);
     if (!CORES.every((c) => has(c.flag))) {
-      showNotice(`${stand.core.name} Çekirdeği yerine oturdu.`);
     } else if (has('kol34')) {
-      showNotice('Mekanizma uyandı. Merkez platformuna dön.');
     }
   });
 }

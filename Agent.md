@@ -74,7 +74,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room19`: açık tavanlı teras, örneklemeli ampul dizisi, hayalet modu, 32, giriş ve finalle ortak uzay shader’ı (createDome).
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
 - `Room21` Terkedilmiş Hücre. İki kapı yönünde döndürülmüş çarpışma kutuları, örneklenmiş demirler ve iskeletler, sabit meşale ışıkları ve hücre akslarına oturan kemerler. Tabela boşluğu `PLATE_W`, `PLATE_H` ve `PLATE_LIFT` ile belirlenir. Çıtırtı yalnız meşaleye yaklaşınca çalar ve 16 saniye bekler. Müzik `SoundSystem` içinde.
-- `Room22`: mühür arşivi, çekirdek resimleri, üçüncü not.
+- `Room22`: mühür arşivi, çekirdek resimleri, üçüncü not. Kâğıt notlar ortak `RoomShell.noteStand` modelini ve alt ekran kartını kullanır.
 - `RoomShell`: basit odaların ortak kurucusu (`make`, `note`, `archivePage`), çekirdek listesi, `has`/`set` bayrak yardımcıları.
 - `Room15_16_17_26_28_34_35_36`: küçük hikâye odaları (15-17, 26, 28, 34-36), duvar silueti, gölge pozu geçmişi, sera bankı, camlı dolap, terminal, sapma yarığı.
 - `Room24_25`: Ses Çekirdeği, bas hoparlörleri, gürültü göstergesi, presler ve pres şalteri.
@@ -108,7 +108,7 @@ Depo: https://github.com/karmaqq/hexplan
 | Merdiven | `Rooms/RoomKit.ts`, odanın `ladders` dizisi, `Character.ts` (`applyLadder`, `applyLadderTop`) |
 | Animasyon, jest | `Player/Character.ts`, `SoundSystem.action` |
 | Ses | `Core/SoundBank.ts`, `Core/SoundSystem.ts`, `CONFIG.audio` |
-| Geliştirici paneli, sağ alt bilgi | Dev.local.ts (yerel), Tools.ts (bağlantı) |
+| Geliştirici paneli, sağ alt bilgi, model izleyici | Dev.local.ts ve ModelViewer.local.ts (yerel), Tools.ts (bağlantı) |
 | ESC menüsü, ayarlar | `UI/Menu.ts`, `Core/App.ts` (`setPaused`) |
 | İmleç, ESC, sandık imleci | `UI/Hud.ts` (kip), `UI/Menu.ts` (ESC tuşu), `Player/Inventory.ts` (sandık E veya ESC) |
 | Tuş | `PlayerController`, `Inventory`, `Core/Doors.ts`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
@@ -137,7 +137,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `RoomBuilder` üretici sonucundan yalnız `group`, `obstacles`, `update`, `dispose` kullanır; `focus` ve `surface` okunmaz.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
-- Dev.local.ts yalnız geliştiricinin bilgisayarında kalır. Git ve ZIP dışında tutulur. Vite yalnız geliştirme sunucusunda bu dosyayı #local-tools üzerinden yükler. Dağıtımda __LOCAL__ sabit olarak kapalıdır.
+- Dev.local.ts ve ModelViewer.local.ts Git ve ZIP dışında tutulur. Vite yalnız geliştirme sunucusunda bu dosyaları yükler. ESC menüsündeki Debug → Model izleyici kapısı odaları, ana model gruplarını ve eşyaları bir bütün olarak gösterir. Dağıtımda __LOCAL__ sabit olarak kapalıdır.
 - Köprü tarifi World.BRIDGE_COST içindedir. 5. sürüm 3 ve 4. sürüm kayıtlarını kabul eder. 3. sürümdeki eski eşya ve geçit adlarını dönüştürür.
 - Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. Görev oku değişir, terminal bildirimi veya kamera kesmesi yapılmaz. kol34 hem kapsül inişini hem dönüş yarığını açar.
 - Debug içindeki Hayalet, nişan yönünde W/S, sağa ve sola D/A, dikey Space/C ile çalışır. Oda 0 panosu, görünüm ayarları, FPS ve yardımcılar aynı yerel dosyadadır.

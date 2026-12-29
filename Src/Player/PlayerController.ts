@@ -31,9 +31,9 @@ export class PlayerController extends PlayerMovement {
     this.sound?.setMuffled(on);
   }
 
-  beginShock(): THREE.Group[] {
-    const pit = this.pitAt(this.group.position);
-    if (!pit?.pit || this.mauled) return [];
+  beginShock(origin?: THREE.Vector3): THREE.Group[] {
+    const pit = origin ? undefined : this.pitAt(this.group.position);
+    if ((!origin && !pit?.pit) || this.mauled) return [];
     this.releaseKeys();
     this.downTime = null;
     this.down = 0;
@@ -42,16 +42,20 @@ export class PlayerController extends PlayerMovement {
     this.nameSprite.visible = false;
     this.clearTrail();
     const start = this.group.position.clone();
-    const target = new THREE.Vector3(pit.x, -pit.pit, pit.z);
+    const target = pit?.pit ? new THREE.Vector3(pit.x, -pit.pit, pit.z) : start.clone();
+    const yaw = origin ? Math.atan2(origin.x - start.x, origin.z - start.z) : Math.PI / 2;
+    const cameraOffset = origin
+      ? new THREE.Vector3(-1.45, 2.28, -2.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+      : new THREE.Vector3(0.48, 3.45, 0.96);
     const focus = target.clone();
     this.deathView = () => {
-      this.camera.position.copy(target).add(new THREE.Vector3(0.48, 3.45, 0.96));
+      this.camera.position.copy(target).add(cameraOffset);
       this.camera.lookAt(focus);
     };
     this.shockFrame = (dt, t) => {
       const k = THREE.MathUtils.smoothstep(t, 0, 0.32);
       this.group.position.lerpVectors(start, target, k);
-      this.group.rotation.y = Math.PI / 2;
+      this.group.rotation.y = yaw;
       this.model.shockPose(dt, t);
       focus.y = target.y + 0.88 - THREE.MathUtils.smoothstep(t, 0, 0.58) * 0.48;
     };
@@ -369,6 +373,10 @@ export class PlayerController extends PlayerMovement {
     );
     this.updateCamera(0);
     if (roomId !== 22) this.sound?.roomEnter();
+  }
+
+  cinematicStride(dt: number, speed: number): void {
+    this.model.update(dt, { speed, turnRate: 0, air: null, sprinting: false });
   }
 
   releaseKeys(): void {

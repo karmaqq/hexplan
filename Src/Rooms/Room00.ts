@@ -1,4 +1,4 @@
-import { buildCapsule } from '../Story/Capsule';
+import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from '../Story/Capsule';
 import { tools } from '../Tools';
 import { canLaunch, playFinale } from '../Story/Finale';
 import * as THREE from 'three';
@@ -23,6 +23,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const stand = createLampStand(ctx);
   const capsule = new THREE.Group();
   capsule.name = 'final-capsule';
+  capsule.rotation.y = CAPSULE_HATCH_YAW;
   capsule.visible = false;
   ctx.group.add(capsule);
   const { open } = buildCapsule(capsule);
@@ -32,9 +33,20 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
       ctx.materials.push(node.material);
     }
   });
-  const launch = createUse(room, 0, 0, player => canLaunch() && cursorMode() === 'play'
-    && player.previewTime === undefined && !player.mauled && !player.usingStation()
-    ? { title: 'Kapsüle bin', run: () => playFinale(player) } : null);
+  const approach = capsuleExitOffset();
+  const launch = createUse(room, approach.x, approach.z, player => {
+    const x = player.position.x - room.center.x;
+    const z = player.position.z - room.center.z;
+    if (!canLaunch() || cursorMode() !== 'play' || player.previewTime !== undefined || player.mauled
+        || player.usingStation() || x * approach.x + z * approach.z < 1.5) return null;
+    return {
+      title: 'Kapsüle bin',
+      run: () => player.station(
+        room.center.x, room.center.z, room.center.x + approach.x, room.center.z + approach.z,
+        0.08, () => playFinale(player),
+      ),
+    };
+  }, approach.x * 0.56, approach.z * 0.56, 1.66);
 
   const extension = __LOCAL__ ? tools.hub(ctx) : undefined;
   const theme = finalizeTheme(ctx, "floor");

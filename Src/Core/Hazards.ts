@@ -29,7 +29,7 @@ const NOTICE_TIME = 10;
 const ARCS = 14;
 const STEPS = 6;
 
-export type ElectricShock = Mechanic & { start: (time: number) => void };
+export type ElectricShock = Mechanic & { start: (time: number, origin?: THREE.Vector3) => void };
 
 export function createElectricShock(player: PlayerController, die: () => void, zap: () => void): ElectricShock {
   const pos = new Float32Array(ARCS * STEPS * 2 * 3);
@@ -90,12 +90,14 @@ export function createElectricShock(player: PlayerController, die: () => void, z
   };
 
   return {
-    start(time: number): void {
+    start(time: number, origin?: THREE.Vector3): void {
       if ((__LOCAL__ && tools.ghostActive) || left > 0) return;
-      joints = player.beginShock();
+      joints = player.beginShock(origin);
       if (!joints.length) return;
       left = time;
-      elapsed = redraw = crackle = 0;
+      elapsed = redraw = 0;
+      crackle = 0.13;
+      zap();
     },
     update(dt: number) {
       if (left <= 0) return [];

@@ -38,7 +38,7 @@ export default defineConfig(({ command, isPreview }) => {
       generateBundle(_, bundle) {
         for (const file of Object.values(bundle)) {
           if (file.type !== 'chunk') continue;
-          if (Object.keys(file.modules).some(id => /Dev\.local\.ts|lil-gui/.test(id)) ||
+          if (Object.keys(file.modules).some(id => /(?:Dev|ModelViewer)\.local\.ts|lil-gui/.test(id)) ||
               /teleport-board|hex:defaults|god-mode|grid-helper|dev-info|showGridHelper|hexplan-local-controls|boardHeightOffset|ghostActive|flyCamera/.test(file.code)) {
             this.error('Geliştirici araçları dağıtıma giremez.');
           }

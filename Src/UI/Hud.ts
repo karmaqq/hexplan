@@ -167,6 +167,39 @@ export function showNotice(text: string): void {
   timer = window.setTimeout(() => { box!.style.display = 'none'; }, 1800);
 }
 
+let noteOwner: symbol | undefined;
+let noteView: { card: HTMLElement; heading: HTMLElement; body: HTMLElement } | undefined;
+let noteTimer = 0;
+
+export const noteIsOpen = (owner: symbol): boolean => noteOwner === owner;
+
+export function hideNote(owner: symbol): void {
+  if (!noteIsOpen(owner)) return;
+  window.clearTimeout(noteTimer);
+  noteOwner = undefined;
+  noteView?.card.classList.remove('on');
+}
+
+export function showNote(owner: symbol, text: string, title?: string): void {
+  if (!noteView) {
+    const card = document.createElement('aside');
+    card.className = 'hud-card journal-sheet';
+    card.setAttribute('role', 'status');
+    const heading = document.createElement('b');
+    const body = document.createElement('p');
+    card.append(heading, body);
+    document.getElementById('app')?.append(card);
+    noteView = { card, heading, body };
+  }
+  window.clearTimeout(noteTimer);
+  noteOwner = owner;
+  noteView.heading.hidden = !title;
+  noteView.heading.textContent = title ?? '';
+  noteView.body.textContent = text;
+  noteView.card.classList.add('on');
+  noteTimer = window.setTimeout(() => hideNote(owner), Math.max(4200, text.length * 62));
+}
+
 export type Requirement = {
   label: string;
   have?: number;
@@ -264,7 +297,8 @@ export class PromptView {
       return el;
     };
     const head = document.createElement('div');
-    head.append(`${title} (`, span(ready ? (go ? 'key go' : 'key') : 'key off', 'E'), ')');
+    head.append(title);
+    if (ready) head.append(' ', span(go ? 'key go' : 'key', 'E'));
     const rows = needs.map((r) => {
       const count = r.need === undefined ? '' : ` ${r.have ?? 0}/${r.need}`;
       const row = document.createElement('div');

@@ -163,10 +163,17 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   );
 
   const climbSignal = beacon(group, LAYOUT.kule.x, ladder.top + 0.42, LAYOUT.kule.z, '#ff68ed');
+  const meter = document.createElement('div');
+  meter.className = 'q-timer course-meter';
+  meter.setAttribute('role', 'status');
+  const tally = document.createElement('b');
+  const line = document.createElement('i');
+  meter.append(tally, line);
+  document.getElementById('app')?.append(meter);
   const startSignal = beacon(group, PX, 1.34, PZ);
   const signal = beacon(headset, 0, new THREE.Box3().setFromObject(headset).max.y + 0.15, 0, '#20ff68', 1/2.2);
   let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
-  let jumped = false;
+  let jumped = false, topped = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
   const promptAt = new THREE.Vector3(room.center.x + PX, 1.4, room.center.z + PZ);
   const canTake = () => game.soundSolved && !game.headsetTaken && inside && Math.hypot(local.x-PX,local.z-PZ)<2.2;
@@ -220,7 +227,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
         toggle = false;
         up = true;
         step = progress = wrong = 0;
-        jumped = false;
+        jumped = topped = false;
         ripple(0, PX, PZ);
         player.mechanical('doorOpen');
       }
@@ -252,8 +259,9 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
           done = jumped && local.x < x - 0.3 && y < 0.3;
           if (y < 0.3) jumped = false;
         } else {
-          done = y >= ladder.top - 0.01 &&
+          topped ||= y >= ladder.top - 0.01 &&
             Math.hypot(player.position.x - ladder.exitX, player.position.z - ladder.exitZ) < 0.45;
+          done = topped && impact && y <= 0.05 && level === 5;
         }
         if (done) {
           ripple(want, MARKS[step][0], MARKS[step][1]);
@@ -273,7 +281,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
         player.device('reveal', 0.8);
       }
       collect=false;
-      if (up && step === WANT.length && taken && flight >= 1) up = false;
+      if (up && step === WANT.length) up = false;
 
       if (up && !inside) {
         up = false;
@@ -291,8 +299,12 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       }
 
       const active = up && step < WANT.length;
-      climbSignal(dt, inside && active && step === 4);
-      echoLesson.step = inside && active && rise === 1 ? step : -1;
+      meter.classList.toggle('on', inside && active);
+      const label = topped ? '↓ YERE ATLA' : `↗ PARKUR · ${step} / ${WANT.length}`;
+      if (tally.textContent !== label) tally.textContent = label;
+      line.style.transform = `scaleX(${(step + (topped ? 0.5 : 0)) / WANT.length})`;
+      climbSignal(dt, inside && active && step === 4 && !topped);
+      echoLesson.step = inside && active && rise === 1 ? (topped ? WANT.length : step) : -1;
       const [mx, mz] = active ? MARKS[step] : [PX, PZ];
       mark.visible = active && step < 3;
       mark.position.set(mx, 0.09, mz);
@@ -327,6 +339,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       for (const { m, i, b } of bars) m.scale.y = WANT[i] === sound ? 1 + 0.5 * Math.sin(clock * 12 - b) : 1;
     },
     dispose: () => {
+      meter.remove();
       window.removeEventListener('keydown', onKey);
       group.traverse((o) => {
         if (o instanceof THREE.Mesh && o.parent !== headset) o.geometry.dispose();

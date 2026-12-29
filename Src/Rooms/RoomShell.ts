@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type RoomState, game, saveGame } from '../Core/World';
-import { showNotice } from '../UI/Hud';
+import { cursorMode, hideNote, noteIsOpen, showNote } from '../UI/Hud';
 import { createRoomKit, createTheme, createUse, type Kit, type RoomModule, type RoomPlayerState, type RoomRuntime, type RoomUvState } from './RoomKit';
 
 export const CORES = [
@@ -18,12 +18,12 @@ export function set(flag: string): void {
 }
 
 type Tick = (dt: number, player: RoomPlayerState, inside: boolean, x: number, z: number, uv: RoomUvState) => void;
+type RoomUse = Omit<ReturnType<typeof createUse>, 'follow'> & { follow(player: RoomPlayerState, dt: number): void };
 export type Parts = {
   kit: Kit;
   theme: ReturnType<typeof createTheme>;
   room: RoomState;
-  use: (x: number, z: number, state: () => { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void } | null) => void;
-  watch: (use: ReturnType<typeof createUse>) => void;
+  watch: (use: RoomUse) => void;
   disc: (x: number, z: number, r: number, color: string, h?: number) => THREE.Mesh;
   tick: (fn: Tick) => void;
   prompt: (fn: NonNullable<RoomRuntime['prompt']>) => void;
@@ -37,7 +37,7 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
     build(room, radius): RoomRuntime {
       const kit = createRoomKit(room, radius, `room-${id}`);
       const theme = createTheme(kit, room, radius);
-      const uses: Array<ReturnType<typeof createUse>> = [];
+      const uses: RoomUse[] = [];
       const ticks: Tick[] = [];
       const prompts: Array<NonNullable<RoomRuntime['prompt']>> = [];
       const cleanup: Array<() => void> = [];
@@ -46,12 +46,6 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
       }
       setup({
         kit, theme, room,
-        use: (x, z, state) => {
-          uses.push(createUse(room, x, z, state));
-          theme.hex(0.22, 0.9, theme.steel, x, 0.45, z);
-          theme.hex(0.3, 0.12, theme.flat(color, 0.8), x, 0.96, z);
-          kit.solid(x, z, 0.4, 0.4, 1);
-        },
         watch: (use) => uses.push(use),
         disc: (x, z, r, c, h = 0.05) => theme.hex(r, h, theme.flat(c, 0.5), x, h / 2 + 0.01, z),
         tick: (fn) => ticks.push(fn),
@@ -78,7 +72,7 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
         focus: { roomId: id, focalLabel: room.label, focalOffset: [0, 0.05, 0], focalYaw: 0, interactRadius: 0, decisionKey: 'none' },
         prompt: () => [...prompts, ...uses.map((u) => u.prompt)].reduce<ReturnType<NonNullable<RoomRuntime['prompt']>>>((found, next) => found ?? next(), null),
         update: (dt, uv, player) => {
-          uses.forEach((u) => u.follow(player));
+          uses.forEach((u) => u.follow(player, dt));
           const inside = player.roomId === id;
           ticks.forEach((t) => t(dt, player, inside, player.position.x - room.center.x, player.position.z - room.center.z, uv));
         },
@@ -121,16 +115,26 @@ function decorate(id: number, color: string, kit: Kit, theme: Parts['theme'], ra
   }
 }
 
-export function archivePage(kit: Kit, room: RoomState, x: number, z: number) {
+type NoteStandOptions = {
+  text: string;
+  title?: string;
+  mark?: string;
+  facing?: number | 'player';
+  onRead?: () => void;
+};
+
+export function noteStand(kit: Kit, room: RoomState, x: number, z: number, options: NoteStandOptions): RoomUse {
   const stand = new THREE.Group();
+  stand.name = 'Not kaidesi';
   stand.position.set(x, 0, z);
-  stand.rotation.y = Math.atan2(-x, -z);
+  stand.rotation.y = typeof options.facing === 'number' ? options.facing : Math.hypot(x, z) > 0.001 ? Math.atan2(-x, -z) : 0;
   kit.group.add(stand);
+
   const brass = kit.mat('#b88442', 0.38, 0.62);
-  const black = kit.mat('#263141', 0.42, 0.55);
-  kit.add(new THREE.CylinderGeometry(0.29, 0.42, 0.14, 6), black, 0, 0.07, 0, stand);
+  const steel = kit.mat('#263141', 0.42, 0.55);
+  kit.add(new THREE.CylinderGeometry(0.29, 0.42, 0.14, 6), steel, 0, 0.07, 0, stand);
   kit.add(new THREE.CylinderGeometry(0.095, 0.16, 1.04, 6), brass, 0, 0.64, 0, stand);
-  const tray = kit.add(new THREE.BoxGeometry(0.84, 0.08, 0.82), black, 0, 1.16, 0, stand);
+  const tray = kit.add(new THREE.BoxGeometry(0.84, 0.08, 0.82), steel, 0, 1.16, 0, stand);
   tray.rotation.x = 0.49;
   kit.add(new THREE.BoxGeometry(0.78, 0.028, 0.76), brass, 0, 0.05, 0, tray);
   const paper = kit.add(new THREE.BoxGeometry(0.53, 0.022, 0.65), kit.mat('#ffdda1', 0.9, 0, 0.36), 0, 0.08, 0, tray);
@@ -138,27 +142,53 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number) {
   const ink = kit.decal(0.49, 0.61, (ctx, w, h) => {
     ctx.fillStyle = '#723725';
     ctx.font = 'bold ' + Math.floor(h * 0.12) + 'px serif';
-    ctx.fillText('III', w * 0.11, h * 0.19);
+    if (options.mark) ctx.fillText(options.mark, w * 0.11, h * 0.19);
     for (let i = 0; i < 7; i++) ctx.fillRect(w * 0.12, h * (0.27 + i * 0.077), w * (i === 6 ? 0.4 : 0.74 - i % 3 * 0.055), h * 0.014);
   });
   ink.rotation.x = -Math.PI / 2;
   ink.position.y = 0.013;
   paper.add(ink);
   kit.add(new THREE.CylinderGeometry(0.06, 0.068, 0.03, 8), kit.mat('#ac292d', 0.44, 0, 0.28), 0.18, 0.025, 0.24, paper);
-  kit.solid(x, z, 0.91, 0.91, 1.39);
-  return createUse(room, x, z, () => ({
-    title: 'Bekçinin üçüncü notu',
-    run: () => showNotice('GÖZ GÖZÜ GÖRMESE BİLE BU MÜHÜR BİR ANAHTAR!'),
-  }));
+  kit.solid(x, z, 0.82, 0.82, 1.39);
+
+  const owner = Symbol();
+  const worldX = room.center.x + x;
+  const worldZ = room.center.z + z;
+  const reach = 2.25;
+  const available = (player: RoomPlayerState) => player.roomId === room.id && !player.mauled && player.previewTime === undefined
+    && Math.hypot(player.position.x - worldX, player.position.z - worldZ) < reach;
+  const use = createUse(room, x, z, player => available(player) && cursorMode() === 'play' ? {
+    title: noteIsOpen(owner) ? 'Notu kapat' : 'Notu oku',
+    run: () => {
+      if (noteIsOpen(owner)) {
+        hideNote(owner);
+        return;
+      }
+      player.act('reach');
+      showNote(owner, options.text, options.title);
+      options.onRead?.();
+    },
+  } : null, x, z, 1.62);
+  return {
+    ...use,
+    follow(player, dt) {
+      use.follow(player);
+      if (!available(player)) {
+        hideNote(owner);
+        return;
+      }
+      if (options.facing !== 'player') return;
+      const target = Math.atan2(player.position.x - worldX, player.position.z - worldZ);
+      const offset = target - stand.rotation.y;
+      stand.rotation.y += Math.atan2(Math.sin(offset), Math.cos(offset)) * (1 - Math.exp(-dt * 7));
+    },
+    dispose() {
+      hideNote(owner);
+      use.dispose();
+    },
+  };
 }
 
-export function note(p: Parts, x: number, z: number, text: string, turns = false) {
-  p.use(x, z, () => ({ title: 'Notu oku', run: () => showNotice(text.toLocaleUpperCase('tr-TR')) }));
-  const page = p.kit.add(new THREE.BoxGeometry(0.44, 0.56, 0.026), p.theme.flat('#ffeabc', 0.42), x, 1.24, z);
-  page.rotation.set(-0.85, 0, -0.14, 'YXZ');
-  for (let i = 0; i < 6; i++) p.kit.add(new THREE.BoxGeometry(i === 5 ? 0.16 : 0.32, 0.014, 0.01),
-    i ? p.theme.dark : p.theme.flat('#bf4836'), 0, 0.16 - i * 0.065, 0.016, page);
-  if (turns) p.tick((_dt, _player, inside, px, pz) => {
-    if (inside) page.rotation.y = Math.atan2(px - x, pz - z);
-  });
+export function note(p: Parts, x: number, z: number, text: string, facing?: NoteStandOptions['facing']) {
+  p.watch(noteStand(p.kit, p.room, x, z, { text, facing }));
 }
