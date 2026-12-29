@@ -16,8 +16,7 @@
         "width": 800,
         "height": 600,
         "resizable": true,
-        "decorations": false,
-        "maximized": true,
+        "center": true,
         "fullscreen": false,
         "devtools": false
       }

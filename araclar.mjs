@@ -20,7 +20,7 @@ const REGEX_KW = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', '
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'target', 'src-tauri', 'src_target']);
 const CODE_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
 const ZIP_TEXT_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.css', '.html', '.json', '.md', '.glsl', '.vert', '.frag', '.wgsl', '.txt']);
-const ZIP_ROOT_FILES = new Set(['index.html', 'package.json', 'tsconfig.json', 'vite.config.ts']);
+const ZIP_ROOT_FILES = new Set(['index.html', 'package.json', 'tsconfig.json', 'tsconfig.release.json', 'vite.config.ts']);
 const ZIP_MAX_BYTES = 400 * 1024;
 
 const TTY = Boolean(process.stdout.isTTY);
@@ -779,7 +779,7 @@ async function hazirla() {
   pkg.scripts = {
     ...pkg.scripts,
     dev: 'vite',
-    build: 'npm run check:unused && vite build',
+    build: 'npm run check:unused -- --project tsconfig.release.json && vite build',
     'check:unused': 'tsc --noEmit --noUnusedLocals --noUnusedParameters',
     preview: 'vite preview',
     araclar: 'node araclar.mjs',
@@ -800,6 +800,7 @@ export default defineConfig({
     },
     include: ['Src'],
   }, null, 2) + '\n');
+  createIfMissing('tsconfig.release.json', JSON.stringify({ extends: './tsconfig.json', exclude: ['Src/**/*.local.ts'] }, null, 2) + '\n');
   createIfMissing('.gitignore', 'node_modules\ndist\nsrc-tauri/target\n*.zip\n');
   ensureGitignore();
   ok('Yapılandırma dosyaları hazır');

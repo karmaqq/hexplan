@@ -1,6 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
+export { isTauri as hasGameWindow };
+
 export type DisplayMode = 'windowed' | 'fullscreen' | 'borderless';
+
+export function quitGame(): Promise<void> {
+  return invoke('quit_game');
+}
 
 export async function applyDisplayMode(mode: DisplayMode): Promise<void> {
   if (isTauri()) {

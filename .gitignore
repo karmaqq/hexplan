@@ -4,5 +4,4 @@ src-tauri/target
 optimizations.md
 *.zip
 *.patch
-/Src/Dev.local.ts
-/Src/ModelViewer.local.ts
+/Src/*.local.ts

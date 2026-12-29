@@ -1,7 +1,7 @@
 import { tools } from '../Tools';
 import { CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { ACTION_KEYS, actionLabel, bindAction, getBindings, loadBindings, type Action } from '../Core/Bindings';
-import { applyDisplayMode, type DisplayMode } from './Display';
+import { applyDisplayMode, hasGameWindow, quitGame, type DisplayMode } from './Display';
 import { cursorExitAge, initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
@@ -503,6 +503,23 @@ export class PauseMenu {
       this.hide();
       this.app.replayFinale();
     });
+    if (hasGameWindow()) {
+      const exit = el('button', 'pause-btn', 'Oyundan çık');
+      exit.type = 'button';
+      exit.addEventListener('click', async () => {
+        exit.disabled = true;
+        this.flush();
+        this.app.save();
+        try {
+          await quitGame();
+        } catch {
+          this.flash('Oyun penceresi kapatılamadı.', true);
+        } finally {
+          exit.disabled = false;
+        }
+      });
+      foot.append(exit);
+    }
     foot.append(this.note, this.replayButton, this.resumeButton);
 
     panel.append(head, nav, body, foot);

@@ -266,35 +266,8 @@ export class App {
     this.save();
   }
 
-  async start(): Promise<void> {
+  start(): void {
     cancelAnimationFrame(this.frameId);
-    const loading = document.createElement('div');
-    loading.textContent = 'HEXPLAN · Hazırlanıyor…';
-    loading.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#091322;color:#d8faff;font:600 18px system-ui;letter-spacing:2px;z-index:9999';
-    document.body.append(loading);
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    try {
-      await this.renderer.compileAsync(this.scene, this.camera);
-      const maps = new Set<THREE.CanvasTexture>();
-      this.scene.traverse(node => {
-        if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite)) return;
-        const material = node.material;
-        if ('map' in material && material.map instanceof THREE.CanvasTexture) maps.add(material.map);
-      });
-      let since = performance.now();
-      for (const map of maps) {
-        this.renderer.initTexture(map);
-        if (performance.now() - since > 12) {
-          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-          since = performance.now();
-        }
-      }
-      if (riftPreview.target) this.drawPortal(riftPreview.target);
-    } catch (error) {
-      console.warn('Grafik ön hazırlığı tamamlanamadı', error);
-    } finally {
-      loading.remove();
-    }
     this.clock.start();
     this.loop();
   }

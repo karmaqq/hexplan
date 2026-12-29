@@ -34,7 +34,7 @@ Depo: https://github.com/karmaqq/hexplan
 ## 3. Harita (`Src/`)
 
 **Core: çekirdek, mekanik, ses**
-- `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS. İlk kareden önce compileAsync ile sahne programlarını hazırla, tuval dokularını küçük gruplarla yükle ve yarık hedefini bir kez çiz.
+- `Core/App.ts`: giriş noktası (`index.html` bunu yükler), `installPauseGate` ve `new App()`; renderer, sahne, ışıklar, sistem kurulumu, kare döngüsü, otomatik kayıt, FPS. Sistemler kurulduğunda kare döngüsü doğrudan başlar. Yarık hedefi görünürken aralıklı olarak çizilir.
 - `Story/OutcomeCamera.ts`: yakın kapı bakışları, uzak sonuç çekimleri ve geçici giriş kilidi. Oda kimliği korunur, RoomBuilder.preview hedef odanın ışıklarını ve animasyonunu günceller.
 - `Core/Route.ts`: ana rota hedefi (`goal`), sıradaki oda (`nextRoom`) ve kapı önündeki üçlü yön okları. Rota ya da bayrak değişirse burayı ve `Level.md` Döngü tablosunu güncelle.
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
@@ -91,7 +91,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `UI/Hud.ts` ayrıca envanter simgeleri (`renderIcons`), tezgâh malzeme listesi ve geri sayım (`createCountdown`).
 - `UI/Menu.ts`: oyuncu ayarları (`SETTING_GROUPS`), karakter ve nişan önizlemesi, ESC menüsü ve `installPauseGate`.
 - `UI/Game.css` başlatma ekranı, HUD, ESC menüsü ve oda arayüzlerinin stilleri.
-- `UI/Display.ts` ekran modu tercihini Tauri pencere komutuna veya web tam ekran API'sine uygular.
+- `UI/Display.ts` ekran modu tercihini Tauri pencere komutuna veya VS Code önizlemesinin tam ekran API'sine uygular. Masaüstü menüsündeki Oyundan çık ayarları ve oyun kaydını yazdıktan sonra ana pencereyi kapatır. Windows tam ekran kipleri Tauri'nin yerel çerçevesiz modunu kullanır.
 
 **Kök**
 - `index.html` uygulama iskeleti ile oyun ve stil girişleri.
@@ -115,7 +115,7 @@ Depo: https://github.com/karmaqq/hexplan
 | Merdiven | `Rooms/RoomKit.ts`, odanın `ladders` dizisi, `Character.ts` (`applyLadder`, `applyLadderTop`) |
 | Animasyon, jest | `Player/Character.ts`, `SoundSystem.action` |
 | Ses | `Core/SoundBank.ts`, `Core/SoundSystem.ts`, `CONFIG.audio` |
-| Geliştirici paneli, sağ alt bilgi, model izleyici | Dev.local.ts ve ModelViewer.local.ts (yerel), Tools.ts (bağlantı) |
+| Geliştirici paneli, sağ alt bilgi ve izleyiciler | `Dev.local.ts`, `ModelViewer.local.ts`, `StoryViewer.local.ts`, `StoryScenes.local.ts` ve `Tools.ts` |
 | ESC menüsü, ayarlar | `UI/Menu.ts`, `Core/App.ts` (`setPaused`) |
 | İmleç, ESC, sandık imleci | `UI/Hud.ts` (kip), `UI/Menu.ts` (ESC tuşu), `Player/Inventory.ts` (sandık E veya ESC) |
 | Tuş | `PlayerController`, `Inventory`, `Core/Doors.ts`, `SoundSystem` dinleyicileri ve `index.html` `#help` |
@@ -144,7 +144,8 @@ Depo: https://github.com/karmaqq/hexplan
 - Oda üreticileri `RoomRuntime` döndürür. Oda etkileşimleri `prompt`, merdivenler `ladders` üzerinden bağlanır. Ayak sesi yüzeyini `Player/PlayerMovement.ts` belirler.
 - `PlayerController` engel dizisini referansla tutar ve `App.obstacles` her karede doldurulur. `setObstacles`'a kopya verilirse kilit engelleri oyuncuya ulaşmaz.
 - Ölüm genel servistir (`Core/Hazards.ts`); odalar `RoomPlayerState.die(neden)` çağırır (neden ve mesajı `DEATHS` tablosunda), ölüm mantığını kendi içinde tutmaz.
-- `Dev.local.ts` ve `ModelViewer.local.ts` Git ve kaynak ZIP'i dışında tutulur. Bunları yükleyen geliştirme sunucusu yalnız yerel adreste açılır. Debug → Model izleyici odaları, ana model gruplarını ve eşyaları gösterir. Üretimde `__LOCAL__` kapalıdır ve Vite, geliştirici araçları veya kaynak haritası pakete girerse derlemeyi durdurur. Web yayını `dist/` içeriğini kullanır. Windows dağıtımı Tauri'nin release çıktısını kullanır.
+- `Src/` kökündeki `*.local.ts` dosyaları Git, kaynak ZIP'i ve yayın tür denetimi dışında tutulur. `npm run check:unused` yerel araçları da denetler. Araçları yükleyen Vite sunucusu yalnız yerel adreste açılır. Üretimde `__LOCAL__` kapalıdır ve Vite, geliştirici araçları veya kaynak haritası pakete girerse derlemeyi durdurur.
+- Debug → Model izleyici odaları ve eşyaları gösterir. Debug → Story Viewer sağdaki listeden seçilen sinematiği döngüde oynatır. Önizlemeye veya seçili sahneye tıklamak oynatmayı durdurur. Hazırlık ekranı yalnız önizlemede görünür. Her oynatma ayrı bir iframe ve geçici kayıt kullanır. Sahne girdileri `StoryScenes.local.ts` içindedir.
 - Köprü tarifi World.BRIDGE_COST içindedir. 5. sürüm 3 ve 4. sürüm kayıtlarını kabul eder. 3. sürümdeki eski eşya ve geçit adlarını dönüştürür.
 - Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. Görev oku değişir, terminal bildirimi veya kamera kesmesi yapılmaz. kol34 hem kapsül inişini hem dönüş yarığını açar.
 - Debug içindeki Hayalet, nişan yönünde W/S, sağa ve sola D/A, dikey Space/C ile çalışır. Oda 0 panosu, görünüm ayarları, FPS ve yardımcılar aynı yerel dosyadadır.

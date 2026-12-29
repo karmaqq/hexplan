@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const localModules = /\.local\.ts(?:\?|$)|[/\\]lil-gui[/\\]/i;
-const localMarkers = /lil-gui|model-viewer|hexplan-viewer-open|teleport-board|hex:defaults|god-mode|grid-helper|dev-info|showGridHelper|hexplan-local-controls|boardHeightOffset|ghostActive|flyCamera/i;
+const localMarkers = /lil-gui|model-viewer|story-viewer|hexplan-viewer-open|teleport-board|hex:defaults|god-mode|grid-helper|dev-info|showGridHelper|hexplan-local-controls|boardHeightOffset|ghostActive|flyCamera/i;
 const productionPolicy = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 export default defineConfig(({ command, isPreview }) => {

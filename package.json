@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "check:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
-    "build": "npm run check:unused && vite build",
+    "build": "npm run check:unused -- --project tsconfig.release.json && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

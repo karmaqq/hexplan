@@ -1,9 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Allows the game window to change its display mode",
+  "description": "Allows the game window to change its display mode and close itself",
   "windows": [
     "main"
   ],
-  "permissions": ["allow-set-display-mode"]
+  "permissions": ["allow-set-display-mode", "allow-quit-game"]
 }
