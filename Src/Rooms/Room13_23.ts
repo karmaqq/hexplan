@@ -1,3 +1,4 @@
+import { sauna } from './Sauna';
 import { createItemModel } from '../Player/Inventory';
 import * as THREE from 'three';
 import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, ROOM_FOCUS, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
@@ -7,7 +8,7 @@ const BREAK_AT = 0.75;
 const STONE_H = 0.3;
 const HUB_FACE = 1.25;
 const HUB_TOP = 0.04;
-const STEPS = [[6.5,3.75,2,2],[0,6.75,8.4,2],[-6.35,3.8,2,2],[-7,0,2,2],[-6,-3.65,2,2]];
+const STEPS = [[6.5,3.75,2,2],[0,6.75,8.4,2],[-5.15,3.12,2,1.88],[-7,0,2,2],[-6,-3.65,2,2]];
 const RAIL_H = 1.6;
 const ARM_W = 1.3;
 const SWITCH_ANGLE = (Math.PI * 2) / 3;
@@ -53,6 +54,11 @@ export function poolStones(room: RoomState): THREE.Vector2[] {
   return stones;
 }
 
+export function cacheSpot(room: RoomState) {
+  const way=room.edgeAngles.find((_,i)=>room.neighbors[i]===null || !edgeAllowsPass(room.edges[i])) ?? 0;
+  return {x:Math.cos(way+Math.PI/7)*5.2,z:Math.sin(way+Math.PI/7)*5.2};
+}
+
 function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const group = new THREE.Group();
   group.name = `piranha-pool-${room.id}`;
@@ -85,7 +91,9 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   splash.frustumCulled = false;
   group.add(splash);
 
-  const obstacles: Box[] = [];
+  const bath=sauna(room,radius);
+  group.add(bath.group);
+  const obstacles: Box[] = [...bath.obstacles];
   const height = STONE_H + POOL_DEPTH;
   const slab = new THREE.BoxGeometry(1, 1, 1);
   const brass = new THREE.MeshStandardMaterial({ color: '#c9a15c', roughness: 0.9 });
@@ -343,13 +351,14 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   let burst = 0;
   const at = new THREE.Vector2();
   const crumble = STEPS.map(() => -1);
+  let occupied=false;
   pose(surface);
   if (drainedAll()) fish.forEach((s, i) => {
     s.f.position.copy(s.rest);
     s.f.rotation.set(0, i * 1.7, Math.PI / 2);
   });
   water.position.y = surface;
-  const spot = { x: Math.cos(way + Math.PI / 7) * 5.2, z: Math.sin(way + Math.PI / 7) * 5.2 };
+  const spot = cacheSpot(room);
   const cache = new THREE.Group();
   cache.position.set(spot.x, -POOL_DEPTH, spot.z);
   cache.rotation.y = Math.atan2(-spot.x,-spot.z);
@@ -437,11 +446,12 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles,
-    ladders: [ladder],
+    ladders: [ladder,bath.ladder],
     surface: drainedAll() ? 'floor' : 'water',
     focus: { roomId: room.id, focalLabel: 'Pirana Havuzu', focalOffset: [0, 0.35, 0], focalYaw: 0, interactRadius: 3.6, decisionKey: 'piranha_crossing' },
     prompt: () => {
       const prompt = dig.prompt();
+      if (!prompt) return bath.prompt();
       if (prompt) prompt.at = (lidOpen > 0.75 ? gem : chest).getWorldPosition(new THREE.Vector3()).add(
         new THREE.Vector3(0, lidOpen > 0.75 ? 0.81 : dug > 0 ? 0.56 : 0.85, 0),
       );
@@ -456,7 +466,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         dug = Math.min(1, dug + dt / DIG_TIME);
         if ((beat -= dt) <= 0) {
           beat = 0.55;
-          player.device('dig', 0.64);
+          player.device('dig', 0.34);
         }
         if (dug >= 1) {
           digging = false;
@@ -482,6 +492,9 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       surface = THREE.MathUtils.damp(surface, drainedAll() ? low : -0.12, 1.15, dt);
       pose(surface);
       const dry = drainedAll();
+      bath.update(dt,time,player,dry);
+      if (dry || occupied !== inside || player.mauled) crumble.fill(-1);
+      occupied=inside;
       const inPit = inside && py < -0.3 && basinExtent(px, pz) < pool;
       const inWater = inPit && !dry;
       if (inWater && struggle === 0) {
@@ -517,17 +530,22 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         const { mesh, box } = stones[i];
         const [x, z, w, d] = STEPS[i];
         const on = inside && !dry && Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2 && Math.abs(py - box.y1) < 0.12;
-        if (on && i!==1 && crumble[i] < 0) {
+        if (on && !player.mauled && i!==1 && crumble[i] < 0) {
           crumble[i] = 0;
           player.device('creak', 0.9);
         }
         if (crumble[i] < 0) {
-          mesh.rotation.z = 0;
+          mesh.rotation.set(0,0,0);
           continue;
         }
         const before = crumble[i];
         crumble[i] += dt;
-        const fall = Math.min(POOL_DEPTH + STONE_H, Math.max(0, crumble[i] - BREAK_AT) ** 2 * 7);
+        const age=crumble[i];
+        const recover=THREE.MathUtils.smootherstep(age,3.5,4.95);
+        const sink=THREE.MathUtils.clamp((age-BREAK_AT)/0.7,0,1);
+        const fall=(POOL_DEPTH+STONE_H+0.08)*sink*sink*(1-recover);
+        if(inside && before<3.6 && age>=3.6) player.device('bubble',0.38);
+        if(inside && before<4.9 && age>=4.9) player.device('creak',0.36);
         if (before < BREAK_AT && crumble[i] >= BREAK_AT) {
           player.device('splash', 0.7);
           burst = 0.7;
@@ -537,7 +555,9 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
         box.y1 -= fall;
         box.y0 -= fall;
         mesh.position.y -= fall;
-        mesh.rotation.z = 0;
+        const shake=Math.sin(age*38)*0.042*Math.min(1,age/BREAK_AT);
+        mesh.rotation.z = age<BREAK_AT ? shake : (i%2?1:-1)*0.46*sink*(1-recover);
+        mesh.rotation.x = Math.sin(age*4)*0.18*sink*(1-recover);
         if (crumble[i] > 5) crumble[i] = -1;
       }
 
@@ -593,6 +613,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       }
     },
     dispose: () => {
+      bath.dispose();
       dig.dispose();
       cache.traverse(node=>{if(node instanceof THREE.Mesh && [grain,gilt,timber].includes(node.material)) node.geometry.dispose();});
       for(const mat of [grain,gilt,timber]) mat.dispose();

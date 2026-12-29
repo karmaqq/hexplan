@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { game } from '../Core/World';
+import { CONFIG, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { batchDecor, beacon, createUse, garden, type RoomModule } from './RoomKit';
 import { CORES, has, make, note, set, type Parts } from './RoomShell';
@@ -13,10 +13,6 @@ export const riftPreview = {
   open: false,
 };
 const BEND_TIME = 650;
-
-function shadowStudy(p: Parts): void {
-  note(p, 0, 2, 'İNSANIN EN İYİ DOSTU KENDİSİDİR. EVET KENDİSİ.', true);
-}
 
 function shadowRoom(p: Parts): void {
   const plates = [-2.6, 2.6].map(x => ({
@@ -279,12 +275,15 @@ function riftRoom(p: Parts): void {
   core.castShadow = ring.castShadow = false;
   const swirls = [0.35, 0.6, 0.82].map((r) => kit.add(new THREE.TorusGeometry(r, 0.008, 4, 24, Math.PI * 1.4), edge, 0, 0, 0, rift));
 
+  const aligned=()=>has('ray1') && has('ray2');
+  const enabled=()=>aligned() && has('kol34');
+  rift.visible=false;
   let open = -1;
   let time = 0;
   let last: number | null = null;
   const signal = beacon(kit.group, 0, 1.35, 1.6);
-  p.tick((dt, _player, inside) => signal(dt, inside && open < 0 && has('kol34')));
-  p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 || !has('kol34') ? null : {
+  p.tick((dt, _player, inside) => signal(dt, inside && open < 0 && enabled()));
+  p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 || !enabled() ? null : {
     title: 'Yarığı aç',
     run: () => {
       open = 0;
@@ -292,9 +291,30 @@ function riftRoom(p: Parts): void {
       player.device('reveal', 1);
     },
   })));
-  theme.hex(0.22, 0.9, theme.steel, 0, 0.45, 1.6);
-  theme.hex(0.3, 0.12, edge, 0, 0.96, 1.6);
-  kit.solid(0, 1.6, 0.4, 0.4, 1);
+  const stand=new THREE.Group();
+  kit.group.add(stand);
+  let rise=aligned()?1:0;
+  stand.visible=rise>0;
+  const bronze=kit.mat('#ac7444',0.31,0.6);
+  for(const [y,r,h] of [[0.09,0.57,0.18],[0.22,0.43,0.08],[0.81,0.36,0.11],[0.92,0.45,0.08]])
+    theme.hex(r,h,bronze,0,y,1.6,stand);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    theme.hex(0.047,0.62,edge,0.24*Math.cos(a),0.5,1.6+0.24*Math.sin(a),stand);
+  }
+  const gyre=kit.add(new THREE.TorusGeometry(0.28,0.022,6,32),bronze,0,1.29,1.6,stand);
+  const shard=kit.add(new THREE.OctahedronGeometry(0.138),edge,0,1.29,1.6,stand);
+  p.tick(dt=>{gyre.rotation.y+=dt;shard.rotation.y-=dt*1.7;shard.position.y=1.29+Math.sin(time*3)*0.05;});
+  theme.hex(0.22, 0.9, theme.steel, 0, 0.45, 1.6, stand);
+  theme.hex(0.3, 0.12, edge, 0, 0.96, 1.6, stand);
+  const base={x:p.room.center.x,z:p.room.center.z+1.6,w:0.8,d:0.8,y0:-2,y1:rise?1:-1};
+  kit.obstacles.push(base);
+  p.tick(dt=>{
+    rise=aligned()?Math.min(1,rise+dt*0.9):0;
+    stand.visible=rise>0;
+    stand.position.y=-1.7*(1-THREE.MathUtils.smootherstep(rise,0,1));
+    base.y1=1+stand.position.y;
+  });
   p.tick((dt, player, inside, x, z) => {
     time += dt;
     if (!inside) open = -1;
@@ -318,7 +338,6 @@ function riftRoom(p: Parts): void {
 }
 
 export const storyRooms: RoomModule[] = [
-  make(11, '#8c5a5a', shadowStudy),
   make(15, '#4f8a55', (p) => {
     garden(p.kit, false);
     const timber = p.kit.mat('#ad6940', 0.68);
@@ -341,7 +360,29 @@ export const storyRooms: RoomModule[] = [
     p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
     note(p, 0, 0, 'DOĞAYI ÖZLEDİM, TEMİZ HAVAYI.. Bİ DAKİKA BENİM BURNUM YOK Kİ.');
   }, true),
-  make(16, '#5f7896', () => {}),
+  make(16, '#5f7896', p => {
+    const {kit,room}=p;
+    const source=new THREE.Group();
+    const wedge=new THREE.CylinderGeometry(0.34,0.34,0.56,3).rotateY(Math.PI/2);
+    const foam=['#293645','#47586a','#374459'].map(c=>kit.mat(c,0.98));
+    const slit=kit.light('#88c4ce');
+    room.edgeAngles.forEach((a,i)=>{
+      const wall=new THREE.Group();
+      wall.position.set(Math.cos(a)*kit.face,0,Math.sin(a)*kit.face);
+      wall.rotation.y=-Math.PI/2-a;
+      source.add(wall);
+      const door=room.edges[i]!=='closed';
+      for(let col=-8;col<=8;col++) for(let row=0;row<7;row++){
+        const x=col*0.62, y=0.56+row*0.61;
+        if(door && Math.abs(x)<Math.max(1.75,CONFIG.world.doorWidth/2+0.4) && y<CONFIG.world.doorHeight+1.38) continue;
+        if(y>CONFIG.world.wallHeight-0.32 || Math.abs(x)>kit.face/Math.sqrt(3)-0.55) continue;
+        const tile=kit.add(wedge,foam[(row+col+9)%3],x,y,0.082,wall);
+        tile.rotation.z=(row+col)%2*Math.PI/2;
+        if(row===3 && col%3===0) kit.add(new THREE.BoxGeometry(0.035,0.41,0.025),slit,x,y,0.417,wall);
+      }
+    });
+    kit.keep(batchDecor(kit.group,source,new Set()));
+  }),
   make(17, '#9a7b45', p => {
     const trim = p.theme.flat('#ffc264', 0.6);
     const board = (w: number, h: number, d: number, x: number, y: number, z: number, mat = p.theme.steel) =>
@@ -430,8 +471,11 @@ export const storyRooms: RoomModule[] = [
   }),
   make(34, '#3f6b5e', terminal),
   make(35, '#4d6fa8', riftRoom),
-  make(36, '#55607a', (p) => CORES.forEach((core, i) => {
+  make(36, '#55607a', (p) => {
+    note(p,0,0,'UMARIM BUNLARI GERÇEKTEN UNUTURUZ',true);
+    CORES.forEach((core, i) => {
     const line = p.disc(0, (i - 1) * 0.9, 0.3, core.color);
     p.tick(() => (line.visible = has(core.flag)));
-  })),
+    });
+  }),
 ];

@@ -12,6 +12,7 @@ import { room05 } from './Room05';
 import { room06 } from './Room06';
 import { room07 } from './Room07';
 import { room09 } from './Room09';
+import { room11 } from './Room11';
 import { room10 } from './Room10';
 import { room22 } from './Room22';
 import { room13, room23 } from './Room13_23';
@@ -23,12 +24,12 @@ import { room29 } from './Room29';
 import { DOME_RADIUS, lightRooms } from './Room30_31_32_33';
 import { chestRooms } from './Room08_12_14_18';
 import { room21 } from './Room21';
-import { storyRooms } from './Room11_15_16_17_26_28_34_35_36';
+import { storyRooms } from './Room15_16_17_26_28_34_35_36';
 import { CONFIG, type WorldState, type RoomState, POOL_ROOMS, poolRadius, edgeAllowsPass, type EdgeMode, driftNumber, driftPlate, ROOM_DEFS, game } from '../Core/World';
 import { DoorSystem, type Opening } from '../Core/Doors';
 import type { Prompt } from '../UI/Hud';
 
-const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room13, room19, room20, room21, room22, room23, ...soundRooms, room27, room29, ...lightRooms, ...chestRooms, ...storyRooms];
+const MODULES: RoomModule[] = [room00, room01, room02, room03, room04, room05, room06, room07, room09, room10, room11, room13, room19, room20, room21, room22, room23, ...soundRooms, room27, room29, ...lightRooms, ...chestRooms, ...storyRooms];
 
 export const ROOMS: Record<number, RoomModule> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
@@ -495,7 +496,17 @@ export class RoomBuilder {
     else finish.color.lerp(tint, 0.036);
     finish.emissive.copy(finish.color);
     this.roomDisposers.push(() => finish.dispose());
-    const ceiling = this.add(group, id === 32 ? this.ventCeiling(DOME_RADIUS) : vent ? this.ventCeiling(DUCT_RADIUS) : this.hexCeiling(), finish);
+    const ceiling = this.add(group, id === 5 ? this.ventCeiling(0.42) : id === 32 ? this.ventCeiling(DOME_RADIUS) : vent ? this.ventCeiling(DUCT_RADIUS) : this.hexCeiling(), finish);
+    if (id === 15 || id === 31) {
+      finish.color.set(id === 15 ? '#86c8bf' : '#9ca777');
+      finish.emissive.copy(finish.color);
+      finish.emissiveIntensity = id === 15 ? 0.24 : 0.09;
+      finish.transparent = true;
+      finish.opacity = 0.33;
+      finish.depthWrite = false;
+      finish.roughness = 0.14;
+      finish.side = THREE.DoubleSide;
+    }
     ceiling.position.y = height;
     ceiling.castShadow = false;
     ceiling.userData.ceiling = true;
@@ -547,7 +558,24 @@ export class RoomBuilder {
         this.addDoorCollision(room, angle, apothem);
         this.addOpeningBody(room, angle, apothem, edge, mode);
       } else {
-        if (neighbor === null && getRoomModule(room.id)?.openSky) {
+        if (room.id === 15 && neighbor === 31) {
+          const h = CONFIG.world.wallHeight;
+          const w = this.wallLength();
+          const glass = new THREE.MeshStandardMaterial({color:'#91d9ca',transparent:true,opacity:0.16,roughness:0.12,depthWrite:false,side:THREE.DoubleSide});
+          this.roomDisposers.push(()=>glass.dispose());
+          const side=w*0.18, sill=0.26, lintel=1.04, clear=h-lintel-sill;
+          const pane = this.add(edge,this.geometry('garden-window',()=>new THREE.PlaneGeometry(w-2*side,clear)),glass);
+          pane.position.y=sill+clear/2;
+          pane.castShadow=false;
+          for(const sign of [-1,1]){
+            this.box(edge,this.mats.wall,side,h,0.45,sign*(w-side)/2,h/2);
+            this.box(edge,this.mats.frame,0.11,clear,0.22,sign*w*0.18,pane.position.y);
+          }
+          this.box(edge,this.mats.wall,w-2*side,lintel,0.45,0,h-lintel/2);
+          this.box(edge,this.mats.trim,w-2*side,sill,0.45,0,sill/2);
+          this.box(edge,this.mats.trim,w,0.14,0.53,0,h-lintel);
+          this.addCap(edge);
+        } else if (neighbor === null && getRoomModule(room.id)?.openSky) {
           this.addParapet(edge);
         } else if (neighbor !== null && mode === "locked") {
           this.addLockedWall(edge);

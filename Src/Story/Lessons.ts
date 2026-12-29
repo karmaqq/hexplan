@@ -39,6 +39,14 @@ const echo = (step: number, title: string, text: string, keys: LessonKey[]): Les
 });
 
 export const LESSONS: Lesson[] = [
+  ...['muhur3','muhur10','muhur12'].map((flag, i, order): Lesson => ({
+    id: 'seal-'+flag, title: 'Mühür · ' + (i+1) + '/3',
+    text: ['3 ile 11 arasındaki kapıya mührü bastır.', '11 ile 10 arasındaki mührü aç.', 'Son yükü 11 ile 12 arasındaki kapıda kullan.'][i],
+    keys: [E], urgent: true,
+    when: c => game.slots.includes('seal') && (c.room === 11 || c.room === [3,10,12][i]) &&
+      !game.openLocks.includes(flag) && order.slice(0,i).every(k => game.openLocks.includes(k)),
+    done: () => game.openLocks.includes(flag),
+  })),
   {
     id: 'move', title: 'İlk adımlar', text: 'Biraz hareket et.', keys: [W, A, S, D],
     when: (c) => c.room === 0, done: (_c, seen) => seen.distance >= 0.75,

@@ -5,35 +5,7 @@ import { createDome } from '../Rooms/Room19';
 import { suspendRoomAir, type RoomPlayerState } from '../Rooms/RoomKit';
 import { CORES, has } from '../Rooms/RoomShell';
 
-export function glassDoor(parent: THREE.Group, radius: number, height: number, glass: THREE.Material, trim: THREE.Material, keep: (geo: THREE.BufferGeometry) => void) {
-  const door = new THREE.Group();
-  parent.add(door);
-  for (const front of [false, true]) {
-    const geo = new THREE.CylinderGeometry(radius, radius, height, 40, 1, true, front ? -Math.PI / 2 : Math.PI / 2, Math.PI);
-    keep(geo);
-    const pane = new THREE.Mesh(geo, glass);
-    pane.position.y = height / 2;
-    (front ? door : parent).add(pane);
-  }
-  const rail = new THREE.BoxGeometry(0.028, height, 0.035);
-  keep(rail);
-  for (const side of [-1, 1]) {
-    const edge = new THREE.Mesh(rail, trim);
-    edge.position.set(side * radius, height / 2, 0);
-    door.add(edge);
-  }
-  const seal = new THREE.TorusGeometry(radius, 0.024, 6, 48).rotateX(Math.PI / 2);
-  keep(seal);
-  const pulse = new THREE.Mesh(seal, trim);
-  parent.add(pulse);
-  return (open: number) => {
-    door.rotation.y = open * Math.PI;
-    door.scale.setScalar(1 + 0.04 * Math.min(1, open * 8));
-    pulse.visible = open > 0 && open < 1;
-    pulse.position.y = height * open;
-    pulse.scale.setScalar(1 + 0.15 * Math.sin(open * Math.PI));
-  };
-}
+import { buildCapsule } from './Capsule';
 
 const LANDING_TIME = 23.6;
 const FOG = 0.00045;
@@ -112,24 +84,15 @@ export function playFinale(player: RoomPlayerState): void {
   const extra = new THREE.Group();
   world.add(extra);
 
-  const hull = keep(new THREE.MeshStandardMaterial({ color: '#334768', metalness: 0.42, roughness: 0.38 }));
   const neon = keep(new THREE.MeshBasicMaterial({ color: '#7ffaff', fog: false }));
-  const glass = keep(new THREE.MeshStandardMaterial({ color: '#87daff', transparent: true, opacity: 0.19, depthWrite: false }));
-  glass.side = THREE.DoubleSide;
-  const cap = keep(new THREE.CylinderGeometry(1.08, 0.9, 0.36, 12));
-  const rim = keep(new THREE.TorusGeometry(1.05, 0.044, 6, 12).rotateX(Math.PI / 2));
   const jet = keep(new THREE.ConeGeometry(0.48, 2.4, 8).rotateZ(Math.PI));
 
   const capsule = () => {
     const pod = new THREE.Group();
-    const door = glassDoor(pod, 1, 2.3, glass, neon, keep);
-    for (const h of [-0.16, 2.3]) {
-      const band = new THREE.Mesh(cap, hull);
-      const strip = new THREE.Mesh(rim, neon);
-      band.position.y = h;
-      strip.position.y = h + 0.12;
-      pod.add(band, strip);
-    }
+    const { open: door } = buildCapsule(pod);
+    pod.traverse(node => {
+      if (node instanceof THREE.Mesh) { keep(node.geometry); keep(node.material); }
+    });
     const flame = new THREE.Mesh(jet, neon);
     flame.position.y = -1.48;
     pod.add(flame);

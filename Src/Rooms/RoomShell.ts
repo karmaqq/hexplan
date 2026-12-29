@@ -121,7 +121,7 @@ function decorate(id: number, color: string, kit: Kit, theme: Parts['theme'], ra
   }
 }
 
-export function archivePage(kit: Kit, room: RoomState, x: number, z: number, last: boolean) {
+export function archivePage(kit: Kit, room: RoomState, x: number, z: number) {
   const stand = new THREE.Group();
   stand.position.set(x, 0, z);
   stand.rotation.y = Math.atan2(-x, -z);
@@ -138,7 +138,7 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number, las
   const ink = kit.decal(0.49, 0.61, (ctx, w, h) => {
     ctx.fillStyle = '#723725';
     ctx.font = 'bold ' + Math.floor(h * 0.12) + 'px serif';
-    ctx.fillText(last ? 'IV' : 'III', w * 0.11, h * 0.19);
+    ctx.fillText('III', w * 0.11, h * 0.19);
     for (let i = 0; i < 7; i++) ctx.fillRect(w * 0.12, h * (0.27 + i * 0.077), w * (i === 6 ? 0.4 : 0.74 - i % 3 * 0.055), h * 0.014);
   });
   ink.rotation.x = -Math.PI / 2;
@@ -147,10 +147,8 @@ export function archivePage(kit: Kit, room: RoomState, x: number, z: number, las
   kit.add(new THREE.CylinderGeometry(0.06, 0.068, 0.03, 8), kit.mat('#ac292d', 0.44, 0, 0.28), 0.18, 0.025, 0.24, paper);
   kit.solid(x, z, 0.91, 0.91, 1.39);
   return createUse(room, x, z, () => ({
-    title: last ? 'Bekçinin son notu' : 'Bekçinin üçüncü notu',
-    run: () => showNotice(last
-      ? 'İKİ IŞIN DA ALTIN MERCEĞE VURUNCA IŞIK GÖĞE YÜKSELDİ. ALTINDA BİR ÇEKİRDEK BELİRDİ. BU SATIRLARI DAHA ÖNCE DE YAZMIŞIM.'
-      : 'GÖZ GÖZÜ GÖRMESE BİLE BU MÜHÜR BİR ANAHTAR!'),
+    title: 'Bekçinin üçüncü notu',
+    run: () => showNotice('GÖZ GÖZÜ GÖRMESE BİLE BU MÜHÜR BİR ANAHTAR!'),
   }));
 }
 

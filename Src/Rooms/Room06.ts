@@ -158,7 +158,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   }));
   group.traverse((o) => { o.raycast = () => {}; });
 
-  const stable = (dial: Dial, edge: number) => room.neighbors[edge] === 17 ? game.driftSolved : dial.solved;
+  const stable = (dial: Dial, _edge: number) => dial.solved;
   const wrong = [...reachable(room.id, [])].filter(
     (id) => ![room.id, 0, 13, 23, ...room.neighbors].includes(id),
   );
@@ -464,7 +464,6 @@ export function createDriftFx(room: RoomState, radius: number, wallHeight: numbe
       });
       hands[0].rotation.y = stutter * 0.6;
       hands[1].rotation.y = Math.floor(stutter * 3) * 0.52;
-
     },
     dispose: () => trash.forEach((x) => x.dispose()),
   };

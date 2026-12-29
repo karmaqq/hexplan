@@ -299,6 +299,7 @@ export function installPauseGate(): void {
   window.addEventListener('keyup', e => blocked.delete(e.code), true);
   window.addEventListener('blur', () => blocked.clear());
   window.addEventListener('keydown', e => {
+    if (document.querySelector('dialog[open]')) return;
     const menu = current;
     if (!menu) return;
     if (e.code === 'Escape' || e.key === 'Escape') {

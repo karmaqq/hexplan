@@ -25,7 +25,7 @@ Bekçi, gözleri alınan eski ekip üyesidir. 7, 11, 15, 22 ve 33. odalardaki no
 | Odun, halat, çivi | 3/14/15/16, 18/19, ortak sandık | yok | 4 (köprü) | var |
 | Köprü | 4 | 4 odun, 2 halat, 1 çivi | 13→29 | var |
 | Sigorta | 5 | frekans düzeneği | 10 | var |
-| Mühür | 22 | karantina | 3→11, 10→11 | var |
+| Mühür | 22 | karantina | 3→11, 11→10, 11→12 | var |
 | Dişli | 25 | 26’daki gölge parkuru | 29 | var |
 | Bot (koşu x1,5) | 17 | 31’de zehre maruz kalındı | 31 | var |
 | Vana kolu | 27 | UV | 23 | var |
@@ -190,20 +190,20 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Baskı, sonra güç dalgası
 
 ### 11. Mühür Eşiği (Kurulu)
-- **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: 11 sürgüsü), 26 (açık)
-- **Kural:** Mühür çantadayken 3 ve 10 tarafındaki okuyucular ayrı ayrı açılır. İkinci okuyucu mührü tüketir. Sürgü 12’ye geçişi açar. Not, ileride oyuncuyu takip eden gölgeye çarpmaması gerektiğini söyler.
+- **Kapılar:** 3 (kilit: Mühür), 10 (kilit: Mühür), 12 (kilit: Mühür), 26 (açık)
+- **Kural:** Üç kapı birer yük tüketir. Son yükte mühür kaybolur. Merkezdeki kitap gölge, üç çekirdek ve tutulma hakkında ipuçları verir.
 - **Kazanım:** Kestirme, ders
 - **His:** Ürperti
 
 ### 12. Sandık Odası (Kurulu)
-- **Kapılar:** 3 (açık), 11 (kilit: 11 sürgüsü), 27 (panel)
+- **Kapılar:** 3 (açık), 11 (kilit: Mühür), 27 (panel)
 - **Kural:** Ortak sandık.
 - **Kazanım:** Depo
 - **His:** Sığınak
 
 ### 13. Balıklı Havuz (Kurulu)
 - **Kapılar:** 4 (açık), 14 (açık), 29 (kilit: Köprü (13 tarafından))
-- **Kural:** İskelede 29'a giden boşluğu köprüyle kapat. Sabit engelin altından iki yönde eğilerek geç. 23’te vana çevrilince kum açığa çıkar. İskele altındaki direklerin arasından geçip hazinenin önünde kaz ve Su Çekirdeği’ni al.
+- **Kural:** Saunada E ile banka oturulur, E veya hareketle kalkılır. İskelede 29'a giden boşluğu köprüyle kapat. Sabit engelin altından iki yönde eğilerek geç. 23’te vana çevrilince kum açığa çıkar. İskele altındaki direklerin arasından geçip hazinenin önünde kaz ve Su Çekirdeği’ni al.
 - **Kazanım:** Su Çekirdeği
 - **His:** Korku, sonra zafer
 
@@ -275,7 +275,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 25. Pres Hattı (Kurulu)
 - **Kapılar:** 24 (kilit: 25 pres şalteri), 26 (kilit: 26 tarafından)
-- **Kural:** 26 tarafından girilir. Presler uyarıp hızla iner, altında kalan ölür. Şalter hareketi tamamlanınca kamera 24 kapısındaki parmaklığın yükselişini gösterir.
+- **Kural:** 26 tarafından girilir. Her dünyada şalter, dişli ve geçişler boş bırakılarak presler dağıtılır. 43 pres en geniş boşluklara yerleşir. Zemindeki yarı saydam altıgenler preslerle birlikte yeşil, sarı ve kırmızı yanar. Presler hızla iner, altında kalan ölür. Şalter hareketi tamamlanınca kamera 24 kapısındaki parmaklığın yükselişini gösterir.
 - **Kazanım:** Dişli
 - **His:** Aksiyon
 
@@ -311,7 +311,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 31. Zehirli Sera (Kurulu)
 - **Kapılar:** 30 (açık), 32 (bot gerekli)
-- **Kural:** Botsuz süre 0,85 sn. Botla süre, tam oda genişliğini koşma süresine 0,95 sn eklenerek hesaplanır. Ortadaki aynayı çevirip 32’ye koş.
+- **Kural:** 15 ile ortak cam bölmenin ardındaki iskeletler düşüşte görünür. Zehir süresi, tam oda genişliğini koşma süresine 0,95 sn eklenerek hesaplanır. Ortadaki aynayı çevirip 32’ye koş.
 - **Kazanım:** 32'ye geçiş
 - **His:** Tanıdık yerin bozulması
 
@@ -323,7 +323,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 33. Dış Hücre (Kurulu)
 - **Kapılar:** 32 (açık), 34 (lazer)
-- **Kural:** Aynayı 7,5° adımlarla döndürüp kehribar renkli ışını 32’ye gönder. Bekçinin isteğe bağlı son notu merceği tarif eder ve döngüyü sezdirir.
+- **Kural:** E ile beş kaide aynasını altı konum arasında döndür. Yüksekteki üç sabit ayna ışını otomatik yansıtır. Işın sekiz aynadan yansıyarak 32’deki merceğe ulaşır. 30–33 arasındaki etkin ışınlara temas eden karakter anında küle dönüşür.
 - **Kazanım:** 2. ışın
 - **His:** Uzaklık
 
@@ -335,13 +335,13 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 35. Geri Çağırma (Kurulu)
 - **Kapılar:** 17 (31’de zehre ilk temasla), 18 (açık), 34 (kilit: 34 terminali), 36 (açık)
-- **Kural:** Terminal etkinleşince E ile mor yarık açılır. İçinden geçen oyuncu Oda 0’da kapsülün dışında belirir. İsteğe bağlı.
+- **Kural:** İki ışın 32’ye ulaştığında kaide yükselir. Terminal etkinleşince E ile mor yarık açılır. İçinden geçen oyuncu Oda 0’da kapsülün dışında belirir. İsteğe bağlı.
 - **Kazanım:** Hızlı ulaşım
 - **His:** Rahatlama
 
 ### 36. Son Boşluk (Kurulu)
 - **Kapılar:** 18 (panel), 19 (açık), 35 (açık)
-- **Kural:** Takılan her çekirdek için duvarda bir çizgi yanar.
+- **Kural:** Takılan her çekirdek için duvarda bir çizgi yanar. Merkezde unutma dileğini içeren bir not vardır.
 - **Kazanım:** İlerleme hissi
 - **His:** Sessiz sayım
 

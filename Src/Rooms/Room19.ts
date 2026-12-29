@@ -417,7 +417,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
     Math.hypot(state.position.x - room.center.x - x, state.position.z - room.center.z - z) < REACH;
 
   const onKey = (e: KeyboardEvent): void => {
-    if (e.code !== 'KeyE' || e.repeat || !state) return;
+    if (e.code !== 'KeyE' || e.repeat || !state || state.roomId !== room.id) return;
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     if (state.resting()) state.rest(null);
     else if (near(BED.x, BED.z)) state.rest(bedSpot);

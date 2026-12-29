@@ -6,7 +6,7 @@ import { createGuide } from './Route';
 import * as THREE from 'three';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
-import { RIFT_ENTRY, riftPreview } from '../Rooms/Room11_15_16_17_26_28_34_35_36';
+import { RIFT_ENTRY, riftPreview } from '../Rooms/Room15_16_17_26_28_34_35_36';
 import { PlayerController } from '../Player/PlayerController';
 import { PromptView } from '../UI/Hud';
 import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
@@ -634,7 +634,7 @@ export class App {
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
     });
-    this.space.mesh.visible = (__LOCAL__ && tools.ghostActive) || here === 32;
+    this.space.mesh.visible = (__LOCAL__ && tools.ghostActive) || [5,15,31,32].includes(here);
     this.space.mesh.position.copy(this.camera.position);
     this.space.uniforms.time.value += delta;
     this.renderPortal();

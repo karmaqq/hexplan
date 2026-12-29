@@ -1,3 +1,4 @@
+import { driftGateReady, SEAL_KEYS } from './World';
 import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
@@ -93,12 +94,10 @@ export function goal(from: number): number | null {
   }
   if (!has('muhur')) {
     if (held('seal')) {
-      if (has('muhur3') || has('muhur10')) {
-        const remaining = has('muhur3') ? 10 : 3;
-        return from === remaining ? 11 : remaining;
-      }
-      if (!has('kol21')) return 21;
-      return tour(8) ?? 11;
+      if (!has('kol21') && !has('muhur3') && !has('muhur10')) return 21;
+      if (!has('muhur3')) return from === 3 ? 11 : 3;
+      if (!has('muhur10')) return from === 11 ? 10 : 11;
+      return from === 11 ? 12 : 11;
     }
     if (has('kasa')) return need('seal', 22, from);
     if (quarantine.left <= 0) return 9;
@@ -112,7 +111,7 @@ export function goal(from: number): number | null {
   }
   if (carryingCore && (from === 29 || full || !held('coreSound'))) return 29;
   if (!has('core1') && !held('coreSound')) {
-    if (!has('golge') && from === 11 && !has('kol11') && game.slots.some(Boolean)) return 12;
+    if (!has('golge') && from === 11 && !has('muhur12') && game.slots.some(Boolean)) return 12;
     if (full) return held('gear') ? 29 : chestNear(from);
     if (stored('coreSound')) return chestNear(from);
     if (!has('golge')) return 26;
@@ -138,12 +137,12 @@ export function goal(from: number): number | null {
 
 function passable(flag: string | undefined, at: number): boolean {
   if (!flag || has(flag)) return true;
-  if (flag === 'ekip') return has('exposed') && (game.driftSolved || at !== 6);
+  if (flag === 'ekip') return has('exposed') && (driftGateReady() || at !== 6);
   if (flag === 'bridge') return at === 13 && held('bridge');
-  if (flag === 'muhur3' || flag === 'muhur10') return held('seal');
+  if (SEAL_KEYS.includes(flag)) return held('seal');
   if (flag === 'disli') return at === 29 && held('gear');
   if (flag === 'kasa') return quarantine.armed;
-  const opener: Record<string, number> = { kol21: 21, kol11: 11, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26 };
+  const opener: Record<string, number> = { kol21: 21, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26 };
   return opener[flag] === at;
 }
 

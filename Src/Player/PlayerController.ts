@@ -73,9 +73,13 @@ export class PlayerController extends PlayerMovement {
     return this.model.detachables();
   }
 
+  private seatTime=0;
+
   rest(spot: RestSpot | null): void {
     const from = this.resting;
     if (!spot && !from) return;
+    this.seatTime=0;
+    if(from?.sauna) this.sealRig.spine.visible=true;
     this.resting = spot;
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
@@ -83,7 +87,13 @@ export class PlayerController extends PlayerMovement {
     this.climb = null;
     if (spot) {
       this.yaw = spot.yaw;
-      this.pitch = spot.sit ? 0.02 : REST_PITCH;
+      this.pitch = spot.sauna ? -0.26 : spot.sit ? 0.02 : REST_PITCH;
+      if(spot.sauna){
+        this.yaw-=0.34;
+        this.viewYaw=this.yaw;
+        this.viewPitch=this.pitch;
+        this.camera.position.copy(this.group.position).y+=CONFIG.player.cameraHeight;
+      }
     } else if (from) {
       this.group.position.set(from.exitX, 0, from.exitZ);
       this.pivot.set(from.exitX, CONFIG.player.cameraHeight, from.exitZ);
@@ -109,7 +119,11 @@ export class PlayerController extends PlayerMovement {
   }
 
   protected updateRest(dt: number, spot: RestSpot): void {
-    this.group.position.set(spot.x, spot.y, spot.z);
+    this.seatTime+=dt;
+    const settle=THREE.MathUtils.smootherstep(this.seatTime,0,0.78);
+    if(spot.sauna){
+      this.group.position.lerp(new THREE.Vector3(spot.x,spot.y,spot.z),Math.min(1,dt*7+settle));
+    } else this.group.position.set(spot.x, spot.y, spot.z);
     this.group.rotation.y = spot.yaw;
     this.clampPitch();
     this.noise.level = 0;
@@ -129,13 +143,28 @@ export class PlayerController extends PlayerMovement {
       spot.z - Math.cos(spot.yaw) * REST_HEAD,
     );
     if (spot.sit) head.set(spot.x, 1.2, spot.z);
-    this.camera.position.lerp(head, k);
+    if(spot.sauna){
+      head.copy(this.group.position);
+      head.y+=THREE.MathUtils.lerp(CONFIG.player.cameraHeight,1.26,settle)+0.013*Math.sin(this.seatTime*2.3);
+      this.camera.position.copy(head);
+    } else this.camera.position.lerp(head, k);
     this.camera.lookAt(
       this.camera.position.x + Math.sin(this.viewYaw) * Math.cos(this.viewPitch),
       this.camera.position.y + Math.sin(this.viewPitch),
       this.camera.position.z + Math.cos(this.viewYaw) * Math.cos(this.viewPitch),
     );
     this.setBodyVisible(false);
+    if(spot.sauna){
+      const {hips,spine,legs}=this.sealRig;
+      this.body.visible=true;
+      spine.visible=false;
+      hips.position.y=THREE.MathUtils.lerp(0.82,0.61/this.body.scale.y,settle);
+      legs.forEach((leg,i)=>{
+        leg.hip.rotation.set(-1.42*settle,0,(i?1:-1)*0.1);
+        leg.knee.rotation.set(1.51*settle,0,0);
+        leg.ankle.rotation.set(-0.09*settle,0,0);
+      });
+    }
     this.updateAim(dt);
     this.syncLight(dt);
     this.updateCurrentRoom();
@@ -320,6 +349,7 @@ export class PlayerController extends PlayerMovement {
     if (!targetRoom) return;
 
     this.climb = null;
+    if(this.resting?.sauna) this.sealRig.spine.visible=true;
     this.resting = null;
     const x = targetRoom.center.x + (offset?.x ?? 0);
     const z = targetRoom.center.z + (offset?.z ?? 0);

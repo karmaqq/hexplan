@@ -17,7 +17,7 @@ export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
 
-export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
+export type RestSpot = { sauna?: boolean; sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
 export type Maul = {
   cx: number;
@@ -541,10 +541,11 @@ export function garden(kit: Kit, toxic: boolean) {
   };
   const gardenLight=kit.light(toxic?'#aace68':'#ffdb9d');
   const halo=kit.keep(new THREE.TorusGeometry(3.5,0.036,6,64));
-  for(const y of [4.38,4.62]) {
+  for(const y of CONFIG.world.showCeiling ? [CONFIG.world.wallHeight-0.62,CONFIG.world.wallHeight-0.38] : []) {
     const loop=kit.add(halo,gardenLight,0,y,0);
+    loop.userData.ceiling=true;
     loop.rotation.x=Math.PI/2;
-    loop.scale.setScalar(y===4.38?1:1.6);
+    loop.scale.setScalar(y<CONFIG.world.wallHeight-0.5?1:1.6);
     loop.castShadow=false;
   }
   const clay=kit.mat(toxic?'#44624c':'#92b8af',0.42,0.18);
@@ -557,8 +558,40 @@ export function garden(kit: Kit, toxic: boolean) {
   const planter=kit.keep(new THREE.BoxGeometry(1.48,0.62,1.48));
   const band=kit.keep(new THREE.BoxGeometry(1.54,0.06,1.54));
   const stem=kit.keep(new THREE.CylinderGeometry(0.024,0.032,1,7));
+  const shelf=kit.keep(new THREE.BoxGeometry(3.6,0.08,0.64));
+  const jar=kit.keep(new THREE.CylinderGeometry(0.16,0.12,0.28,8));
+  for (const offset of [-2.35,2.35]) {
+    const angle=Math.PI*4/3;
+    const rack=new THREE.Group();
+    rack.rotation.y=-Math.PI/2-angle;
+    rack.position.set(Math.cos(angle)*(kit.face-0.54)-offset*Math.sin(angle),0,Math.sin(angle)*(kit.face-0.54)+offset*Math.cos(angle));
+    source.add(rack);
+    kit.obstacles.push({x:kit.group.position.x+rack.position.x,z:kit.group.position.z+rack.position.z,w:3.6,d:0.7,y0:0,y1:2.6,rot:rack.rotation.y});
+    for(const x of [-1.7,1.7]) part(shelf,rim,x,1.29,0,rack).scale.set(0.023,32,0.8);
+    for(const y of [0.36,1.18,2]){
+      part(shelf,rim,0,y,0,rack);
+      for(let j=-3;j<=3;j++){
+        part(jar,clay,j*0.46,y+0.18,0,rack);
+        for(const side of [-1,1]){
+          const sprout=part(leaf,greens[(j+4+side)%3],j*0.46+side*0.062,y+0.44,0,rack);
+          sprout.scale.set(0.058,0.19,0.055);
+          sprout.rotation.z=-side*0.51;
+        }
+        part(leaf,bloom[(j+3)%2],j*0.46,y+0.61,0,rack).scale.setScalar(0.085);
+      }
+    }
+  }
+  const dust=kit.keep(new THREE.BufferGeometry());
+  const seeds=Array.from({length:115},(_,i)=>{
+    const a=i*2.39996,r=3.6+Math.sin(i*0.71)*1.4;
+    return new THREE.Vector3(Math.cos(a)*r,0.7+(i%17)*0.18,Math.sin(a)*r);
+  });
+  dust.setFromPoints(seeds);
+  const specks=new THREE.Points(dust,kit.keep(new THREE.PointsMaterial({color:toxic?'#c7ed50':'#ffdfaa',size:0.044,transparent:true,opacity:0.74,depthWrite:false})));
+  kit.group.add(specks);
+  specks.onBeforeRender=()=>{specks.rotation.y=performance.now()*0.000045;};
   for(let i=0;i<12;i++){
-    const a=i*Math.PI/3+Math.PI/6, r=i<6?4.8:8.6;
+    const a=i*Math.PI/3+Math.PI/6+(i<6?0.065:i===10?-0.26:-0.072), r=i<6?5.3:i===10?8.1:8.8;
     const x=Math.cos(a)*r,z=Math.sin(a)*r;
     part(planter,clay,x,0.31,z);
     for(const y of [0.1,0.62]) part(band,rim,x,y,z);

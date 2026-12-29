@@ -13,6 +13,7 @@ const DEATHS = {
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
   vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
   bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
+  isin: '{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?',
   lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
@@ -167,6 +168,13 @@ function sliceSuit(ctx: MechanicContext) {
     const tilt = (i % 2 ? 1 : -1) * 1.37;
     let rest = 0;
     const pivot = (base + Math.min(1.95, top)) / 2;
+    const batches = new Map<THREE.Material, number[]>();
+    const collect = (vertices: number[], material: THREE.Material) => {
+      if (!vertices.length) return;
+      const batch = batches.get(material);
+      if (!batch) batches.set(material,vertices);
+      else for (const value of vertices) batch.push(value);
+    };
     const add = (vertices: number[], material: THREE.Material) => {
       if (!vertices.length) return;
       const geo = new THREE.BufferGeometry();
@@ -214,7 +222,7 @@ function sliceSuit(ctx: MechanicContext) {
           verts.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
         }
       }
-      add(verts, material);
+      collect(verts, material);
       for (const [h, points] of caps) {
         if (!cuts.includes(h)) continue;
         const center = points.reduce((sum, v) => sum.add(v), new THREE.Vector3()).divideScalar(points.length);
@@ -225,10 +233,11 @@ function sliceSuit(ctx: MechanicContext) {
           face.push(...center.toArray(), ...c.toArray(), ...d.toArray());
           rim.push(...a.toArray(), ...b.toArray(), ...c.toArray(), ...c.toArray(), ...b.toArray(), ...d.toArray());
         }
-        add(face, black);
-        add(rim, hot);
+        collect(face, black);
+        collect(rim, hot);
       }
     }
+    batches.forEach((vertices, material) => add(vertices, material));
     return { group, pivot, base, rest, tilt };
   });
   return {
@@ -254,6 +263,112 @@ function sliceSuit(ctx: MechanicContext) {
   };
 }
 
+function scatterAsh(ctx: MechanicContext) {
+  const p=ctx.player, origin=p.group.position.clone();
+  const samples:THREE.Vector3[]=[];
+  p.body.updateWorldMatrix(true,true);
+  p.body.traverseVisible(node=>{
+    if(!(node instanceof THREE.Mesh)) return;
+    const position=node.geometry.getAttribute('position');
+    if(!position) return;
+    const count=Math.min(110,position.count);
+    for(let j=0;j<count;j++){
+      const vertex=new THREE.Vector3().fromBufferAttribute(position,Math.floor(j*position.count/count));
+      vertex.applyMatrix4(node.matrixWorld).sub(origin);
+      if(vertex.lengthSq()<6) samples.push(vertex);
+    }
+  });
+  const count=3200;
+  const geometry=new THREE.BufferGeometry();
+  const position=new THREE.BufferAttribute(new Float32Array(count*3),3);
+  const color=new THREE.BufferAttribute(new Float32Array(count*3),3);
+  geometry.setAttribute('position',position);
+  geometry.setAttribute('color',color);
+  const material=new THREE.PointsMaterial({vertexColors:true,size:0.024,toneMapped:false});
+  const ash=new THREE.Points(geometry,material);
+  ash.frustumCulled=false;
+  ash.position.set(origin.x,0,origin.z);
+  ctx.scene.add(ash);
+  const grains=Array.from({length:count},(_,i)=>{
+    const v=samples[Math.floor(Math.random()*samples.length)]??new THREE.Vector3(0,0.9,0);
+    const a=Math.random()*Math.PI*2;
+    const speed=0.2+Math.random()**2*1.65;
+    const ember=i%9===0;
+    position.setXYZ(i,v.x+Math.random()*0.03-0.015,origin.y+v.y,v.z+Math.random()*0.03-0.015);
+    return {vx:speed*Math.sin(a),vz:speed*Math.cos(a),vy:Math.random()*(ember?2.3:1.15),
+      gravity:ember?3.8:5+Math.random()*5,shade:0.034+Math.random()**3*0.32,
+      heat:ember?1.5:0.15+Math.random()*0.46,floor:0.025+Math.random()*0.033,settled:false};
+  });
+  const hidden=[...p.group.children.filter(child=>child instanceof THREE.Sprite),...p.camera.children.filter(child=>!('isLight' in child))].filter(node=>node.visible);
+  hidden.forEach(node=>node.visible=false);
+  p.clearTrail();
+  const center=ctx.world.rooms[p.currentRoomId].center;
+  const back=new THREE.Vector3(center.x-origin.x,0,center.z-origin.z);
+  if(back.lengthSq()<1) back.copy(p.camera.position).sub(origin).setY(0);
+  if(back.lengthSq()<0.1) back.z=1;
+  back.normalize();
+  const stands:THREE.Vector3[]=[];
+  ctx.scene.traverseVisible(obj=>{
+    if(obj.name==='beam-stand'){
+      const offset=obj.getWorldPosition(new THREE.Vector3()).sub(origin).setY(0);
+      if(offset.lengthSq()<25) stands.push(offset);
+    }
+  });
+  const up=new THREE.Vector3(0,1,0);
+  const candidate=new THREE.Vector3();
+  const room=ctx.world.rooms[p.currentRoomId];
+  const inward=back.clone();
+  let best=-Infinity;
+  for(let i=0;i<16;i++){
+    candidate.copy(inward).applyAxisAngle(up,0.43+i*Math.PI/8);
+    const x=origin.x-center.x+candidate.x*3.15,z=origin.z-center.z+candidate.z*3.15;
+    if(room.edgeAngles.some(a=>x*Math.cos(a)+z*Math.sin(a)>ctx.world.radius*Math.sqrt(3)/2-0.5)) continue;
+    let score=0.02*candidate.dot(inward);
+    for(const offset of stands){
+      const ahead=offset.dot(candidate);
+      const d=THREE.MathUtils.clamp(ahead,0,3.15);
+      const gap=offset.lengthSq()-2*ahead*d+d*d;
+      score-=Math.max(0,1.44-gap);
+    }
+    if(score>best){best=score;back.copy(candidate);}
+  }
+  const focus=origin.clone();
+  let elapsed=0;
+  p.deathView=()=>{
+    p.body.visible=false;
+    const drop=THREE.MathUtils.smoothstep(elapsed,0.08,1.35);
+    focus.y=THREE.MathUtils.lerp(origin.y+0.93,0.16,drop);
+    p.camera.position.copy(origin).addScaledVector(back,3.15-drop*0.63);
+    p.camera.position.y=THREE.MathUtils.lerp(Math.min(4,origin.y+1.67),1.24,drop);
+    p.camera.lookAt(focus);
+  };
+  function update(dt:number){
+    elapsed+=dt;
+    const drag=Math.exp(-dt*1.55);
+    grains.forEach((g,i)=>{
+      if(!g.settled){
+        g.vy-=dt*g.gravity;
+        const y=position.getY(i)+g.vy*dt;
+        position.setXYZ(i,position.getX(i)+g.vx*dt,Math.max(g.floor,y),position.getZ(i)+g.vz*dt);
+        g.vx*=drag;
+        g.vz*=drag;
+        g.settled=y<=g.floor;
+      }
+      const heat=Math.max(0,1-elapsed/g.heat)**2;
+      color.setXYZ(i,g.shade+heat*2,g.shade+heat*heat*0.88,g.shade*1.06+heat**5*0.37);
+    });
+    position.needsUpdate=color.needsUpdate=true;
+  }
+  update(0);
+  p.deathView();
+  return {update,dispose(){
+    hidden.forEach(node=>node.visible=true);
+    ash.removeFromParent();
+    material.dispose();
+    geometry.dispose();
+  }};
+}
+
 export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): DeathSystem {
   const veil = document.createElement('div');
   const notice = document.createElement('div');
@@ -266,6 +381,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const lost = document.createElement('div');
   lost.style.cssText = 'position:absolute;bottom:22%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#000d;color:white;font:600 17px system-ui;pointer-events:none;display:none;z-index:30';
   let message = '';
+  let dust: ReturnType<typeof scatterAsh> | undefined;
   let slices: ReturnType<typeof sliceSuit> | undefined;
   const start = new THREE.Vector3(), end = new THREE.Vector3();
   const black = document.createElement('div');
@@ -306,12 +422,40 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
 
   function die(cause: DeathCause = 'genel'): void {
     if (doom || (__LOCAL__ && tools.ghostActive)) return;
-    if (cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
+    if (cause !== 'isin' && cause !== 'sera' && cause !== 'seraBot' && cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
     cleanAttack();
     doom = { cause, t: 0, chunks: [] };
     ctx.player.mauled = true;
     ctx.player.body.visible = true;
+    if(cause==='isin'){
+      noticeTime=0;
+      notice.style.display=lost.style.display='none';
+      dust=scatterAsh(ctx);
+      return;
+    }
     const at = ctx.player.group.position.clone();
+    if (cause === 'sera' || cause === 'seraBot') {
+      const p = ctx.player;
+      const center = ctx.world.rooms[31].center;
+      const skull = ctx.scene.getObjectByName('greenhouse-skull')?.getWorldPosition(new THREE.Vector3())
+        ?? new THREE.Vector3(center.x,1,center.z);
+      const inward = new THREE.Vector3(center.x-at.x,0,center.z-at.z).normalize();
+      if (!inward.lengthSq()) inward.set(0,0,1);
+      const eye = at.clone().addScaledVector(inward,at.distanceTo(new THREE.Vector3(center.x,at.y,center.z))>4 ? 2.5 : -0.4);
+      eye.x += inward.z*2.1;
+      eye.z -= inward.x*2.1;
+      const closeup = skull.clone().add(new THREE.Vector3(1.42,0.92,-0.4));
+      p.deathView = () => {
+        const t = doom?.t ?? 0;
+        const fall = THREE.MathUtils.smoothstep(t,0.36,1.62);
+        const gaze = THREE.MathUtils.smoothstep(t,1.48,3.22);
+        const focus = at.clone().setY(1.34-fall).lerp(skull,gaze);
+        p.camera.position.copy(eye).setY(1.75-fall*1.12).lerp(closeup,gaze);
+        p.camera.lookAt(focus);
+        p.camera.rotateZ(0.15*Math.sin(t*2)*(1-gaze)-fall*0.18);
+      };
+      return;
+    }
     if (cause === 'lazer' || cause === 'basinc') {
       const p = ctx.player;
       p.clearTrail();
@@ -330,16 +474,25 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
         const t = doom?.t ?? 0;
         const k = THREE.MathUtils.smoothstep(t, 0.18, 0.56);
         const focus = start.clone().lerp(end, k);
-        p.group.visible = !slices;
+        p.body.visible = !slices;
+        p.group.children.forEach(child => { if (child instanceof THREE.Sprite) child.visible = false; });
         p.camera.position.copy(focus).addScaledVector(away, -3.6);
         p.camera.position.y += 1.65 + (slices ? 0 : Math.sin(t*95)*0.22*(1-k));
         if (slices) {
           const follow = THREE.MathUtils.smoothstep(t, 0.35, 1.65);
           focus.y = THREE.MathUtils.lerp(start.y + 0.91, 0.24, follow);
           p.camera.position.y = THREE.MathUtils.lerp(start.y + 1.75, 2.15, follow);
-        } else focus.y += 0.85;
+        } else {
+          focus.copy(p.group.position);
+          focus.y += p.body.position.y + 0.84 * Math.cos(p.body.rotation.z);
+          const follow = THREE.MathUtils.smoothstep(t,0.09,1.13);
+          p.camera.position.copy(p.group.position).addScaledVector(away,-3.2);
+          p.camera.position.x += away.z * (1.8-follow);
+          p.camera.position.z -= away.x * (1.8-follow);
+          p.camera.position.y = 1.45 + 0.6 * Math.sin(Math.PI*follow);
+        }
         if (!slices) {
-          const reveal = 1 - THREE.MathUtils.smoothstep(t, 0.22, 0.62);
+          const reveal = 1 - THREE.MathUtils.smoothstep(t, 0.03, 0.31);
           const tank = new THREE.Vector3(center.x, 1.32, center.z);
           p.camera.position.lerp(new THREE.Vector3(center.x + away.z * 4.5, 2.4, center.z - away.x * 4.5), reveal);
           focus.lerp(tank, reveal);
@@ -369,13 +522,23 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     d.t += dt;
     const body = ctx.player.body;
     const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
-    if (slices) slices.update(d.t);
+    if (dust) dust.update(dt);
+    else if (slices) slices.update(d.t);
+    else if (d.cause === 'sera' || d.cause === 'seraBot') {
+      const fall = THREE.MathUtils.smoothstep(d.t,0.36,1.62);
+      body.rotation.z = Math.sin(d.t*6)*0.14*(1-fall);
+      body.rotation.x = -1.53*fall;
+      body.position.y = 0.22*fall;
+      if (d.t >= 1.53 && d.t-dt < 1.53) ctx.slam?.();
+    }
     else if (d.cause === 'basinc') {
-      const u = THREE.MathUtils.smoothstep(d.t, 0.18, 0.56);
-      ctx.player.group.position.lerpVectors(start, end, u);
-      body.position.y = Math.sin(Math.PI*u) * 1.45 + 0.28 * u;
-      body.rotation.z = 1.45 * u;
-      if (d.t >= 0.56 && d.t - dt < 0.56) ctx.slam?.();
+      const u = THREE.MathUtils.clamp((d.t-0.12)/0.94,0,1);
+      const bounce = Math.max(0,d.t-1.06);
+      ctx.player.group.position.lerpVectors(start,end,u*(1.32-0.32*u));
+      body.position.y = 5.2*u*(1-u)+0.26*u+Math.abs(Math.sin(bounce*12))*0.35*Math.exp(-bounce*5);
+      body.rotation.z = 1.52*u + Math.sin(u*Math.PI)*0.7;
+      body.rotation.x = -0.44*Math.sin(u*Math.PI);
+      if (d.t >= 1.06 && d.t-dt < 1.06) ctx.slam?.();
     } else if(d.cause==='vana'){
       const snap=Math.sin(Math.PI*Math.min(1,d.t/0.24));
       body.scale.y=1-snap*0.21;
@@ -395,7 +558,13 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
         c.v.set(0, 0, 0);
       }
     }
-    if (d.cause === 'lazer') {
+    if (d.cause === 'sera' || d.cause === 'seraBot') {
+      black.style.opacity = String(THREE.MathUtils.smoothstep(d.t,4.1,5.3));
+      if (d.t < 5.5) return;
+    } else if (d.cause === 'isin') {
+      black.style.opacity=String(THREE.MathUtils.smoothstep(d.t,1.97,2.8));
+      if(d.t<2.95) return;
+    } else if (d.cause === 'lazer') {
       black.style.opacity = String(THREE.MathUtils.smoothstep(d.t, 3.15, 4.35));
       if (d.t < 4.75) return;
     } else {
@@ -404,7 +573,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     }
     endDoom();
     finish(d.cause);
-    if (d.cause === 'lazer') {
+    if (d.cause === 'isin' || d.cause === 'lazer' || d.cause === 'sera' || d.cause === 'seraBot') {
       revealTime = 0.42;
       black.style.opacity = '1';
     }
@@ -413,10 +582,13 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   function endDoom(): void {
     if (!doom) return;
     doom.chunks.forEach((c) => c.mesh.removeFromParent());
+    dust?.dispose();
+    dust=undefined;
     slices?.dispose();
     slices = undefined;
     ctx.player.deathView = undefined;
     ctx.player.group.visible = true;
+    ctx.player.body.visible = true;
     doom = null;
     const body = ctx.player.body;
     body.scale.set(1, 1, 1);

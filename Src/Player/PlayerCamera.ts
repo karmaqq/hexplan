@@ -436,7 +436,7 @@ export abstract class PlayerCamera {
 
   protected clampPitch(): void {
     if (this.resting) {
-      const min = this.resting.sit ? -0.6 : REST_PITCH_MIN;
+      const min = this.resting.sauna ? -1.36 : this.resting.sit ? -0.6 : REST_PITCH_MIN;
       this.pitch = THREE.MathUtils.clamp(this.pitch, min, REST_PITCH_MAX);
       return;
     }

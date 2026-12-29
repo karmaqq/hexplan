@@ -1,3 +1,4 @@
+import { driftGateReady } from './World';
 import { tools } from '../Tools';
 import * as THREE from 'three';
 import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, game, quarantine } from './World';
@@ -278,7 +279,7 @@ const RULES: Record<string, Rule> = {
   bridge: { kind: "bridge", item: "bridge", from: [13] },
   disli: { kind: "gear", item: "gear", from: [29] },
   kol21: { kind: "side", from: [21] },
-  kol11: { kind: "side", from: [11] },
+  muhur12: { kind: "seal", item: "seal", keep: true },
   kacis20: { kind: "hatch", from: [20] },
   teras19: { kind: "side", from: [19] },
   golge: { kind: "side", from: [26], manual: "Gölge plakaları" },
@@ -322,6 +323,20 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         );
         plate.position.set(0, CONFIG.world.doorHeight / 2, 0.12);
         group.add(plate);
+        const iron = new THREE.MeshStandardMaterial({color:'#282932',metalness:0.7});
+        const brass = new THREE.MeshStandardMaterial({color:'#b07b44',metalness:0.6});
+        const w = CONFIG.world.doorWidth - 0.18, h = CONFIG.world.doorHeight-0.12;
+        const piece=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number)=>{
+          const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);group.add(m);return m;
+        };
+        for (const [side,z] of [[-1,-0.09],[1,0.18]]) {
+          for(const y of [0.1,0.47,h-0.48,h-0.1]){
+            piece(new THREE.BoxGeometry(w,0.115,0.045),iron,0,y,z);
+            for(let i=-3;i<=3;i++) piece(new THREE.SphereGeometry(0.029,6,4),brass,i*w/8,y,z+side*0.025);
+          }
+          for(const sign of [-1,1]) piece(new THREE.BoxGeometry(0.078,h,0.06),iron,sign*(w/2-0.05),h/2,z);
+          piece(new THREE.TorusGeometry(0.103,0.021,7,20),brass,0,1.49,z+side*0.025);
+        }
       }
       return {
         a: flip ? d.b : d.a,
@@ -331,7 +346,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         rule,
         group,
         drive,
-        latch: d.flag === 'kol11' || d.flag === 'kol21' ? installLatch(group, d.flag === 'kol11') : undefined,
+        latch: d.flag === 'kol21' ? installLatch(group, false) : undefined,
         dungeon,
         style,
         open: !!d.flag && game.openLocks.includes(keyOf(d.flag)),
@@ -363,7 +378,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     return doors.find(
       (d) =>
         d.flag &&
-        !d.dungeon &&
+        !d.dungeon && !(d.flag === 'ekip' && d.a === 6 && !driftGateReady()) &&
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
         (d.rule.kind === "bridge"
@@ -439,12 +454,12 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     }
     if (item && !keep) ctx.items.consume(item);
     game.openLocks.push(door.flag!);
-    if(door.flag==='kol11' || door.flag==='kol21') {
+    if(door.flag==='kol21') {
       ctx.player.act('push');
     }else if(door.flag!=='disli'){
       for(const d of doors) if(d.flag===door.flag) d.open=true;
     }
-    if(!door.drive && door.flag!=='kol11' && door.flag!=='kol21') ctx.cue("solve");
+    if(!door.drive && door.flag!=='kol21') ctx.cue("solve");
   }
 
   return {
@@ -508,6 +523,11 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const lift = d.lift ?? 0;
         d.latch?.(THREE.MathUtils.smoothstep(lift, 0, 0.23));
         d.group.position.set(x, THREE.MathUtils.smoothstep(lift, d.latch ? 0.23 : 0, 1) * CONFIG.world.doorHeight, z);
+        if (d.rule.kind === 'seal') {
+          d.group.position.y = 0;
+          const leaves = d.group.userData.leaves as THREE.Group[];
+          leaves.forEach((leaf,i) => leaf.position.x = (i ? 1 : -1) * CONFIG.world.doorWidth * 0.5 * THREE.MathUtils.smoothstep(lift,0,1));
+        }
         if (d.drive) {
           const time = d.drive.advance(dt);
           const progress = time < 0 ? Number(d.open) : THREE.MathUtils.smoothstep(time, 2.1, 4.2);
@@ -537,8 +557,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
         }
         const armed = d.flag === "kasa" && quarantine.armed;
-        const unstable = d.flag === "ekip" && (d.a === 6 || d.b === 6) && !game.driftSolved && d.open;
-        const shut = d.drive ? d.lift! < 1 : (!unstable || rising) && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
+        const unstable = d.flag === "ekip" && (d.a === 6 || d.b === 6) && !driftGateReady();
+        const shut = d.drive ? d.lift! < 1 : !unstable && (d.dungeon ? (d.swing ?? 0) < 0.7 : (!!d.flag && !d.open && !armed) || rising);
         d.group.visible = !!d.dungeon || !!d.drive || shut;
         if (d.moat && d.bridge) {
           d.moat.position.copy(d.group.position);
@@ -635,28 +655,31 @@ function createBarrier(kind: Kind): THREE.Group {
     const brass = new THREE.MeshStandardMaterial({ color: '#daaa5e', metalness: 0.65, roughness: 0.32 });
     const glow = new THREE.MeshBasicMaterial({ color: '#ff715c' });
     group.userData.sealGlow = glow;
-    bar(width, height, 0.12, 0, height / 2);
-    for (const s of [-1, 1]) {
-      const face = new THREE.Group();
-      face.position.set(0, 1.24, s * 0.085);
-      face.rotation.y = s < 0 ? Math.PI : 0;
-      group.add(face);
-      const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
-        const mesh = new THREE.Mesh(g, m);
-        mesh.position.set(x, y, z);
-        face.add(mesh);
-        return mesh;
+    group.userData.leaves = [-1,1].map(sign => {
+      const leaf = new THREE.Group();
+      group.add(leaf);
+      const add = (geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(geo,material);
+        m.position.set(x,y,z);
+        leaf.add(m);
+        return m;
       };
-      for (const side of [-1, 1]) {
-        add(new THREE.BoxGeometry(0.046, height - 0.16, 0.055), brass, side * 0.7, -0.14, 0);
-        add(new THREE.BoxGeometry(0.018, height - 0.29, 0.02), glow, side * 0.62, -0.14, 0.01);
-        for (const y of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.51, 0.04), brass, side * 0.44, y * 0.38, 0.02).rotation.z = side * y * 0.79;
+      add(new THREE.BoxGeometry(width/2,height+0.035,0.125),mat,sign*width/4,(height+0.035)/2,0);
+      for (const side of [-1,1]) {
+        const z = side*0.079;
+        for (const x of [0.035,width/2-0.085]) add(new THREE.BoxGeometry(0.035,height,0.025),brass,sign*x,height/2,z);
+        for (const r of [0.39,0.31,0.16]) {
+          const arc = add(new THREE.TorusGeometry(r,0.024,6,8,Math.PI),r===0.31?glow:brass,0,1.24,z*1.25);
+          arc.rotation.z = -sign*Math.PI/2;
+        }
+        for (const dy of [-1,1]) {
+          add(new THREE.BoxGeometry(0.037,0.54,0.025),brass,sign*0.43,1.24+dy*0.38,z).rotation.z=sign*dy*0.79;
+          add(new THREE.BoxGeometry(0.018,0.45,0.025),glow,sign*0.14,1.24+dy*0.72,z);
+        }
+        add(new THREE.BoxGeometry(0.075,0.15,0.03),glow,sign*0.043,1.24,z*1.23);
       }
-      for (const r of [0.38, 0.31, 0.16]) add(new THREE.TorusGeometry(r, 0.022, 6, 6), r === 0.31 ? glow : brass, 0, 0, 0.038);
-      add(new THREE.OctahedronGeometry(0.092), glow, 0, 0, 0.05);
-      for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.024, 0.095 - Math.abs(i - 1.5) * 0.016, 0.014), glow, (i - 1.5) * 0.041, 0.217, 0.03);
-    }
-    group.userData.pocket = new THREE.Plane(new THREE.Vector3(0, -1, 0), CONFIG.world.doorHeight);
+      return leaf;
+    });
   } else if (kind === "side") {
     for (let i = 0; i <= 6; i++) bar(0.07, height, 0.07, width * (i / 6 - 0.5), height / 2);
     for (const y of [0.057, height - 0.057]) bar(width + 0.08, 0.114, 0.135, 0, y);

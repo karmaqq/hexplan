@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type RoomState, ROOM_FOCUS, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
+import { CONFIG, type RoomState, ROOM_FOCUS, QUARANTINE_TIME, quarantine, game, saveGame } from '../Core/World';
 import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const CONSOLE_ANGLE = (-Math.PI * 2) / 3;
@@ -40,8 +40,17 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   hex(2.3, 0.1, theme.dark, 0, 0.05, 0);
   hex(1.7, 0.06, theme.steel, 0, 0.12, 0);
   ring(2.3, red, 0, 0.11, 0, undefined, 0.06);
-  const core = hex(0.55, 1.1, toxic, 0, 4.1, 0, undefined, 0.3);
-  const coreRings = [0.95, 1.35].map((r) => ring(r, red, 0, 4.1, 0));
+  const core = new THREE.Group();
+  kit.group.add(core);
+  core.position.y = CONFIG.world.wallHeight-0.87;
+  hex(0.72,0.18,theme.steel,0,0.51,0,core);
+  hex(0.49,0.74,toxic,0,0,0,core,0.32);
+  hex(0.54,0.14,theme.dark,0,-0.43,0,core);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    kit.add(new THREE.BoxGeometry(0.06,0.94,0.08),theme.steel,0.51*Math.cos(a),0,0.51*Math.sin(a),core).rotation.y=-a;
+  }
+  const coreRings = [-0.34,0.34].map(y => ring(0.58,red,0,y,0,core,0.035));
 
   const console3d = at(CONSOLE_ANGLE, kit.face);
   hex(0.95, 0.12, theme.dark, 0, 0.06, 1.05, console3d);
@@ -135,8 +144,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     if (game.openLocks.includes('kasa') || quarantine.left > 0 || press >= 0 || player.usingStation()) return null;
     const powered = game.openLocks.includes('guc');
     return {
-      title: 'Karantina düğmesi',
-      needs: [{ label: powered ? 'Gaz hattı · 9 / 23 / 22 · 12 sn' : 'Güç', met: powered }],
+      title: 'Parkuru başlat',
       run: powered ? () => {
         const x = bx - cos * 0.68 + sin * 0.16;
         const z = bz - sin * 0.68 - cos * 0.16;

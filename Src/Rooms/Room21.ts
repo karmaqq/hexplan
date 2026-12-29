@@ -74,7 +74,25 @@ export const room21 = make(21, '#4a3128', (p) => {
       for (let i=0;i<3;i++) {
         const z = bays[i];
         box(x,1.5,z,0.17,3,0.16,rust);
-        box(side*3.34,1.5,z,4.2,3,0.14,stone[i%2]);
+        const far = bays[i+1];
+        const length = far-z;
+        box(side*3.23,1.5,z,4,3,0.14,soot);
+        if(i===2) box(side*3.23,1.5,far,4,3,0.14,soot);
+        box(side*5.12,1.5,z+length/2,0.16,3,length,soot);
+        for(let course=0;course<7;course++){
+          const y=0.21+course*0.43;
+          for(let j=0;j<5;j++){
+            const u=1.59+j*0.76+(course%2)*0.16;
+            box(side*u,y,z,0.745,0.41,0.19,stone[(j+course)%2]);
+            box(side*5.12,y,z+(j+0.5)*length/5,0.22,0.41,length/5-0.018,stone[(j+course)%2]);
+          }
+        }
+        const total=3+Math.floor(Math.random()*12);
+        for(let j=0;j<total;j++){
+          const strike=j%5===4;
+          const mark=box(side*(2.04+Math.floor(j/5)*0.63+(strike?0.15:(j%5)*0.1)),1.45+0.03*Math.sin(j),z+(strike?0.116:0.104),strike?0.54:0.022,strike?0.024:0.34,0.012,chalk);
+          mark.rotation.z=strike?0.56:Math.random()*0.14;
+        }
         const body = new THREE.Group();
         body.position.set(side*2.78,0,z+1.32);
         body.rotation.y = side*(0.25+i*0.38);
@@ -137,15 +155,6 @@ export const room21 = make(21, '#4a3128', (p) => {
       kit.group.add(light);
       torches.push(new THREE.Vector2(inner.x,inner.z));
       continue;
-    }
-    for (let i = 0; i < 5; i++) {
-      const at = onWall(kit.face, deg, -2.6 + i * 0.13, 0.13);
-      const mark = kit.add(new THREE.BoxGeometry(i === 4 ? 0.62 : 0.028, i === 4 ? 0.028 : 0.36, 0.012), chalk, at.x + (i === 4 ? Math.sin(a) * 0.26 : 0), 1.5, at.z - (i === 4 ? Math.cos(a) * 0.26 : 0));
-      mark.rotation.y = at.rot;
-      if (i === 4) {
-        mark.rotation.z = 0.52;
-        mark.translateZ(0.018);
-      }
     }
     const t = onWall(kit.face, deg, 1.9, 0.28);
     kit.add(new THREE.CylinderGeometry(0.06, 0.04, 0.55, 6), iron, t.x, 2.25, t.z);

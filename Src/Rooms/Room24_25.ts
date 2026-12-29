@@ -141,13 +141,37 @@ function covered(x: number, z: number): boolean {
 
 function pressRoom(p: Parts): void {
   const { theme, room } = p;
-  const layout = [[13, 1.9], [76, 2.7], [139, 3.3], [190, 2.15], [254, 3.35], [304, 2.5],
-    [8, 5.1], [53, 6.6], [92, 5.7], [128, 6.9], [171, 5.4], [211, 7.15],
-    [247, 5.8], [281, 6.8], [322, 5.25], [349, 7.4]] as const;
-  const presses = layout.map(([deg, radius]) => {
-    const a = THREE.MathUtils.degToRad(deg);
-    const x = Math.cos(a) * radius;
-    const z = Math.sin(a) * radius;
+  const paths = [new THREE.Vector2(LX,LZ), new THREE.Vector2(4.2,2.4)];
+  for (const id of [24,26]) {
+    const a=room.edgeAngles[room.neighbors.indexOf(id)];
+    paths.push(new THREE.Vector2(Math.cos(a),Math.sin(a)).multiplyScalar(p.kit.apothem));
+  }
+  const layout: THREE.Vector2[] = [];
+  const candidates: THREE.Vector2[] = [];
+  const normals=room.edgeAngles.map(a=>new THREE.Vector2(Math.cos(a),Math.sin(a)));
+  for(let i=0;i<2600;i++){
+    const point=new THREE.Vector2(Math.random()-0.5,Math.random()-0.5).multiplyScalar(2*p.kit.face*1.16);
+    if(normals.some(n=>point.dot(n)>p.kit.face-1.05)) continue;
+    if(paths.some(v=>point.distanceToSquared(v.clone().multiplyScalar(THREE.MathUtils.clamp(point.dot(v)/v.lengthSq(),0,1)))<1.48**2)) continue;
+    if(point.distanceTo(paths[0])<2.12) continue;
+    candidates.push(point);
+  }
+  const spacing=candidates.map(()=>Infinity);
+  let next=0;
+  while(layout.length<43 && candidates[next]){
+    const chosen=candidates[next];
+    layout.push(chosen);
+    next=-1;
+    let best=1.53**2;
+    candidates.forEach((point,i)=>{
+      spacing[i]=Math.min(spacing[i],point.distanceToSquared(chosen));
+      if(spacing[i]>best){best=spacing[i];next=i;}
+    });
+  }
+  const footprint=p.kit.keep(new THREE.CircleGeometry(SIZE+0.04,6,Math.PI/6).rotateX(-Math.PI/2));
+  const lamps=['#00ff3c','#ffd000','#ff2323'].map((color,i)=>p.kit.light(color,[0.16,0.32,0.52][i]));
+  const presses = layout.map(({x,y:z}) => {
+    const mark=p.kit.add(footprint,lamps[0],x,0.046,z);
     const head = theme.hex(SIZE, HEAD * 2, theme.steel, x, HIGH, z);
     const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
     const glow = theme.flat('#00ff3c', 1);
@@ -157,7 +181,7 @@ function pressRoom(p: Parts): void {
       const tooth = p.kit.add(new THREE.ConeGeometry(0.09, 0.2, 6), theme.pale, Math.cos(n) * spread, -HEAD - 0.09, Math.sin(n) * spread, head);
       tooth.rotation.x = Math.PI;
     }
-    return { x, z, head, rod, glow, last: 0 };
+    return { x, z, head, rod, glow, mark, last: 0 };
   });
   const height = (t: number) => {
     if (t < WARN) return HIGH;
@@ -171,10 +195,11 @@ function pressRoom(p: Parts): void {
     time += dt;
     presses.forEach((s, i) => {
       const t = (time + (i * CYCLE) / presses.length) % CYCLE;
-      const threat = t >= DROP - 0.15 && t < LIFT ? '#ff0000' : t >= WARN - 0.8 && t < LIFT ? '#ffd000' : '#00ff3c';
-      s.glow.color.set(threat);
-      s.glow.emissive.set(threat);
-      s.glow.emissiveIntensity = threat === '#00ff3c' ? 0.8 : 1.6 + Math.sin(t * 24) * 0.7;
+      const phase=t>=DROP-0.15 && t<LIFT ? 2 : t>=WARN-0.8 && t<LIFT ? 1 : 0;
+      s.mark.material=lamps[phase];
+      s.glow.color.copy(s.mark.material.color);
+      s.glow.emissive.copy(s.glow.color);
+      s.glow.emissiveIntensity=phase ? 1.6+Math.sin(t*24)*0.7 : 0.8;
       const y = height(t);
       s.head.position.y = y;
       const reach = CONFIG.world.wallHeight - y - HEAD;

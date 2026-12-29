@@ -366,7 +366,6 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
   const goal = new THREE.Vector2(NEST.x, NEST.z);
   let goalSpeed = 0;
 
-
   const sound = (name: Parameters<RoomPlayerState['device']>[0], x: number, z: number, gain: number): void => {
     if (!state) return;
     const dx = room.center.x + x - state.position.x;

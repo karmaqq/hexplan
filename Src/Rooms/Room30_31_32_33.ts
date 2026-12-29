@@ -1,15 +1,15 @@
+import { beamContact, mirrorPath, adjustment, SETTINGS, BOUNCES } from './MirrorPath';
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { BOOTS_SPEED, CONFIG, POISON_ROOM, game } from '../Core/World';
+import { BOOTS_SPEED, CROUCH_RATIO, CONFIG, POISON_ROOM, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { beacon, createUse, garden, setZone, ZONE, type RoomModule } from './RoomKit';
-import { archivePage, has, make, set, type Parts } from './RoomShell';
+import { has, make, set, type Parts } from './RoomShell';
 
 const BEAM_Y = 1.9;
 
 const CYAN = '#74ebff';
 const AMBER = '#ffbd58';
-
 
 const lit30 = () => has('ray30') || has('ray1');
 
@@ -26,7 +26,30 @@ function wallGap(p: Parts, from: THREE.Vector2, direction: THREE.Vector2): numbe
   }));
 }
 
-function lightRibbon(p: Parts, tone: string, width: number) {
+type OpticalRoom=Parts & {segments:THREE.Mesh[]};
+
+function opticalRoom(setup:(room:OpticalRoom)=>void){
+  return (p:Parts)=>{
+    const segments:THREE.Mesh[]=[];
+    const touches=beamContact();
+    const feet=new THREE.Vector3();
+    setup({...p,segments});
+    p.tick((_dt,player,inside,x,z)=>{
+      if(!inside || player.mauled || player.previewTime!==undefined || (__LOCAL__ && tools.ghostActive)) return;
+      feet.set(x,player.position.y,z);
+      const height=CONFIG.player.height*(player.crouched?CROUCH_RATIO:1);
+      for(const segment of segments){
+        if(!touches(feet,height,Math.min(CONFIG.player.radius,height/2),segment)) continue;
+        player.die('isin');
+        player.device('spark',0.75);
+        player.device('hiss',0.38);
+        break;
+      }
+    });
+  };
+}
+
+function lightRibbon(p: OpticalRoom, tone: string, width: number) {
   const clock = { value: 0 };
   const offset = { value: 0 };
   const material = p.kit.keep(new THREE.ShaderMaterial({
@@ -72,10 +95,11 @@ function lightRibbon(p: Parts, tone: string, width: number) {
   mesh.raycast = () => {};
   mesh.renderOrder = 1;
   p.tick(dt => clock.value += dt);
+  p.segments.push(mesh);
   return { mesh, offset };
 }
 
-function beam(p: Parts, tone: string) {
+function beam(p: OpticalRoom, tone: string) {
   const { mesh, offset } = lightRibbon(p,tone,0.68);
   return (from: THREE.Vector2 | null, direction?: THREE.Vector2, length = 0, distance = 0) => {
     mesh.visible = !!from && !!direction && length > 0;
@@ -124,9 +148,15 @@ function glint(p: Parts, at: THREE.Vector2, tone: string, size: number) {
 
 function pedestal(p: Parts, at: THREE.Vector2, tone: string) {
   const lens = p.theme.flat(tone, 0.1);
-  p.theme.hex(0.42, 1.2, p.theme.steel, at.x, 0.6, at.y, undefined, 0.34);
+  p.theme.hex(0.42, 1.2, p.theme.steel, at.x, 0.6, at.y, undefined, 0.34).name='beam-stand';
   p.theme.ring(0.3, lens, at.x, 1.22, at.y, undefined, 0.06);
   p.theme.hex(0.16, 0.06, lens, at.x, 1.23, at.y);
+  const gold=p.kit.mat('#ce9653',0.27,0.67);
+  for(const [y,r] of [[0.08,0.58],[0.22,0.48],[1.05,0.39],[1.16,0.43]]) p.theme.hex(r,0.07,gold,at.x,y,at.y);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    p.theme.hex(0.036,0.78,lens,at.x+0.36*Math.cos(a),0.64,at.y+0.36*Math.sin(a));
+  }
   p.kit.solid(at.x, at.y, 0.7, 0.7, 2.4);
   return (on: boolean) => (lens.emissiveIntensity = on ? 1.8 : 0.1);
 }
@@ -143,16 +173,50 @@ function reflect(into: THREE.Vector2, index: number, count: number): THREE.Vecto
   return into.clone().addScaledVector(normal, -2 * into.dot(normal));
 }
 
+function mirrorGlass(p:Parts,tone:string){
+  const strength={value:0};
+  const strike={value:new THREE.Vector2()};
+  const material=p.kit.keep(new THREE.ShaderMaterial({
+    uniforms:{strength,strike,tint:{value:new THREE.Color(tone)}},
+    vertexShader:`
+      varying vec2 surface;
+      void main(){
+        surface=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 surface;
+      uniform float strength;
+      uniform vec2 strike;
+      uniform vec3 tint;
+      void main(){
+        float d=length(surface-strike);
+        vec3 glass=mix(vec3(.19,.39,.48),vec3(.66,.86,.91),smoothstep(-.54,.54,surface.y));
+        vec3 halo=tint*exp(-10.*d)+vec3(1.)*(1.-smoothstep(.026,.071,d));
+        gl_FragColor=vec4(glass+halo*strength,1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  return {material,strength,strike};
+}
+
 function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start: number, title: string, locked: () => boolean, fed: () => boolean) {
   const glow = pedestal(p, at, tone);
-  const reflection = glint(p,at,tone,1.56);
+  const glass=mirrorGlass(p,tone);
   const stem = new THREE.Group();
   stem.position.set(at.x, BEAM_Y, at.y);
   p.kit.group.add(stem);
   p.theme.hex(0.05, 0.4, p.theme.steel, 0, -0.5, 0, stem);
   p.kit.add(new THREE.BoxGeometry(1.1, 0.72, 0.07), p.theme.steel, 0, 0, 0, stem);
-  p.kit.add(new THREE.BoxGeometry(0.98, 0.6, 0.084), p.kit.mat('#a4e7ff', 0.08, 0.36, 0.37), 0, 0, 0, stem);
+  p.kit.add(new THREE.BoxGeometry(0.98, 0.6, 0.084), glass.material, 0, 0, 0, stem).receiveShadow=false;
   p.kit.add(new THREE.BoxGeometry(1.1, 0.04, 0.1), p.theme.flat(tone, 1.2), 0, 0.38, 0, stem);
+  const brass=p.kit.mat('#dcad67',0.24,0.71);
+  for(const side of [-1,1]){
+    p.kit.add(new THREE.BoxGeometry(0.055,0.84,0.125),brass,side*0.55,0,0,stem);
+    p.kit.add(new THREE.CylinderGeometry(0.093,0.093,0.16,12).rotateZ(Math.PI/2),brass,side*0.59,0,0,stem);
+    p.kit.add(new THREE.BoxGeometry(1.13,0.045,0.11),brass,0,side*0.34,0,stem);
+    p.kit.add(new THREE.TorusGeometry(0.21,0.012,6,6),brass,0,0,side*0.05,stem);
+  }
   const signal = beacon(p.kit.group, at.x, BEAM_Y + 0.74, at.y, tone);
   p.tick((dt, _player, inside) => signal(dt, inside && !locked() && fed()));
   const state = { index: locked() ? -1 : start };
@@ -169,13 +233,13 @@ function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start:
     state,
     pose(index: number, on: boolean) {
       stem.rotation.y = (-index * Math.PI) / count;
-      reflection.visible = on;
+      glass.strength.value=on?1:0;
       glow(on);
     },
   };
 }
 
-function firstLine(p: Parts) {
+function firstLine(p: OpticalRoom) {
   const out = toward(p, POISON_ROOM);
   const corner = out.clone().multiplyScalar(3.4);
   const first = new THREE.Vector2(-3.3, corner.y);
@@ -221,33 +285,41 @@ function firstLine(p: Parts) {
   });
 }
 
-function greenhouse(p: Parts) {
+function greenhouse(p: OpticalRoom) {
   garden(p.kit, true);
   const bone = p.kit.mat('#cfbe98', 0.9);
-  for (const [i,a] of p.theme.freeWalls.slice(0,2).entries()) {
-    const skeleton = new THREE.Group();
-    skeleton.position.set(Math.cos(a)*(p.kit.face-0.4),0,Math.sin(a)*(p.kit.face-0.4));
-    skeleton.rotation.y = Math.atan2(-Math.cos(a),-Math.sin(a));
+  for(const [i,[x,z,yaw,roll]] of [[0,-7.65,0.41,0.08],[-6.3,-2.4,2.2,-0.44],[6.4,2.9,-1.2,0.28]].entries()){
+    const skeleton=new THREE.Group();
+    skeleton.position.set(x,0.18,z);
+    skeleton.rotation.set(Math.PI/2,yaw,0,'YXZ');
     p.kit.group.add(skeleton);
-    const limb = (x:number,y:number,z:number,length:number,tilt:number,roll:number) => {
-      const m = p.kit.add(new THREE.CapsuleGeometry(0.033,length,3,7),bone,x,y,z,skeleton);
-      m.rotation.set(tilt,0,roll);
+    const limb=(a:number[],b:number[],r=0.033)=>{
+      const v=new THREE.Vector3(...a),w=new THREE.Vector3(...b);
+      const m=p.kit.add(new THREE.CapsuleGeometry(r,v.distanceTo(w),3,7),bone,0,0,0,skeleton);
+      m.position.lerpVectors(v,w,0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),w.sub(v).normalize());
     };
-    limb(0,0.49,0,0.58,-0.28,0);
-    const skull = p.kit.add(new THREE.SphereGeometry(0.15,14,10),bone,0,0.97,-0.06,skeleton);
-    skull.rotation.set(0.41,i ? -0.4 : 0.33,0.22);
-    p.kit.add(new THREE.BoxGeometry(0.18,0.1,0.14),bone,0,-0.12,0.04,skull);
-    for (let j=0;j<6;j++) {
-      const rib=p.kit.add(new THREE.TorusGeometry(0.15+j*0.008,0.016,5,18),bone,0,0.42+j*0.06,0.09-j*0.016,skeleton);
+    limb([0,0,0],[0,0.68,0]);
+    limb([-0.19,0.56,0],[0.19,0.56,0]);
+    limb([-0.13,0,0],[0.13,0,0],0.065);
+    const skull=p.kit.add(new THREE.SphereGeometry(0.15,14,10),bone,0,0.8,0,skeleton);
+    skull.name='greenhouse-skull';
+    skull.rotation.set(-0.24,i?roll*3:1.3,roll);
+    p.kit.add(new THREE.BoxGeometry(0.18,0.09,0.12),bone,0,-0.12,0.04,skull);
+    for(let j=0;j<6;j++){
+      const rib=p.kit.add(new THREE.TorusGeometry(0.13+j*0.009,0.016,5,18),bone,0,0.21+j*0.061,0.02,skeleton);
       rib.rotation.x=Math.PI/2;
-      rib.scale.y=0.65;
+      rib.scale.y=0.64;
     }
-    for (const side of [-1,1]) {
-      p.kit.add(new THREE.SphereGeometry(0.045,8,6),p.theme.dark,side*0.064,-0.025,0.13,skull);
-      limb(side*0.22,0.54,0.06,0.33,-0.34,side*0.1);
-      limb(side*0.25,0.23,0.24,0.33,-0.73,0);
-      limb(side*0.14,0.21,0.33,0.43,1.36,side*0.23);
-      limb(side*0.19,0.15,0.77,0.43,1.95,0);
+    for(const side of [-1,1]){
+      p.kit.add(new THREE.SphereGeometry(0.045,8,6),p.theme.dark,side*0.065,-0.025,0.13,skull);
+      const reach=i===2 || side===(i?-1:1);
+      const elbow=[side*(reach?0.43:0.32),reach?0.76:0.25,0.1];
+      limb([side*0.19,0.56,0],elbow);
+      limb(elbow,[side*(reach?0.32:0.55),reach?1.06:0.05,0.12]);
+      const knee=[side*(0.18+side*roll*0.26),-0.4,0.11];
+      limb([side*0.12,0,0],knee,0.044);
+      limb(knee,[knee[0]+roll*0.68,-0.79+Math.abs(roll)*0.24,0.12]);
     }
   }
   const from = toward(p, 30);
@@ -310,6 +382,12 @@ function greenhouse(p: Parts) {
     turner.pose(index, lit);
     const sprint = CONFIG.player.speed * CONFIG.player.sprintMultiplier;
     const limit = 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95;
+    if (player.mauled) {
+      timer.classList.remove('on');
+      veil.style.opacity = '0';
+      dose = 0;
+      return;
+    }
     dose = inside ? dose + dt : 0;
     if (inside && through && !locked() && game.hasBoots) {
       set('ray1');
@@ -374,7 +452,7 @@ function observatory(p: Parts) {
   p.tick(() => sky.color.set(has('isik') ? '#fff2c1' : has('ray2') ? AMBER : CYAN));
 }
 
-function lightPocket(p: Parts) {
+function lightPocket(p: OpticalRoom) {
   observatory(p);
   const source = toward(p, 31);
   const start = source.clone().multiplyScalar(p.kit.apothem);
@@ -421,28 +499,103 @@ function lightPocket(p: Parts) {
   });
 }
 
-function secondLine(p: Parts) {
-  p.watch(archivePage(p.kit, p.room, -4.9, -2.1, true));
-  const out = toward(p, 32);
-  const center = new THREE.Vector2();
-  const origin = new THREE.Vector2(0, 3.6);
-  const into = new THREE.Vector2(0, -1);
-  const emitter = pedestal(p, origin, AMBER);
-  p.theme.hex(0.14, 0.62, p.theme.flat(AMBER, 1.5), origin.x, BEAM_Y - 0.3, origin.y);
-  emitter(true);
-  glint(p,origin,AMBER,0.94);
-  const answer = solution(into, out, 24);
-  const locked = () => has('ray2');
-  const turner = mirror(p, center, AMBER, 24, (answer + 17) % 24, 'Ayna', locked, () => true);
-  const incoming = beam(p, AMBER);
-  const outgoing = beam(p, AMBER);
-  p.tick((_dt, player, inside) => {
-    const index = locked() ? answer : turner.state.index;
-    const direction = reflect(into, index, turner.count);
-    const through = direction.dot(out) > 0.999;
-    incoming(origin, into, origin.y);
-    outgoing(center, direction, through ? p.kit.apothem : wallGap(p, center, direction), origin.y);
-    turner.pose(index, true);
+function secondLine(p: OpticalRoom) {
+  const out=toward(p,32);
+  const {source,mirrors,trace}=mirrorPath(p.kit.apothem,CONFIG.world.wallHeight,new THREE.Vector3(out.x,0,out.y));
+  const locked=()=>has('ray2');
+  const settings=locked()?adjustment.slice():mirrors.map(()=>0);
+  const brass=p.kit.mat('#cb9753',0.25,0.61);
+  const cyan=p.kit.light(CYAN),amber=p.kit.light(AMBER);
+  const emitter=new THREE.Vector2(source.x,source.z);
+  pedestal(p,emitter,AMBER)(true);
+  p.theme.hex(0.14,0.62,amber,source.x,source.y-0.3,source.z);
+  glint(p,emitter,AMBER,0.94);
+  const axis=new THREE.Vector3(1,0,0);
+  const segments=Array.from({length:BOUNCES},()=>lightRibbon(p,AMBER,0.68));
+  let dirty=true;
+  const nearest=(x:number,z:number)=>{
+    let best=-1,distance=Infinity;
+    mirrors.forEach(({center,fixed},i)=>{
+      if(fixed) return;
+      const gap=Math.hypot(center.x-x,center.z-z);
+      if(gap<distance){best=i;distance=gap;}
+    });
+    return best;
+  };
+  const panels=mirrors.map(({center,fixed},i)=>{
+    const at=new THREE.Vector2(center.x,center.z);
+    const panel=new THREE.Group();
+    panel.position.copy(center);
+    p.kit.group.add(panel);
+    const box=(w:number,h:number,d:number,x:number,y:number,mat:THREE.Material)=>
+      p.kit.add(new THREE.BoxGeometry(w,h,d),mat,x,y,0,panel);
+    const glass=mirrorGlass(p,AMBER);
+    box(1.36,0.96,0.046,0,0,glass.material).receiveShadow=false;
+    for(const side of [-1,1]){
+      box(1.44,0.05,0.084,0,side*0.495,brass);
+      box(0.045,0.96,0.084,side*0.697,0,brass);
+      const target=p.kit.add(new THREE.TorusGeometry(0.115,0.012,5,6),fixed?cyan:amber,0,0,side*0.03,panel);
+      target.rotation.z=Math.PI/6;
+    }
+    if(fixed){
+      const bracket=new THREE.Group();
+      bracket.position.copy(center);
+      bracket.rotation.y=Math.atan2(center.x,center.z);
+      p.kit.group.add(bracket);
+      p.kit.add(new THREE.BoxGeometry(1.94,1.42,0.11),p.theme.steel,0,0,0.71,bracket);
+      for(const sign of [-1,1]){
+        p.kit.add(new THREE.BoxGeometry(0.09,1.42,0.06),cyan,sign*0.89,0,0.64,bracket);
+        p.kit.add(new THREE.BoxGeometry(0.12,0.12,0.79),brass,sign*0.66,-0.47,0.34,bracket);
+      }
+      return {panel,glass,glow:null};
+    }
+    const glow=pedestal(p,at,AMBER);
+    p.theme.hex(0.055,center.y-1.22,brass,at.x,(center.y+1.22)/2,at.y);
+    p.watch(createUse(p.room,at.x,at.y,player=>
+      locked() || nearest(player.position.x-p.room.center.x,player.position.z-p.room.center.z)!==i ? null:{
+      title:'Ayna '+(i+1)+' · '+(settings[i]+1)+' / '+SETTINGS+' · Döndür',
+      run:()=>{
+        settings[i]=(settings[i]+1)%SETTINGS;
+        dirty=true;
+        player.device('key',0.45);
+      },
+    }));
+    return {panel,glass,glow};
+  });
+  let through=false;
+  let progress=0;
+  p.tick((_dt,player,inside)=>{
+    if(dirty){
+      dirty=false;
+      const {points,hits,solved}=trace(settings);
+      through=solved;
+      panels.forEach(({panel,glass,glow},i)=>{
+        panel.quaternion.copy(mirrors[i].angles[settings[i]].orientation);
+        const hit=hits.indexOf(i);
+        glass.strength.value=hit>=0?1:0;
+        if(hit>=0){
+          const local=points[hit+1].clone().sub(panel.position).applyQuaternion(mirrors[i].angles[settings[i]].inverse);
+          glass.strike.value.set(local.x,local.y);
+        }
+        glow?.(hit>=0);
+      });
+      let distance=0;
+      segments.forEach(({mesh,offset},i)=>{
+        const next=points[i+1];
+        mesh.visible=!!next;
+        if(!next) return;
+        const direction=next.clone().sub(points[i]);
+        mesh.scale.x=direction.length();
+        mesh.position.lerpVectors(points[i],next,0.5);
+        mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
+        offset.value=distance;
+        distance+=mesh.scale.x;
+      });
+      const missed=hits.findIndex((id,i)=>id!==i);
+      const count=missed<0?hits.length:missed;
+      if(inside && count>progress && progress>0 && !through) player.device('correct',0.32);
+      progress=count;
+    }
     if (inside && through && !locked()) {
       set('ray2');
       if (has('ray1') && !has('isik')) { set('isik'); player.device('powerUp', 0.8); }
@@ -457,7 +610,7 @@ const room31: RoomModule = {
   always: true,
   build(...args) {
     const [room, radius] = args;
-    const runtime = make(POISON_ROOM, '#4f6b2a', greenhouse, true).build(...args);
+    const runtime = make(POISON_ROOM, '#4f6b2a', opticalRoom(greenhouse), true).build(...args);
     setZone(ZONE.poison, room.center.x, room.center.z, (radius * Math.sqrt(3)) / 2, 0.8, '#3f6b1e', 0.06);
     const dispose = runtime.dispose;
     runtime.dispose = () => {
@@ -471,8 +624,8 @@ const room31: RoomModule = {
 };
 
 export const lightRooms: RoomModule[] = [
-  make(30, '#5d4aa0', firstLine),
+  make(30, '#5d4aa0', opticalRoom(firstLine)),
   room31,
-  make(32, '#4a86a8', lightPocket),
-  make(33, '#66556e', secondLine),
+  make(32, '#4a86a8', opticalRoom(lightPocket)),
+  make(33, '#66556e', opticalRoom(secondLine)),
 ];

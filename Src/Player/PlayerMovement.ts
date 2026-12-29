@@ -1,7 +1,7 @@
 import { tools } from '../Tools';
 import { cursorMode } from "../UI/Hud";
 import * as THREE from 'three';
-import { BOOTS_SPEED, game, CONFIG, POOL_DEPTH, basinExtent, poolAt } from '../Core/World';
+import { BOOTS_SPEED, CROUCH_RATIO, game, CONFIG, POOL_DEPTH, basinExtent, poolAt } from '../Core/World';
 import { type Box, type NoiseLevel, orientedPush, orientedTouches, findLadder, ladderPath, ladderTime, LADDER_PART, type Ladder, type Point } from '../Rooms/RoomKit';
 import type { Surface } from '../Core/SoundSystem';
 import { PlayerCamera } from './PlayerCamera';
@@ -12,7 +12,6 @@ const SOFT_LANDING = 6.5;
 const FALL_TIME = 0.35;
 const LIE_TIME = 1.1;
 const RISE_TIME = 0.9;
-const CROUCH_RATIO = 0.73;
 const JUMP_PUNCH = 2.2;
 
 export const COYOTE_TIME = 0.1;

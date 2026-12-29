@@ -1,5 +1,6 @@
 import defaults from './Defaults.json';
 
+export const CROUCH_RATIO = 0.73;
 export const BOOTS_SPEED = 1.5;
 export const POISON_ROOM = 31;
 
@@ -15,12 +16,16 @@ const TABLE = `
 3-4A 3-10A 3-11K:muhur3 3-12A 4-5A 4-13A 4-14A
 5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
 7-18L 19-7K:teras19 7-20T 8-21K:kol21
-9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 11-12K:kol11 11-26A 12-27P
+9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 11-12K:muhur12 11-26A 12-27P
 13-14A 13-29K:bridge 15-16A 17-18K:ekip 17-35K:ekip 18-35A 18-36P 20-19T:kacis20 19-36A
 21-22A 22-23K:kasa 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
 30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
+
+export const SEAL_KEYS = ['muhur3', 'muhur10', 'muhur12'];
+export const sealCharges = () => SEAL_KEYS.filter(k => !game.openLocks.includes(k)).length;
+export const driftGateReady = () => game.driftSolved || game.driftNodes[0];
 
 export const DOORS: Door[] = TABLE.trim().split(/\s+/).map((s) => {
   const m = /^(\d+)-(\d+)([APLSTK])(?::(\w+))?$/.exec(s)!;
@@ -446,7 +451,10 @@ function restoreLost(state: GameState): void {
   const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
   if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
   if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
+  if (open('kol11') && !open('muhur12')) state.openLocks.push('muhur12');
+  if (SEAL_KEYS.every(open) && !open('muhur')) state.openLocks.push('muhur');
   if (open('muhur')) {
+    if (!open('muhur12')) state.openLocks = state.openLocks.filter(k => k !== 'muhur');
     for (const key of ['muhur3', 'muhur10']) if (!open(key)) state.openLocks.push(key);
   }
   if (open('kasa') && !open('muhur') && lost('seal')) {

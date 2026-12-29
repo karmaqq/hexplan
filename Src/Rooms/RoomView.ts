@@ -71,6 +71,10 @@ export class RoomView {
         }
       });
     }
+    if (this.live.has(15) || this.live.has(31)) {
+      this.live.add(15);
+      this.live.add(31);
+    }
     for(const [key,group] of this.rooms) group.visible=all || this.live.has(key);
     for(const [key,group] of this.shells) group.visible=all || this.live.has(key) || start.neighbors.includes(key) ||
       !compact && rooms[key].neighbors.some(n=>n!==null && this.live.has(n));

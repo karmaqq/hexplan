@@ -1,3 +1,4 @@
+import { cacheSpot } from '../Rooms/Room13_23';
 import * as THREE from 'three';
 import { BENCH, DOORS, game, quarantine } from '../Core/World';
 import type { App } from '../Core/App';
@@ -151,7 +152,7 @@ export class OutcomeCamera {
     if(this.target<0) return false;
     const p=app.player;
     const id=this.target;
-    const duration=id===17?LOCKER_TIME:id===0?3.6:id===13?3.85:this.door?2.7:2.1;
+    const duration=id===17?LOCKER_TIME:id===0?3.6:id===13?5.8:this.door?2.7:2.1;
     this.elapsed+=dt;
     if(this.elapsed>=duration || p.currentRoomId!==this.source || p.cine || p.mauled || p.stunned || quarantine.left>0){
       this.cancel(app);
@@ -180,7 +181,10 @@ export class OutcomeCamera {
       room=this.walkToLocker(app,cam);
     }else if(id===13){
       cam.position.set(x+3.8-t,4.45,z+5.8-1.5*t);
-      cam.lookAt(x-0.6,-0.25+0.66*t,z-0.45);
+      const pan=THREE.MathUtils.smootherstep(this.elapsed,2.1,5.1);
+      const site=cacheSpot(app.world.rooms[13]);
+      cam.position.lerp(new THREE.Vector3(x+site.x*0.52,0.12,z+site.z*0.52),pan);
+      cam.lookAt(x-0.6+(site.x+0.6)*pan,-0.25-1.78*pan,z-0.45+(site.z+0.45)*pan);
     }else if(id===0){
       cam.position.set(x+2.4-t,2.1,z+6.2);
       cam.lookAt(x, 1.2+5*(1-THREE.MathUtils.smoothstep(this.elapsed,0,2.6)),z);

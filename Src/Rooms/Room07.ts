@@ -8,9 +8,9 @@ const SPOTS = [-3.9, 3.0, 4.8];
 const HEARD_FROM = [7];
 const DUST = 70;
 const NOTE = [
-  'NÖBET DEFTERİ / 07',
-  'BEKÇİ ARTIK GÖRMÜYOR. BUGÜN ANAHTARIMI DÜŞÜRDÜM, SESİN GELDİĞİ YERE KOŞTU.',
-  'YARIN ÖNCE BİR TAŞ ATACAĞIM. SONRA EĞİLİP SESSİZCE GEÇECEĞİM.',
+  'Bekçinin Notu',
+  'GÖZLERİNİ ALDIK.',
+  'HÂLÂ DUYUYOR.',
 ];
 
 function buildRoom07(room: RoomState, radius: number): RoomRuntime {

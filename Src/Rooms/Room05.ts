@@ -372,7 +372,7 @@ function dangerPlate(kit: Kit) {
   ctx.strokeRect(15, 15, 482, 482);
   ctx.font = '900 98px Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('DANGER', 256, 119, 426);
+  ctx.fillText('TEKLİKE', 256, 119, 426);
   ctx.fillRect(34, 139, 444, 7);
   ctx.beginPath();
   ctx.ellipse(256, 254, 112, 92, 0, 0, Math.PI * 2);
@@ -547,6 +547,50 @@ const DWELL = 1.2;
 const FLEE_TIME = 0.9;
 const SHOCK_TIME = 3;
 
+function coil(group: THREE.Group, kit: Kit, height: number) {
+  const steel=kit.std('#334151'), copper=kit.std('#dd834f',0.66,0.31), tip=kit.std('#9caeca');
+  const glow=kit.flat('#8fdfff');
+  const part=(geo:THREE.BufferGeometry,mat:THREE.Material,y:number)=>{
+    const mesh=new THREE.Mesh(kit.keep(geo),mat);
+    mesh.position.y=y;
+    group.add(mesh);
+    return mesh;
+  };
+  part(new THREE.CylinderGeometry(0.43,0.58,0.35,12),steel,0.175);
+  part(new THREE.CylinderGeometry(0.16,0.16,1.2,16),steel,0.95);
+  const turns=Array.from({length:361},(_,i)=>new THREE.Vector3(0.188*Math.sin(i*0.35),0.38+i/312,0.188*Math.cos(i*0.35)));
+  part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns),360,0.021,5),copper,0);
+  for(const [r,y,t,mat] of [[0.41,0.35,0.022,glow],[0.33,1.58,0.125,tip],[0.44,height-0.08,0.045,copper]] as const)
+    part(new THREE.TorusGeometry(r,t,8,32).rotateX(Math.PI/2),mat,y);
+  part(new THREE.SphereGeometry(0.11,12,8),glow,1.69);
+  const points=new THREE.BufferAttribute(new Float32Array(6*16*6),3);
+  const arcs=new THREE.LineSegments(kit.keep(new THREE.BufferGeometry().setAttribute('position',points)),
+    kit.keep(new THREE.LineBasicMaterial({color:'#a3c9ff',transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})));
+  arcs.frustumCulled=false;
+  group.add(arcs);
+  let last=-1;
+  return (time:number)=>{
+    const frame=Math.floor(time*19);
+    if(frame===last) return;
+    last=frame;
+    arcs.visible=game.pickups.some(s=>s.item==='fuse' && s.room===5 && s.needs==='headset');
+    glow.color.set(arcs.visible?'#9ffaff':'#354453');
+    if(!arcs.visible) return;
+    for(let n=0;n<6;n++){
+      let x=0,y=1.69,z=0;
+      for(let j=0;j<16;j++){
+        const k=(j+1)/16,a=n*1.57+time*1.4+k*1.3;
+        const r=(n<2?0.34:0.91)*Math.sin(k*Math.PI)+(Math.random()-0.5)*0.28;
+        const i=(n*16+j)*2;
+        points.setXYZ(i,x,y,z);
+        x=Math.cos(a)*r; z=Math.sin(a)*r;
+        y=1.69+k*(n<2?height-1.78:-1.33)+Math.random()*0.085;
+        points.setXYZ(i+1,x,y,z);
+      }
+    }
+    points.needsUpdate=true;
+  };
+}
 
 function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const group = new THREE.Group();
@@ -560,7 +604,8 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
 
   const hidden = LAYOUT.izler.flatMap((iz) => (iz.kayma === undefined ? [] : [[iz.aci, iz.kayma] as const]));
   const decor = buildDecor(group, room.center.x, room.center.z, face, wallHeight, hidden);
-  const obstacles = [...decor.obstacles];
+  const electricity = coil(group,kit,wallHeight);
+  const obstacles = [...decor.obstacles, {x:room.center.x,z:room.center.z,w:0.86,d:0.86,y0:0,y1:1.76}];
 
   const hatchSignal = beacon(group, hatchAt.x, 0.97, hatchAt.z);
   const hx = room.center.x + hatchAt.x;
@@ -850,6 +895,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const boiler = decor.obstacles[0];
       const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);
       state.fire(inside ? THREE.MathUtils.clamp(1 - far / (radius * 1.8), 0.15, 1) : 0);
+      electricity(elapsed);
       decor.update(elapsed, dt);
       instant = false;
     },

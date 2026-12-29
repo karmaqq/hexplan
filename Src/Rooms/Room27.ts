@@ -147,7 +147,6 @@ function invertedRoom(p: Parts): void {
     if (sound) {
       sound = false;
       player.device('creak', 1);
-
     }
     const before = opening;
     if (opening >= 0) opening = Math.min(OPEN_TIME + DROP_TIME, opening + dt);

@@ -1,3 +1,4 @@
+import { sealCharges } from '../Core/World';
 import * as THREE from 'three';
 import { game, quarantine, saveGame, SEAL_SITE } from '../Core/World';
 import { showNotice } from '../UI/Hud';
@@ -170,7 +171,7 @@ export class SealSequence {
     if (before < 0.76 && t >= 0.76) {
       reader.door.userData.sealGlow.color.set('#73ffab');
       game.openLocks.push(reader.key);
-      if (game.openLocks.includes('muhur3') && game.openLocks.includes('muhur10')) {
+      if (sealCharges() === 0) {
         game.openLocks.push('muhur');
         const slot = game.slots.indexOf('seal');
         if (slot >= 0) game.slots[slot] = null;
@@ -181,6 +182,7 @@ export class SealSequence {
     if (game.openLocks.includes('muhur')) this.seal.scale.multiplyScalar(1 - smooth(t, 0.84, 1.45));
     if (t >= 1.68) {
       if (game.openLocks.includes('muhur')) showNotice('Mühür tükendi');
+      else showNotice('Mühür · ' + sealCharges() + ' yük kaldı');
       this.finish();
     }
   }

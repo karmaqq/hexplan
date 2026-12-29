@@ -39,7 +39,7 @@ Depo: https://github.com/karmaqq/hexplan
 - `Core/World.ts`: `CONFIG`, `ROOM_DEFS`, `ROOM_FOCUS`, hex ızgara, `WorldState`, havuz ölçüleri; `DOORS` tablosu (kapı ve bayrakların tek kaynağı), sapma numarası, `reachable`; kalıcı ilerleme, `ItemId`, `SPAWNS`, kayıt ve sıfırlama.
 - `Core/Doors.ts`: mekanik sözleşmesi, kayar panel ve lazer kapı, kilit sistemi (`RULES`), 29–30 için `clockwork` dişli sinematiği, 11 ve 21 kapılarının sürgü ve kol modelleri, 7-20, 20-19, 19-7 kanatlı kapıları.
 - `Core/Hazards.ts`: elektrik çarpması (`RoomPlayerState.electrocute()`), ölüm/yeniden doğma ve yakalanma sahnesi (`die()`, `maul`). Oyun içinde ışık ekleme ya da gizleme (shader derlemesi takılma yapar).
-- `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme. İniş kamerası Story/Intro.ts içindeki ortak iniş ve bakış bölümüne aktarılır. Karakter seçimi yalnız ilk giriştedir. glassDoor girişte, merkezde ve uçuşta kullanılır.
+- `Story/Finale.ts`: final sinematiği (gerçek sahneyi çizer, `userData.ceiling` tavanlarını açar) ve tekrar izleme. İniş kamerası Story/Intro.ts içindeki ortak iniş ve bakış bölümüne aktarılır. Karakter seçimi yalnız ilk giriştedir. `Story/Capsule.ts` girişte, merkezde ve uçuşta kullanılır.
 - `Core/SoundBank.ts`: ses sentez tarifleri (ses dosyası yoktur). `Core/SoundSystem.ts`: çalma, karışım, yankı.
 
 **Player**
@@ -68,17 +68,19 @@ Depo: https://github.com/karmaqq/hexplan
 - `Room08_12_14_18`: ortak sandık odası (arayüzü `Player/Inventory.ts`).
 - `Room09`: karantina düğmesi, süreli gaz tehdidi (`always`: oyuncu uzaktayken de güncellenir).
 - `Room10`: hidrolik pres, tüp kırılması, basınç, sigorta takma ve şalter animasyonu (`game.fuseIn`).
+- `Room11` üç sayfalık kadim kitap, okuma ekranı ve kütüphane.
+- `Sauna` havuzdaki dinlenme alanı, buhar ve sesler.
 - `Room13_23`: piranha havuzu ve asit çukurlu vana köprüsü (erime, karantina şalteri), basamak taşları (`poolStones`).
 - `Room19`: açık tavanlı teras, örneklemeli ampul dizisi, hayalet modu, 32, giriş ve finalle ortak uzay shader’ı (createDome).
 - `Room20`: kör bekçi yaratığı (model, animasyon, yapay zekâ), envanter taşı, enkaz duvarı.
 - `Room21` Terkedilmiş Hücre. İki kapı yönünde döndürülmüş çarpışma kutuları, örneklenmiş demirler ve iskeletler, sabit meşale ışıkları ve hücre akslarına oturan kemerler. Tabela boşluğu `PLATE_W`, `PLATE_H` ve `PLATE_LIFT` ile belirlenir. Çıtırtı yalnız meşaleye yaklaşınca çalar ve 16 saniye bekler. Müzik `SoundSystem` içinde.
 - `Room22`: mühür arşivi, çekirdek resimleri, üçüncü not.
 - `RoomShell`: basit odaların ortak kurucusu (`make`, `note`, `archivePage`), çekirdek listesi, `has`/`set` bayrak yardımcıları.
-- `Room11_15_16_17_26_28_34_35_36`: küçük hikâye odaları (11, 15-17, 26, 28, 34-36), duvar silueti, gölge pozu geçmişi, sera bankı, camlı dolap, terminal, sapma yarığı.
+- `Room15_16_17_26_28_34_35_36`: küçük hikâye odaları (15-17, 26, 28, 34-36), duvar silueti, gölge pozu geçmişi, sera bankı, camlı dolap, terminal, sapma yarığı.
 - `Room24_25`: Ses Çekirdeği, bas hoparlörleri, gürültü göstergesi, presler ve pres şalteri.
 - `Room27`: UV izi, ip, açılır tavan kutusu ve tek seferlik vana düşüşü.
 - `Room29`: çekirdek kaideleri (nişanla seçim), su kanalı, sabit ses kaidesi ve çevreyi aydınlatan prizma. X ekseninde Su, Işık, Ses sırası kullanılır. Kayıt bayrakları sırasıyla `core0`, `core2`, `core1` olarak korunur. Zemin hatları `RoomFloor` içindedir. Dolu kaidelerde `Prompt.labelOnly` tuş ipucunu gizler.
-- `Room30_31_32_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışıksız dik altın mercek, tepesi açık kubbe ve son not. İki hat etkinleşince isik bayrağı ters üçgen eşyayı görünür yapar. Eşyanın tek modeli Player/Inventory.ts içindedir.
+- `Room30_31_32_33`: aynalar, odalar arası ışınlar, zehirli sera sayacı, ışıksız dik altın mercek, tepesi açık kubbe. İki hat etkinleşince isik bayrağı ters üçgen eşyayı görünür yapar. Eşyanın tek modeli Player/Inventory.ts içindedir.
 
 **UI**
 - `UI/Hud.ts`: imleç kipi (`cursorMode`, `setMenuOpen`, `setChestOpen`, `initCursor`; başka dosya pointer lock çağırmaz), nişan şekli, kısa uyarı, "Ad (E)" yazısı.
@@ -140,7 +142,7 @@ Depo: https://github.com/karmaqq/hexplan
 - Sera teması exposed ile 17’deki dolabı açar. Asma kilit sinematikte düşer, sonraki girişlerde ve kayıt yüklenince zemindeki son pozuyla kurulur. Bot alınınca suited, 31–32 geçidini açar. Üç çekirdek 34’te terminali etkinleştirir. Görev oku değişir, terminal bildirimi veya kamera kesmesi yapılmaz. kol34 hem kapsül inişini hem dönüş yarığını açar.
 - Debug içindeki Hayalet, nişan yönünde W/S, sağa ve sola D/A, dikey Space/C ile çalışır. Oda 0 panosu, görünüm ayarları, FPS ve yardımcılar aynı yerel dosyadadır.
 - Oda 5'teki sigorta `SPAWNS`'tan gelir ama `Player/Inventory.ts` `update` içinde `game.hatchOpen` olmadan gizli kalır; kapak yeri (`LAYOUT.kapak`) ile `SPAWNS` konumu (0, -3) aynı olmalı.
-- Işınların parlak merkezi ve akışı `lightRibbon`, temas parlaması `glint` ile çizilir. Yansıma yönü `reflect` üzerinden hesaplanır. Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
+- Işınların parlak merkezi ve akışı `lightRibbon`, ayna üzerindeki parlama `mirrorGlass` ile çizilir. `beamContact` görünen ışın parçalarını karakterin çarpışma kapsülüyle sınar. `Hazards.ts` içindeki `scatterAsh` temas anındaki pozu küle dönüştürür. 30 ve 31 düzlemde yansıma kullanır. `Rooms/MirrorPath.ts` 33’ün üç boyutlu ışınını en yakın kesişime kadar izler. Beş ayarlı ve üç sabit aynanın 7.776 durumundan yalnız biri 32’ye ulaşır. Işın bayrakları: `ray30` (30 çıkışı), `ray1` (31 aynası), `ray2` (33). Vana: `vana` (takılı), `drain` (çevrildi).
 - `always` olmayan oda RoomView içindeki yakın odalarda, ikinci kapıda ve devam eden düz görüş hatlarında güncellenir. Çıkılan oda son bir güncelleme alır; kayıtlı durum `build` sırasında da doğru kurulmalı.
 - Havuz odaları `POOL_ROOMS` ile belirlenir (zemin ve fizik); eşya atma `poolStones` kullanır.
 - Kayda eklenen alan `fresh()` içine yazılır; uyumsuz değişiklikte `VERSION` artırılır. Var olan kayıt kendi `pickups` listesini korur, `SPAWNS`'a eklenen eşya o kayıtta görünmez.

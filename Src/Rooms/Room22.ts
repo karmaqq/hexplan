@@ -3,7 +3,6 @@ import { archivePage } from './RoomShell';
 import { type RoomState, ROOM_FOCUS, game, quarantine, SEAL_SITE as SEAL } from '../Core/World';
 import { createRoomKit, createTheme, createMotes, type RoomModule, type RoomRuntime } from './RoomKit';
 
-
 const CORES: Array<{ title: string; color: string; shape: 'water' | 'sound' | 'light' }> = [
   { title: 'SU', color: '#37c8ff', shape: 'water' },
   { title: 'SES', color: '#c07bff', shape: 'sound' },
@@ -123,7 +122,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   beam.side = THREE.DoubleSide;
   const block = { x: room.center.x + SEAL.x, z: room.center.z + SEAL.z, w: 1, d: 1, y0: 0, y1: 1.15 };
   kit.obstacles.push(block);
-  const page = archivePage(kit, room, -4.9, -2.1, false);
+  const page = archivePage(kit, room, -4.9, -2.1);
   const sparks = createMotes(kit, 90, '#ffd9a0', 0.07);
 
   let time = 0;

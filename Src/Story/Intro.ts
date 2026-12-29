@@ -1,4 +1,4 @@
-import { glassDoor } from './Finale';
+import { buildCapsule } from './Capsule';
 import * as THREE from 'three';
 import { CONFIG, game, saveGame } from '../Core/World';
 import { setChestOpen } from '../UI/Hud';
@@ -7,14 +7,12 @@ import { createDome } from '../Rooms/Room19';
 import type { PlayerController } from '../Player/PlayerController';
 import type { SoundSystem } from '../Core/SoundSystem';
 
-const DROP_HEIGHT = 22;
+const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
-const FALL_TIME = 2.45;
+const FALL_TIME = 5.2;
 const SETTLE_TIME = 1.22;
 const LOOK_TIME = 3.2;
 const SHIFT = 0.2;
-const RADIUS = 0.82;
-const TOP = 2.33;
 const BRAKE_AT = 0.81;
 
 type Phase = 'select' | 'seal' | 'fall' | 'settle';
@@ -51,46 +49,9 @@ export class Intro {
     this.center.set(origin.x, 0, origin.z);
     this.yaw = player.yaw;
     this.pitch = player.pitch;
-    const glass = new THREE.MeshBasicMaterial({
-      color: '#a8ecff', transparent: true, opacity: 0.11,
-      side: THREE.DoubleSide, depthWrite: false, fog: false,
-    });
-    const metal = new THREE.MeshStandardMaterial({ color: '#48647e', metalness: 0.46, roughness: 0.35, fog: false });
-    const inset = new THREE.MeshStandardMaterial({ color: '#152739', metalness: 0.32, roughness: 0.52, fog: false });
-    const white = new THREE.MeshBasicMaterial({ color: '#f4fdff', toneMapped: false, fog: false });
-    const trim = new THREE.MeshBasicMaterial({ color: '#68ddf5', fog: false });
-    const add = (parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.y = y;
-      parent.add(mesh);
-      return mesh;
-    };
-    this.pad = new THREE.Group();
-    this.tube.add(this.pad);
-    add(this.pad, new THREE.CylinderGeometry(RADIUS, RADIUS * 0.93, 0.16, 40), metal, -0.068);
-    add(this.pad, new THREE.TorusGeometry(RADIUS, 0.022, 8, 40).rotateX(Math.PI / 2), trim, -0.03);
-    add(this.tube, new THREE.CylinderGeometry(RADIUS * 0.8, RADIUS, 0.16, 40), metal, TOP + 0.08);
-    const band = (r: number, width: number, mat: THREE.Material, y: number, parent = this.tube) =>
-      add(parent, new THREE.TorusGeometry(r, width, 8, 64).rotateX(Math.PI / 2), mat, y);
-    band(RADIUS, 0.027, white, TOP);
-    band(RADIUS - 0.04, 0.04, inset, TOP + 0.055);
-    band(RADIUS - 0.14, 0.02, white, TOP + 0.154);
-    band(RADIUS - 0.12, 0.014, trim, TOP - 0.008);
-    band(RADIUS - 0.09, 0.018, white, 0.017, this.pad);
-    for (let i = 0; i < 24; i++) {
-      const a = i * Math.PI / 12;
-      const latch = add(this.tube, new THREE.BoxGeometry(0.094, 0.092, 0.067), i%3 ? metal : trim, TOP + 0.091);
-      latch.position.x = Math.sin(a) * (RADIUS - 0.026);
-      latch.position.z = Math.cos(a) * (RADIUS - 0.026);
-      latch.rotation.y = a;
-    }
-    for (const side of [-1,1]) {
-      const rail = add(this.tube, new THREE.BoxGeometry(0.085, TOP, 0.1), inset, TOP/2);
-      rail.position.set(side * (RADIUS - 0.07), TOP/2, -0.32);
-      const light = add(this.tube, new THREE.BoxGeometry(0.018, TOP - 0.32, 0.014), trim, TOP/2);
-      light.position.set(rail.position.x, TOP/2, -0.263);
-    }
-    this.openShell = glassDoor(this.tube, RADIUS, TOP, glass, trim, () => {});
+    const pod = buildCapsule(this.tube);
+    this.pad = pod.pad;
+    this.openShell = pod.open;
     this.tube.rotation.y = this.yaw;
     this.openShell(1);
     this.tube.position.copy(this.center).setY(DROP_HEIGHT);
@@ -102,7 +63,7 @@ export class Intro {
       const radius = 1.8 + (i % 8) * 0.37;
       const x = this.center.x + Math.sin(angle) * radius;
       const z = this.center.z + Math.cos(angle) * radius;
-      const y = (i % 17) * 1.38;
+      const y = (i % 17) * DROP_HEIGHT / 17;
       lines.push(x, y, z, x, y + 0.7 + (i % 4) * 0.22, z);
     }
     const lineGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
@@ -233,11 +194,11 @@ export class Intro {
       const drop = k < BRAKE_AT ? k * k / BRAKE_AT : 1 - (1 - k) ** 2 / (1 - BRAKE_AT);
       const speed = Math.min(k / BRAKE_AT, (1 - k) / (1 - BRAKE_AT));
       height = DROP_HEIGHT * (1 - drop);
-      az = mix(0.44, Math.PI, ease(k));
+      az = mix(0.44, Math.PI, ease(Math.max(0, (k-0.58)/0.42)));
       dist = mix(4.04, 3.32, ease(k)) + speed * 0.14;
       lift = mix(2.25, 1.72, ease(k));
       const through = 1 - THREE.MathUtils.smoothstep(Math.abs(height + lift - CONFIG.world.wallHeight - 0.25), 0.65, 3.4);
-      dist = mix(dist, 1.08, through);
+      dist = mix(dist, 1.15, through);
       lookHeight += through * 0.42;
       lookHeight -= speed * 0.32;
       shift = 0;
@@ -247,6 +208,7 @@ export class Intro {
     }
     this.player.group.position.copy(this.center).setY(height);
     this.tube.position.y = height;
+    this.sky.mesh.position.y = height;
     this.player.group.rotation.y = this.yaw + this.spin;
     this.player.yaw = this.yaw;
     this.player.pitch = this.pitch;
