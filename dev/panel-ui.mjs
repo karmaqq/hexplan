@@ -222,6 +222,21 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 .tool-warning{color:var(--warn);font-size:12px;border-bottom:1px solid var(--line);padding:6px 0}
 .tool-footer{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 14px;flex:none}
 .tool-footer .mini,.help-row .mini,.tool-row .mini{border:1px solid var(--line)}
+.project-tools,.map-actions{display:flex;align-items:center;gap:6px}
+.project-tools{flex-wrap:wrap;justify-content:flex-end}
+#map-dialog{width:min(840px,calc(100% - 24px));height:min(650px,85dvh)}
+.map-actions .mini,#map-open{border:1px solid var(--line)}
+.map-summary{display:grid;gap:7px;padding:12px 14px;border-bottom:1px solid var(--line)}
+#map-count{margin:0}
+#map-coverage{width:100%;height:7px;accent-color:var(--good)}
+#map-search{flex:1;min-width:140px}
+.map-table{width:100%;border-collapse:collapse;text-align:left}
+.map-table th,.map-table td{padding:7px 8px;vertical-align:top;border-bottom:1px solid var(--line)}
+.map-table th{position:sticky;top:0;background:var(--card)}
+.map-table code{overflow-wrap:anywhere}
+.map-table td:nth-child(2){white-space:nowrap}
+.map-found{color:var(--good)}
+.map-missing{color:var(--warn)}
 
 #toast{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);background:#25292e;border:1px solid var(--hover);color:var(--text);padding:8px 12px;border-radius:var(--r);font-size:12px;opacity:0;pointer-events:none;z-index:30;transition:opacity .15s}
 #toast.show{opacity:1}
@@ -337,7 +352,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
   </header>
   <main id="work">
     <section class="pane" id="stats-pane" aria-label="Proje">
-      <div class="pane-head"><div class="label">Proje</div><button type="button" class="mini" id="dependency-open" aria-haspopup="dialog">Bağımlılık ağacı</button></div>
+      <div class="pane-head"><div class="label">Proje</div><div class="project-tools"><button type="button" class="mini" id="map-open" aria-haspopup="dialog">Harita</button><button type="button" class="mini" id="dependency-open" aria-haspopup="dialog">Bağımlılık ağacı</button></div></div>
       <div class="stats-scroll"><div id="stats-cards"></div><div class="section"><div class="label" id="files-title">En büyük dosyalar</div><div id="files" aria-labelledby="files-title"></div></div></div>
     </section>
     <section class="pane" id="find-pane" aria-label="Oyun metinleri">
@@ -419,6 +434,20 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 <dialog id="tool-dlg" aria-labelledby="tool-title"><div class="dialog-shell"><header class="dialog-head"><div class="label" id="tool-title">Araç önizleme</div><form method="dialog"><button class="dialog-close" aria-label="Kapat" title="Kapat">×</button></form></header>
  <div class="tool-options" id="tool-options"><label><input type="checkbox" id="scope-src" checked>Src</label><label id="scope-index-label"><input type="checkbox" id="scope-index" checked>index.html</label><label><input type="checkbox" id="scope-dev">dev</label><span class="spacer"></span><label id="option-all-label"><input type="checkbox" id="option-all">Korumalı yorumları da sil</label><label id="option-compact-label"><input type="checkbox" id="option-compact">Boş satırları sıkıştır</label><label id="option-alias-label" hidden><input type="checkbox" id="option-alias" checked>Eski dosya adlarını eşleştir</label><label id="option-normalize-label" hidden><input type="checkbox" id="option-normalize">Geçerli .ts uzantılarını da kaldır</label><button class="mini main" id="tool-scan">Tara</button></div>
  <div class="dialog-body" id="tool-results"></div><footer class="tool-footer"><label><input type="checkbox" id="tool-all" disabled>Tümünü seç</label><span class="spacer"></span><span id="tool-summary" class="muted"></span><button class="mini main" id="tool-apply" disabled>Seçilileri uygula</button></footer>
+</div></dialog>
+<dialog id="map-dialog" aria-labelledby="map-title"><div class="dialog-shell">
+  <header class="dialog-head"><div class="label" id="map-title">Kaynak haritası</div><div class="map-actions"><button type="button" class="mini" id="map-refresh">Yenile</button><form method="dialog"><button class="dialog-close" aria-label="Kapat">×</button></form></div></header>
+  <div class="map-summary" id="map-summary" hidden>
+    <p id="map-count"></p><progress id="map-coverage" aria-label="Kılavuz kapsamı"></progress>
+  </div>
+  <div class="tool-options">
+    <input type="search" id="map-search" aria-label="Dosya veya sembol ara" placeholder="Dosya veya sembol ara…" autocomplete="off" autofocus>
+    <label><input type="checkbox" id="map-missing-only">Yalnızca eksik dosyalar</label>
+  </div>
+  <div class="dialog-body">
+    <p id="map-status" role="status"></p>
+    <table class="map-table" id="map-table" hidden><thead><tr><th scope="col">Dosya</th><th scope="col">Kılavuz</th><th scope="col">Semboller</th></tr></thead><tbody id="map-files"></tbody></table>
+  </div>
 </div></dialog>
 <dialog id="dependency-dialog" aria-labelledby="dependency-title">
   <div class="dependency-shell">
@@ -1236,6 +1265,61 @@ const createDependencyView = (function(){
   return createDependencyView;
 })();
 
+var mapFiles=null;
+function renderSourceMap(){
+  if(!mapFiles)return;
+  var query=$('map-search').value.trim().toLowerCase();
+  var missingOnly=$('map-missing-only').checked;
+  var matches=mapFiles.filter(function(entry){
+    return (!missingOnly||!entry.documented)&&(!query||entry.file.toLowerCase().includes(query)||entry.symbols.some(function(symbol){return symbol.toLowerCase().includes(query);}));
+  });
+  var rows=document.createDocumentFragment();
+  for(var entry of matches){
+    var row=document.createElement('tr');
+    var file=row.insertCell().appendChild(document.createElement('code'));
+    file.textContent=entry.file;
+    var coverage=row.insertCell();
+    coverage.className=entry.documented?'map-found':'map-missing';
+    coverage.textContent=entry.documented?'Haritada':'Eksik';
+    row.insertCell().appendChild(document.createElement('code')).textContent=entry.symbols.join(', ')||'—';
+    rows.appendChild(row);
+  }
+  $('map-files').replaceChildren(rows);
+  $('map-table').hidden=!matches.length;
+  $('map-status').textContent=matches.length?matches.length+' dosya gösteriliyor.':missingOnly&&!query?'Kılavuzda eksik dosya yok.':'Eşleşen dosya bulunamadı.';
+}
+async function refreshSourceMap(){
+  var refresh=$('map-refresh');
+  if(refresh.disabled)return;
+  refresh.disabled=true;
+  mapFiles=null;
+  $('map-summary').hidden=true;
+  $('map-table').hidden=true;
+  $('map-status').textContent='Kaynak haritası yükleniyor…';
+  try{
+    var response=await fetch('/api/harita',{headers:{'x-token':TOKEN},cache:'no-store'});
+    if(!response.ok)throw new Error(await response.text());
+    var files=await response.json();
+    var documented=files.filter(function(entry){return entry.documented;}).length;
+    $('map-count').textContent=documented+' / '+files.length+' dosya haritada · '+(files.length-documented)+' eksik';
+    $('map-coverage').max=files.length||1;
+    $('map-coverage').value=documented;
+    mapFiles=files;
+    $('map-summary').hidden=false;
+    renderSourceMap();
+  }catch(error){
+    $('map-status').textContent=error.message||'Kaynak haritası yüklenemedi.';
+  }finally{
+    refresh.disabled=false;
+  }
+}
+$('map-open').addEventListener('click',function(){
+  $('map-dialog').showModal();
+  refreshSourceMap();
+});
+$('map-refresh').addEventListener('click',refreshSourceMap);
+$('map-search').addEventListener('input',renderSourceMap);
+$('map-missing-only').addEventListener('change',renderSourceMap);
 var dependencyView=null;
 $('dependency-open').addEventListener('click',async function(){
   var dialog=$('dependency-dialog');

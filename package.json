@@ -7,7 +7,7 @@
     "check:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "build": "npm run check:unused -- --project tsconfig.release.json && vite build",
     "preview": "vite preview",
-    "core:build": "cd hex_core && blood check && blood test && blood build hex_core --emit cdylib --emit-header hex_core.h -o hex_core.dll",
+    "core:build": "cd hex_core && blood check && blood test && blood build hex_core --emit cdylib --emit-header hex_core.h -o hex_core.dll && blood build hex_core --target wasm32-unknown-unknown --emit cdylib -o hex_core.wasm",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

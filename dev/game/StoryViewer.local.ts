@@ -79,6 +79,7 @@ async function bootPlayback(): Promise<void> {
   window.addEventListener('pagehide', dispose, { once: true });
 
   const world = await import('../../Src/Core/World');
+  await world.loadGame();
   if (disposed) return;
   world.CONFIG.player.spawnRoom = scene.room;
   world.game.introDone = scene.id !== 'intro';

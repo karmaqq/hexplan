@@ -1,7 +1,6 @@
-import { coreData } from './CoreBridge';
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { type WorldState, BRIDGE_BAY, CONFIG, DEFAULT_CONFIG, DOORS, type DoorType, type ItemId, driftGateReady, game, quarantine, reachable, visit } from './World';
+import { type WorldState, BRIDGE_BAY, CONFIG, DEFAULT_CONFIG, DOOR_RULES, DOORS, type DoorRule, type DoorType, driftGateReady, game, quarantine, recoveryRooms, visit } from './World';
 import { matchesAction, type PlayerController } from '../Player/Controller';
 import { createItemModel, type ItemSystem, NAMES } from '../Player/Inventory';
 import { cursorMode, type Prompt, type Requirement } from '../UI/UI';
@@ -247,22 +246,14 @@ export class DoorSystem {
   }
 }
 
-type Kind = "seal" | "gear" | "bridge" | "side" | "hatch";
-type Rule = {
-  kind: Kind;
-  item?: ItemId;
-  from?: number[];
-  keep?: boolean;
-  needs?: string;
-  manual?: string;
-};
+type Kind = DoorRule['kind'];
 
 type Door = {
   a: number;
   b: number;
   flag?: string;
   type: DoorType;
-  rule: Rule;
+  rule: DoorRule;
   group: THREE.Group;
   open: boolean;
   moat?: THREE.Group;
@@ -279,12 +270,10 @@ type Door = {
   latch?: (t: number) => void;
 };
 
-const RULES: Record<string, Rule> = JSON.parse(coreData('RULES_JSON'));
-
 const LIFT_TIME = 1.8;
 const keyOf = (flag: string) => (flag === 'ekip' ? 'exposed' : flag);
 
-const ONE_WAY: Rule = { kind: "side" };
+const ONE_WAY: DoorRule = { kind: "side" };
 
 const COLORS: Record<Kind, string> = {
   seal: "#ff8a80",
@@ -297,8 +286,8 @@ const COLORS: Record<Kind, string> = {
 export function createLockSystem(ctx: MechanicContext): Mechanic {
   const doors: Door[] = DOORS.filter((d) => d.flag || d.type === "T").map(
     (d) => {
-      const rule = d.flag ? RULES[d.flag] : ONE_WAY;
-      if (d.flag && !RULES[d.flag])
+      const rule = d.flag ? DOOR_RULES[d.flag] : ONE_WAY;
+      if (!rule)
         throw new Error("Kapı kuralı eksik: " + d.flag);
       const flip = !!rule.from && !rule.from.includes(d.a);
       const style: DoorStyle | undefined =
@@ -412,11 +401,11 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     if (near) {
       const [d, state] = near;
       if (state === "shut") {
-        ctx.player.faceTowards(d.group.position.x, d.group.position.z);
         if (d.flag && !d.open) {
-          game.openLocks.push(d.flag);
+          if (!ctx.items.unlockDoor(d.flag, ctx.player.currentRoomId)) return;
           d.open = true;
         }
+        ctx.player.faceTowards(d.group.position.x, d.group.position.z);
         d.pulled = true;
         d.from = ctx.player.currentRoomId;
         if (d.flag === "kacis20") ctx.clank?.("unlatch", d.group.position.x, d.group.position.z);
@@ -427,15 +416,18 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     const door = lockedNearby();
     if (!door) return;
     ctx.player.faceTowards(door.group.position.x, door.group.position.z);
-    if (!requirements(door).every((r) => r.met)) {
-      ctx.cue("fail");
-      return;
-    }
     if (door.rule.kind === 'seal') {
+      if (!requirements(door).every(r => r.met)) {
+        ctx.cue("fail");
+        return;
+      }
       ctx.player.seals.unlock(door.group, door.flag!);
       return;
     }
-    const { item, keep } = door.rule;
+    if (!ctx.items.unlockDoor(door.flag!, ctx.player.currentRoomId)) {
+      ctx.cue("fail");
+      return;
+    }
     if (door.drive) {
       const player = ctx.player;
       player.faceTowards(door.group.position.x, door.group.position.z);
@@ -444,8 +436,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const start = player.carryAnchor.getWorldPosition(new THREE.Vector3());
       door.drive.begin(door.group.worldToLocal(start));
     }
-    if (item && !keep) ctx.items.consume(item);
-    game.openLocks.push(door.flag!);
     if(door.flag==='kol21') {
       ctx.player.act('push');
     }else if(door.flag!=='disli'){
@@ -995,8 +985,6 @@ export function createElectricShock(player: PlayerController, die: () => void, z
   };
 }
 
-const EXCLUDED = [0, 9, 10, 13, 20, 23, 24, 25, 26, 31];
-
 export type DeathSystem = Mechanic & {
   die: (cause?: DeathCause) => void;
   maul: (attack: Maul) => void;
@@ -1262,10 +1250,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const finish = (cause: DeathCause): void => {
     cleanAttack();
     const death = ctx.player.currentRoomId;
-    const open = reachable(0, game.openLocks);
-    const safe = game.visited.filter((id) => id !== death && !EXCLUDED.includes(id) && open.has(id));
-    const chests = safe.filter((id) => [8, 12, 14, 18].includes(id));
-    const options = chests.length ? chests : safe;
+    const options = recoveryRooms(death);
     const target = options[Math.floor(Math.random() * options.length)] ?? 0;
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();

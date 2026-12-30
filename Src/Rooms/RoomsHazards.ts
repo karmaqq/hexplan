@@ -205,7 +205,6 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
             quarantine.armed = false;
             quarantine.hold = HOLD;
             player.collectSeal();
-            if (!game.openLocks.includes('kasa')) game.openLocks.push('kasa');
             saveGame();
             player.device('slam', 0.72);
             player.cue('solve');

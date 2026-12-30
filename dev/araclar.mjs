@@ -615,8 +615,9 @@ function reveal(file) {
 
 function coreStale() {
   const dll = 'hex_core/hex_core.dll';
-  if (!fs.existsSync(dll)) return true;
-  const built = fs.statSync(dll).mtimeMs;
+  const wasm = 'hex_core/hex_core.wasm';
+  if (!fs.existsSync(dll) || !fs.existsSync(wasm)) return true;
+  const built = Math.min(fs.statSync(dll).mtimeMs, fs.statSync(wasm).mtimeMs);
   return fs.readdirSync('hex_core')
     .filter((f) => (f.endsWith('.blood') && f !== 'tests.blood') || f === 'package.lock')
     .some((f) => fs.statSync(path.join('hex_core', f)).mtimeMs > built);
@@ -1491,7 +1492,7 @@ async function panel() {
   });
 }
 
-function harita(args = []) {
+export function sourceMap(root = process.cwd(), symbols = true) {
   const roots = ['Src', 'dev', 'hex_core', 'src-tauri/src'];
   const exts = new Set(['.ts', '.mjs', '.css', '.blood', '.rs', '.json', '.html']);
   const symbolPatterns = {
@@ -1500,27 +1501,36 @@ function harita(args = []) {
     '.rs': /^[ \t]*(?:pub(?:\([^\r\n)]+\))?[ \t]+)?(?:async[ \t]+)?(?:fn|struct|enum|const|type|trait)[ \t]+(\w+)/gm,
   };
   symbolPatterns['.mjs'] = symbolPatterns['.ts'];
-  const files = ['index.html', 'src-tauri/build.rs', 'src-tauri/capabilities/default.json'].filter((rel) => fs.existsSync(rel));
-  for (const root of roots) walk(root, (full) => {
-    const rel = posix(path.relative('.', full));
-    if (exts.has(path.extname(rel))) files.push(rel);
-  });
-  files.sort();
-  const doc = ['AGENTS.md', 'YAPI_RAPORU.md'].map((f) => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').join('\n');
-  const symbols = args.includes('--sembol');
-  title('Harita', `${files.length} kaynak dosya`);
-  const missing = [];
-  for (const rel of files) {
-    const base = path.basename(rel);
-    if (!doc.includes(rel) && !doc.includes(base)) missing.push(rel);
-    if (!symbols) continue;
-    const pattern = symbolPatterns[path.extname(rel)];
-    const found = pattern ? [...new Set(Array.from(fs.readFileSync(rel, 'utf8').matchAll(pattern), (match) => match[1] ?? match[2]))] : [];
-    line([rel, found.join(', ')].filter(Boolean).join('  '));
+  const files = ['index.html', 'src-tauri/build.rs', 'src-tauri/capabilities/default.json'].filter(rel => fs.existsSync(path.join(root, rel)));
+  for (const dir of roots) {
+    const fullDir = path.join(root, dir);
+    if (!fs.existsSync(fullDir)) continue;
+    walk(fullDir, full => {
+      const rel = posix(path.relative(root, full));
+      if (exts.has(path.extname(rel))) files.push(rel);
+    });
   }
-  if (symbols) return;
+  files.sort();
+  const doc = ['AGENTS.md', 'YAPI_RAPORU.md'].map(f => path.join(root, f))
+    .map(f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').join('\n');
+  return files.map(file => {
+    const pattern = symbols ? symbolPatterns[path.extname(file)] : undefined;
+    const found = pattern ? [...new Set(Array.from(fs.readFileSync(path.join(root, file), 'utf8').matchAll(pattern), match => match[1] ?? match[2]))] : [];
+    return { file, documented: doc.includes(file) || doc.includes(path.basename(file)), symbols: found };
+  });
+}
+
+function harita(args = []) {
+  const symbols = args.includes('--sembol');
+  const files = sourceMap(process.cwd(), symbols);
+  title('Harita', `${files.length} kaynak dosya`);
+  if (symbols) {
+    for (const entry of files) line([entry.file, entry.symbols.join(', ')].filter(Boolean).join('  '));
+    return;
+  }
+  const missing = files.filter(entry => !entry.documented);
   ok(`${files.length - missing.length} dosya haritada`);
-  for (const rel of missing) bad(rel);
+  for (const entry of missing) bad(entry.file);
   info('Sembol indeksi: node dev/araclar.mjs harita --sembol');
 }
 

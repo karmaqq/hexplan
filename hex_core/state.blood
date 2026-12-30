@@ -103,6 +103,10 @@ pub fn room_defs() -> Vec<RoomDef> fails { std.json.Bad } {
     std.json.decode<Vec<RoomDef>>(ROOM_DEFS_JSON)?
 }
 
+const DRIFT_NODE_COUNT: u64 = 3
+const LISTEN_NODE_COUNT: u64 = 3
+const TERMINAL_DIGIT_COUNT: u64 = 4
+
 pub fn fresh() -> State fails { std.json.Bad } {
     let all = spawns()?
     let pickups: Vec<Spawn> = []
@@ -123,7 +127,7 @@ pub fn fresh() -> State fails { std.json.Bad } {
         version: VERSION
         room: 0
         visited: [0]
-        slots: [.None, .None]
+        slots: Vec.filled<Option<str>>(BAG_SIZE, .None)
         selected: 0
         pickups
         chest
@@ -137,11 +141,11 @@ pub fn fresh() -> State fails { std.json.Bad } {
         sound_solved: false
         listen_solved: false
         drift_solved: false
-        drift_nodes: [false, false, false]
+        drift_nodes: Vec.filled<bool>(DRIFT_NODE_COUNT, false)
         listen_step: 0
-        listen_done: [false, false, false]
+        listen_done: Vec.filled<bool>(LISTEN_NODE_COUNT, false)
         hatch_open: false
-        digits: [0, 0, 0, 0]
+        digits: Vec.filled<u64>(TERMINAL_DIGIT_COUNT, 0)
         code_solved: false
         open_locks: []
         journal_read: false
@@ -154,6 +158,23 @@ pub fn fresh() -> State fails { std.json.Bad } {
 
 pub fn fresh_quarantine() -> Quarantine {
     Quarantine { active: false, armed: false }
+}
+
+pub fn recovery_rooms(visited: [u64], flags: [str], death: u64) -> Vec<u64> {
+    let open = reachable(0, flags)
+    let excluded: Vec<u64> = [0, 9, 10, 13, 20, 23, 24, 25, 26, 31]
+    let chests = chest_rooms()
+    let safe: Vec<u64> = []
+    let storage: Vec<u64> = []
+    for room in visited {
+        if room != death && !excluded.contains(room) && open.contains(room) {
+            safe.push(room)
+            if chests.contains(room) {
+                storage.push(room)
+            }
+        }
+    }
+    if storage.is_empty() { safe } else { storage }
 }
 
 pub fn has_flag(s: State, flag: str) -> bool {
@@ -169,7 +190,7 @@ pub fn stored(s: State, item: str) -> bool {
 }
 
 pub fn drift_gate_ready(s: State) -> bool {
-    s.drift_solved || s.drift_nodes[0]
+    s.drift_solved || (!s.drift_nodes.is_empty() && s.drift_nodes[0])
 }
 
 fn opt_vec<T: std.Json + std.Clone>(c: std.json.Cursor, key: str, fb: Vec<T>) -> Vec<T> fails { std.json.Bad } {
@@ -425,6 +446,48 @@ pub fn restore_lost(move s: State) -> State fails { std.json.Bad } {
     s
 }
 
+fn normalize_progress(move s: State) -> State {
+    if s.room >= ROOM_COUNT {
+        s.room = 0
+    }
+    let visited: Vec<u64> = []
+    for room in s.visited {
+        if room < ROOM_COUNT {
+            visited.push(room)
+        }
+    }
+    s.visited = visited
+    let pickups: Vec<Spawn> = []
+    for pickup in move s.pickups {
+        if pickup.room < ROOM_COUNT {
+            pickups.push(move pickup)
+        }
+    }
+    s.pickups = pickups
+    let drift = Vec.filled<bool>(DRIFT_NODE_COUNT, false)
+    for i in 0..std.num.min(s.drift_nodes.len(), DRIFT_NODE_COUNT) {
+        drift[i] = s.drift_nodes[i]
+    }
+    s.drift_nodes = drift
+    let listened = Vec.filled<bool>(LISTEN_NODE_COUNT, false)
+    for i in 0..std.num.min(s.listen_done.len(), LISTEN_NODE_COUNT) {
+        listened[i] = s.listen_done[i]
+    }
+    s.listen_done = listened
+    s.listen_step = std.num.min(s.listen_step, LISTEN_NODE_COUNT)
+    let digits = Vec.filled<u64>(TERMINAL_DIGIT_COUNT, 0)
+    for i in 0..std.num.min(s.digits.len(), TERMINAL_DIGIT_COUNT) {
+        if s.digits[i] <= 9 {
+            digits[i] = s.digits[i]
+        }
+    }
+    s.digits = digits
+    if s.selected < -1 {
+        s.selected = 0
+    }
+    s
+}
+
 pub fn load_state(raw: [u8]) -> State fails { std.json.Bad } {
     let base = fresh()?
     let c = std.json.Cursor.new(raw)
@@ -506,7 +569,7 @@ pub fn load_state(raw: [u8]) -> State fails { std.json.Bad } {
             }
         }
     }
-    s = fit_storage(move s)
+    s = fit_storage(normalize_progress(move s))
     for p in mut s.pickups {
         if p.item == "gear" && p.room == 25 && p.x == 0.0 && p.z == 0.0 {
             p.x = 4.2
@@ -520,4 +583,237 @@ pub fn load_state(raw: [u8]) -> State fails { std.json.Bad } {
         }
     }
     restore_lost(move s)?
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct InventoryState {
+    slots: Vec<Option<str>>
+    chest: Vec<Option<str>>
+    counts: Counts
+    selected: i64
+    crafted: bool
+    has_uv: bool
+    headset_taken: bool
+    has_boots: bool
+    open_locks: Vec<str>
+    lamp_out: bool
+}
+
+@derive(std.Json)
+struct InventorySlot {
+    zone: str
+    i: u64
+}
+
+@derive(std.Json)
+struct InventoryRequest {
+    action: str
+    state: InventoryState
+    item: Option<str>
+    from: Option<InventorySlot>
+    to: Option<InventorySlot>
+    key: Option<str>
+    room: Option<u64> = .None
+}
+
+@derive(std.Json)
+struct InventoryResult {
+    status: str
+    state: InventoryState
+    item: Option<str>
+    pickup: Option<Spawn>
+    scattered: Vec<str>
+}
+
+fn add_inventory_item(mut s: InventoryState, item: str) -> str {
+    match item {
+        "uvLamp" => s.has_uv = true
+        "headset" => s.headset_taken = true
+        "boots" => s.has_boots = true
+        _ => {
+            for i in 0..s.slots.len() {
+                if s.slots[i] is .None {
+                    s.slots[i] = .Some(item.clone())
+                    s.selected = i.to_i64()
+                    return "applied"
+                }
+            }
+            return "full"
+        }
+    }
+    "applied"
+}
+
+fn consume_inventory_item(mut s: InventoryState, item: str) -> str {
+    for i in 0..s.slots.len() {
+        if s.slots[i] is .Some(current) && current == item {
+            s.slots[i] = .None
+            return "applied"
+        }
+    }
+    "ignored"
+}
+
+fn storage_slot_valid(s: InventoryState, slot: InventorySlot) -> bool {
+    if slot.zone == "bag" { slot.i < s.slots.len() }
+    else { slot.zone == "chest" && slot.i < s.chest.len() }
+}
+
+fn storage_item(s: InventoryState, slot: InventorySlot) -> Option<str> {
+    if slot.zone == "bag" { s.slots[slot.i].clone() }
+    else { s.chest[slot.i].clone() }
+}
+
+fn set_storage_item(mut s: InventoryState, slot: InventorySlot, move item: Option<str>) {
+    if slot.zone == "bag" { s.slots[slot.i] = move item }
+    else { s.chest[slot.i] = move item }
+}
+
+fn transfer_inventory(mut s: InventoryState, from: InventorySlot, to: InventorySlot) -> str {
+    if !storage_slot_valid(s, from) || !storage_slot_valid(s, to) {
+        return "ignored"
+    }
+    let item = storage_item(s, from)
+    if item is .None { return "ignored" }
+    let target = storage_item(s, to)
+    if (to.zone == "chest" && item == .Some("bridge")) || (from.zone == "chest" && target == .Some("bridge")) {
+        return "bridge"
+    }
+    set_storage_item(mut s, from, move target)
+    set_storage_item(mut s, to, move item)
+    if from.zone != to.zone {
+        s.lamp_out = false
+        s.selected = if from.zone == "bag" { from.i.to_i64() } else { to.i.to_i64() }
+    }
+    "applied"
+}
+
+fn needed_material(s: InventoryState, cost: Counts, i: u64) -> Option<str> {
+    if i >= s.slots.len() { return .None }
+    if s.slots[i] is .Some(item) && count_of(s.counts, item) < count_of(cost, item) {
+        return .Some(item.clone())
+    }
+    .None
+}
+
+fn deposit_material(mut s: InventoryState, cost: Counts) -> Option<str> {
+    let slot = if s.selected >= 0 && needed_material(s, cost, s.selected.to_u64()) is .Some(_) {
+        s.selected.to_u64()
+    } else {
+        let i: u64 = 0
+        while i < s.slots.len() && needed_material(s, cost, i) is .None {
+            i += 1
+        }
+        i
+    }
+    if needed_material(s, cost, slot) is .Some(item) {
+        s.slots[slot] = .None
+        match item {
+            "wood" => s.counts.wood += 1
+            "nails" => s.counts.nails += 1
+            "rope" => s.counts.rope += 1
+            _ => ()
+        }
+        return .Some(item)
+    }
+    .None
+}
+
+fn commit_seal(mut s: InventoryState, key: str) -> str {
+    let keys = seal_keys()
+    if !keys.contains(key) || s.open_locks.contains(key) || !s.slots.contains(.Some("seal")) {
+        return "ignored"
+    }
+    s.open_locks.push(key.clone())
+    for other in keys {
+        if !s.open_locks.contains(other) { return "applied" }
+    }
+    if !s.open_locks.contains("muhur") { s.open_locks.push("muhur") }
+    let _ = consume_inventory_item(mut s, "seal")
+    "applied"
+}
+
+fn commit_door(mut s: InventoryState, key: str, room: u64) -> str {
+    if DOOR_RULES.get_view(key) is .Some(rule) {
+        if rule.kind == "seal" || (!rule.from.is_empty() && !rule.from.contains(room)) {
+            return "ignored"
+        }
+        if s.open_locks.contains(key) { return "already" }
+        if rule.manual is .Some(_) { return "ignored" }
+        if rule.needs is .Some(flag) && !s.open_locks.contains(flag) { return "ignored" }
+        if rule.item is .Some(item) {
+            let owned = match item {
+                "uvLamp" => s.has_uv
+                "headset" => s.headset_taken
+                _ => s.slots.contains(.Some(item.clone()))
+            }
+            if !owned { return "ignored" }
+            if !rule.keep { let _ = consume_inventory_item(mut s, item) }
+        }
+        s.open_locks.push(key.clone())
+        return "applied"
+    }
+    "ignored"
+}
+
+pub fn inventory_action(raw: [u8]) -> str fails { std.json.Bad } {
+    let req = std.json.Cursor.new(raw).decode<InventoryRequest>()?
+    let s = move req.state
+    let item: Option<str> = .None
+    let pickup: Option<Spawn> = .None
+    let scattered: Vec<str> = []
+    let status = match req.action {
+        "add" => if req.item is .Some(id) { add_inventory_item(mut s, id) } else { "ignored" }
+        "transfer" => if req.from is .Some(from) && req.to is .Some(to) { transfer_inventory(mut s, from, to) } else { "ignored" }
+        "throw" => {
+            if s.lamp_out || s.selected < 0 || s.selected.to_u64() >= s.slots.len() {
+                "ignored"
+            } else if s.slots[s.selected.to_u64()] is .Some(id) && id != "stone" {
+                item = .Some(id.clone())
+                s.slots[s.selected.to_u64()] = .None
+                "thrown"
+            } else {
+                "ignored"
+            }
+        }
+        "scatter" => {
+            for i in 0..s.slots.len() {
+                if s.slots[i] is .Some(id) {
+                    if id != "stone" { scattered.push(id.clone()) }
+                    s.slots[i] = .None
+                }
+            }
+            "applied"
+        }
+        "bench" => {
+            let cost = bridge_cost()?
+            if s.crafted {
+                "ignored"
+            } else if s.counts.wood >= cost.wood && s.counts.nails >= cost.nails && s.counts.rope >= cost.rope {
+                s.crafted = true
+                "crafted"
+            } else {
+                item = deposit_material(mut s, cost)
+                if item is .Some(_) { "deposited" } else { "ignored" }
+            }
+        }
+        "seal" => if req.key is .Some(key) { commit_seal(mut s, key) } else { "ignored" }
+        "unlock" => if req.key is .Some(key) && req.room is .Some(room) { commit_door(mut s, key, room) } else { "ignored" }
+        "quarantine" => {
+            if req.room != .Some(22) || s.open_locks.contains("kasa") {
+                "ignored"
+            } else {
+                s.open_locks.push("kasa")
+                if add_inventory_item(mut s, "seal") == "full" {
+                    pickup = .Some(Spawn { item: "seal", room: 22, x: SEAL_SITE_X, z: SEAL_SITE_Z, y: .None, needs: .None })
+                    "dropped"
+                } else {
+                    "applied"
+                }
+            }
+        }
+        _ => "ignored"
+    }
+    std.json.encode(InventoryResult { status, state: move s, item: move item, pickup: move pickup, scattered: move scattered })
 }

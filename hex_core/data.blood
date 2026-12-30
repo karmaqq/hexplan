@@ -80,24 +80,37 @@ pub const SPAWNS_JSON: str = """
 
 pub const RULES_JSON: str = """
 {
-"muhur3":{"kind":"seal","item":"seal","keep":true},
-"muhur10":{"kind":"seal","item":"seal","keep":true},
+"muhur3":{"kind":"seal","item":"seal","keep":true,"route":true},
+"muhur10":{"kind":"seal","item":"seal","keep":true,"route":true},
 "guc":{"kind":"side","from":[10],"manual":"Basınç panosundan güç ver"},
 "kasa":{"kind":"side","from":[9,23],"needs":"guc","manual":"Karantina şalteri"},
-"bridge":{"kind":"bridge","item":"bridge","from":[13]},
-"disli":{"kind":"gear","item":"gear","from":[29]},
-"kol21":{"kind":"side","from":[21]},
-"muhur12":{"kind":"seal","item":"seal","keep":true},
-"kacis20":{"kind":"hatch","from":[20]},
-"teras19":{"kind":"side","from":[19]},
-"golge":{"kind":"side","from":[26],"manual":"Gölge plakaları"},
-"pres":{"kind":"side","from":[25],"manual":"Pres şalteri"},
+"bridge":{"kind":"bridge","item":"bridge","from":[13],"route":true},
+"disli":{"kind":"gear","item":"gear","from":[29],"route":true},
+"kol21":{"kind":"side","from":[21],"route":true},
+"muhur12":{"kind":"seal","item":"seal","keep":true,"route":true},
+"kacis20":{"kind":"hatch","from":[20],"route":true},
+"teras19":{"kind":"side","from":[19],"route":true},
+"golge":{"kind":"side","from":[26],"manual":"Gölge plakaları","route":true},
+"pres":{"kind":"side","from":[25],"manual":"Pres şalteri","route":true},
 "ekip":{"kind":"side","manual":"Serayı bul"},
-"kol28":{"kind":"side","from":[28]},
-"parmaklik27":{"kind":"side","from":[27]},
+"kol28":{"kind":"side","from":[28],"route":true},
+"parmaklik27":{"kind":"side","from":[27],"route":true},
 "kol34":{"kind":"side","from":[34],"manual":"Yedek terminal"}
 }
 """
+
+@derive(std.Json)
+struct RouteDoorRule {
+    kind: str
+    route: bool = false
+    item: Option<str>
+    from: Vec<u64> = []
+    keep: bool = false
+    needs: Option<str>
+    manual: Option<str>
+}
+
+const DOOR_RULES: Map<str, RouteDoorRule> = std.json.decode<Map<str, RouteDoorRule>>(RULES_JSON) ?? Map.new()
 
 fn derive_seal_keys() -> Vec<str> fails { std.json.Bad } {
     let doc = std.json.Doc.parse(RULES_JSON)?
@@ -125,6 +138,7 @@ fn derive_chest_rooms() -> Vec<u64> fails { std.json.Bad } {
 
 const SEAL_KEYS: Vec<str> = derive_seal_keys() ?? []
 const CHEST_ROOMS: Vec<u64> = derive_chest_rooms() ?? []
+const ROOM_COUNT: u64 = (room_defs() ?? []).len()
 
 pub fn seal_keys() -> Vec<str> { SEAL_KEYS.clone() }
 

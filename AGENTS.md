@@ -8,7 +8,7 @@
 2. Sembolü `rg -n "<sembol>" <dosya>` ile bul, yalnızca o aralığı oku. Sembol bilinmiyorsa `rg -n "^export " <dosya>`.
 3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
 4. Kaynağa yorum ekleme. Değişikliği tek giriş noktasında yap, çağrısız taslağı sil.
-5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
+5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
 6. Seviye sözleşmesi `Level.md`, oyun metinleri `dev/prompt.md`, oda indeksi ve modülerlik planı `YAPI_RAPORU.md`; bunları yalnızca ilgili satır için `rg -n` ile sorgula.
 
 ## Yönlendirme
@@ -18,12 +18,12 @@
 | Oda, kapı, eşya, kural verisi | `hex_core/data.blood` | `ROOM_DEFS_JSON`, `DOORS_TABLE`, `RULES_JSON`, `SPAWNS_JSON`, `BRIDGE_COST_JSON`, `VERSION` |
 | Hex ızgara, kenarlar, kapı ayrıştırma | `hex_core/grid.blood` | `world_layout`, `parse_door`, `doors`, `reachable`, `create_all_edges` |
 | Hedef ve ilk kapı kararı | `hex_core/route.blood` | `goal`, `next_room`, `passable`, `exits_for`, `need_room` |
-| Başlangıç durumu, kayıt göçü, eşya onarımı | `hex_core/state.blood` | `fresh`, `load_state`, `overlay`, `fit_storage`, `respawn`, `restore_lost` |
-| Blood C ABI uçları, graf testleri, paket | `hex_core/lib.blood`, `hex_core/tests.blood`, `hex_core/package.blood` | `hex_core_bootstrap`, `hex_core_route`, `OpenDoorGraph` |
+| Başlangıç, kayıt, envanter, kilit işlemi, eşya kurtarma | `hex_core/state.blood` | `fresh`, `load_state`, `normalize_progress`, `fit_storage`, `restore_lost`, `inventory_action`, `recovery_rooms` |
+| Blood C ABI uçları, graf ve kural testleri, paket | `hex_core/lib.blood`, `hex_core/tests.blood`, `hex_core/package.blood` | `hex_core_bootstrap`, `hex_core_route`, `hex_core_inventory`, `hex_core_rooms`, `OpenDoorGraph` |
 | Rust FFI, trap, IPC, izinler | `src-tauri/src/hex_core.rs`, `src-tauri/src/lib.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `hex_core_bootstrap`, `hex_core_route` |
 | Açılış, ana döngü, yapılandırma | `Src/Core/App.ts` | `applyConfig`, `WORLD_BUILD_KEYS` |
 | Dünya durumu, kapı tablosu, sabitler | `Src/Core/World.ts`, `Src/Core/Defaults.json` | `DOORS`, `CONFIG`, `CHEST_ROOMS`, `BAG_SIZE`, `game` |
-| Web ↔ Blood köprüsü | `Src/Core/CoreBridge.ts` | `coreCall`, `coreData`, `coreNumber`, `hasCore` |
+| Vite WebAssembly ve Tauri IPC köprüsü | `Src/Core/CoreBridge.ts` | `prepareCore`, `bootstrapCore`, `routeCore`, `coreInventory`, `coreRooms` |
 | Kapı bayrağı, kilit, tehlike, ölüm | `Src/Core/Rules.ts` | `createLockSystem`, `createDeathSystem`, `manual` |
 | Rota okları ve hologram | `Src/Core/Route.ts` | `routeReader`, `createHologram` |
 | Ses tarifleri, uzamsal ses, oynatma | `Src/Core/Audio.ts` | `SoundSystem`, `SpatialAudio`, `RECIPES` |
@@ -37,13 +37,13 @@
 | İmleç, ESC, menü, HUD | `Src/UI/UI.ts`, `Src/UI/Game.css` | `cursorMode`, `PromptView`, `PauseMenu` |
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
 | Araç komutları, terminal, dosya planları | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `harita`, `yorum`, `duzelt` |
-| Panel ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs` | `runPanel`, `dependencyTree`, `PANEL_HTML`, `createDependencyView` |
+| Panel, harita ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
 | Metin kataloğu ve araç testleri | `dev/prompt.mjs`, `dev/testler.test.mjs` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
 | Oyun içi geliştirme araçları | `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
 
 ## Doğrulama
 
-`hex_core/package.blood` ile sabitlenen Blood 0.0.26 sürümünü kullan. Windows'ta LLVM ve MSVC gereksinimleri için [Blood Windows kılavuzuna](https://github.com/anomalyco/blood/blob/v0.0.26/docs/windows-bootstrap.md) bak.
+`hex_core/package.blood` ile sabitlenen Blood 0.0.26 sürümünü kullan. `core:build` DLL ve WebAssembly çıktısını üretir. LLVM araçlarına `wasm-ld` dahildir. Windows gereksinimleri için [Blood Windows kılavuzuna](https://github.com/anomalyco/blood/blob/v0.0.26/docs/windows-bootstrap.md) bak.
 
 `npm run core:build` · `cargo test --manifest-path src-tauri/Cargo.toml` · `npx tsc --noEmit` · `npm run build`
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, buildClockwiseHexCoords} from '../../Src/Core/World';
+import { ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, worldCoords } from '../../Src/Core/World';
 import GUI from 'lil-gui';
 import type { App } from '../../Src/Core/App';
 import { cursorMode } from '../../Src/UI/UI';
@@ -45,16 +45,20 @@ const MAP_Y = 590;
 const INFO_X = 1290;
 const INFO_W = 514;
 
-const BOARD_CELLS = buildClockwiseHexCoords().map(({ q, r }, id) => ({
-  id,
-  x: MAP_X + HEX * Math.sqrt(3) * (q + r / 2),
-  y: MAP_Y + HEX * 1.5 * r,
-}));
+let boardCells: { id: number; x: number; y: number }[] | undefined;
+
+function getBoardCells() {
+  return boardCells ??= worldCoords().map(({ q, r }, id) => ({
+    id,
+    x: MAP_X + HEX * Math.sqrt(3) * (q + r / 2),
+    y: MAP_Y + HEX * 1.5 * r,
+  }));
+}
 
 export function roomAt(uv: THREE.Vector2): number | null {
   const px = uv.x * CANVAS_W;
   const py = (1 - uv.y) * CANVAS_H;
-  const cell = BOARD_CELLS.find(({ x, y }) => {
+  const cell = getBoardCells().find(({ x, y }) => {
     const dx = Math.abs(px - x);
     const dy = Math.abs(py - y);
     return dx <= HEX_HALF && dy <= HEX - dx / Math.sqrt(3);
@@ -98,7 +102,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, built: (id: number) => boolean
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const { id, x, y } of BOARD_CELLS) {
+  const cells = getBoardCells();
+  for (const { id, x, y } of cells) {
     const on = built(id);
     hexPath(ctx, x, y, HEX - 4);
     ctx.fillStyle = on ? '#2dd4bf' : '#1c2430';
@@ -115,13 +120,13 @@ function drawBoard(ctx: CanvasRenderingContext2D, built: (id: number) => boolean
     });
   }
 
-  const here = BOARD_CELLS[0];
+  const here = cells[0];
   hexPath(ctx, here.x, here.y, HEX - 14);
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 6;
   ctx.stroke();
 
-  const picked = hover === null ? undefined : BOARD_CELLS[hover];
+  const picked = hover === null ? undefined : cells[hover];
   if (picked) {
     hexPath(ctx, picked.x, picked.y, HEX - 2);
     ctx.strokeStyle = '#ffffff';
@@ -134,9 +139,9 @@ function drawBoard(ctx: CanvasRenderingContext2D, built: (id: number) => boolean
   ctx.textAlign = 'left';
   const left = INFO_X + 36;
   const width = INFO_W - 72;
-  const count = BOARD_CELLS.filter(({ id }) => built(id)).length;
+  const count = cells.filter(({ id }) => built(id)).length;
   text('PETEK HARİTASI', left, 92, '#8b96a3', 700, 28);
-  text(`${count} / ${BOARD_CELLS.length} oda kurulu`, left, 148, '#e6edf3', 700, 46, width);
+  text(`${count} / ${cells.length} oda kurulu`, left, 148, '#e6edf3', 700, 46, width);
 
   [['#2dd4bf', 'Kurulu'], ['#1c2430', 'Boş'], ['#f59e0b', 'Buradasın']].forEach(([color, label], i) => {
     const y = 222 + i * 52;

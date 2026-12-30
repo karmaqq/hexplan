@@ -1,5 +1,5 @@
 import defaults from './Defaults.json';
-import { coreCall, coreData, coreNumber, hasCore } from './CoreBridge';
+import { bootstrapCore, coreData, coreNumber, coreRooms } from './CoreBridge';
 
 export const CROUCH_RATIO = 0.73;
 export const BOOTS_SPEED = 1.5;
@@ -14,8 +14,18 @@ const TABLE = coreData('DOORS_TABLE');
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
 
-const rules: Record<string, { kind: string }> = JSON.parse(coreData('RULES_JSON'));
-export const SEAL_KEYS = Object.keys(rules).filter(key => rules[key].kind === 'seal');
+export type DoorRule = {
+  kind: 'seal' | 'gear' | 'bridge' | 'side' | 'hatch';
+  item?: ItemId;
+  from?: readonly number[];
+  keep?: boolean;
+  needs?: string;
+  manual?: string;
+  route?: boolean;
+};
+
+export const DOOR_RULES: Readonly<Record<string, DoorRule>> = JSON.parse(coreData('RULES_JSON'));
+export const SEAL_KEYS = Object.keys(DOOR_RULES).filter(key => DOOR_RULES[key].kind === 'seal');
 export const sealCharges = () => SEAL_KEYS.filter(k => !game.openLocks.includes(k)).length;
 export const driftGateReady = () => game.driftSolved || game.driftNodes[0];
 
@@ -37,15 +47,11 @@ export function driftNumber(id: number): number {
 }
 
 export function reachable(from: number, flags: readonly string[]): Set<number> {
-  const seen = new Set([from]);
-  for (const id of seen) {
-    for (const d of DOORS) {
-      if (d.flag && !flags.includes(d.flag === 'ekip' ? 'exposed' : d.flag)) continue;
-      if (d.a === id) seen.add(d.b);
-      else if (d.b === id && d.type !== 'T') seen.add(d.a);
-    }
-  }
-  return seen;
+  return new Set(coreRooms({ from, flags }));
+}
+
+export function recoveryRooms(death: number): number[] {
+  return coreRooms({ from: 0, flags: game.openLocks, visited: game.visited, death });
 }
 
 export const LAMP_STAND = {
@@ -111,28 +117,6 @@ export function dirAngle(dir: Axial, radius: number): number {
   return Math.atan2(p.z, p.x);
 }
 
-export function buildClockwiseHexCoords(): Axial[] {
-  const result: Axial[] = [{ q: 0, r: 0 }];
-  for (let ring = 1; ring <= 3; ring++) {
-    let cq = ring;
-    let cr = -ring;
-    const startDir = 2;
-    const ringCells: Axial[] = [];
-    for (let side = 0; side < 6; side++) {
-      const dir = DIRS[(startDir + side) % 6];
-      for (let step = 0; step < ring; step++) {
-        ringCells.push({ q: cq, r: cr });
-        cq += dir.q;
-        cr += dir.r;
-      }
-    }
-    const shift = ring;
-    const rotated = ringCells.slice(shift).concat(ringCells.slice(0, shift));
-    result.push(...rotated);
-  }
-  return result;
-}
-
 export function axialToWorld(q: number, r: number, radius: number): { x: number; z: number } {
   const x = radius * Math.sqrt(3) * (q + r / 2);
   const z = radius * 1.5 * r;
@@ -143,44 +127,8 @@ export function buildCoordIndex(coords: Axial[]): Map<string, number> {
   return new Map(coords.map((c, i) => [`${c.q},${c.r}`, i]));
 }
 
-export function getNeighbors(id: number, coords: Axial[], index: Map<string, number>): Array<number | null> {
-  const { q, r } = coords[id];
-  return DIRS.map((d) => {
-    const target = index.get(`${q + d.q},${r + d.r}`);
-    return target === undefined ? null : target;
-  });
-}
-
 export function edgeAllowsPass(mode: EdgeMode): boolean {
   return mode === 'two-way' || mode === 'one-way' || mode === 'drift' || mode === 'panel' || mode === 'laser';
-}
-
-const EDGE_KEY = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
-
-const EDGE_MODES: Record<DoorType, EdgeMode> = {
-  A: 'two-way', P: 'panel', L: 'laser', S: 'drift', T: 'one-way',
-  K: 'two-way',
-};
-
-const EDGE_TABLE: Record<string, EdgeMode> = Object.fromEntries(
-  DOORS.map((d) => [EDGE_KEY(d.a, d.b), EDGE_MODES[d.type]]),
-);
-
-export function createAllEdges(neighbors: Array<Array<number | null>>): EdgeMode[][] {
-  const edges: EdgeMode[][] = neighbors.map((n) => n.map((): EdgeMode => 'closed'));
-
-  neighbors.forEach((list, id) => {
-    list.forEach((other, i) => {
-      if (other === null || other < id) return;
-      const back = (i + 3) % 6;
-      const key = EDGE_KEY(id, other);
-      const mode = EDGE_TABLE[key] ?? 'closed';
-      edges[id][i] = mode;
-      edges[other][back] = mode;
-    });
-  });
-
-  return edges;
 }
 
 export type RoomState = RoomDef & {
@@ -206,16 +154,19 @@ type WorldLayout = {
 
 let layout: WorldLayout | undefined;
 
+function loadedLayout(): WorldLayout {
+  if (!layout) throw new Error('Blood dünya düzeni yüklenmedi.');
+  return layout;
+}
+
+export function worldCoords(): readonly Axial[] {
+  return loadedLayout().coords;
+}
+
 export function buildWorldState(): WorldState {
-  const native = layout && structuredClone(layout);
-  const coords = native?.coords ?? buildClockwiseHexCoords();
-  const definitions = native?.rooms ?? ROOM_DEFS;
+  const { coords, rooms: definitions, neighbors: neighborMap, edges: allEdges } = structuredClone(loadedLayout());
   const coordIndex = buildCoordIndex(coords);
   const radius = CONFIG.world.hexRadius;
-
-  const neighborMap = native?.neighbors ?? definitions.map((_, id) => getNeighbors(id, coords, coordIndex));
-  const allEdges = native?.edges ?? createAllEdges(neighborMap);
-
   const rooms: RoomState[] = definitions.map((def, id) => {
     const axial = coords[id];
     const center = axialToWorld(axial.q, axial.r, radius);
@@ -260,177 +211,60 @@ export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'bridge'
 
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
-export const SPAWNS: readonly Spawn[] = JSON.parse(coreData('SPAWNS_JSON'));
-
 const SAVE_KEY = 'hexplan-save';
 const VERSION = coreNumber('VERSION');
 export const BRIDGE_COST: Readonly<Record<'wood' | 'nails' | 'rope', number>> = JSON.parse(coreData('BRIDGE_COST_JSON'));
 
-const fresh = () => ({
-  version: VERSION,
-  room: 0,
-  visited: [0] as number[],
-  slots: Array<ItemId | null>(BAG_SIZE).fill(null),
-  selected: 0,
-  pickups: SPAWNS.filter((s) => s.item !== 'nails').map((s): Spawn => ({ ...s })),
-  chest: Array.from({ length: CHEST_SIZE }, (_, i): ItemId | null => i === 0 ? 'nails' : null),
-  counts: { wood: 0, nails: 0, rope: 0 },
-  crafted: false,
-  headsetTaken: false,
-  headsetOn: false,
-  hasBoots: false,
-  hasUv: false,
-  lampOut: false,
-  soundSolved: false,
-  listenSolved: false,
-  driftSolved: false,
-  driftNodes: [false, false, false],
-  listenStep: 0,
-  listenDone: [false, false, false],
-  hatchOpen: false,
-  digits: [0, 0, 0, 0],
-  codeSolved: false,
-  openLocks: [] as string[],
-  journalRead: false,
-  fuseIn: false,
-  lessons: [] as string[],
-  introDone: false,
-  benchSeen: false,
-});
-
-export type GameState = ReturnType<typeof fresh>;
-
-function fitStorage(state: GameState): void {
-  const extra = state.slots.splice(BAG_SIZE).filter((id): id is ItemId => !!id && id !== 'stone');
-  if (state.chest.length !== CHEST_SIZE) {
-    const old = state.chest.filter((id): id is ItemId => !!id);
-    extra.push(...old.splice(CHEST_SIZE));
-    state.chest = Array.from({ length: CHEST_SIZE }, (_, i) => old[i] ?? null);
-  }
-  extra.forEach((item, n) => {
-    const free = state.chest.indexOf(null);
-    if (free >= 0) state.chest[free] = item;
-    else state.pickups.push({ item, room: 8, x: -1.6 + n * 0.8, z: 2.6 });
-  });
-  while (state.slots.length < BAG_SIZE) state.slots.push(null);
-  if (state.selected >= BAG_SIZE) state.selected = 0;
-}
-
-function restoreLost(state: GameState): void {
-  const open = (flag: string) => state.openLocks.includes(flag);
-  const lost = (item: ItemId) => !state.slots.includes(item) && !state.chest.includes(item) && !state.pickups.some((p) => p.item === item);
-  const respawn = (item: ItemId) => state.pickups.push(...SPAWNS.filter((s) => s.item === item).map((s): Spawn => ({ ...s })));
-  if (!state.hasUv && lost('uvLamp')) respawn('uvLamp');
-  if (!state.fuseIn && !open('guc') && lost('fuse')) respawn('fuse');
-  if (open('kol11') && !open('muhur12')) state.openLocks.push('muhur12');
-  if (SEAL_KEYS.every(open) && !open('muhur')) state.openLocks.push('muhur');
-  if (open('muhur')) {
-    if (!open('muhur12')) state.openLocks = state.openLocks.filter(k => k !== 'muhur');
-    for (const key of ['muhur3', 'muhur10']) if (!open(key)) state.openLocks.push(key);
-  }
-  if (open('kasa') && !open('muhur') && lost('seal')) {
-    const free = state.slots.indexOf(null);
-    if (free >= 0) state.slots[free] = 'seal';
-    else state.pickups.push({ item: 'seal', room: 22, ...SEAL_SITE });
-  }
-  (['coreWater', 'coreSound', 'coreLight'] as const).forEach((item, i) => {
-    if (!open(`core${i}`) && lost(item)) respawn(item);
-  });
-  if (!open('disli') && lost('gear')) respawn('gear');
-  if (!state.crafted) {
-    for (const item of ['wood', 'rope'] as const) {
-      const held = [...state.slots, ...state.chest].filter(id => id === item).length;
-      const floor = state.pickups.filter(p => p.item === item);
-      let missing = BRIDGE_COST[item] - state.counts[item] - held - floor.length;
-      const sites = SPAWNS.filter(p => p.item === item);
-      sites.sort((a,b) => Number(floor.some(p => p.room === a.room)) - Number(floor.some(p => p.room === b.room)));
-      for (const site of sites) if (missing-- > 0) state.pickups.push({ ...site });
-    }
-    if (!state.counts.nails && lost('nails')) {
-      const free = state.chest.indexOf(null);
-      if (free >= 0) state.chest[free] = 'nails';
-      else respawn('nails');
-    }
-  } else if (!open('bridge') && lost('bridge')) {
-    state.pickups.push({ item: 'bridge', room: 4, x: -2.4, z: -1.6, y: 1.2 });
-  }
-}
-
-function readSave(): (Partial<GameState> & { hasSeal?: boolean }) | null {
-  try {
-    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-  } catch (error) {
-    console.warn('Kayıt okunamadı', error);
-    return null;
-  }
-}
-
-function loadBrowserSave(): GameState {
-  try {
-    const saved = readSave();
-    if (saved && (saved.version === VERSION || saved.version === 4 || saved.version === 3)) {
-      const state = { ...fresh(), ...saved, version: VERSION };
-      if ('hasSeal' in state) {
-        if (state.hasSeal && !state.openLocks.includes('kasa')) state.openLocks.push('kasa');
-        delete state.hasSeal;
-      }
-      if (saved.version === 3) {
-        const migrate = (id: ItemId | null) => String(id) === 'raft' ? 'bridge' as const : id;
-        state.slots = state.slots.map(migrate);
-        state.chest = state.chest.map(migrate);
-        for (const p of state.pickups) p.item = migrate(p.item)!;
-        state.openLocks = state.openLocks.map(f => f === 'sal' ? 'bridge' : f)
-          .filter(f => f !== 'kol34' || [0,1,2].every(i => state.openLocks.includes('core'+i)));
-      }
-      if (state.openLocks.includes('ray30') && !state.openLocks.includes('exposed')) state.openLocks.push('exposed');
-      if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
-      if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
-      if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {
-        state.pickups.push({ item: 'boots', room: 17, x: 0, z: 0.75 });
-      }
-      if (saved.version !== VERSION) {
-        if (state.room === 24 && !state.openLocks.includes('pres')) state.openLocks.push('pres');
-        if ((state.room === 24 || state.room === 25) && !state.openLocks.includes('golge')) state.openLocks.push('golge');
-        for (const p of state.pickups) {
-          if (p.item === 'coreSound' && p.room === 26 && !p.x && !p.z) p.room = 24;
-        }
-      }
-      fitStorage(state);
-      for (const p of state.pickups) if (p.item === 'gear' && p.room === 25 && p.x === 0 && p.z === 0) Object.assign(p, { x: 4.2, z: 2.4 });
-      for (const p of state.pickups) if (p.item === 'boots' && p.room === 17 && p.x === 0 && p.z === 0) p.z = 0.75;
-      for (const p of state.pickups) if (p.item === 'coreLight' && p.room === 32 && p.x === 0 && p.z === 0) p.y = 1.26;
-      restoreLost(state);
-      return state;
-    }
-  } catch (error) {
-    console.warn('Kayıt okunamadı', error);
-  }
-  return fresh();
-}
+export type GameState = {
+  version: number;
+  room: number;
+  visited: number[];
+  slots: (ItemId | null)[];
+  selected: number;
+  pickups: Spawn[];
+  chest: (ItemId | null)[];
+  counts: Record<'wood' | 'nails' | 'rope', number>;
+  crafted: boolean;
+  headsetTaken: boolean;
+  headsetOn: boolean;
+  hasBoots: boolean;
+  hasUv: boolean;
+  lampOut: boolean;
+  soundSolved: boolean;
+  listenSolved: boolean;
+  driftSolved: boolean;
+  driftNodes: boolean[];
+  listenStep: number;
+  listenDone: boolean[];
+  hatchOpen: boolean;
+  digits: number[];
+  codeSolved: boolean;
+  openLocks: string[];
+  journalRead: boolean;
+  fuseIn: boolean;
+  lessons: string[];
+  introDone: boolean;
+  benchSeen: boolean;
+};
 
 let runTemplate: GameState | undefined;
-export const game: GameState = hasCore() ? fresh() : loadBrowserSave();
+export let game: GameState;
 
 export async function loadGame(): Promise<void> {
-  if (!hasCore()) return;
-  const saved = readSave();
-  const legacy = saved && (saved.version === VERSION || saved.version === 4 || saved.version === 3) ? saved : null;
-  const response = await coreCall<{ layout: WorldLayout; initial: GameState; migrated: GameState | null }>(
-    'core_bootstrap', { raw: legacy ? JSON.stringify(legacy) : '' },
-  );
+  let raw = '';
+  try {
+    raw = localStorage.getItem(SAVE_KEY) ?? '';
+  } catch (error) {
+    console.warn('Kayıt okunamadı', error);
+  }
+  const response = await bootstrapCore<{ layout: WorldLayout; initial: GameState; migrated: GameState | null }>(raw);
   const { initial, migrated } = response;
   if (initial.version !== VERSION) throw new Error('Oyun çekirdeğinin kayıt sürümü uyumsuz.');
+  if (raw && !migrated) console.warn('Kayıt okunamadı');
   layout = response.layout;
   runTemplate = initial;
-  if (legacy) {
-    if (migrated) {
-      const { hasSeal: _legacy, ...fields } = legacy;
-      Object.assign(game, { ...fields, ...migrated });
-      return;
-    }
-    console.warn('Kayıt okunamadı');
-  }
-  Object.assign(game, structuredClone(initial));
+  if (game) Object.assign(game, migrated ?? initial);
+  else game = structuredClone(migrated ?? initial);
 }
 
 export function visit(room: number): void {
@@ -453,7 +287,8 @@ export function saveGame(): void {
 }
 
 export function resetRun(): void {
-  const initial = runTemplate ? structuredClone(runTemplate) : fresh();
+  if (!runTemplate) throw new Error('Blood başlangıç durumu yüklenmedi.');
+  const initial = structuredClone(runTemplate);
   const { slots, chest, counts } = game;
   slots.splice(0, slots.length, ...initial.slots);
   chest.splice(0, chest.length, ...initial.chest);

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { isBuiltin } from 'node:module';
 import { PANEL_HTML } from './panel-ui.mjs';
-import { countBloodFunctions, countMainFunctions, isBlood, isScript, terminal as tty } from './araclar.mjs';
+import { countBloodFunctions, countMainFunctions, isBlood, isScript, sourceMap, terminal as tty } from './araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
 const LANGUAGES = new Map(Object.entries({
@@ -1000,6 +1000,13 @@ export async function runPanel(tools) {
         return send(200, 'application/json', JSON.stringify(await status(tools)));
       } catch (error) {
         return send(500, 'text/plain', String(error));
+      }
+    }
+    if (url.pathname === '/api/harita' && req.method === 'GET') {
+      try {
+        return send(200, 'application/json', JSON.stringify(sourceMap()));
+      } catch (error) {
+        return send(500, 'text/plain; charset=utf-8', 'Harita oluşturulamadı: ' + error.message);
       }
     }
     if (url.pathname === '/api/bagimlilik' && req.method === 'GET') {

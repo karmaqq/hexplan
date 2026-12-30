@@ -2,6 +2,7 @@ import { actionLabel, matchesAction, type PlayerController } from './Controller'
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { coreInventory } from '../Core/CoreBridge';
 import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset, quarantine, saveGame, sealCharges } from '../Core/World';
 import { beacon, type RoomBuilder } from '../Rooms/RoomCore';
 import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/UI';
@@ -67,6 +68,37 @@ type Material = keyof typeof RECIPE;
 const ALL: ItemId[] = ['uvLamp', 'headset', 'wood', 'nails', 'rope', 'bridge', 'fuse', 'seal', 'gear', 'bag', 'stone', 'boots', 'valve', 'coreWater', 'coreSound', 'coreLight'];
 const CHEST_REACH = 2.4;
 type Slot = { zone: 'bag' | 'chest'; i: number };
+type InventoryCommand =
+  | { action: 'add'; item: ItemId }
+  | { action: 'transfer'; from: Slot; to: Slot }
+  | { action: 'bench' }
+  | { action: 'seal'; key: string }
+  | { action: 'unlock'; key: string; room: number }
+  | { action: 'quarantine'; room: number }
+  | { action: 'throw' | 'scatter' };
+type InventoryState = Pick<typeof game, 'slots' | 'chest' | 'counts' | 'selected' | 'crafted' | 'hasUv' | 'headsetTaken' | 'hasBoots' | 'openLocks' | 'lampOut'>;
+type InventoryResult = { state: InventoryState; scattered: ItemId[] } & (
+  | { status: 'deposited'; item: Material; pickup: null }
+  | { status: 'thrown'; item: ItemId; pickup: null }
+  | { status: 'dropped'; item: null; pickup: Spawn }
+  | { status: 'applied' | 'ignored' | 'full' | 'bridge' | 'crafted' | 'already'; item: null; pickup: null }
+);
+
+function applyInventory(command: InventoryCommand): InventoryResult {
+  const { slots, chest, counts, selected, crafted, hasUv, headsetTaken, hasBoots, openLocks, lampOut } = game;
+  const state: InventoryState = { slots, chest, counts, selected, crafted, hasUv, headsetTaken, hasBoots, openLocks, lampOut };
+  const result = coreInventory<InventoryResult>({ ...command, state });
+  if (result.status === 'applied' || result.status === 'crafted' || result.status === 'deposited' || result.status === 'dropped' || result.status === 'thrown') {
+    const next = result.state;
+    slots.splice(0, slots.length, ...next.slots);
+    chest.splice(0, chest.length, ...next.chest);
+    openLocks.splice(0, openLocks.length, ...next.openLocks);
+    Object.assign(counts, next.counts);
+    Object.assign(game, next, { slots, chest, counts, openLocks });
+    if (result.pickup) game.pickups.push(result.pickup);
+  }
+  return result;
+}
 const LAMP_FLOAT_Y = LAMP_STAND.height + 0.35;
 export const NAMES: Record<ItemId, string> = {
   uvLamp: 'UV Feneri', headset: 'Kulaklık', wood: 'Odun', nails: 'Çivi', rope: 'Halat',
@@ -213,32 +245,27 @@ export class ItemSystem {
   }
 
   collectSeal(): void {
-    if (!this.add('seal')) {
-      this.place({ item: 'seal', room: 22, ...SEAL_SITE });
+    const result = applyInventory({ action: 'quarantine', room: this.player.currentRoomId });
+    if (result.status === 'dropped') {
+      this.show(result.pickup);
       showNotice('Çanta dolu. Mühür yerde. G ile yer açıp E ile al.');
     }
     this.render();
   }
 
-  consume(id: ItemId): void {
-    const i = this.slots.indexOf(id);
-    if (i >= 0) this.slots[i] = null;
-    this.render();
+  unlockDoor(key: string, room: number): boolean {
+    const { status } = applyInventory({ action: 'unlock', key, room });
+    if (status === 'applied') this.render();
+    return status === 'applied' || status === 'already';
   }
 
   scatter(room: number): boolean {
-    let count = 0;
-    this.slots.forEach((item, i) => {
-      if (!item) return;
-      if (item === 'stone') {
-        this.slots[i] = null;
-        return;
-      }
-      this.place({ item, room, x: -1.6 + count++ * 0.8, z: 2.6 });
-      this.slots[i] = null;
-    });
+    const { scattered } = applyInventory({ action: 'scatter' });
+    const drops = scattered.map((item, i) => ({ item, room, x: -1.6 + i * 0.8, z: 2.6 }));
+    game.pickups.push(...drops);
+    for (const pickup of drops) this.show(pickup);
     this.render();
-    return count > 0;
+    return drops.length > 0;
   }
 
   private place(s: Spawn): void {
@@ -257,16 +284,7 @@ export class ItemSystem {
   }
 
   private add(id: ItemId): boolean {
-    if (id === 'uvLamp') return (game.hasUv = true);
-    if (id === 'headset') return (game.headsetTaken = true);
-    if (id === 'boots') {
-      return (game.hasBoots = true);
-    }
-    const free = this.slots.indexOf(null);
-    if (free < 0) return false;
-    this.slots[free] = id;
-    game.selected = free;
-    return true;
+    return applyInventory({ action: 'add', item: id }).status === 'applied';
   }
 
   private at(room: number, x: number, y: number, z: number): THREE.Vector3 {
@@ -308,7 +326,7 @@ export class ItemSystem {
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
       this.player.faceTowards(found.model.position.x, found.model.position.z);
       if (found.item === 'uvLamp') {
-        game.hasUv = true;
+        this.add(found.item);
         this.render();
         this.taking = { model: found.model, from: found.model.position.clone(), turn: found.model.quaternion.clone(), t: 0, clicked: false };
         this.player.act('take');
@@ -317,7 +335,7 @@ export class ItemSystem {
       this.player.act('reach');
       this.fly(found.model, found.model.position.clone(), this.hand(), () => {
         found.model.removeFromParent();
-        this.add(found.item);
+        if (!this.add(found.item)) this.place(found.source);
         this.render();
       }, 0.3, 0.3);
       return;
@@ -385,37 +403,29 @@ export class ItemSystem {
   }
 
   private useBench(): void {
-    if (game.crafted) return;
-    const materials = Object.keys(RECIPE) as Material[];
-    const ready = materials.every((k) => this.counts[k] >= RECIPE[k]);
-    if (ready) {
+    const result = applyInventory({ action: 'bench' });
+    if (result.status === 'crafted') {
       const bench = this.at(BENCH.room, BENCH.x, 0, BENCH.z);
       this.player.faceTowards(bench.x, bench.z);
       this.craftTime = 0;
-      game.crafted = true;
       return;
     }
-    const wants = (id: ItemId | null): id is Material =>
-      !!id && id in RECIPE && this.counts[id as Material] < RECIPE[id as Material];
-    const slot = wants(this.slots[game.selected]) ? game.selected : this.slots.findIndex((s) => wants(s));
-    const item = this.slots[slot] as Material | undefined;
-    if (!item) return;
-    this.slots[slot] = null;
+    if (result.status !== 'deposited') return;
     const bench = this.at(BENCH.room, BENCH.x, 0, BENCH.z);
     this.player.faceTowards(bench.x, bench.z);
     this.player.act('give');
     const to = this.benchSpot(this.placed.length);
-    const model = createItemModel(item);
-    this.counts[item]++;
+    const model = createItemModel(result.item);
     this.fly(model, this.hand(), to, () => {
       this.placed.push(model);
     });
   }
 
   private throwItem(): void {
-    const item = this.slots[game.selected];
-    if (!item || item === 'stone' || game.lampOut || this.busy) return;
-    this.slots[game.selected] = null;
+    if (this.busy) return;
+    const result = applyInventory({ action: 'throw' });
+    if (result.status !== 'thrown') return;
+    const { item } = result;
     this.player.act('throw');
     const room = this.player.currentRoomId;
     const c = this.world.rooms[room].center;
@@ -516,18 +526,13 @@ export class ItemSystem {
 
   private transfer(from: Slot, to: Slot): void {
     if (this.busy || !this.chestAt) return;
-    const a = this.list(from.zone)[from.i];
-    const b = this.list(to.zone)[to.i];
-    if (!a) return;
-    if ((to.zone === 'chest' && a === 'bridge') || (from.zone === 'chest' && b === 'bridge')) {
+    const { status } = applyInventory({ action: 'transfer', from, to });
+    if (status === 'bridge') {
       this.refuse('Sandığa sığmıyor');
       return;
     }
-    this.list(from.zone)[from.i] = b;
-    this.list(to.zone)[to.i] = a;
+    if (status !== 'applied') return;
     if (from.zone !== to.zone) {
-      game.lampOut = false;
-      game.selected = from.zone === 'bag' ? from.i : to.i;
       this.player.faceTowards(this.chestAt.x, this.chestAt.z);
       this.player.act(to.zone === 'chest' ? 'give' : 'reach');
       this.player.sfx(to.zone === 'chest' ? 'itemPut' : 'itemTake');
@@ -721,7 +726,6 @@ export class ItemSystem {
     if (take.t < 1.45) return;
     take.model.removeFromParent();
     this.taking = null;
-    this.add('uvLamp');
     this.render();
   }
 
@@ -1352,14 +1356,8 @@ export class SealSequence {
     this.view.copy(this.target).addScaledVector(this.forward, -1.56).addScaledVector(this.side, 1.38).setY(1.56);
     p.camera.position.copy(this.view);
     p.camera.lookAt(this.target);
-    if (before < 0.76 && t >= 0.76) {
+    if (before < 0.76 && t >= 0.76 && applyInventory({ action: 'seal', key: reader.key }).status === 'applied') {
       reader.door.userData.sealGlow.color.set('#73ffab');
-      game.openLocks.push(reader.key);
-      if (sealCharges() === 0) {
-        game.openLocks.push('muhur');
-        const slot = game.slots.indexOf('seal');
-        if (slot >= 0) game.slots[slot] = null;
-      }
       p.sealClick();
       saveGame();
     }

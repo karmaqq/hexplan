@@ -1,155 +1,10 @@
-import { CONFIG, driftGateReady, SEAL_KEYS } from './World';
-import { coreCall, hasCore } from './CoreBridge';
+import { CONFIG, BRIDGE_BAY, bagFull, game, quarantine, type GameState, type RoomState, type Spawn } from './World';
+import { routeCore } from './CoreBridge';
 import { dust } from '../Rooms/RoomsFoundation';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/RoomsHazards';
-import { BRIDGE_BAY, BRIDGE_COST, DOORS, CHEST_ROOMS, ROOM_DEFS, bagFull, game, quarantine, type GameState, type ItemId, type RoomState, type Spawn } from './World';
 
 const has = (flag: string) => game.openLocks.includes(flag);
-const held = (item: ItemId) => game.slots.includes(item);
-const stored = (item: ItemId) => game.chest.includes(item);
-
-const unseen = (id: number) => !game.visited.includes(id);
-
-const exits = ROOM_DEFS.map((_, id) => DOORS
-  .filter(d => d.a === id || (d.b === id && d.type !== 'T'))
-  .map(d => ({ room: d.a === id ? d.b : d.a, flag: d.flag, laser: d.type === 'L' }))
-  .sort((a, b) => Number(a.laser) - Number(b.laser)));
-
-function search(from: number, target?: number): number | null {
-  const first = new Map<number, number>([[from, from]]);
-  for (const [id, initial] of first) {
-    for (const { room, flag } of exits[id]) {
-      if (first.has(room) || !passable(flag, id)) continue;
-      if (room !== target && (room === 20 || (room === 31 && !game.hasBoots))) continue;
-      const step = id === from ? room : initial;
-      if (target === undefined && CHEST_ROOMS.includes(room)) return room;
-      if (room === target) return step;
-      first.set(room, step);
-    }
-  }
-  return null;
-}
-
-function chestNear(from: number): number {
-  if (CHEST_ROOMS.includes(from)) return from;
-  return search(from) ?? from;
-}
-
-function need(item: ItemId, at: number, from: number): number {
-  if (stored(item)) return chestNear(from);
-  return game.pickups.find(p => p.item === item)?.room ?? at;
-}
-
-export function goal(from: number): number | null {
-  const tour = (...rooms: number[]) => rooms.find(unseen) ?? null;
-  if (has('final')) return null;
-  if (from === 29 && held('gear') && !has('disli')) return 30;
-  if (quarantine.left > 0) return quarantine.armed ? 22 : 23;
-  if (!game.hasBoots && has('exposed')) return has('gassed') ? 17 : 31;
-  if (!game.hasUv) return 0;
-  if (unseen(1)) return 1;
-  if (!game.headsetTaken) return 2;
-  const full = !game.slots.includes(null);
-  const canStash = game.chest.includes(null);
-  if (full && canStash && Number.isFinite(bagFull.at)) return chestNear(from);
-  if (!has('bridge')) {
-    if (game.crafted) return held('bridge') ? 29 : need('bridge', 4, from);
-    const parts = ['wood', 'nails', 'rope'] as const;
-    const missing = (item: typeof parts[number]) => BRIDGE_COST[item] - game.counts[item]
-      - game.slots.filter(s => s === item).length;
-    const loaded = parts.some(item => held(item) && game.counts[item] < BRIDGE_COST[item]);
-    const pending = parts.filter(item => missing(item) > 0);
-    const deposited = game.counts.wood + game.counts.rope + game.counts.nails;
-    if (!pending.length || (from === 4 && loaded && deposited % 2 === 1)) return 4;
-    if (full) {
-      const bothUseful = game.slots.every(item => item && parts.some(k => k === item && game.counts[k] < BRIDGE_COST[k]));
-      if (loaded && (!canStash || bothUseful)) return 4;
-      return chestNear(from);
-    }
-    const ground = game.pickups.filter(p => pending.some(item => item === p.item));
-    if (ground.some(p => p.room === from)) return from;
-    if (CHEST_ROOMS.includes(from) && pending.some(stored)) return from;
-    if (pending.includes('wood') && stored('wood')) return chestNear(from);
-    if (pending.includes('wood')) {
-      if (unseen(3)) return 3;
-      if (ground.some(p => p.room === 14)) return 14;
-      if (unseen(6) && !loaded) return 6;
-      for (const id of [16, 15]) if (ground.some(p => p.room === id)) return id;
-      return need('wood', 16, from);
-    }
-    if (pending.includes('rope')) {
-      if (stored('rope')) return chestNear(from);
-      const rope = ground.find(p => p.item === 'rope' && p.room !== 18)?.room;
-      if (rope === 19 && unseen(19)) return tour(7, 20, 19) ?? 19;
-      if (from === 19 && unseen(36)) return 36;
-      return rope ?? need('rope', 18, from);
-    }
-    return need('nails', 10, from);
-  }
-  if (!has('guc')) {
-    if (game.fuseIn || held('fuse')) return 10;
-    if (unseen(29)) return 29;
-    if (full && canStash) return chestNear(from);
-    return need('fuse', 5, from);
-  }
-  if (!has('muhur')) {
-    if (held('seal')) {
-      if (!has('kol21') && !has('muhur3') && !has('muhur10')) return 21;
-      if (!has('muhur3')) return from === 3 ? 11 : 3;
-      if (!has('muhur10')) return from === 11 ? 10 : 11;
-      return from === 11 ? 12 : 11;
-    }
-    if (has('kasa')) return need('seal', 22, from);
-    if (quarantine.left <= 0) return 9;
-    return quarantine.armed ? 22 : 23;
-  }
-  const cores = [['coreWater', 'core0'], ['coreSound', 'core1'], ['coreLight', 'core2']] as const;
-  const carryingCore = cores.some(([item, flag]) => held(item) && !has(flag));
-  if (cores.every(([, flag]) => has(flag))) {
-    if (!has('kol34')) return 34;
-    return from === 34 || from === 35 ? 35 : 0;
-  }
-  if (carryingCore && (from === 29 || full || !held('coreSound'))) return 29;
-  if (!has('core1') && !held('coreSound')) {
-    if (!has('golge') && from === 11 && !has('muhur12') && game.slots.some(Boolean)) return 12;
-    if (full) return held('gear') ? 29 : chestNear(from);
-    if (stored('coreSound')) return chestNear(from);
-    if (!has('golge')) return 26;
-    if (!has('pres')) return 25;
-    return need('coreSound', 24, from);
-  }
-  if (!has('disli')) {
-    if (held('gear')) return 29;
-    return full ? chestNear(from) : need('gear', 25, from);
-  }
-  if (carryingCore) return 29;
-  if (!has('core0')) {
-    if (held('valve') || (has('vana') && !has('drain'))) return 23;
-    if (full) return chestNear(from);
-    if (has('drain') || stored('coreWater')) return need('coreWater', 13, from);
-    if (!has('kol28')) return 28;
-    return need('valve', 27, from);
-  }
-  if (!has('ray1') || !game.hasBoots) return has('ray30') ? 31 : 30;
-  if (!has('ray2')) return 33;
-  return full ? chestNear(from) : need('coreLight', 32, from);
-}
-
-function passable(flag: string | undefined, at: number): boolean {
-  if (!flag || has(flag)) return true;
-  if (flag === 'ekip') return has('exposed') && (driftGateReady() || at !== 6);
-  if (flag === 'bridge') return at === 13 && held('bridge');
-  if (SEAL_KEYS.includes(flag)) return held('seal');
-  if (flag === 'disli') return at === 29 && held('gear');
-  if (flag === 'kasa') return quarantine.armed;
-  const opener: Record<string, number> = { kol21: 21, teras19: 19, kol28: 28, kacis20: 20, pres: 25, golge: 26, parmaklik27: 27 };
-  return opener[flag] === at;
-}
-
-export function nextRoom(from: number, target: number): number | null {
-  return from === target ? null : search(from, target);
-}
 
 const ROUTE_LISTS = ['openLocks', 'visited', 'slots', 'chest'] as const;
 const ROUTE_FLAGS = ['hasBoots', 'hasUv', 'headsetTaken', 'driftSolved', 'crafted', 'fuseIn'] as const;
@@ -163,7 +18,6 @@ type RouteSnapshot = Pick<GameState, typeof ROUTE_LISTS[number] | typeof ROUTE_F
 };
 
 function routeReader(): (id: number) => number | null {
-  const native = hasCore();
   let snapshot: RouteSnapshot | undefined;
   let pending = false;
   let room = -1;
@@ -192,17 +46,10 @@ function routeReader(): (id: number) => number | null {
       hasBoots: game.hasBoots, hasUv: game.hasUv, headsetTaken: game.headsetTaken,
       driftSolved: game.driftSolved, crafted: game.crafted, fuseIn: game.fuseIn,
     };
-    if (native) {
-      pending = true;
-      void coreCall<number | null>('core_route', {
-        raw: JSON.stringify(game), room: id, active, armed, bagFull: full,
-      }).then(result => {
-        if (!changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) next = result;
-      }).catch(error => console.error('Rota okunamadı', error)).finally(() => { pending = false; });
-    } else {
-      const target = goal(id);
-      next = target === null ? null : nextRoom(id, target);
-    }
+    pending = true;
+    void routeCore({ raw: JSON.stringify(game), room: id, active, armed, bagFull: full }).then(result => {
+      if (!changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) next = result;
+    }).catch(error => console.error('Rota okunamadı', error)).finally(() => { pending = false; });
     return next;
   };
 }

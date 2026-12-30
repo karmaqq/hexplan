@@ -23,6 +23,8 @@ extern "C" {
 #endif
 
 extern uint64_t hex_core_bootstrap(const uint8_t *raw_ptr, size_t raw_len, uint8_t *out_ptr, size_t out_len);
+extern uint64_t hex_core_inventory(const uint8_t *raw_ptr, size_t raw_len, uint8_t *out_ptr, size_t out_len);
+extern uint64_t hex_core_rooms(const uint8_t *raw_ptr, size_t raw_len, uint8_t *out_ptr, size_t out_len);
 extern int64_t hex_core_route(const uint8_t *raw_ptr, size_t raw_len, uint64_t room, uint32_t quarantine_active, uint32_t quarantine_armed, uint32_t bag_full);
 
 /* Embedding runtime: a foreign thread registers its exit hook (its arena is adopted

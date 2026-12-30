@@ -32,6 +32,22 @@ test "load_state bilinmeyen sürümü reddeder" {
     assert s.room == 0
 }
 
+test "kayıt onarımı oda sınırlarını ve bulmaca dizilerini doğrular" {
+    let raw = std.text.into_bytes("{\"version\":5,\"room\":999,\"visited\":[0,6,99],\"selected\":-5,\"driftNodes\":[],\"listenStep\":100,\"listenDone\":[true],\"digits\":[5,99],\"pickups\":[{\"item\":\"wood\",\"room\":99,\"x\":0,\"z\":0}]}")
+    let s = load_state(raw.view_of())?
+    assert s.room == 0
+    assert s.visited == [0, 6]
+    assert s.selected == 0
+    assert s.drift_nodes == [false, false, false]
+    assert !drift_gate_ready(s)
+    assert s.listen_step == 3
+    assert s.listen_done == [true, false, false]
+    assert s.digits == [5, 0, 0, 0]
+    for pickup in s.pickups {
+        assert pickup.room < ROOM_COUNT
+    }
+}
+
 test "kapılar ve kurallar bayraklı her kapıyı kapsar" {
     let list = doors()
     assert list.len() == 61
@@ -80,6 +96,200 @@ test "fit_storage eski yuvaları ve sandığı kırpar" {
     assert stored(s, "fuse")
     assert stored(s, "valve")
     assert !stored(s, "stone")
+}
+
+test "dolu sandık taşan eski çantayı oda sekize aktarır" {
+    let raw = std.text.into_bytes("{\"version\":5,\"selected\":3,\"slots\":[\"wood\",null,\"rope\",\"stone\"],\"chest\":[\"nails\",\"gear\",\"fuse\",\"valve\"],\"pickups\":[]}")
+    let s = fit_storage(overlay(fresh()?, raw.view_of())?)
+    assert s.slots.len() == BAG_SIZE
+    assert s.slots[0] == .Some("wood")
+    assert s.slots[1] == .None
+    assert s.selected == 0
+    assert s.chest.len() == CHEST_SIZE
+    assert s.chest[0] == .Some("nails")
+    assert s.chest[3] == .Some("valve")
+    assert s.pickups.len() == 1
+    assert s.pickups[0].item == "rope"
+    assert s.pickups[0].room == 8
+}
+
+test "kayıp mühür ve köprü kurtarılır, kullanılan eşyalar geri gelmez" {
+    let raw = std.text.into_bytes("{\"version\":5,\"crafted\":true,\"hasUv\":true,\"hasBoots\":true,\"slots\":[\"wood\",\"rope\"],\"chest\":[null,null,null,null],\"pickups\":[],\"openLocks\":[\"kasa\",\"core0\",\"core1\",\"core2\",\"disli\",\"guc\"]}")
+    let s = load_state(raw.view_of())?
+    assert s.pickups.len() == 2
+    assert s.pickups[0].item == "seal"
+    assert s.pickups[0].room == 22
+    assert s.pickups[0].x == SEAL_SITE_X
+    assert s.pickups[0].z == SEAL_SITE_Z
+    assert s.pickups[1].item == "bridge"
+    assert s.pickups[1].room == 4
+    let saved = std.json.encode(s)
+    let reopened = load_state(std.bytes.of_str(saved).view_of())?
+    assert std.json.encode(reopened) == saved
+}
+
+test "malzeme onarımı tezgahı, çantayı, sandığı ve zemini birlikte sayar" {
+    let raw = std.text.into_bytes("{\"version\":5,\"slots\":[\"wood\",null],\"chest\":[\"rope\",null,null,null],\"counts\":{\"wood\":1,\"nails\":0,\"rope\":1},\"pickups\":[{\"item\":\"wood\",\"room\":16,\"x\":0,\"z\":0}]}")
+    let s = load_state(raw.view_of())?
+    let wood: u64 = 0
+    for p in s.pickups {
+        if p.item == "wood" {
+            wood += 1
+        }
+    }
+    assert wood == 2
+    assert !pickup_exists(s, "rope")
+    assert s.chest[1] == .Some("nails")
+}
+
+test "geçici karantina alanları kayıtla geri yüklenmez" {
+    let raw = std.text.into_bytes("{\"version\":5,\"room\":9,\"quarantine\":{\"active\":true,\"armed\":true}}")
+    let s = load_state(raw.view_of())?
+    assert s.room == 9
+    assert !passable(s, fresh_quarantine(), .Some("kasa"), 9)
+    let bytes = std.text.into_bytes(std.json.encode(s))
+    let saved = std.json.Cursor.new(bytes.view_of())
+    assert saved.opt_field("quarantine")? is .None
+}
+
+fn inventory_request(action: str, slots: Vec<Option<str>>) -> InventoryRequest {
+    InventoryRequest {
+        action: action.clone()
+        state: InventoryState {
+            slots: slots.clone()
+            chest: Vec.filled<Option<str>>(CHEST_SIZE, .None)
+            counts: Counts { wood: 0, nails: 0, rope: 0 }
+            selected: 0
+            crafted: false
+            has_uv: false
+            headset_taken: false
+            has_boots: false
+            open_locks: []
+            lamp_out: false
+        }
+        item: .None
+        from: .None
+        to: .None
+        key: .None
+    }
+}
+
+fn run_inventory_test(req: InventoryRequest) -> InventoryResult fails { std.json.Bad } {
+    let raw = std.text.into_bytes(std.json.encode(req))
+    std.json.decode<InventoryResult>(inventory_action(raw.view_of())?)?
+}
+
+test "ortak sandık köprüyü reddeder, geçerli takas eşyaları korur" {
+    let req = inventory_request("transfer", [.Some("bridge"), .Some("rope")])
+    req.state.chest[0] = .Some("wood")
+    req.state.lamp_out = true
+    req.from = .Some(InventorySlot { zone: "bag", i: 0 })
+    req.to = .Some(InventorySlot { zone: "chest", i: 0 })
+    let blocked = run_inventory_test(req)?
+    assert blocked.status == "bridge"
+    assert std.json.encode(blocked.state) == std.json.encode(req.state)
+    req.from = .Some(InventorySlot { zone: "bag", i: BAG_SIZE })
+    let ignored = run_inventory_test(req)?
+    assert ignored.status == "ignored"
+    assert std.json.encode(ignored.state) == std.json.encode(req.state)
+    req.from = .Some(InventorySlot { zone: "bag", i: 1 })
+    let applied = run_inventory_test(req)?
+    assert applied.status == "applied"
+    assert applied.state.slots[1] == .Some("wood")
+    assert applied.state.chest[0] == .Some("rope")
+    assert applied.state.selected == 1
+    assert !applied.state.lamp_out
+}
+
+test "tezgah seçili eksik malzemeyi önce alır ve köprüyü bir kez üretir" {
+    let req = inventory_request("bench", [.Some("wood"), .Some("rope")])
+    let cost = bridge_cost()?
+    req.state.counts = Counts { wood: cost.wood - 1, nails: cost.nails, rope: cost.rope - 1 }
+    req.state.selected = 1
+    let first = run_inventory_test(req)?
+    assert first.status == "deposited"
+    assert first.item == .Some("rope")
+    assert first.state.slots[0] == .Some("wood")
+    assert first.state.counts.rope == cost.rope
+    req.state = move first.state
+    let second = run_inventory_test(req)?
+    assert second.item == .Some("wood")
+    assert second.state.counts.wood == cost.wood
+    req.state = move second.state
+    let crafted = run_inventory_test(req)?
+    assert crafted.status == "crafted" && crafted.state.crafted
+    req.state = move crafted.state
+    assert run_inventory_test(req)?.status == "ignored"
+}
+
+test "son mühür bayrağı tek mühür tüketir ve tekrar uygulanmaz" {
+    let req = inventory_request("seal", [.Some("seal"), .Some("seal")])
+    req.state.open_locks = ["muhur3", "muhur10"]
+    req.key = .Some("muhur12")
+    let opened = run_inventory_test(req)?
+    assert opened.status == "applied"
+    assert opened.state.open_locks.contains("muhur")
+    assert opened.state.open_locks.contains("muhur12")
+    assert opened.state.slots[0] == .None
+    assert opened.state.slots[1] == .Some("seal")
+    req.state = move opened.state
+    let retry = run_inventory_test(req)?
+    assert retry.status == "ignored"
+    assert std.json.encode(retry.state) == std.json.encode(req.state)
+}
+
+test "kapı işlemi yanlış tarafta eşyayı korur ve doğru tarafta tek kez tüketir" {
+    let req = inventory_request("unlock", [.Some("gear"), .Some("wood")])
+    req.key = .Some("disli")
+    req.room = .Some(30)
+    let wrong = run_inventory_test(req)?
+    assert wrong.status == "ignored"
+    assert std.json.encode(wrong.state) == std.json.encode(req.state)
+    req.room = .Some(29)
+    let opened = run_inventory_test(req)?
+    assert opened.status == "applied"
+    assert opened.state.open_locks.contains("disli")
+    assert opened.state.slots == [.None, .Some("wood")]
+    req.state = move opened.state
+    let retry = run_inventory_test(req)?
+    assert retry.status == "already"
+    assert std.json.encode(retry.state) == std.json.encode(req.state)
+}
+
+test "karantina ödülü dolu çantada zemine bir kez çıkar" {
+    let req = inventory_request("quarantine", [.Some("gear"), .Some("wood")])
+    req.room = .Some(23)
+    let wrong = run_inventory_test(req)?
+    assert wrong.status == "ignored"
+    assert std.json.encode(wrong.state) == std.json.encode(req.state)
+    req.room = .Some(22)
+    let completed = run_inventory_test(req)?
+    assert completed.status == "dropped"
+    assert completed.state.open_locks == ["kasa"]
+    assert completed.state.slots == req.state.slots
+    assert completed.pickup is .Some(p) && p.item == "seal" && p.room == 22 && p.x == SEAL_SITE_X && p.z == SEAL_SITE_Z
+    req.state = move completed.state
+    let retry = run_inventory_test(req)?
+    assert retry.status == "ignored"
+    assert retry.pickup is .None
+}
+
+test "fırlatma taşı ve açık feneri korur, ölüm taşsız eşyayı dağıtır" {
+    let req = inventory_request("throw", [.Some("stone"), .Some("wood")])
+    let stone = run_inventory_test(req)?
+    assert stone.status == "ignored"
+    req.state.selected = 1
+    req.state.lamp_out = true
+    let lit = run_inventory_test(req)?
+    assert lit.status == "ignored"
+    req.state.lamp_out = false
+    let thrown = run_inventory_test(req)?
+    assert thrown.item == .Some("wood")
+    assert thrown.state.slots == [.Some("stone"), .None]
+    req.action = "scatter"
+    let scattered = run_inventory_test(req)?
+    assert scattered.state.slots == [.None, .None]
+    assert scattered.scattered == ["wood"]
 }
 
 test "merkezden bayraksız ulaşılabilen odalar" {
@@ -179,6 +389,44 @@ test "açık rotalar gözcü odasına girmeden terminalden dönebilir" {
     }
     s.open_locks = flags
     assert next_room(s, fresh_quarantine(), 34, 0) == .Some(35)
+}
+
+test "eşya kurtarma ziyaret edilen güvenli sandıkları tercih eder" {
+    let visited: Vec<u64> = [0, 1, 8, 10, 13, 14, 31]
+    assert recovery_rooms(visited.view_of(), [], 8) == [14]
+    assert recovery_rooms([0, 1, 8, 10, 13, 31], [], 8) == [1]
+}
+
+test "rota kapıları eşya, yön ve karantina koşullarını korur" {
+    let s = fresh()?
+    let q = fresh_quarantine()
+    assert passable(s, q, .None, 0)
+    assert !passable(s, q, .Some("bridge"), 13)
+    s.slots[0] = .Some("bridge")
+    assert passable(s, q, .Some("bridge"), 13)
+    assert !passable(s, q, .Some("bridge"), 12)
+    assert !passable(s, q, .Some("muhur3"), 3)
+    s.slots[0] = .Some("seal")
+    assert passable(s, q, .Some("muhur3"), 3)
+    assert passable(s, q, .Some("muhur10"), 11)
+    s.slots[0] = .Some("gear")
+    assert passable(s, q, .Some("disli"), 29)
+    assert !passable(s, q, .Some("disli"), 30)
+    assert passable(s, q, .Some("pres"), 25)
+    assert !passable(s, q, .Some("pres"), 24)
+    assert !passable(s, q, .Some("guc"), 10)
+    assert !passable(s, q, .Some("kol34"), 34)
+    assert !passable(s, q, .Some("kasa"), 9)
+    assert !passable(s, Quarantine { active: true, armed: false }, .Some("kasa"), 9)
+    assert passable(s, Quarantine { active: true, armed: true }, .Some("kasa"), 9)
+    assert !passable(s, q, .Some("ekip"), 17)
+    s.open_locks.push("exposed")
+    assert passable(s, q, .Some("ekip"), 17)
+    assert !passable(s, q, .Some("ekip"), 6)
+    s.drift_nodes[0] = true
+    assert passable(s, q, .Some("ekip"), 6)
+    s.open_locks.push("bridge")
+    assert passable(s, q, .Some("bridge"), 12)
 }
 
 test "rota ara koridor yerine sandığı hedef seçer" {

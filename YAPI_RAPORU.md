@@ -193,6 +193,20 @@ Faz 2 sonunda kaynak dosya sayısı 99’dan 54’e düştü. 37 oda beş tema d
 
 Faz 3 tamamlandı. Araç, panel ve katalog birleşimlerinden sonra `harita` 46 kaynak dosyanın tamamını kılavuzlarda buldu. 350 katalog kaydının metni, kategorisi, kimliği, sırası ve kaynak konumları geçiş öncesi çıktıyla birebir eşleşti. Birleşik test dosyasının adı, mevcut `node --test dev/*.test.mjs` komutunu korumak için `testler.test.mjs` oldu.
 
+Panelde **Proje → Harita**, CLI ile aynı `sourceMap` çıktısını gösterir. Pencerede kılavuz kapsamı, eksik dosya filtresi ve dosya veya sembol araması bulunur.
+
+Faz 4 tamamlandı. Oda düzeni, rota, kayıt göçü ve eşya onarımı aynı Blood kaynağına bağlandı. Tarayıcı WebAssembly modülünü, Tauri açılış ve rota için Rust IPC üzerinden Windows DLL'sini kullanır. Canlı envanter ve kapı işlemleri iki istemcide de senkron WebAssembly çağrısıyla uygulanır. TypeScript kamera, animasyon, ses, temas ve karantina zamanlayıcısını yönetir. Oda senaryolarındaki şalter ve bulmaca tetikleyicileri tema modüllerinde durur.
+
+### Faz 4 kural ve test sözleşmesi
+
+| Kural | Beklenen davranış | Test yüzeyi |
+|---|---|---|
+| Oda düzeni ve rota | 37 odanın dizilişi sabittir. Eşya, doğru taraf, mühür, sapma ve geçici karantina ilk adımı etkiler. | Blood graf ve geçiş testleri, Rust FFI, Vite WebAssembly |
+| Kapı ve karantina | Reddedilen kapı işlemi eşyayı korur. Geçerli açılış eşyayı en fazla bir kez tüketir. Karantina ödülü oda 22'de bir kez verilir ve dolu çantada zemine bırakılır. | Blood canlı işlem testleri |
+| Çanta, sandık ve tezgâh | Köprü sandığa girmez. Takas iki yuvayı birlikte günceller. Tezgâh seçili uygun parçayı önce kullanır. Son mühür tek yük tüketir. | Blood canlı işlem testleri |
+| Ölüm ve eşya kurtarma | Ulaşılabilen ve ziyaret edilmiş güvenli odalar arasından sandıklar öncelik alır. Taş ölümde dağıtılan eşyalara eklenmez. Eksik zorunlu eşyalar kayıt açılırken bir kez onarılır. | Blood kurtarma ve kayıt tekrar yükleme testleri |
+| Kayıt uyumu | v3 ve v4 kayıtları v5'e taşınır. Geçersiz oda veya eksik bulmaca dizileri onarılır. Geçici karantina alanları kayda alınmaz. Büyük kayıt çıktısı iki hedefte de okunur. | Blood kayıt testleri, Rust FFI ve Vite taşıma testi |
+
 ## Koruma kuralları
 
 - Çizim döngüsü WebView'da kalır; açılışta tek IPC ile ızgara ve kayıt yüklenir, aynı anda tek rota isteği çalışır, eski rota sonucu uygulanmaz.

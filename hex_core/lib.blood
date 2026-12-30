@@ -5,6 +5,27 @@ struct Bootstrap {
     migrated: Option<State>
 }
 
+@derive(std.Json)
+struct RoomQuery {
+    from: u64
+    flags: Vec<str>
+    visited: Vec<u64> = []
+    death: Option<u64>
+}
+
+fn write_output(move text: str, mut out: [u8]) -> u64 {
+    let bytes = std.text.into_bytes(move text)
+    let data = bytes.view_of()
+    if data.len <= out.len {
+        let i: u64 = 0
+        while i < data.len {
+            out[i] = data[i]
+            i += 1
+        }
+    }
+    data.len
+}
+
 @export("hex_core_bootstrap")
 pub fn bootstrap(raw: [u8], mut out: [u8]) -> u64 {
     try {
@@ -14,16 +35,30 @@ pub fn bootstrap(raw: [u8], mut out: [u8]) -> u64 {
             try { .Some(load_state(raw)?) } catch { std.json.Bad { .. } => .None }
         }
         let boot = Bootstrap { layout: world_layout()?, initial: fresh()?, migrated: move migrated }
-        let bytes = std.text.into_bytes(std.json.encode(boot))
-        let data = bytes.view_of()
-        if data.len <= out.len {
-            let i: u64 = 0
-            while i < data.len {
-                out[i] = data[i]
-                i += 1
-            }
+        write_output(std.json.encode(boot), mut out)
+    } catch {
+        std.json.Bad { .. } => 0
+    }
+}
+
+@export("hex_core_inventory")
+pub fn inventory(raw: [u8], mut out: [u8]) -> u64 {
+    try {
+        write_output(inventory_action(raw)?, mut out)
+    } catch {
+        std.json.Bad { .. } => 0
+    }
+}
+
+@export("hex_core_rooms")
+pub fn rooms(raw: [u8], mut out: [u8]) -> u64 {
+    try {
+        let query = std.json.Cursor.new(raw).decode<RoomQuery>()?
+        let ids = match query.death {
+            .Some(death) => recovery_rooms(query.visited.view_of(), query.flags.view_of(), death)
+            .None => reachable(query.from, query.flags.view_of())
         }
-        data.len
+        write_output(std.json.encode(ids), mut out)
     } catch {
         std.json.Bad { .. } => 0
     }

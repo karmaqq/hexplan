@@ -3,8 +3,10 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { createServer } from 'vite';
 import { editPrompt, listPrompts, syncPrompts } from './prompt.mjs';
 import { dependencyTree } from './panel.mjs';
+import { sourceMap } from './araclar.mjs';
 
 function fixture(t, dirs = []) {
   const temp = realpathSync(tmpdir());
@@ -110,6 +112,54 @@ test('Blood oda adını ve kapı koşulunu düzenler, oda açıklamasını atlar
   editPrompt(root, room.key, 'ana "oda"');
   assert.deepEqual(listPrompts(root).map(item => item.text), ['Güç ver', 'ana "oda"']);
   assert.match(readFileSync(file, 'utf8'), /"note":"Panel açıklaması"/);
+});
+
+test('Vite Blood modülü düzeni, kayıt göçünü ve ilk rota adımını yürütür', async t => {
+  const asset = readFileSync(new URL('../hex_core/hex_core.wasm', import.meta.url));
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.match(String(url), /hex_core\.wasm/);
+    return new Response(asset);
+  });
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, watch: null, ws: false } });
+  t.after(() => vite.close());
+  const { bootstrapCore, routeCore, coreInventory, coreRooms } = await vite.ssrLoadModule('/Src/Core/CoreBridge.ts');
+  const boot = await bootstrapCore('{');
+  assert.equal(boot.migrated, null);
+  assert.equal(boot.initial.version, 5);
+  assert.equal(boot.layout.rooms.length, 37);
+  assert.deepEqual(boot.layout.neighbors[0], [6, 1, 2, 3, 4, 5]);
+  assert.equal(boot.layout.edges[0][0], 'drift');
+
+  const legacy = { version: 4, room: 24, openLocks: ['ray30'], lessons: ['Işık Çekirdeği'.repeat(1500)] };
+  const { migrated } = await bootstrapCore(JSON.stringify(legacy));
+  assert.equal(migrated.version, 5);
+  assert.equal(migrated.room, 24);
+  assert.deepEqual(migrated.lessons, legacy.lessons);
+  assert.deepEqual(migrated.openLocks, ['ray30', 'exposed', 'pres', 'golge']);
+  assert.deepEqual(migrated.chest, ['nails', null, null, null]);
+
+  const route = { raw: JSON.stringify(boot.initial), room: 0, active: false, armed: false, bagFull: false };
+  assert.equal(await routeCore(route), null);
+  route.raw = JSON.stringify({ ...boot.initial, hasUv: true });
+  assert.equal(await routeCore(route), 1);
+
+  const fullBag = { ...boot.initial, slots: ['gear', 'wood'] };
+  const reward = coreInventory({ action: 'quarantine', room: 22, state: fullBag });
+  assert.equal(reward.status, 'dropped');
+  assert.deepEqual(reward.state.openLocks, ['kasa']);
+  assert.deepEqual(reward.pickup, { item: 'seal', room: 22, x: 0, z: 1 });
+  assert.deepEqual(coreRooms({ from: 0, flags: [], visited: [0, 1, 8, 14], death: 8 }), [14]);
+});
+
+test('harita kılavuz kapsamı ile sembolleri aynı dosyaya bağlar', t => {
+  const root = fixture(t, ['Src']);
+  writeFileSync(join(root, 'AGENTS.md'), 'Src/A.ts');
+  writeFileSync(join(root, 'Src/A.ts'), 'export function build() {}');
+  writeFileSync(join(root, 'Src/B.ts'), 'export const ready = true;');
+  assert.deepEqual(sourceMap(root), [
+    { file: 'Src/A.ts', documented: true, symbols: ['build'] },
+    { file: 'Src/B.ts', documented: false, symbols: ['ready'] },
+  ]);
 });
 
 test('tür, dinamik, Tauri ve Blood bağlantılarını ayırır', async t => {
