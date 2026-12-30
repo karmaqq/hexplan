@@ -4,7 +4,6 @@ import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
 import * as THREE from 'three';
-import { hasCore } from './CoreBridge';
 import { startCursor } from '../UI/Hud';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
@@ -68,12 +67,6 @@ export class App {
   private readonly fps = document.createElement('output');
   private fpsSpan = 0;
   private fpsFrames = 0;
-  private readonly editorPreview = __LOCAL__ && !hasCore();
-  private editorScale = 1;
-  private budgetSpan = 0;
-  private budgetFrames = 0;
-  private slowWindows = 0;
-  private fastWindows = 0;
 
   constructor(preview = false) {
     const container = document.getElementById("app");
@@ -85,7 +78,7 @@ export class App {
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(this.renderRatio());
+    this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.localClippingEnabled = true;
     this.renderer.debug.checkShaderErrors = __LOCAL__ && !preview;
@@ -375,7 +368,6 @@ export class App {
       this.player.refreshAppearance();
     }
     if (mode === 'light') return;
-    this.applyRenderRatio();
     if (this.renderer.shadowMap.enabled !== render.shadows) {
       this.renderer.shadowMap.enabled = render.shadows;
       this.scene.traverse((obj: THREE.Object3D) => {
@@ -386,37 +378,6 @@ export class App {
     }
     this.applyLights();
     this.applyBackground();
-  }
-
-  private renderRatio(): number {
-    const max = Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioCap);
-    return this.editorPreview ? Math.min(max, 1.25) * this.editorScale : max;
-  }
-
-  private applyRenderRatio(): void {
-    const ratio = this.renderRatio();
-    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-  }
-
-  private adaptEditor(delta: number): void {
-    if (!this.editorPreview) return;
-    if (this.paused || this.player.cine || this.outcome.active || document.hidden || !document.hasFocus()) {
-      this.budgetSpan = this.budgetFrames = this.slowWindows = this.fastWindows = 0;
-      return;
-    }
-    if (delta <= 0 || delta > 0.2) return;
-    this.budgetSpan += delta;
-    this.budgetFrames++;
-    if (this.budgetSpan < 1.25) return;
-    const frameMs = 1000 * this.budgetSpan / this.budgetFrames;
-    this.budgetSpan = this.budgetFrames = 0;
-    this.slowWindows = frameMs > 18 ? this.slowWindows + 1 : 0;
-    this.fastWindows = frameMs < 16.9 ? this.fastWindows + 1 : 0;
-    const step = this.slowWindows >= 2 ? -0.1 : this.fastWindows >= 5 ? 0.05 : 0;
-    if (!step) return;
-    this.slowWindows = this.fastWindows = 0;
-    this.editorScale = THREE.MathUtils.clamp(this.editorScale + step, 0.65, 1);
-    this.applyRenderRatio();
   }
 
   private applyLights(): void {
@@ -500,7 +461,7 @@ export class App {
     sun.name = "sun-light";
     sun.position.set(44, 68, 28);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(this.editorPreview ? 2048 : 4096);
+    sun.shadow.mapSize.setScalar(4096);
     const d = 75;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
@@ -527,7 +488,6 @@ export class App {
     });
     window.addEventListener("pagehide", () => this.save());
     window.addEventListener("resize", () => {
-      this.applyRenderRatio();
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -682,7 +642,7 @@ export class App {
   private loop(): void {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
-    this.adaptEditor(delta);
+    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.renderer.setPixelRatio(window.devicePixelRatio);
     this.fps.hidden = !CONFIG.ui.showFps;
     if (CONFIG.ui.showFps) {
       this.fpsSpan += delta;

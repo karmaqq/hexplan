@@ -161,7 +161,6 @@ export function setSetting(path: SettingPath, value: Value): void {
   const [section, key] = split(path);
   (CONFIG[section] as Record<string, Value>)[key] = value;
   if (path === 'render.quality') {
-    CONFIG.render.pixelRatioCap = value === 'low' ? 1 : value === 'medium' ? 1.5 : 2;
     CONFIG.render.shadows = value !== 'low';
   }
 }

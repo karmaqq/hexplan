@@ -27,7 +27,6 @@
   },
   "render": {
     "exposure": 1.05,
-    "pixelRatioCap": 2,
     "shadows": true,
     "displayMode": "borderless",
     "quality": "high"

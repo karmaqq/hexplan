@@ -67,5 +67,5 @@ npm run tauri:build
 
 - VS Code'da yalnız iki düğme vardır: **Panel** ve **Önizle**. **Panel** VS Code dışında kendi penceresinde açılır. **Önizle** sunucuyu arka planda başlatıp oyunu doğrudan VS Code tarayıcısında açar; sekme kapandıktan 15 dakika sonra sunucu kendiliğinden durur. Diğer tüm araçlar panelin içindedir.
 - Paneldeki **Geliştir** düğmesi veya `npm run tauri:dev` aynı Vite sunucusunu kullanarak yerel WebView2 penceresini açar. Blood DLL ve Rust IPC bu pencerede etkindir. Panel, önizleme açıkken otomatik tür ve derleme denetimlerini bekletir.
-- `?surface=editor` önizlemesi 2048 gölge haritasıyla başlar. Çizim yoğunluğu art arda yavaş kareler görüldüğünde düşer, kare süresi toparlandığında kademeli yükselir. Bu ayar yalnız oturumda uygulanır. Yerel geliştirme sayacı FPS, çizim çağrısı ve etkin DPR'yi gösterir.
+- Çizim çözünürlüğü her ortamda ekranın `devicePixelRatio` değeridir; otomatik ölçekleme yoktur. Yerel geliştirme sayacı FPS, çizim çağrısı ve etkin DPR’yi gösterir.
 - Masaüstü testinde otomatik açılışı, kayıt yüklemeyi, fare kamerasını, merkezden imleç bırakmayı, ESC ve sandık kiplerini, rota değişimini ve ilgili oda akışını kontrol et. FPS ölçümlerini aynı oda, pencere boyutu ve grafik ayarıyla karşılaştır. Çalıştırılamayan doğrulamayı sonuçta belirt.
