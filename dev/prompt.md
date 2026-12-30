@@ -438,9 +438,6 @@ TEZGÂH · KÖPRÜ
 ### 14bd9637 · title
 Arayüz
 
-### 8c62415f · title
-Rehber
-
 ### a5df844c · title
 Karakter
 
@@ -814,8 +811,8 @@ Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. 
 ### ecaab608 · elektrik
 Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.
 
-### a6affd28 · vana
-Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.
+### 0c12d9c8 · vana
+Vana kolunu buldun. Hatta önce o seni buldu.
 
 ### efaab127 · bekci
 Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.

@@ -4,16 +4,49 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const clients = new Set();
-let history = '';
+const HISTORY_LIMIT = 2_000_000;
+const EVENT_LIMIT = 20_000;
+let history = [];
+let historySize = 0;
 let shell = null;
 let size = [100, 30];
+let started = false;
+let state = { status: 'idle', name: '', code: null };
 const C = { red: 31, green: 32, yellow: 33, cyan: 36, dim: 2, bold: 1 };
 export const paint = (c, s) => `\x1b[${C[c]}m${s}\x1b[0m`;
 
+function send(res, event) {
+  if (!res.destroyed && !res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+function broadcast(event) {
+  for (const res of clients) send(res, event);
+}
+
+function record(event) {
+  history.push(event);
+  historySize += event.text?.length || 0;
+  if (historySize > HISTORY_LIMIT || history.length > EVENT_LIMIT) {
+    let remove = 0;
+    while (remove < history.length - 1 && (historySize > HISTORY_LIMIT * .85 || history.length - remove > EVENT_LIMIT * .85)) {
+      historySize -= history[remove++].text?.length || 0;
+    }
+    history.splice(0, remove);
+  }
+  broadcast(event);
+}
+
+function setState(next) {
+  state = { ...state, ...next };
+  broadcast({ type: 'state', ...state });
+}
+
+function output(text) {
+  if (text) record({ type: 'output', text: String(text) });
+}
+
 export function print(text) {
-  const out = String(text).replace(/\r?\n/g, '\r\n');
-  history = (history + out).slice(-200000);
-  for (const res of clients) res.write(`data: ${JSON.stringify(out)}\n\n`);
+  output(String(text).replace(/\r?\n/g, '\r\n'));
 }
 
 export function md(text) {
@@ -27,10 +60,20 @@ export function md(text) {
       while (rows[i]?.startsWith('|')) table.push(cells(rows[i++]));
       i--;
       const body = table.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
-      const widths = body[0].map((_, k) => Math.min(60, Math.max(...body.map((r) => (r[k] || '').length))));
+      if (!body.length) continue;
+      const widths = Array.from({ length: Math.max(...body.map((r) => r.length)) }, (_, k) =>
+        Math.max(1, Math.min(60, Math.max(...body.map((r) => Array.from(r[k] || '').length)))));
       while (widths.reduce((a, b) => a + b + 3, -3) >= size[0] && Math.max(...widths) > 8) widths[widths.indexOf(Math.max(...widths))]--;
       body.forEach((r, n) => {
-        out.push(widths.map((w, k) => (r[k] || '').slice(0, w).padEnd(w)).join(paint('dim', ' │ ')));
+        const wrapped = widths.map((w, k) => {
+          const char = Array.from(r[k] || '');
+          const lines = [];
+          for (let pos = 0; pos < char.length; pos += w) lines.push(char.slice(pos, pos + w).join(''));
+          return lines;
+        });
+        for (let line = 0; line < Math.max(1, ...wrapped.map((c) => c.length)); line++) {
+          out.push(widths.map((w, k) => (wrapped[k][line] || '').padEnd(w)).join(paint('dim', ' │ ')));
+        }
         if (!n) out.push(paint('dim', widths.map((w) => '─'.repeat(w)).join('─┼─')));
       });
     } else if (/^#+ /.test(rows[i])) out.push(paint('cyan', paint('bold', rows[i].replace(/^#+ /, ''))));
@@ -60,41 +103,72 @@ function pickShell() {
 }
 
 function open() {
-  if (shell) return;
+  if (shell) return true;
+  started = true;
   try {
     const [file, args] = pickShell();
+    setState({ status: 'starting', name: file.split(/[\\/]/).pop(), code: null });
     const child = require('node-pty').spawn(file, args, { name: 'xterm-256color', cols: size[0], rows: size[1], cwd: process.cwd(), env: { ...process.env, CHERE_INVOKING: '1', CARGO_TERM_COLOR: 'always' } });
     shell = child;
-    child.onData(print);
+    // PTY output already contains terminal control sequences and CR/LF.
+    child.onData((data) => { if (shell === child) output(data); });
     child.onExit(({ exitCode }) => {
-      if (shell === child) shell = null;
+      if (shell !== child) return;
+      shell = null;
       print(paint(exitCode ? 'red' : 'dim', `\nKabuk kapandı (kod ${exitCode}). Enter: yeniden aç\n`));
+      setState({ status: 'exited', code: exitCode });
     });
+    setState({ status: 'running' });
+    return true;
   } catch (error) {
     print(paint('red', `Terminal açılamadı: ${error.message}\n`) + 'Kur: npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0\n');
+    setState({ status: 'error' });
+    return false;
   }
 }
 
-export const input = (text) => (shell ? shell.write(text) : open());
+export function input(text) {
+  if (!shell) return /^[\r\n]+$/.test(text) && open();
+  try {
+    shell.write(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export const resize = (c, r) => {
-  if (!(c > 1 && r > 1)) return;
+  if (!Number.isInteger(c) || !Number.isInteger(r) || c < 2 || r < 2 || c > 1000 || r > 500) return false;
+  if (c === size[0] && r === size[1]) return true;
   size = [c, r];
-  shell?.resize(c, r);
+  try { shell?.resize(c, r); return true; } catch { return false; }
 };
-export const close = () => shell?.kill();
+export function close() {
+  const child = shell;
+  shell = null;
+  try { child?.kill(); } catch {}
+}
+export function restart() {
+  close();
+  history = [];
+  historySize = 0;
+  broadcast({ type: 'reset' });
+  return open();
+}
 export function stream(res) {
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-  res.write(`data: ${JSON.stringify(history)}\n\n`);
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
+  send(res, { type: 'snapshot', events: history, state });
   clients.add(res);
-  res.on('close', () => clients.delete(res));
-  open();
+  const heartbeat = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
+  }, 15000);
+  heartbeat.unref();
+  res.on('close', () => { clearInterval(heartbeat); clients.delete(res); });
+  if (!started) open();
 }
 
-export const clear = () => {
-  history = '';
-  shell?.clear();
-  shell?.write('\x0c');
-};
+// This is a display operation: preserve the current shell, prompt and input.
+// Replay the clear marker on reconnect so cleared scrollback does not reappear.
+export const clear = () => record({ type: 'clear' });
 
 export function demo() {
   print('\n' + md(['## Markdown örneği', 'Bu bir **deneme çıktısı**, projede hiçbir şey değişmez.', '- Liste maddesi', '- Komut adı: `git status`', '', '| Araç | Görev | Süre |', '|---|---|---|', '| tsc | Tür denetimi | 2 sn |', '| vite | Web build | 6 sn |', '| cargo | Exe derleme | 90 sn |'].join('\n')));

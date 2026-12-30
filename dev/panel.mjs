@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { PANEL_HTML } from './panel-ui.mjs';
 import * as tty from './terminal.mjs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -130,10 +131,12 @@ const gitRead = (args) => {
 const git = (...args) => new Promise((resolve) => {
   let out = '';
   const child = spawn('git', [...base, ...args], { env, windowsHide: true, timeout: 120000 });
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
-  child.on('error', (e) => resolve({ ok: false, out: String(e) }));
-  child.on('close', (code) => resolve({ ok: code === 0, out: out.trim() }));
+  child.on('error', (e) => resolve({ ok: false, code: null, out: String(e), raw: String(e) }));
+  child.on('close', (code) => resolve({ ok: code === 0, code, out: out.trim(), raw: out }));
 });
 
 async function must(...args) {
@@ -185,8 +188,12 @@ function gitInfo() {
     });
     const remote = gitRead(['remote', 'get-url', 'origin']) || '';
     const web = /(?:@|\/\/(?:[^@/]*@)?)(github\.com|gitlab\.com)[:/](.+?)(?:\.git)?$/.exec(remote);
+    const description = gitRead(['describe', '--tags', '--long']) || '';
+    const tagMatch = /^(.*)-(\d+)-g[0-9a-f]+$/i.exec(description);
     data = {
       branch: gitRead(['branch', '--show-current']) || 'HEAD (kopuk)',
+      tag: tagMatch ? tagMatch[1] : null,
+      tagAhead: tagMatch ? Number(tagMatch[2]) : null,
       branches: (gitRead(['for-each-ref', 'refs/heads', '--format=%(refname:short)']) || '').split('\n').filter(Boolean),
       files: changes(),
       unpushed: unpushed ? unpushed.size : null,
@@ -245,9 +252,64 @@ const clean = () => {
 };
 
 const validHash = (hash) => {
-  if (!/^[0-9a-f]{40}$/.test(hash || '')) throw new Error('Geçersiz commit');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash || '')) throw new Error('Geçersiz commit');
   return hash;
 };
+
+// File links are editor actions, never shell commands or executable launches.
+export function projectFile(file, root = process.cwd()) {
+  if (typeof file !== 'string' || !file || /[\u0000-\u001f]/.test(file)) return null;
+  try {
+    const baseDir = fs.realpathSync(root);
+    const homePath = file.replace(/^~[\\/]/, os.homedir() + path.sep);
+    const name = process.platform === 'win32' ? homePath.replace(/^\/([a-z])\//i, '$1:/') : homePath;
+    const full = fs.realpathSync(path.resolve(baseDir, name));
+    const rel = path.relative(baseDir, full);
+    if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel) || !fs.statSync(full).isFile()) return null;
+    return full;
+  } catch {
+    return null;
+  }
+}
+
+async function openInEditor(file, line, column) {
+  const n = (value) => Math.max(1, Math.min(10_000_000, Math.trunc(Number(value) || 1)));
+  let exe = 'code';
+  if (process.platform === 'win32') {
+    const roots = [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs'), process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
+    const candidates = roots.map((r) => path.join(r, 'Microsoft VS Code', 'Code.exe'));
+    const found = spawnSync('where.exe', ['code'], { windowsHide: true, encoding: 'utf8' });
+    for (const entry of (found.stdout || '').split(/\r?\n/).filter(Boolean)) {
+      candidates.push(path.resolve(path.dirname(entry.trim()), '..', 'Code.exe'));
+    }
+    exe = candidates.find((p) => fs.existsSync(p));
+    if (!exe) return false;
+  }
+  return new Promise((resolve) => {
+    const child = spawn(exe, ['-g', file + ':' + n(line) + ':' + n(column)], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.once('error', () => resolve(false));
+    child.once('spawn', () => { child.unref(); resolve(true); });
+  });
+}
+
+// The same unified diff renderer is used for unpublished tool plans.
+async function previewPatch(item) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexplan-diff-'));
+  const before = path.join(dir, 'before.txt'), after = path.join(dir, 'after.txt');
+  try {
+    fs.writeFileSync(before, item.before, 'utf8');
+    fs.writeFileSync(after, item.after, 'utf8');
+    const result = await git('diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', '--', before, after);
+    if (result.code !== 0 && result.code !== 1) throw new Error(result.out);
+    const diff = result.raw.split('\n');
+    // Do not expose temporary file names in the preview.
+    const hunk = diff.findIndex((line) => line.startsWith('@@'));
+    return '--- a/' + item.file + '\n+++ b/' + item.file + '\n' + (hunk >= 0 ? diff.slice(hunk).join('\n') : 'Gösterilecek metin farkı yok.');
+  } finally {
+    for (const name of [before, after]) { try { fs.unlinkSync(name); } catch {} }
+    try { fs.rmdirSync(dir); } catch {}
+  }
+}
 
 const actions = {
   async commit({ message }) {
@@ -278,13 +340,13 @@ const actions = {
   async discardAll() {
     if (!changes().length) return 'Zaten son commitle aynı.';
     await backup('son commite dönüş');
-    return 'Son commite dönüldü. Değişiklikler "Yedekler" listesinde.';
+    return 'Son commite dönüldü. Yedeği git stash list ile görebilirsin.';
   },
   async discardFile({ file }) {
     const f = changes().find((c) => c.path === file);
     if (!f) throw new Error('Dosya listede yok.');
     await backup(f.path, f.old ? [f.old, f.path] : [f.path]);
-    return 'Dosya geri alındı, kopyası "Yedekler" listesinde.';
+    return 'Dosya geri alındı, kopyası git stash list ile erişilebilir.';
   },
   async restore({ hash }) {
     const s = stashes().find((x) => x.hash === hash);
@@ -306,11 +368,23 @@ const actions = {
     return `${name} dalına geçildi.`;
   },
   async diff({ file, hash }) {
-    if (hash) return must('show', '--stat', '--patch', validHash(hash));
+    const opts = ['--no-color', '--no-ext-diff', '--no-textconv', '--unified=3'];
+    if (hash) {
+      const result = await git('show', ...opts, '--format=fuller', '--patch', validHash(hash));
+      if (!result.ok) throw new Error(result.out);
+      return result.raw;
+    }
     const f = changes().find((c) => c.path === file);
     if (!f) throw new Error('Dosya listede yok.');
-    const text = await must('diff', 'HEAD', '--', ...[f.old, f.path].filter(Boolean).map((p) => ':(literal)' + p));
-    return text || fs.readFileSync(`${gitRead(['rev-parse', '--show-toplevel'])}/${f.path}`, 'utf8');
+    if (f.kind === 'A' && gitRead(['ls-files', '--error-unmatch', '--', ':(literal)' + f.path]) === null) {
+      const result = await git('diff', '--no-index', ...opts, '--', '/dev/null', f.path);
+      if (result.code !== 0 && result.code !== 1) throw new Error(result.out);
+      return result.raw;
+    }
+    const ref = gitRead(['rev-parse', '--verify', 'HEAD']);
+    const result = await git('diff', ...opts, ...(ref ? ['HEAD'] : ['--cached']), '--', ...[f.old, f.path].filter(Boolean).map((p) => ':(literal)' + p));
+    if (!result.ok) throw new Error(result.out);
+    return result.raw || 'Gösterilecek metin farkı yok.';
   },
 };
 
@@ -329,7 +403,7 @@ function killTree(child) {
 function startJob(tools, key, onReady) {
   if (job.running || busy) return 'Başka bir işlem sürüyor.';
   if (key === 'sunucu' && server) return 'Önizleme zaten açık.';
-  const args = key === 'yorum-onay' ? ['yorum', '--evet'] : key === 'yorum' ? ['yorum', '--dry'] : [key];
+  const args = [key];
   const child = spawn(process.execPath, [tools.self, ...args], { windowsHide: true, detached: !tools.isWin, env: { ...process.env, FORCE_COLOR: '1', CARGO_TERM_COLOR: 'always', HEXPLAN_PANEL: '1' } });
   Object.assign(job, { key, running: true, code: null, child, log: '' });
   tty.print('\n' + tty.paint('cyan', `▶ ${args.join(' ')}`) + '\n');
@@ -369,7 +443,9 @@ export async function gitAction(body) {
   if (busy) return { ok: false, text: 'Başka bir git işlemi sürüyor.' };
   busy = true;
   try {
-    const text = String(await actions[body.a](body)).slice(0, 60000);
+    const raw = String(await actions[body.a](body));
+    const limit = body.a === 'diff' ? 1_000_000 : 60000;
+    const text = raw.slice(0, limit) + (raw.length > limit ? '\n\n… Çıktı sınır nedeniyle kısaltıldı.' : '');
     if (body.a !== 'diff') tty.print(`\n${tty.paint('green', '✓ git ' + body.a)}  ${text}\n`);
     return { ok: true, text };
   } catch (error) {
@@ -457,6 +533,7 @@ export async function runPanel(tools) {
   let seen = false;
   let lastSeen = Date.now();
   let closing = null;
+  const toolPlans = new Map();
   const touch = () => {
     seen = true;
     lastSeen = Date.now();
@@ -479,7 +556,10 @@ export async function runPanel(tools) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(403, 'text/plain');
     const assets = { '/term/xterm.js': '@xterm/xterm/lib/xterm.js', '/term/xterm.css': '@xterm/xterm/css/xterm.css', '/term/fit.js': '@xterm/addon-fit/lib/addon-fit.js' };
     if (Object.hasOwn(assets, url.pathname)) return send(200, url.pathname.endsWith('css') ? 'text/css' : 'text/javascript', read('node_modules/' + assets[url.pathname]));
-    if (url.pathname === '/api/akis' && url.searchParams.get('t') === token) return tty.stream(res);
+    if (url.pathname === '/api/akis' && url.searchParams.get('t') === token) {
+      touch();
+      return tty.stream(res);
+    }
     if (url.pathname === '/') {
       if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
       touch();
@@ -501,7 +581,7 @@ export async function runPanel(tools) {
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {
       const key = url.searchParams.get('k');
-      if (key !== 'yorum-onay' && !tools.commands.includes(key)) return send(400, 'text/plain');
+      if (!tools.commands.includes(key) || ['yorum', 'duzelt'].includes(key)) return send(400, 'application/json', JSON.stringify({ text: 'Bu araç için önizleme kullan.' }));
       let text;
       if (key !== 'tarayici') text = startJob(tools, key);
       else if (await tools.probe()) {
@@ -526,13 +606,16 @@ export async function runPanel(tools) {
       else tty.clear();
       return send(204, 'text/plain');
     }
+    if (url.pathname === '/api/yeniden-baslat' && req.method === 'POST') {
+      return send(tty.restart() ? 204 : 503, 'text/plain');
+    }
     if (url.pathname === '/api/girdi' && req.method === 'POST') {
-      tty.input(await readBody());
-      return send(204, 'text/plain');
+      const text = await readBody();
+      if (text.length > 1_000_000) return send(413, 'text/plain', 'Terminal girdisi çok büyük');
+      return send(tty.input(text) ? 204 : 409, 'text/plain');
     }
     if (url.pathname === '/api/boyut' && req.method === 'POST') {
-      tty.resize(Number(url.searchParams.get('c')), Number(url.searchParams.get('r')));
-      return send(204, 'text/plain');
+      return send(tty.resize(Number(url.searchParams.get('c')), Number(url.searchParams.get('r'))) ? 204 : 400, 'text/plain');
     }
     if (url.pathname === '/api/metin') {
       try {
@@ -570,10 +653,56 @@ export async function runPanel(tools) {
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/ac' && req.method === 'POST') {
-      const file = url.searchParams.get('dosya') || '';
-      if (!/^[\w./ -]+$/.test(file) || file.includes('..') || !fs.existsSync(file)) return send(404, 'text/plain');
-      const result = await shell(`code -g "${file}:${Number(url.searchParams.get('satir')) || 1}"`);
-      return send(result.code === 0 ? 204 : 500, 'text/plain');
+      const file = projectFile(url.searchParams.get('dosya'));
+      if (!file) return send(404, 'text/plain', 'Proje içinde dosya bulunamadı.');
+      return send(await openInEditor(file, url.searchParams.get('satir'), url.searchParams.get('sutun')) ? 204 : 503, 'text/plain', 'VS Code bulunamadı veya açılamadı.');
+    }
+    if (url.pathname === '/api/arac-plan' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody());
+        const reply = (value) => send(200, 'application/json', JSON.stringify(value));
+        if (body.action === 'preview') {
+          if (!['yorum','duzelt'].includes(body.kind)) throw Error('Geçersiz araç');
+          const allowed = ['Src', 'index.html', 'dev'];
+          const targets = Array.isArray(body.targets) ? allowed.filter((x) => body.targets.includes(x) && (body.kind === 'yorum' || x !== 'index.html')) : [];
+          if (!targets.length) throw Error('En az bir tarama alanı seç.');
+          const plan = body.kind === 'yorum'
+            ? tools.planComments({ targets, all: body.all === true, compact: body.compact === true })
+            : await tools.planImports({ targets, aliases: body.aliases !== false, normalize: body.normalize === true });
+          const id = crypto.randomBytes(12).toString('hex');
+          toolPlans.set(id, { ...plan, kind: body.kind, at: Date.now() });
+          while (toolPlans.size > 4) toolPlans.delete(toolPlans.keys().next().value);
+          return reply({ id, scanned: plan.scanned, warnings: plan.warnings, items: plan.items.map(({ file, count, details }) => ({ file, count, details })) });
+        }
+        const plan = toolPlans.get(body.id);
+        if (!plan || Date.now() - plan.at > 15 * 60 * 1000) throw Error('Önizleme eski. Tekrar tara.');
+        if (body.action === 'diff') {
+          const item = plan.items.find((x) => x.file === body.file);
+          if (!item) throw Error('Dosya planda bulunamadı.');
+          return reply({ text: (await previewPatch(item)).slice(0, 1_000_000) });
+        }
+        if (body.action === 'apply') {
+          if (job.running || busy || checks.running) throw Error('Bir işlem veya denetim sürüyor. Biraz bekle.');
+          const wanted = new Set(Array.isArray(body.files) ? body.files : []);
+          const items = plan.items.filter((x) => wanted.has(x.file));
+          if (!items.length || items.length !== wanted.size) throw Error('Önizlemeden en az bir geçerli dosya seç.');
+          // Validate every selected file before changing any.
+          const validated = items.map((item) => {
+            const full = projectFile(item.file);
+            if (!full || fs.readFileSync(full, 'utf8') !== item.before) throw Error(item.file + ' değişmiş. Yeniden tara.');
+            return { full, after: item.after };
+          });
+          for (const item of validated) fs.writeFileSync(item.full, item.after, 'utf8');
+          toolPlans.delete(body.id);
+          gitCache.at = 0;
+          tty.print('\n' + tty.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'Import düzeltme')) + ': ' + items.length + ' dosya uygulandı\n');
+          for (const item of items) tty.print('  ' + item.file + ' · ' + item.count + ' değişiklik\n');
+          return reply({ count: items.length });
+        }
+        throw Error('Geçersiz plan işlemi');
+      } catch (error) {
+        return send(400, 'text/plain; charset=utf-8', error.message);
+      }
     }
     if (url.pathname === '/api/git' && req.method === 'POST') {
       let raw = '';

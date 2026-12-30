@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
+import { commentPlan, importPlan } from './code-plans.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 process.chdir(path.join(path.dirname(SELF), '..'));
@@ -129,7 +130,7 @@ function stripJs(src, opts) {
       out += text;
       return;
     }
-    out += MARK;
+    out += MARK + '\n'.repeat((text.match(/\n/g) || []).length);
     count++;
   };
 
@@ -276,7 +277,7 @@ function stripCss(src, opts) {
       i = end;
       if (!opts.all && text.startsWith('/*!')) out += text;
       else {
-        out += MARK;
+        out += MARK + '\n'.repeat((text.match(/\n/g) || []).length);
         count++;
       }
       continue;
@@ -313,9 +314,9 @@ function stripHtml(src, opts) {
     .map((part) => {
       const m = /^(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)$/i.exec(part);
       if (!m) {
-        return part.replace(/<!--(?!\[if|<!)[\s\S]*?-->/g, () => {
+        return part.replace(/<!--(?!\[if|<!)[\s\S]*?-->/g, (comment) => {
           count++;
-          return MARK;
+          return MARK + '\n'.repeat((comment.match(/\n/g) || []).length);
         });
       }
       const [, open, tag, body, close] = m;
@@ -335,7 +336,7 @@ function cleanMarks(line) {
     .replace(/^([ \t]*)\u0000[ \t]*/, '$1')
     .replace(/([\w$])\u0000([\w$])/g, '$1 $2')
     .replace(/([ \t])\u0000[ \t]+/g, '$1')
-    .replace(/\u0000/g, '');
+    .replace(/\u0000/g, ' ');
 }
 
 function tidy(text, eol) {
@@ -383,55 +384,49 @@ function cleanText(original, ext, opts) {
   if (ext === '.css') stage = stripCss(normalized, opts);
   else if (ext === '.html' || ext === '.htm') stage = stripHtml(normalized, opts);
   else stage = stripJs(normalized, opts);
-  const final = tidy(stage.text, eol);
+  if (!stage.count) return { text: original, count: 0 };
+  const final = opts.keepLayout ? stage.text.replace(/\u0000/g, ' ').replace(/\u0001/g, '').replace(/\n/g, eol) : tidy(stage.text, eol);
   if (skeleton(final) !== skeleton(stage.text)) return { error: 'boşluk düzenlemesi kodu değiştirdi' };
   return { text: bom + final, count: stage.count };
 }
 
-async function yorum(args) {
-  const opts = { all: args.includes('--hepsi') };
-  const dry = args.includes('--dry');
-  const targets = args.filter((a) => !a.startsWith('--'));
-  title('Yorum temizliği', dry ? 'yalnızca önizleme' : 'önizleme, sonra onay');
+function planComments(options = {}) {
+  return commentPlan(options, cleanText, CODE_EXT);
+}
 
-  const files = [];
-  for (const t of targets.length ? targets : ['Src', 'index.html']) {
-    if (!fs.existsSync(t)) {
-      bad(`Bulunamadı: ${t}`);
-      continue;
+function printPlan(plan, kind, apply) {
+  for (const item of plan.items) {
+    line(paint('cyan', item.file) + '  ' + paint('dim', item.count + (kind === 'yorum' ? ' yorum' : ' import')));
+    for (const d of item.details || []) {
+      line(paint('dim', '  ' + item.file + ':' + d.line) + '  ' + paint('red', d.from) + '  →  ' + paint('green', d.to));
     }
-    if (fs.statSync(t).isDirectory()) walk(t, (f) => CODE_EXT.has(path.extname(f).toLowerCase()) && files.push(f));
-    else if (CODE_EXT.has(path.extname(t).toLowerCase())) files.push(t);
   }
-
-  const plan = [];
-  let total = 0;
-  for (const file of files) {
-    const original = fs.readFileSync(file, 'utf8');
-    const r = cleanText(original, path.extname(file).toLowerCase(), opts);
-    if (r.error) {
-      bad(`${posix(file)}: ${r.error}`);
-      continue;
-    }
-    if (r.text === original) continue;
-    plan.push({ file, text: r.text, count: r.count });
-    total += r.count;
+  for (const w of plan.warnings) {
+    line(paint('red', '•') + ' ' + w.file + (w.line ? ':' + w.line : '') + '  ' + w.message);
+    for (const candidate of w.candidates || []) info('  Aday: ' + candidate);
   }
-
-  if (!plan.length) {
-    ok(`${files.length} dosya temiz, silinecek yorum yok`);
-    return;
-  }
-  plan.slice(0, 12).forEach((p) => line(`${paint('dim', String(p.count).padStart(4))}  ${posix(p.file)}`));
-  if (plan.length > 12) info(`      … ve ${plan.length - 12} dosya daha`);
   line();
-  line(`${plan.length} dosyada ${paint('title', String(total))} yorum silinecek`);
-  if (dry) return;
+  ok(plan.scanned + ' dosya tarandı · ' + plan.items.length + ' dosya · ' + plan.items.reduce((n,p)=>n+p.count,0) + ' değişiklik' + (plan.warnings.length ? ' · ' + plan.warnings.length + ' uyarı' : ''));
+  if(!apply && plan.items.length)info('Önizleme: değişiklik yazılmadı. Uygulamak için --evet ekle.');
+}
 
-  if (!args.includes('--evet')) return;
-  for (const { file, text } of plan) fs.writeFileSync(file, text, 'utf8');
-  ok(`${plan.length} dosya temizlendi`);
-  if (args.includes('--format')) await step('Prettier çalışıyor', `npx --no-install prettier --write ${plan.map((p) => `"${p.file}"`).join(' ')}`);
+function applyPlan(plan) {
+  for (const item of plan.items) {
+    if (fs.readFileSync(item.file, 'utf8') !== item.before) throw Error(item.file + ' değişti. Tekrar tara.');
+  }
+  for (const item of plan.items) fs.writeFileSync(item.file, item.after, 'utf8');
+}
+
+async function yorum(args = []) {
+  const apply = args.includes('--evet') && !args.includes('--dry');
+  const targets = args.filter((a) => !a.startsWith('--'));
+  title('Yorum temizliği', apply ? 'uygulama' : 'önizleme');
+  const plan = planComments({ targets: targets.length ? targets : ['Src', 'index.html'], all: args.includes('--hepsi'), compact: args.includes('--sikistir') || args.includes('--format') });
+  printPlan(plan, 'yorum', apply);
+  if (!apply || !plan.items.length) return;
+  applyPlan(plan);
+  ok(plan.items.length + ' dosya temizlendi');
+  if (args.includes('--format')) await step('Prettier çalışıyor', 'npx --no-install prettier --write ' + plan.items.map((p) => '"' + p.file + '"').join(' '));
 }
 
 const CRC_TABLE = (() => {
@@ -558,46 +553,15 @@ function zipla(args) {
   if (skipped.length) info(`Büyük olduğu için atlandı: ${skipped.join(', ')}`);
 }
 
-function duzelt() {
-  title('Import yolları', 'taşınan dosyalara göre düzelt');
-  if (!fs.existsSync('Src')) {
-    bad('Src klasörü bulunamadı');
-    process.exit(1);
-  }
-  const ALIAS = { TestArena: 'RoomOverrides' };
-  const files = ['Src', 'dev'].filter((d) => fs.existsSync(d)).flatMap((d) => fs.readdirSync(d, { recursive: true })
-    .filter((f) => f.endsWith('.ts'))
-    .map((f) => path.join(d, f)));
-
-  const byName = new Map();
-  for (const f of files) {
-    const name = path.basename(f, '.ts');
-    if (byName.has(name)) bad(`Aynı adlı iki dosya var: ${posix(byName.get(name))}, ${posix(f)}`);
-    byName.set(name, f);
-  }
-
-  let fixed = 0;
-  for (const file of files) {
-    const before = fs.readFileSync(file, 'utf8');
-    const after = before.replace(/(from\s+|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g, (all, lead, q, spec) => {
-      const name = path.basename(spec).replace(/\.ts$/, '');
-      const target = byName.get(name) ?? byName.get(ALIAS[name]);
-      if (!target) {
-        bad(`Bulunamadı: ${spec}  ${paint('dim', '← ' + posix(file))}`);
-        return all;
-      }
-      let rel = posix(path.relative(path.dirname(file), target)).replace(/\.ts$/, '');
-      if (!rel.startsWith('.')) rel = './' + rel;
-      return lead + q + rel + q;
-    });
-    if (after !== before) {
-      fs.writeFileSync(file, after);
-      fixed++;
-      line(`${paint('dim', '·')} ${posix(file)}`);
-    }
-  }
-  line();
-  ok(`${files.length} dosya tarandı, ${fixed} dosyada düzeltme yapıldı`);
+async function duzelt(args = []) {
+  const apply = args.includes('--evet') && !args.includes('--dry');
+  const targets = args.filter((a) => !a.startsWith('--'));
+  title('Import yolları', apply ? 'uygulama' : 'önizleme');
+  const plan = await importPlan({ targets: targets.length ? targets : ['Src', 'dev'], aliases: !args.includes('--alias-yok'), normalize: args.includes('--uzanti-kaldir') });
+  printPlan(plan, 'duzelt', apply);
+  if (!apply || !plan.items.length) return;
+  applyPlan(plan);
+  ok(plan.items.length + ' dosyada import düzeltildi');
 }
 
 function cargoName() {
@@ -939,7 +903,7 @@ async function panel() {
   await runPanel({
     stripComments,
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, reveal, title, info, countComments,
-    codeExt: CODE_EXT,
+    codeExt: CODE_EXT, planComments, planImports: importPlan,
     devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
@@ -958,9 +922,9 @@ const COMMANDS = {
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },
-  yorum: { group: 'Kod', info: 'Tüm yorumları sil (--dry --evet --hepsi --format)', run: yorum },
+  yorum: { group: 'Kod', info: 'Yorumları önizle ve seçerek temizle (--dry --evet --hepsi --sikistir)', run: yorum },
   zip: { group: 'Kod', info: 'Claude için küçük proje zip\'i  [yol ...]', run: zipla },
-  duzelt: { group: 'Kod', info: 'Taşınan dosyalar için import yollarını düzelt', run: duzelt },
+  duzelt: { group: 'Kod', info: 'Import yollarını önizle (--evet --alias-yok --uzanti-kaldir)', run: duzelt },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
   arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
   'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },
