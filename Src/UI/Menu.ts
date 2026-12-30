@@ -91,12 +91,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
     items: [
       { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
       { type: 'toggle', path: 'ui.showFps', label: 'FPS göster' },
-    ],
-  },
-  {
-    id: 'rehber',
-    title: 'Rehber',
-    items: [
       { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları' },
       { type: 'toggle', path: 'ui.showRoute', label: 'Önerilen rota' },
       { type: 'toggle', path: 'ui.showMarkers', label: 'Görev işaretleri' },

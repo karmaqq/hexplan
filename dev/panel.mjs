@@ -521,6 +521,11 @@ export async function runPanel(tools) {
       checks.signature = '';
       return send(204, 'text/plain');
     }
+    if ((url.pathname === '/api/temizle' || url.pathname === '/api/ornek') && req.method === 'POST') {
+      if (url.pathname === '/api/ornek') tty.demo();
+      else tty.clear();
+      return send(204, 'text/plain');
+    }
     if (url.pathname === '/api/girdi' && req.method === 'POST') {
       tty.input(await readBody());
       return send(204, 'text/plain');

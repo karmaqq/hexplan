@@ -167,6 +167,25 @@ button:disabled{opacity:.35;pointer-events:none}
 .a-find{gap:12px;padding:18px 20px}#q,#cat{padding:10px 12px}
 #hits .row{padding:9px 8px;font-size:13px;gap:12px}#edit:empty{display:none}
 #edit{border-top:1px solid var(--line);padding-top:12px;line-height:2.4}#edit textarea{line-height:1.45;padding:10px}
+.tbtns{display:flex;gap:6px}.tbtns button{padding:4px 12px}
+#top{grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr) 72px 72px;gap:8px}
+#top>.card{grid-area:auto!important;padding:8px 12px;border-radius:12px;box-shadow:none}
+#top>:nth-child(1){grid-column:1/-1!important}
+#top>:nth-child(n+2):nth-child(-n+4){grid-column:span 2!important}
+#top>:nth-child(n+5){grid-column:span 3!important}
+#top .label{font-size:10px;margin:0}#top .big{font-size:19px;line-height:1.3;margin:0}#top .note{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .ico{width:24px;height:24px;padding:4px;top:8px;right:8px}
+#codecard{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:center}
+#codecard .huge{font-size:42px;margin:4px 0}#codecard .legend{gap:10px;flex-wrap:wrap}#codecard .bar{margin:8px 0;grid-template-columns:64px 1fr 52px}
+#hits{scrollbar-width:auto;scrollbar-color:auto;padding-right:6px}
+#hits::-webkit-scrollbar{width:20px}
+#hits::-webkit-scrollbar-track{background:var(--inset);border-radius:10px}
+#hits::-webkit-scrollbar-thumb{background:var(--accent);border:4px solid var(--inset);border-radius:10px;min-height:60px}
+select,::picker(select){appearance:base-select}
+select{cursor:pointer;align-items:center;min-height:0}select:hover{border-color:var(--accent)}
+select::picker-icon{color:var(--accent)}
+::picker(select){background:var(--card);border:1px solid var(--accent);border-radius:12px;padding:6px;box-shadow:0 14px 40px #000b;max-height:320px}
+option{padding:8px 12px;border-radius:8px;color:var(--text);gap:8px}option:hover,option:focus{background:var(--soft)}option:checked{color:var(--accent);font-weight:700}option::checkmark{color:var(--accent)}
 </style>
 <link rel="stylesheet" href="/term/xterm.css"><script src="/term/xterm.js"></script><script src="/term/fit.js"></script>
 </head>
@@ -179,7 +198,7 @@ button:disabled{opacity:.35;pointer-events:none}
 <div class="tools"><button class="mini main" data-a="commit">Commit</button><button class="mini" data-a="sync">⇅ Eşitle</button><button class="mini" data-a="amend" title="Son commite ekle (amend). Mesaj boşsa eskisi kalır.">＋ Üstüne ekle</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
 <div class="card gitcard a-log"><div class="label">Son 8 commit</div><div id="commits"></div>
 <div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a><div id="stashes"></div></div></div>
-<div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal</div><button class="mini danger" id="stop" hidden></button></div><div id="xterm"></div></div>
+<div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal</div><span class="tbtns"><button class="mini" id="demo" title="Zararsız örnek çıktılar">Örnek</button><button class="mini" id="wipe" title="Terminal ekranını temizle">Temizle</button><button class="mini danger" id="stop" hidden></button></span></div><div id="xterm"></div></div>
 <div class="card a-find"><div class="label" id="findlabel">Prompt ara</div><input id="q" placeholder="metin, kategori, dosya…" autocomplete="off"><select id="cat"></select><div id="hits"></div><div id="edit"></div></div>
 <div class="card a-files"><div class="label">En büyük dosyalar · satır</div><div id="files"></div></div>
 </div>
@@ -238,9 +257,9 @@ gitRun(b);
 });
 $('msg').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)gitRun({a:'commit',message:this.value});});
 $('branches').addEventListener('change',function(){lastGit='';gitRun({a:'switch',name:this.value});});
-function check(label,v){return card(label,v[0],v[1]+' · tıkla: yeniden denetle',v[2]).replace('class="card"','class="card go" data-check="1"');}
+function check(label,v){return card(label,v[0],v[1],v[2]).replace('class="card"','class="card go" data-check="1" title="Tıkla: yeniden denetle"');}
 function code(d){var t=d.totalLines||1,parts=[['Kod',d.lineCount,'var(--accent)'],['Yorum',d.commentLines,'var(--warn)'],['Boş',d.blankLines,'var(--hover)']],max=d.folders.length?d.folders[0].lines:1;
-return '<div class="card" id="codecard"><div class="label">Kod satırı · '+d.fileCount+' dosya</div><div class="huge">'+num(d.lineCount)+'</div><div class="stack">'+parts.map(function(p){return '<i style="width:'+(p[1]/t*100)+'%;background:'+p[2]+'"></i>';}).join('')+'</div><div class="legend">'+parts.map(function(p){return '<span><i style="background:'+p[2]+'"></i>'+p[0]+' <b>'+num(p[1])+'</b></span>';}).join('')+'</div>'+d.folders.slice(0,4).map(function(f){return '<div class="bar"><div class="name">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/max*100)+'%"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('')+'</div>';}
+return '<div class="card" id="codecard"><div><div class="label">Kod satırı · '+d.fileCount+' dosya</div><div class="huge">'+num(d.lineCount)+'</div><div class="stack">'+parts.map(function(p){return '<i style="width:'+(p[1]/t*100)+'%;background:'+p[2]+'"></i>';}).join('')+'</div><div class="legend">'+parts.map(function(p){return '<span><i style="background:'+p[2]+'"></i>'+p[0]+' <b>'+num(p[1])+'</b></span>';}).join('')+'</div></div><div>'+d.folders.slice(0,4).map(function(f){return '<div class="bar"><div class="name">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/max*100)+'%"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('')+'</div></div>';}
 document.addEventListener('click',function(e){if(e.target.closest('[data-check]'))post('/api/denetle').then(function(){toast('Denetim başlatıldı');tick();});});
 function render(d){
 renderGit(d.git);
@@ -249,7 +268,7 @@ document.querySelectorAll('[data-t]').forEach(function(el){el.textContent=ago(Nu
 var ts=d.ts.state==='ok'?['Temiz','0 hata','ok']:d.ts.state==='bad'?[d.ts.count+' hata',d.ts.first,'bad']:['…','kontrol ediliyor','muted'];
 var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.state==='bad'?['Kaldı',d.build.first,'bad']:['…','kontrol ediliyor','muted'];
 $('files').innerHTML=d.largest.map(function(f){return '<div class="bar" style="grid-template-columns:130px 1fr 110px"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/Math.max(1,d.largest[0].lines)*100)+'%"></div></div><div class="num">'+num(f.lines)+' · '+size(f.size)+'</div></div>';}).join('');
-$('top').innerHTML=code(d)+check('TypeScript',ts)+check('Build',bd)+card('Önizleme sunucusu',d.server?'Oyunu aç ↗':'Kapalı',d.server?d.serverUrl:'Başlatmak için Önizle düğmesi',d.server?'ok':'muted','tarayici',d.server?d.serverUrl:'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup');
+$('top').innerHTML=code(d)+check('TypeScript',ts)+check('Build',bd)+card('Sunucu',d.server?'Oyunu aç ↗':'Kapalı',d.server?d.serverUrl:'Önizle ile başlat',d.server?'ok':'muted','tarayici',d.server?d.serverUrl:'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup');
 showJob(d.job);
 }
 function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
@@ -295,6 +314,21 @@ var xt=new Terminal({fontFamily:'Cascadia Mono,Consolas,monospace',fontSize:12,s
 xt.loadAddon(fa);xt.open($('xterm'));
 xt.onData(function(s){queue=queue.then(function(){return post('/api/girdi',s);}).catch(function(){});});
 xt.onResize(function(s){post('/api/boyut?c='+s.cols+'&r='+s.rows);});
+$('wipe').onclick=function(){xt.reset();post('/api/temizle');xt.focus();};
+$('demo').onclick=function(){post('/api/ornek').then(function(){xt.focus();});};
+function copy(){navigator.clipboard.writeText(xt.getSelection()).then(function(){toast('Kopyalandı');xt.clearSelection();}).catch(function(){toast('Kopyalanamadı');});}
+xt.attachCustomKeyEventHandler(function(e){
+if(e.type!=='keydown'||!e.ctrlKey||e.altKey||e.metaKey)return true;
+var k=e.key.toLowerCase();
+if(k==='c'&&(xt.hasSelection()||e.shiftKey)){e.preventDefault();if(xt.hasSelection())copy();return false;}
+if(k==='c'&&job.running){e.preventDefault();$('stop').click();return false;}
+if(k==='v')return false;
+if(k==='a'){e.preventDefault();xt.selectAll();return false;}
+if(k==='l'){e.preventDefault();$('wipe').click();return false;}
+return true;
+});
+$('xterm').addEventListener('contextmenu',function(e){e.preventDefault();if(xt.hasSelection())copy();else navigator.clipboard.readText().then(function(t){xt.paste(t);xt.focus();}).catch(function(){toast('Pano izni verilmedi, Ctrl+V kullan');});});
+$('xterm').title='Ctrl+C: seçiliyse kopyala, değilse durdur · Ctrl+V: yapıştır · Ctrl+A: tümünü seç · Ctrl+L: temizle · Sağ tık: kopyala / yapıştır';
 new ResizeObserver(function(){fa.fit();}).observe($('xterm'));
 new EventSource('/api/akis?t='+TOKEN).onmessage=function(e){xt.write(JSON.parse(e.data));};
 }else $('xterm').textContent='xterm kurulu değil: npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0';

@@ -28,6 +28,7 @@ export function md(text) {
       i--;
       const body = table.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
       const widths = body[0].map((_, k) => Math.min(60, Math.max(...body.map((r) => (r[k] || '').length))));
+      while (widths.reduce((a, b) => a + b + 3, -3) >= size[0] && Math.max(...widths) > 8) widths[widths.indexOf(Math.max(...widths))]--;
       body.forEach((r, n) => {
         out.push(widths.map((w, k) => (r[k] || '').slice(0, w).padEnd(w)).join(paint('dim', ' │ ')));
         if (!n) out.push(paint('dim', widths.map((w) => '─'.repeat(w)).join('─┼─')));
@@ -87,4 +88,21 @@ export function stream(res) {
   clients.add(res);
   res.on('close', () => clients.delete(res));
   open();
+}
+
+export const clear = () => {
+  history = '';
+  shell?.clear();
+  shell?.write('\x0c');
+};
+
+export function demo() {
+  print('\n' + md(['## Markdown örneği', 'Bu bir **deneme çıktısı**, projede hiçbir şey değişmez.', '- Liste maddesi', '- Komut adı: `git status`', '', '| Araç | Görev | Süre |', '|---|---|---|', '| tsc | Tür denetimi | 2 sn |', '| vite | Web build | 6 sn |', '| cargo | Exe derleme | 90 sn |'].join('\n')));
+  print('\n' + paint('cyan', '▶ örnek: başarılı iş') + '\n');
+  report('başarılı örnek', 0, '', 1200);
+  print('\n' + paint('cyan', '▶ örnek: uyarılı iş') + '\n');
+  report('uyarılı örnek', 0, 'warning: kullanılmayan değişken', 800);
+  print('\n' + paint('cyan', '▶ örnek: hatalı iş (sahte)') + '\n');
+  report('hatalı örnek', 1, "Src/Ornek.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.\nerror[E0425]: cannot find value `oda` in this scope\n  --> src-tauri/src/ornek.rs:8", 2400);
+  print(paint('dim', 'Örnek bitti. Enter ile kabuk satırına dön.') + '\n');
 }
