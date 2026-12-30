@@ -58,7 +58,7 @@ function actualTarget(base) {
   if (!known.includes(ext)) possible.push(...known.map((x) => base + x), ...known.map((x) => path.join(base, 'index' + x)));
   for (const name of possible) {
     try {
-      // Existing directories or assets may have a custom resolver; leave intact.
+
       if (fs.existsSync(name)) return name;
     } catch {}
   }
@@ -75,9 +75,9 @@ function specFor(file, target, oldSpec, normalize) {
   return rel.startsWith('.') ? rel : './' + rel;
 }
 
-// TypeScript's native compiler releases can expose only version metadata.
-// Conservative lexical fallback: accept actual import/export forms, never strings
-// or comments containing lookalike import text.
+
+
+
 export function scanImportLiterals(source) {
   const tokens = [], n = source.length;
   const id = (c) => !!c && /[A-Za-z0-9_$]/.test(c);
@@ -121,7 +121,7 @@ export function scanImportLiterals(source) {
     if (c === '"' || c === "'") {
       const end = quoted(i), closed = source[end - 1] === c;
       const raw = source.slice(i + 1, end - 1);
-      // Escaped or multiline specifiers need a full parser; leave them alone.
+
       tokens.push({ kind: closed && !raw.includes('\\') ? 'string' : 'opaque', value: raw, start: i, end });
       i = Math.max(i + 1, end); continue;
     }

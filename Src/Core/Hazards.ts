@@ -1,6 +1,6 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { CONFIG, game, visit, reachable } from './World';
+import { CONFIG, DEFAULT_CONFIG, game, visit, reachable } from './World';
 import type { PlayerController } from '../Player/PlayerController';
 import type { Mechanic, MechanicContext } from './Doors';
 import { LASER_HEIGHTS, type Box, type Maul } from '../Rooms/RoomKit';
@@ -405,7 +405,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();
     danger(0);
-    message = DEATHS[cause].replace('{oyuncu}', () => CONFIG.player.name.trim() || 'NOVA');
+    message = DEATHS[cause].replace('{oyuncu}', () => CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name);
     notice.textContent = '';
     const number = document.createElement('b');
     number.style.color = '#ff912f';

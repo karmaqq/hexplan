@@ -1,6 +1,8 @@
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
 const clients = new Set();
@@ -11,7 +13,12 @@ let historySize = 0;
 let shell = null;
 let size = [100, 30];
 let started = false;
-let state = { status: 'idle', name: '', code: null };
+let restarting = null;
+let state = { status: 'idle', name: '', code: null, session: 0 };
+const windows = process.platform === 'win32';
+const windowsBuild = windows ? Number(os.release().split('.')[2]) : 0;
+const useConptyDll = windowsBuild >= 18309;
+export const windowsPty = windows ? { backend: windowsBuild >= 18309 ? 'conpty' : 'winpty', buildNumber: windowsBuild } : undefined;
 const C = { red: 31, green: 32, yellow: 33, cyan: 36, dim: 2, bold: 1 };
 export const paint = (c, s) => `\x1b[${C[c]}m${s}\x1b[0m`;
 
@@ -102,19 +109,33 @@ function pickShell() {
   return fs.existsSync(bash) ? [bash, ['--login', '-i']] : ['powershell.exe', ['-NoLogo']];
 }
 
+const clearPowerShellLine = Buffer.from(
+  "if (Get-Module PSReadLine) { Set-PSReadLineKeyHandler -Chord Escape -ScriptBlock { " +
+  "$line = ''; $cursor = 0; [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor); " +
+  "if ($line.Length) { [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, '') } } }",
+  'utf16le',
+).toString('base64');
+
 function open() {
   if (shell) return true;
   started = true;
   try {
     const [file, args] = pickShell();
-    setState({ status: 'starting', name: file.split(/[\\/]/).pop(), code: null });
-    const child = require('node-pty').spawn(file, args, { name: 'xterm-256color', cols: size[0], rows: size[1], cwd: process.cwd(), env: { ...process.env, CHERE_INVOKING: '1', CARGO_TERM_COLOR: 'always' } });
+    const name = file.split(/[\\/]/).pop();
+    const powerShell = /^(powershell|pwsh)(\.exe)?$/i.test(name);
+    const clearable = powerShell || /^bash(\.exe)?$/i.test(name);
+    const shellArgs = powerShell ? [...args, '-NoExit', '-EncodedCommand', clearPowerShellLine] : args;
+    setState({ status: 'starting', name, code: null, clearable, session: state.session + 1 });
+    const child = require('node-pty').spawn(file, shellArgs, {
+      name: 'xterm-256color', cols: size[0], rows: size[1], cwd: process.cwd(), useConptyDll,
+      env: { ...process.env, LANGUAGE: 'tr', CHERE_INVOKING: '1', CARGO_TERM_COLOR: 'always' },
+    });
     shell = child;
-    // PTY output already contains terminal control sequences and CR/LF.
     child.onData((data) => { if (shell === child) output(data); });
     child.onExit(({ exitCode }) => {
       if (shell !== child) return;
       shell = null;
+      if (state.status === 'stopping') return;
       print(paint(exitCode ? 'red' : 'dim', `\nKabuk kapandı (kod ${exitCode}). Enter: yeniden aç\n`));
       setState({ status: 'exited', code: exitCode });
     });
@@ -128,6 +149,7 @@ function open() {
 }
 
 export function input(text) {
+  if (state.status === 'stopping') return false;
   if (!shell) return /^[\r\n]+$/.test(text) && open();
   try {
     shell.write(text);
@@ -136,23 +158,67 @@ export function input(text) {
     return false;
   }
 }
+export function clearInput() {
+  if (state.status !== 'running' || !state.clearable) return false;
+  return input(/^bash(\.exe)?$/i.test(state.name) ? '\x01\x0b' : '\x1b');
+}
 export const resize = (c, r) => {
   if (!Number.isInteger(c) || !Number.isInteger(r) || c < 2 || r < 2 || c > 1000 || r > 500) return false;
   if (c === size[0] && r === size[1]) return true;
   size = [c, r];
   try { shell?.resize(c, r); return true; } catch { return false; }
 };
+const treeArgs = child => ['/PID', String(child.pid), '/T', '/F'];
+const hiddenProcess = { windowsHide: true, timeout: 4000 };
+
+function killPty(child) {
+  try { child.kill(windows ? undefined : 'SIGKILL'); } catch {}
+}
+
+function processExited(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+}
+
+async function stopShell(child) {
+  if (windows) await new Promise(resolve => execFile('taskkill.exe', treeArgs(child), hiddenProcess, () => resolve()));
+  killPty(child);
+  const deadline = Date.now() + 4000;
+  while (shell === child && !processExited(child.pid)) {
+    if (Date.now() >= deadline) return false;
+    await delay(50);
+  }
+  if (shell === child) shell = null;
+  return true;
+}
+
 export function close() {
   const child = shell;
-  shell = null;
-  try { child?.kill(); } catch {}
+  if (!child) return;
+  if (windows) spawnSync('taskkill.exe', treeArgs(child), { ...hiddenProcess, stdio: 'ignore' });
+  killPty(child);
 }
+
 export function restart() {
-  close();
-  history = [];
-  historySize = 0;
-  broadcast({ type: 'reset' });
-  return open();
+  if (restarting) return restarting;
+  restarting = (async () => {
+    if (shell) {
+      setState({ status: 'stopping' });
+      if (!await stopShell(shell)) {
+        setState({ status: shell ? 'running' : 'exited' });
+        return false;
+      }
+    }
+    history = [];
+    historySize = 0;
+    broadcast({ type: 'reset' });
+    return open();
+  })().finally(() => { restarting = null; });
+  return restarting;
 }
 export function stream(res) {
   res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
@@ -165,10 +231,6 @@ export function stream(res) {
   res.on('close', () => { clearInterval(heartbeat); clients.delete(res); });
   if (!started) open();
 }
-
-// This is a display operation: preserve the current shell, prompt and input.
-// Replay the clear marker on reconnect so cleared scrollback does not reappear.
-export const clear = () => record({ type: 'clear' });
 
 export function demo() {
   print('\n' + md(['## Markdown örneği', 'Bu bir **deneme çıktısı**, projede hiçbir şey değişmez.', '- Liste maddesi', '- Komut adı: `git status`', '', '| Araç | Görev | Süre |', '|---|---|---|', '| tsc | Tür denetimi | 2 sn |', '| vite | Web build | 6 sn |', '| cargo | Exe derleme | 90 sn |'].join('\n')));

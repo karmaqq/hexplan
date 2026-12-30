@@ -7,11 +7,6 @@ import { noteStand } from './RoomShell';
 const DOOR_20 = 60;
 const SPOTS = [-3.9, 3.0, 4.8];
 const DUST = 70;
-const NOTE = [
-  'Bekçinin Notu',
-  'GÖZLERİNİ ALDIK.',
-  'HÂLÂ DUYUYOR.',
-];
 
 function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'room-07-scratch');
@@ -41,7 +36,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
 
   const noteAt = onWall(face, DOOR_20, -2.2, 0.93);
   const page = noteStand(kit, room, noteAt.x, noteAt.z, {
-    title: NOTE[0], text: NOTE.slice(1).join(' '), facing: noteAt.rot, mark: 'I',
+    title: 'Bekçinin Notu', text: 'GÖZLERİNİ ALDIK. HÂLÂ DUYUYOR.', facing: noteAt.rot, mark: 'I',
     onRead: () => { game.journalRead = true; },
   });
 

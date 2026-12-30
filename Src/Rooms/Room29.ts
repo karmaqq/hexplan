@@ -122,7 +122,7 @@ function mechanism(p: Parts): void {
     if (!stand) return null;
     const full = has(stand.core.flag);
     return {
-      title: `${stand.core.name} Çekirdeği${full ? '' : ' · Boş'}`,
+      title: full ? `${stand.core.name} Çekirdeği` : `${stand.core.name} Çekirdeği · Boş`,
       labelOnly: full,
       at: stand.high.clone().setY(2.1),
       ready: !full && close(stand.x) && game.slots[game.selected] === stand.core.item,

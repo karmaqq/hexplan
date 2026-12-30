@@ -1,6 +1,6 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { CONFIG, POOL_DEPTH, type WorldState } from '../Core/World';
+import { CONFIG, DEFAULT_CONFIG, POOL_DEPTH, type WorldState } from '../Core/World';
 import { type RestSpot, type Box, type NoiseLevel, orientedTouches, type Ladder, type Point } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
 import { CharacterModel } from './Character';
@@ -372,7 +372,7 @@ export abstract class PlayerCamera {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d")!;
     const font = '600 64px "Segoe UI", sans-serif';
-    const label = name.trim().slice(0, 12) || "NOVA";
+    const label = (name.trim() || DEFAULT_CONFIG.player.name).slice(0, 12);
     ctx.font = font;
     canvas.width = Math.ceil(ctx.measureText(label).width) + 96;
     canvas.height = 112;

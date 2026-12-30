@@ -7,7 +7,13 @@ import { PANEL_HTML } from './panel-ui.mjs';
 import * as tty from './terminal.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
-const COUNT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.htm', '.md', '.bat', '.cmd', '.ps1', '.sh', '.py', '.rs', '.glsl', '.vert', '.frag', '.wgsl', '.blood']);
+const LANGUAGES = new Map(Object.entries({
+  TypeScript: ['.ts', '.tsx', '.mts', '.cts'], JavaScript: ['.js', '.jsx', '.mjs', '.cjs'],
+  CSS: ['.css'], HTML: ['.html', '.htm'], Rust: ['.rs'], Blood: ['.blood'],
+  PowerShell: ['.ps1'], Shell: ['.sh', '.bash'], Batch: ['.bat', '.cmd'], Python: ['.py'],
+  GLSL: ['.glsl', '.vert', '.frag'], WGSL: ['.wgsl'],
+}).flatMap(([language, extensions]) => extensions.map(ext => [ext, language])));
+const COUNT_EXT = new Set([...LANGUAGES.keys(), '.md']);
 const BUILD_DIR = 'node_modules/.hexplan-panel';
 
 const read = (p) => {
@@ -65,6 +71,24 @@ function sourceRecords(tools) {
   return records;
 }
 
+export function projectUsage(files, root = process.cwd()) {
+  const languages = new Map();
+  const folders = new Map();
+  const add = (groups, name, bytes) => groups.set(name, (groups.get(name) ?? 0) + bytes);
+  for (const file of new Set(files)) {
+    if (!file) continue;
+    const stat = fs.lstatSync(path.join(root, file), { throwIfNoEntry: false });
+    if (!stat?.isFile() || !stat.size) continue;
+    const [top, folder, child] = file.split('/');
+    if (top === 'Src' && child) add(folders, folder + '/', stat.size);
+    const language = LANGUAGES.get(path.extname(file).toLowerCase());
+    if (language) add(languages, language, stat.size);
+  }
+  const sorted = groups => [...groups].map(([name, bytes]) => ({ name, bytes }))
+    .sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name, 'tr'));
+  return { languages: sorted(languages), folders: sorted(folders) };
+}
+
 const job = { key: '', running: false, log: '', code: null, child: null };
 let server = null;
 let previewUp = false;
@@ -114,13 +138,17 @@ async function runChecks(tools, records) {
   checks.build = build.code === 0
     ? { state: 'ok', size: bundleSize(), first: '' }
     : { state: 'bad', size: 0, first: tools.stripAnsi(build.out).trim().split('\n')[0] || 'build çalışmadı' };
-  for (const [name, result] of [['TypeScript denetimi', ts], ['Build denetimi', build]]) {
+  for (const [name, result] of [['TypeScript denetimi', ts], ['Derleme denetimi', build]]) {
     if (result.code) tty.report(name, result.code, tools.stripAnsi(result.out), Date.now() - began);
   }
   checks.running = false;
 }
 
-const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' };
+const env = { ...process.env, LANGUAGE: 'tr', GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' };
+const localizeGit = text => text.replace(
+  /^warning: in the working copy of '(.+)', (LF|CRLF) will be replaced by (LF|CRLF) the next time Git touches it$/gm,
+  "uyarı: Git, çalışma kopyasındaki '$1' dosyasına bir sonraki erişiminde $2 satır sonlarını $3 ile değiştirecek.",
+);
 const base = ['-c', 'core.quotepath=false'];
 
 const gitRead = (args) => {
@@ -136,7 +164,7 @@ const git = (...args) => new Promise((resolve) => {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   child.on('error', (e) => resolve({ ok: false, code: null, out: String(e), raw: String(e) }));
-  child.on('close', (code) => resolve({ ok: code === 0, code, out: out.trim(), raw: out }));
+  child.on('close', (code) => resolve({ ok: code === 0, code, out: localizeGit(out.trim()), raw: out }));
 });
 
 async function must(...args) {
@@ -175,6 +203,23 @@ const unpushedSet = () => {
 };
 
 let gitCache = { at: 0, data: null };
+let commitCache = { head: null, items: [] };
+
+function commitHistory() {
+  const head = gitRead(['rev-parse', '--verify', 'HEAD']);
+  if (!head) return [];
+  if (head === commitCache.head) return commitCache.items;
+  const log = gitRead(['log', '-z', '--format=%H%x00%s%x00%an%x00%ct', head]);
+  if (log === null) return [];
+  const entries = log.split('\0');
+  const items = [];
+  for (let i = 0; i + 3 < entries.length; i += 4) {
+    const [hash, message, author, time] = entries.slice(i, i + 4);
+    items.push({ hash, message, author, time: Number(time) * 1000 });
+  }
+  commitCache = { head, items };
+  return items;
+}
 
 function gitInfo() {
   if (Date.now() - gitCache.at < 2000) return gitCache.data;
@@ -182,10 +227,7 @@ function gitInfo() {
   if (gitRead(['rev-parse', '--git-dir']) !== null) {
     const unpushed = unpushedSet();
     const behind = gitRead(['rev-list', '--count', 'HEAD..@{u}']);
-    const commits = (gitRead(['log', '-8', '--format=%H%x1f%s%x1f%an%x1f%ct']) || '').split('\n').filter(Boolean).map((l) => {
-      const [hash, message, author, time] = l.split('\x1f');
-      return { hash, message, author, time: time * 1000, pushed: unpushed ? !unpushed.has(hash) : false };
-    });
+    const commits = commitHistory().map(commit => ({ ...commit, pushed: unpushed ? !unpushed.has(commit.hash) : false }));
     const remote = gitRead(['remote', 'get-url', 'origin']) || '';
     const web = /(?:@|\/\/(?:[^@/]*@)?)(github\.com|gitlab\.com)[:/](.+?)(?:\.git)?$/.exec(remote);
     const description = gitRead(['describe', '--tags', '--long']) || '';
@@ -256,7 +298,7 @@ const validHash = (hash) => {
   return hash;
 };
 
-// File links are editor actions, never shell commands or executable launches.
+
 export function projectFile(file, root = process.cwd()) {
   if (typeof file !== 'string' || !file || /[\u0000-\u001f]/.test(file)) return null;
   try {
@@ -272,10 +314,98 @@ export function projectFile(file, root = process.cwd()) {
   }
 }
 
-async function openInEditor(file, line, column) {
+const foregroundCode = Buffer.from(String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class HexplanEditor {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Message {
+        public IntPtr Window;
+        public uint Id;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int X, Y;
+        public uint Private;
+    }
+    private delegate bool Enumerator(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Enumerator callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int length);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out Message message, IntPtr window, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint current, uint target, bool attach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+    public static IntPtr Find(uint[] processes, string fileName, bool fallback) {
+        var code = new HashSet<uint>(processes);
+        IntPtr best = IntPtr.Zero;
+        IntPtr matching = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr window, IntPtr unused) {
+            uint pid;
+            GetWindowThreadProcessId(window, out pid);
+            if (!code.Contains(pid) || !IsWindowVisible(window)) return true;
+            var title = new StringBuilder(512);
+            if (GetWindowText(window, title, title.Capacity) == 0) return true;
+            if (best == IntPtr.Zero) best = window;
+            if (title.ToString().IndexOf(fileName, StringComparison.OrdinalIgnoreCase) < 0) return true;
+            matching = window;
+            return false;
+        }, IntPtr.Zero);
+        return matching != IntPtr.Zero ? matching : fallback ? best : IntPtr.Zero;
+    }
+
+    public static bool Activate(IntPtr window) {
+        if (GetForegroundWindow() == window) return true;
+        if (IsIconic(window)) ShowWindowAsync(window, 9);
+        if (SetForegroundWindow(window)) return true;
+        uint pid;
+        uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        uint current = GetCurrentThreadId();
+        Message ignored;
+        PeekMessage(out ignored, IntPtr.Zero, 0, 0, 0);
+        bool attached = foreground != 0 && foreground != current && AttachThreadInput(current, foreground, true);
+        try { return SetForegroundWindow(window) || GetForegroundWindow() == window; }
+        finally { if (attached) AttachThreadInput(current, foreground, false); }
+    }
+}
+'@
+$until = (Get-Date).AddSeconds(4)
+do {
+    [uint32[]]$processes = @(Get-Process -Name Code -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    $window = [HexplanEditor]::Find($processes, $env:HEXPLAN_EDITOR_FILENAME, $false)
+    if ($window -ne [IntPtr]::Zero -and [HexplanEditor]::Activate($window)) { exit 0 }
+    Start-Sleep -Milliseconds 80
+} while ((Get-Date) -lt $until)
+$window = [HexplanEditor]::Find($processes, $env:HEXPLAN_EDITOR_FILENAME, $true)
+if ($window -ne [IntPtr]::Zero -and [HexplanEditor]::Activate($window)) { exit 0 }
+exit 1
+`, 'utf16le').toString('base64');
+
+function focusCode(file) {
+  return new Promise(resolve => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', foregroundCode], {
+      env: { ...process.env, HEXPLAN_EDITOR_FILENAME: path.basename(file) }, windowsHide: true, stdio: 'ignore', timeout: 6500,
+    });
+    child.once('error', () => resolve(false));
+    child.once('exit', code => resolve(code === 0));
+  });
+}
+
+export async function openInEditor(file, line, column) {
   const n = (value) => Math.max(1, Math.min(10_000_000, Math.trunc(Number(value) || 1)));
+  const windows = process.platform === 'win32';
   let exe = 'code';
-  if (process.platform === 'win32') {
+  if (windows) {
     const roots = [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs'), process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
     const candidates = roots.map((r) => path.join(r, 'Microsoft VS Code', 'Code.exe'));
     const found = spawnSync('where.exe', ['code'], { windowsHide: true, encoding: 'utf8' });
@@ -283,16 +413,25 @@ async function openInEditor(file, line, column) {
       candidates.push(path.resolve(path.dirname(entry.trim()), '..', 'Code.exe'));
     }
     exe = candidates.find((p) => fs.existsSync(p));
-    if (!exe) return false;
+    if (!exe) return 'missing';
   }
-  return new Promise((resolve) => {
-    const child = spawn(exe, ['-g', file + ':' + n(line) + ':' + n(column)], { detached: true, stdio: 'ignore', windowsHide: true });
+  let launchFailed = false;
+  const opened = await new Promise(resolve => {
+    const editorEnv = { ...process.env };
+    if (windows) delete editorEnv.ELECTRON_RUN_AS_NODE;
+    const child = spawn(exe, ['--reuse-window', '--goto', file + ':' + n(line) + ':' + n(column)], {
+      detached: true, stdio: 'ignore', windowsHide: !windows, env: editorEnv,
+    });
     child.once('error', () => resolve(false));
+    child.once('exit', code => { launchFailed = code !== 0; });
     child.once('spawn', () => { child.unref(); resolve(true); });
   });
+  if (!opened) return 'missing';
+  if (!windows || await focusCode(file)) return 'focused';
+  return launchFailed ? 'missing' : 'background';
 }
 
-// The same unified diff renderer is used for unpublished tool plans.
+
 async function previewPatch(item) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexplan-diff-'));
   const before = path.join(dir, 'before.txt'), after = path.join(dir, 'after.txt');
@@ -302,7 +441,7 @@ async function previewPatch(item) {
     const result = await git('diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', '--', before, after);
     if (result.code !== 0 && result.code !== 1) throw new Error(result.out);
     const diff = result.raw.split('\n');
-    // Do not expose temporary file names in the preview.
+
     const hunk = diff.findIndex((line) => line.startsWith('@@'));
     return '--- a/' + item.file + '\n+++ b/' + item.file + '\n' + (hunk >= 0 ? diff.slice(hunk).join('\n') : 'Gösterilecek metin farkı yok.');
   } finally {
@@ -314,12 +453,12 @@ async function previewPatch(item) {
 const actions = {
   async commit({ message }) {
     const files = changes();
-    if (!files.length) throw new Error('Commit edilecek değişiklik yok.');
+    if (!files.length) throw new Error('Kaydedilecek değişiklik yok.');
     if (files.some((f) => f.kind === 'C')) throw new Error('Çakışmalı dosya var, önce düzelt.');
-    if (!message?.trim()) throw new Error('Commit mesajı yaz.');
+    if (!message?.trim()) throw new Error('Kayıt mesajı yaz.');
     await must('add', '-A');
     await must('commit', '-m', message.trim());
-    return 'Commit tamam.';
+    return 'Değişiklikler Git geçmişine kaydedildi.';
   },
   async amend({ message }) {
     const files = changes();
@@ -482,12 +621,8 @@ async function status(tools) {
 
   const all = projectRecords(tools);
   const sum = (key) => all.reduce((total, r) => total + r[key], 0);
-  const folders = new Map();
-  for (const r of all) {
-    const parts = r.file.split('/');
-    const key = parts.length > 2 ? parts[1] : parts.length > 1 ? parts[0] : 'Kök';
-    folders.set(key, (folders.get(key) || 0) + r.code);
-  }
+  const trackedAndLocal = gitRead(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+  const usage = projectUsage(trackedAndLocal?.split('\0') ?? all.map(r => r.file));
 
   let pkg = {};
   try {
@@ -511,8 +646,9 @@ async function status(tools) {
     totalLines: sum('lines'),
     commentCount: records.reduce((sum, r) => sum + r.comments, 0),
     commentFiles: records.filter((r) => r.comments).map((r) => r.name),
-    largest: [...all].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines, size }) => ({ file, name, lines, size })),
-    folders: [...folders].map(([name, lines]) => ({ name, lines })).sort((a, b) => b.lines - a.lines),
+    largest: [...all].sort((a, b) => b.size - a.size || a.file.localeCompare(b.file, 'tr'))
+      .slice(0, 5).map(({ file, name, size, lines }) => ({ file, name, size, lines })),
+    usage,
     ts: checks.ts,
     build: checks.build,
     checking: checks.running,
@@ -563,7 +699,8 @@ export async function runPanel(tools) {
     if (url.pathname === '/') {
       if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
       touch();
-      return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token));
+      return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token)
+        .replace("'__WINDOWS_PTY__'", JSON.stringify(tty.windowsPty ?? null)));
     }
     if (url.pathname === '/api/kapat' && req.method === 'POST' && url.searchParams.get('t') === token) {
       if (closing !== null) clearTimeout(closing);
@@ -601,13 +738,16 @@ export async function runPanel(tools) {
       checks.signature = '';
       return send(204, 'text/plain');
     }
-    if ((url.pathname === '/api/temizle' || url.pathname === '/api/ornek') && req.method === 'POST') {
-      if (url.pathname === '/api/ornek') tty.demo();
-      else tty.clear();
+    if (url.pathname === '/api/temizle' && req.method === 'POST') {
+      return send(tty.clearInput() ? 204 : 409, 'text/plain', 'Yalnızca açık kabuk satırı temizlenebilir.');
+    }
+    if (url.pathname === '/api/ornek' && req.method === 'POST') {
+      tty.demo();
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/yeniden-baslat' && req.method === 'POST') {
-      return send(tty.restart() ? 204 : 503, 'text/plain');
+      const restarted = await tty.restart();
+      return send(restarted ? 204 : 503, 'text/plain', restarted ? '' : 'Kabuk yeniden başlatılamadı. Terminal durumunu kontrol et.');
     }
     if (url.pathname === '/api/girdi' && req.method === 'POST') {
       const text = await readBody();
@@ -655,7 +795,10 @@ export async function runPanel(tools) {
     if (url.pathname === '/api/ac' && req.method === 'POST') {
       const file = projectFile(url.searchParams.get('dosya'));
       if (!file) return send(404, 'text/plain', 'Proje içinde dosya bulunamadı.');
-      return send(await openInEditor(file, url.searchParams.get('satir'), url.searchParams.get('sutun')) ? 204 : 503, 'text/plain', 'VS Code bulunamadı veya açılamadı.');
+      const result = await openInEditor(file, url.searchParams.get('satir'), url.searchParams.get('sutun'));
+      if (result === 'focused') return send(204, 'text/plain');
+      if (result === 'background') return send(409, 'text/plain', 'Dosya VS Code’a gönderildi. Pencere öne getirilemedi.');
+      return send(503, 'text/plain', 'VS Code bulunamadı veya açılamadı.');
     }
     if (url.pathname === '/api/arac-plan' && req.method === 'POST') {
       try {
@@ -686,7 +829,7 @@ export async function runPanel(tools) {
           const wanted = new Set(Array.isArray(body.files) ? body.files : []);
           const items = plan.items.filter((x) => wanted.has(x.file));
           if (!items.length || items.length !== wanted.size) throw Error('Önizlemeden en az bir geçerli dosya seç.');
-          // Validate every selected file before changing any.
+
           const validated = items.map((item) => {
             const full = projectFile(item.file);
             if (!full || fs.readFileSync(full, 'utf8') !== item.before) throw Error(item.file + ' değişmiş. Yeniden tara.');
@@ -695,7 +838,7 @@ export async function runPanel(tools) {
           for (const item of validated) fs.writeFileSync(item.full, item.after, 'utf8');
           toolPlans.delete(body.id);
           gitCache.at = 0;
-          tty.print('\n' + tty.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'Import düzeltme')) + ': ' + items.length + ' dosya uygulandı\n');
+          tty.print('\n' + tty.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'İçe aktarma yolları')) + ': ' + items.length + ' dosya uygulandı\n');
           for (const item of items) tty.print('  ' + item.file + ' · ' + item.count + ' değişiklik\n');
           return reply({ count: items.length });
         }

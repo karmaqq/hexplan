@@ -47,6 +47,12 @@ Canlı envanter, kilit etkileşimi, ölüm, karantina, oda bulmacaları ve kayı
 - ESC menüsü benzetimi ve sesi durdurur. Sandık açıksa dünya çalışır. Göreli fare yakalandığında merkez nişangâhı görünür. Menü, sandık ve okuyucu sistem imlecini bırakır. Tarayıcı sistem imlecini yeniden konumlandıramadığı için bırakma konumunu tarayıcı belirler. Yükleme biter bitmez kayıtlı veya varsayılan karakterle oyun başlar.
 - Story Viewer tarifleri `dev/game/StoryScenes.local.ts` içindedir. `StoryViewer.local.ts` yeni sahneyi geçici kayıtlı iframe'de başlatır, ana oyun çizimini durdurur ve tamamlanan görüntüyü boyutu sınırlı önbellekte döngüye alır. Önizleme oyun açılış ısıtmasını ve HUD simgesi üretimini atlar. Pencere kapatılınca ana oyun çizimi sürer.
 
+## Oyun metinleri
+
+- Panel, `Src/` altındaki TypeScript arayüz çıkışlarını ve `index.html` metinlerini tarar. Etkileşim başlıkları ve koşulları, bildirimler, notlar, menü alanları ve cihaz ekranları kendi kullanım yerine göre sıralanır. Yeni bir metin eklerken ilgili alanı veya mevcut gösterim işlevini kullan. Yeni bir gösterim işlevi veya veri biçimi eklenirse `dev/prompt-sources.mjs` içinde oyuncuya gösterdiği argümanı ya da alanı ve kategorisini tanımla.
+- Blood verisinden oyun içindeki oda tabelaları ve kapı koşulları alınır. `ROOM_DEFS_JSON.note` panelin oda açıklamasıdır. Konsol mesajları, fırlatılan hatalar ve açılış/ayar istisnaları katalog dışında kalır.
+- Panel açıkken liste kaynak değişikliklerini otomatik algılar. `dev/prompt.md` dosyasını yenilemek ve düzenlemelerini uygulamak için panelde **Prompt** düğmesini kullan. Dinamik değerlerin yerini `[]` veya numaralı parantezler gösterir. Araç denetimini `node --test dev/prompt.test.mjs` ile çalıştır.
+
 ## Derleme ve doğrulama
 
 Windows ortamında Blood 0.0.26, LLVM 23.1.7, MSVC, Windows SDK, Rust, Node ve npm kullanılır. Blood, clang ve lld-link terminalden erişilebilir olmalıdır. Proje kökünde:

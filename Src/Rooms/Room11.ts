@@ -7,18 +7,21 @@ import { cursorMode, setChestOpen } from '../UI/Hud';
 const pages = [
   {
     title: 'Gölgenin hafızası',
+    mark: 'I',
     line: 'İNSANIN EN İYİ DOSTU KENDİSİDİR. EVET KENDİSİ.',
     ink: 'Ben levhadan ayrıldım. Bir nefes sonra gölgem hâlâ oradaydı.',
     art: '<ellipse cx="159" cy="138" rx="95" ry="12"/><path d="M105 131l15-50 14 50m-13-49V52m-25 23 25-21 28 24"/><circle cx="121" cy="36" r="13"/><g opacity=".5" transform="translate(95 7) skewX(-13)"><path d="M105 131l15-50 14 50m-13-49V52m-25 23 25-21 28 24"/><circle cx="121" cy="36" r="13"/></g>',
   },
   {
     title: 'Üç eksik işaret',
+    mark: 'II',
     line: 'S · S · I    /    III · I · II',
     ink: 'Biri sustuğunda, biri çekildiğinde, biri kırıldığında… Üçü de aynı yuvayı hatırlıyor.',
     art: '<path d="M18 80h12l4-26 9 51 8-80 7 103 10-69 7 22h21M159 19Q90 118 159 128Q228 118 159 19ZM139 96q5 15 18 16M218 121l33-76 42 76zM200 76h37l34 9 33-27M267 91l37 9m-42-4 35 35"/><path stroke-dasharray="3 5" d="M28 139Q135 115 284 145M25 30L290 19"/>',
   },
   {
     title: 'Tutulma',
+    mark: 'III',
     line: 'DÜNYA   ·   GÜNEŞ   ·   AY',
     ink: 'İki ışın aynı göğe düştüğünde, üçünün arasında sakladığımız şey yeniden parlayacak.',
     art: '<path stroke-dasharray="4 5" d="M53 126L160 24 267 126ZM53 126L160 92 267 126M160 92V24"/><circle cx="53" cy="126" r="22" fill="#59888a"/><path d="M36 116l16 3 8 10-9 15m16-32-6 10 12 5"/><circle cx="160" cy="24" r="17" fill="#dfa22f"/><path d="M245 110a23 23 0 1 0 36 22q-29 3-36-22Z" fill="#dfd5bb"/><circle cx="160" cy="92" r="30" stroke="#bf731b"/><path fill="#ffcf57" d="M139 79h42l-21 34Z"/><path d="M148 85h24l-12 18Z"/>',
@@ -93,7 +96,12 @@ export const room11 = make(11, '#97634c', p => {
     const data=pages[page];
     prev.disabled=page===0;
     next.disabled=page===2;
-    dialog.querySelector('article')!.innerHTML=`<small>✧　${['I','II','III'][page]}　✧</small><h2>${data.title}</h2><svg viewBox="0 0 320 160" stroke="#5f3c29" stroke-width="2.4" stroke-linecap="round" fill="none">${data.art}</svg><div>${data.line}</div><p>${data.ink}</p>`;
+    const article=dialog.querySelector('article')!;
+    article.innerHTML=`<small></small><h2></h2><svg viewBox="0 0 320 160" stroke="#5f3c29" stroke-width="2.4" stroke-linecap="round" fill="none">${data.art}</svg><div></div><p></p>`;
+    article.querySelector('small')!.textContent=`✧　${data.mark}　✧`;
+    article.querySelector('h2')!.textContent=data.title;
+    article.querySelector('div')!.textContent=data.line;
+    article.querySelector('p')!.textContent=data.ink;
   };
   prev.onclick=()=>render(page-1);
   next.onclick=()=>render(page+1);

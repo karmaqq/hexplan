@@ -1,6 +1,6 @@
 import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from './Capsule';
 import * as THREE from 'three';
-import { CONFIG, game, LAMP_STAND, lampStandOffset, saveGame } from '../Core/World';
+import { CONFIG, DEFAULT_CONFIG, game, LAMP_STAND, lampStandOffset, saveGame } from '../Core/World';
 import { setChestOpen } from '../UI/Hud';
 import { CHARACTER_ITEMS, persistSetting } from '../UI/Menu';
 import { createDome } from '../Rooms/Room19';
@@ -251,7 +251,7 @@ export class Intro {
     this.player.cinematicStride(dt, step > 0 && step < 1 ? 2 * Math.sin(step * Math.PI) : 0);
 
     if (this.t > 2.94 && !this.line.isConnected) {
-      this.line.textContent = (CONFIG.player.name.trim() || 'NOVA') + ': Burası tanıdık geldi.';
+      this.line.textContent = (CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name) + ': Burası tanıdık geldi.';
       this.line.style.cssText = 'position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:#081425df;border-radius:10px;padding:10px 20px;font:600 clamp(16px,2vw,24px) system-ui;color:white;text-align:center;pointer-events:none;z-index:40;width:max-content;max-width:85%';
       this.line.setAttribute('role', 'status');
       document.getElementById('app')?.append(this.line);
