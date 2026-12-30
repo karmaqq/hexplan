@@ -100,8 +100,11 @@ body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-ti
 @media (prefers-reduced-motion: reduce) { .countdown.critical .countdown-dial { animation: none; } }
 .danger-veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 170px 55px #ff2d2d; }
 .prompt {
-  display: none;
-  transform: translate(-50%, -100%);
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+  will-change: transform;
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
@@ -110,6 +113,8 @@ body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-ti
   white-space: nowrap;
   pointer-events: none;
 }
+.prompt.on { opacity: 1; }
+.prompt:not(.on) { visibility: hidden; }
 .prompt .key { color: var(--accent); }
 .prompt .key.go { color: #5dff9a; }
 .prompt .key.off { color: rgba(255, 255, 255, 0.38); }

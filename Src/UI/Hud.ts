@@ -227,13 +227,15 @@ export type Prompt = {
   needs?: Requirement[];
 };
 
+const SWITCH_MARGIN = 0.35;
+
 export class PromptView {
   private readonly root = document.createElement('div');
   private readonly point = new THREE.Vector3();
   private readonly task = document.createElement('div');
   private taskKey = '';
-  private shown: Prompt | null = null;
-  private shownNeedKey = '';
+  private title = '';
+  private contentKey = '';
 
   constructor(private readonly camera: THREE.Camera) {
     this.root.className = 'hud-card prompt';
@@ -266,6 +268,8 @@ export class PromptView {
   update(candidates: ReadonlyArray<Prompt | null>, from: THREE.Vector3): void {
     let best: Prompt | null = null;
     let bestGap = Number.POSITIVE_INFINITY;
+    let kept: Prompt | null = null;
+    let keptGap = Number.POSITIVE_INFINITY;
     for (const p of candidates) {
       if (!p) continue;
       const gap = Math.hypot(p.at.x - from.x, p.at.z - from.z);
@@ -273,27 +277,45 @@ export class PromptView {
         best = p;
         bestGap = gap;
       }
+      if (p.title === this.title && gap < keptGap) {
+        kept = p;
+        keptGap = gap;
+      }
     }
+    if (kept && keptGap - bestGap < SWITCH_MARGIN) best = kept;
+    let onScreen = false;
+    let x = 0;
+    let y = 0;
     if (best) {
       this.camera.updateMatrixWorld();
       this.point.copy(best.at).project(this.camera);
+      x = (this.point.x + 1) * 0.5 * window.innerWidth;
+      y = (1 - this.point.y) * 0.5 * window.innerHeight;
+      onScreen = this.point.z > -1 && this.point.z < 1
+        && x >= window.innerWidth * 0.02 && x <= window.innerWidth * 0.98
+        && y >= window.innerHeight * 0.02 && y <= window.innerHeight * 0.98;
     }
-    const x = (this.point.x + 1) * 50;
-    const y = (1 - this.point.y) * 50;
-    const onScreen = best !== null && this.point.z > -1 && this.point.z < 1 && x >= 2 && x <= 98 && y >= 2 && y <= 98;
-    this.root.style.display = onScreen ? 'block' : 'none';
-    if (!onScreen || !best) return;
-    const needKey = actionLabel('interact') + (best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`).join(';');
-    if (this.shown !== best || this.shownNeedKey !== needKey) {
-      this.shown = best;
-      this.shownNeedKey = needKey;
+    if (!onScreen || !best) {
+      this.title = '';
+      this.contentKey = '';
+      this.root.classList.remove('on');
+      return;
+    }
+    this.title = best.title;
+    const contentKey = [
+      best.title, best.ready, best.go, best.labelOnly, actionLabel('interact'),
+      ...(best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`),
+    ].join(';');
+    if (contentKey !== this.contentKey) {
+      this.contentKey = contentKey;
       this.render(best);
     }
+    const width = this.root.offsetWidth;
     const height = this.root.offsetHeight;
-    const top = y * window.innerHeight / 100 - height - 6;
-    this.root.style.left = `${x}%`;
-    this.root.style.transform = 'translateX(-50%)';
-    this.root.style.top = THREE.MathUtils.clamp(top, 8, window.innerHeight - height - 12) + 'px';
+    const left = THREE.MathUtils.clamp(x - width / 2, 8, Math.max(8, window.innerWidth - width - 8));
+    const top = THREE.MathUtils.clamp(y - height - 6, 8, Math.max(8, window.innerHeight - height - 12));
+    this.root.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    this.root.classList.add('on');
   }
 
   private render({ title, ready, go, labelOnly, needs = [] }: Prompt): void {

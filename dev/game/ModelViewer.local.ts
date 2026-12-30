@@ -1050,7 +1050,7 @@ export class ModelViewer {
       .mv-tools{padding:0 12px 10px}
       .mv-tools input[type=range]{width:110px}
       .mv-viewport{flex:1;min-height:0;position:relative;overflow:hidden}
-      .mv-viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+      .mv-viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:default}
       .mv-status{padding:6px 12px;min-height:18px;font:12px ui-monospace,Consolas,monospace;color:#cfe8f2}
       .mv-right{min-height:0;overflow:auto;padding:8px 12px;border-left:1px solid #354759}
       .mv-block{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}

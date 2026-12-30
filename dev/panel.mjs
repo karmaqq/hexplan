@@ -81,6 +81,7 @@ export function projectUsage(files, root = process.cwd()) {
     if (!stat?.isFile() || !stat.size) continue;
     const [top, folder, child] = file.split('/');
     if (top === 'Src' && child) add(folders, folder + '/', stat.size);
+    else if (top === 'dev' && folder) add(folders, 'dev/', stat.size);
     const language = LANGUAGES.get(path.extname(file).toLowerCase());
     if (language) add(languages, language, stat.size);
   }

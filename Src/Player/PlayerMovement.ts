@@ -125,7 +125,7 @@ export abstract class PlayerMovement extends PlayerCamera {
           : "walk";
       const { x, y, z } = this.group.position;
       const side = foot === 0 ? 0.17 : -0.17;
-      const origin = this.currentRoomId === 7 || this.currentRoomId === 20
+      const origin = this.currentRoomId === 20
         ? { x: x + side * Math.cos(this.yaw), y: y + 0.05, z: z - side * Math.sin(this.yaw) }
         : undefined;
       this.sound?.footstep(foot, gait, this.surface(), origin);

@@ -572,7 +572,7 @@ function largestFile(f,maxBytes){
 }
 var usageMode='languages',usageData=null,usageKey='';
 var usagePalette=['#418bd0','#f1cc60','#9e73d8','#51c6a7','#ee9379','#f077a8','#77badc'];
-var languageColors={TypeScript:'#418bd0',JavaScript:'#f1cc60',CSS:'#9e73d8',Blood:'#f077a8',Rust:'#ee9379',HTML:'#51c6a7',PowerShell:'#77badc'};
+var languageColors={TypeScript:'#418bd0',JavaScript:'#f1cc60',CSS:'#9e73d8',Blood:'#e71c1c',Rust:'#ee9379',HTML:'#51c6a7',PowerShell:'#2e444e'};
 var percentFormat=new Intl.NumberFormat('tr-TR',{style:'percent',maximumFractionDigits:1});
 function renderUsage(){
   if(!usageData)return;
@@ -581,7 +581,7 @@ function renderUsage(){
   if(remainder)shown.push({name:'Diğer',bytes:remainder});
   var pie=$('usage-pie'),caption=$('usage-caption'),legend=$('usage-legend'),edge=0;
   pie.hidden=!total;
-  caption.textContent=total?(usageMode==='languages'?'Kaynak kodu · ':'Src alt klasörleri · ')+size(total):'Grafik için dosya bulunamadı';
+  caption.textContent=total?(usageMode==='languages'?'Kaynak kodu · ':'Klasör · ')+size(total):'Grafik için dosya bulunamadı';
   caption.title=total?num(total)+' bayt':'';
   var stops=[];
   legend.innerHTML=shown.map(function(item,index){
