@@ -265,7 +265,7 @@ async function sync() {
       if (!push.ok) await git('fetch', remote);
       if (!push.ok) throw new Error('Uzak depo bu arada değişmiş ya da erişilemiyor, hiçbir şeyin üzerine yazılmadı.\n' + push.out);
       await git('update-ref', '-d', marker);
-      return 'Eşitlendi, uzaktaki son commit güncellendi.';
+      return 'Eşitlendi, uzak depodaki son kayıt güncellendi.';
     }
     await git('update-ref', '-d', marker);
   }
@@ -290,11 +290,11 @@ async function backup(label, paths = []) {
 }
 
 const clean = () => {
-  if (changes().length) throw new Error('Önce değişiklikleri commit et veya "Son commite dön" kullan.');
+  if (changes().length) throw new Error('Önce değişiklikleri kaydet veya "Tümünü geri al" seçeneğini kullan.');
 };
 
 const validHash = (hash) => {
-  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash || '')) throw new Error('Geçersiz commit');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash || '')) throw new Error('Geçersiz Git kayıt kimliği.');
   return hash;
 };
 
@@ -466,20 +466,20 @@ const actions = {
     if (files.some((f) => f.kind === 'C')) throw new Error('Çakışmalı dosya var, önce düzelt.');
     if (!files.length && !text) throw new Error('Eklenecek değişiklik ya da yeni mesaj yok.');
     const head = gitRead(['rev-parse', 'HEAD']);
-    if (!head) throw new Error('Henüz commit yok.');
+    if (!head) throw new Error('Henüz Git kaydı yok.');
     const upstream = gitRead(['rev-parse', '@{u}']);
     const pushed = upstream !== null && gitRead(['merge-base', '--is-ancestor', head, upstream]) !== null;
     if (pushed && upstream !== head) throw new Error('Uzak depo senden ileride. Önce Eşitle.');
     await must('add', '-A');
     await must('commit', '--amend', ...(text ? ['-m', text] : ['--no-edit']));
     if (pushed) await must('update-ref', `refs/panel/amend/${gitRead(['branch', '--show-current'])}`, head);
-    return pushed ? 'Son commite eklendi. Uzağa yansıması için Eşitle.' : 'Son commite eklendi.';
+    return pushed ? 'Son kayda eklendi. Uzak depoyu güncellemek için Eşitle düğmesini kullan.' : 'Son kayda eklendi.';
   },
   sync,
   async discardAll() {
-    if (!changes().length) return 'Zaten son commitle aynı.';
-    await backup('son commite dönüş');
-    return 'Son commite dönüldü. Yedeği git stash list ile görebilirsin.';
+    if (!changes().length) return 'Çalışma ağacı zaten son kayıtla aynı.';
+    await backup('son kayda dönüş');
+    return 'Son kayda dönüldü. Yedeği git stash list ile görebilirsin.';
   },
   async discardFile({ file }) {
     const f = changes().find((c) => c.path === file);
@@ -499,7 +499,7 @@ const actions = {
     await must('restore', `--source=${hash}`, '--staged', '--worktree', '--', ':/');
     if (!changes().length) return 'Dosyalar zaten o sürümle aynı.';
     await must('commit', '-m', `Geri dönüş: ${hash.slice(0, 7)} sürümü`);
-    return 'O sürüme dönüldü (yeni commit olarak). Yüklemek için Eşitle.';
+    return 'O sürüm yeni bir Git kaydı olarak oluşturuldu. Uzak depoya göndermek için Eşitle düğmesini kullan.';
   },
   async switch({ name }) {
     if (!gitInfo()?.branches.includes(name)) throw new Error('Dal bulunamadı.');
@@ -690,8 +690,14 @@ export async function runPanel(tools) {
       res.end(body);
     };
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(403, 'text/plain');
-    const assets = { '/term/xterm.js': '@xterm/xterm/lib/xterm.js', '/term/xterm.css': '@xterm/xterm/css/xterm.css', '/term/fit.js': '@xterm/addon-fit/lib/addon-fit.js' };
-    if (Object.hasOwn(assets, url.pathname)) return send(200, url.pathname.endsWith('css') ? 'text/css' : 'text/javascript', read('node_modules/' + assets[url.pathname]));
+    const assets = {
+      '/term/xterm.js': 'node_modules/@xterm/xterm/lib/xterm.js',
+      '/term/xterm.css': 'node_modules/@xterm/xterm/css/xterm.css',
+      '/term/fit.js': 'node_modules/@xterm/addon-fit/lib/addon-fit.js',
+      '/panel/dependency-view.mjs': 'dev/dependency-view.mjs',
+      '/panel/dependency-view.css': 'dev/dependency-view.css',
+    };
+    if (Object.hasOwn(assets, url.pathname)) return send(200, url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', read(assets[url.pathname]));
     if (url.pathname === '/api/akis' && url.searchParams.get('t') === token) {
       touch();
       return tty.stream(res);
@@ -714,6 +720,16 @@ export async function runPanel(tools) {
         return send(200, 'application/json', JSON.stringify(await status(tools)));
       } catch (error) {
         return send(500, 'text/plain', String(error));
+      }
+    }
+    if (url.pathname === '/api/bagimlilik' && req.method === 'GET') {
+      try {
+        const { dependencyTree } = await import('./dependency-tree.mjs');
+        const files = gitRead(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+        if (files === null) return send(503, 'text/plain', 'Proje dosyaları okunamadı.');
+        return send(200, 'application/json', JSON.stringify(dependencyTree(files.split('\0'))));
+      } catch (error) {
+        return send(500, 'text/plain', 'Bağımlılık ağacı oluşturulamadı: ' + error.message);
       }
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {

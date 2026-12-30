@@ -230,6 +230,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 @media(max-height:650px) and (min-width:701px){#stage{min-height:660px}body{overflow:auto}}
 </style>
 <link rel="stylesheet" href="/term/xterm.css"><script src="/term/xterm.js"></script><script src="/term/fit.js"></script>
+<link rel="stylesheet" href="/panel/dependency-view.css">
 </head>
 <body>
 <div id="stage">
@@ -241,7 +242,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
   </header>
   <main id="work">
     <section class="pane" id="stats-pane" aria-label="Proje">
-      <div class="label">Proje</div>
+      <div class="pane-head"><div class="label">Proje</div><button type="button" class="mini" id="dependency-open" aria-haspopup="dialog">Bağımlılık ağacı</button></div>
       <div class="stats-scroll"><div id="stats-cards"></div><div class="section"><div class="label" id="files-title">En büyük dosyalar</div><div id="files" aria-labelledby="files-title"></div></div></div>
     </section>
     <section class="pane" id="find-pane" aria-label="Oyun metinleri">
@@ -324,6 +325,39 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
  <div class="tool-options" id="tool-options"><label><input type="checkbox" id="scope-src" checked>Src</label><label id="scope-index-label"><input type="checkbox" id="scope-index" checked>index.html</label><label><input type="checkbox" id="scope-dev">dev</label><span class="spacer"></span><label id="option-all-label"><input type="checkbox" id="option-all">Korumalı yorumları da sil</label><label id="option-compact-label"><input type="checkbox" id="option-compact">Boş satırları sıkıştır</label><label id="option-alias-label" hidden><input type="checkbox" id="option-alias" checked>Eski dosya adlarını eşleştir</label><label id="option-normalize-label" hidden><input type="checkbox" id="option-normalize">Geçerli .ts uzantılarını da kaldır</label><button class="mini main" id="tool-scan">Tara</button></div>
  <div class="dialog-body" id="tool-results"></div><footer class="tool-footer"><label><input type="checkbox" id="tool-all" disabled>Tümünü seç</label><span class="spacer"></span><span id="tool-summary" class="muted"></span><button class="mini main" id="tool-apply" disabled>Seçilileri uygula</button></footer>
 </div></dialog>
+<dialog id="dependency-dialog" aria-labelledby="dependency-title">
+  <div class="dependency-shell">
+    <header class="dependency-header">
+      <div><h2 id="dependency-title">Bağımlılık ağacı</h2><p id="dependency-count" aria-live="polite"></p></div>
+      <button type="button" class="mini" id="dependency-refresh">Yenile</button>
+      <form method="dialog"><button class="dialog-close" aria-label="Kapat" title="Kapat">×</button></form>
+    </header>
+    <div class="dependency-body">
+      <section class="dependency-visual" aria-label="Bağımlılık grafiği">
+        <div id="dependency-stage">
+          <canvas id="dependency-canvas" aria-label="Dosya gruplarının dalları ve ortak bileşenlerin kökleri">Dosyaları arama alanından inceleyebilirsin.</canvas>
+          <div id="dependency-hover" hidden></div>
+          <div id="dependency-controls">
+            <button type="button" class="mini" id="dependency-zoom-out" aria-label="Ağacı küçült" title="Küçült">−</button>
+            <button type="button" class="mini" id="dependency-fit" aria-label="Ağacı sığdır" title="Sığdır">Sığdır</button>
+            <button type="button" class="mini" id="dependency-zoom-in" aria-label="Ağacı büyüt" title="Büyüt">+</button>
+          </div>
+          <div id="dependency-status" role="status" hidden></div>
+        </div>
+        <div class="dependency-key" aria-label="Grafik göstergeleri">
+          <span data-tier="key">Anahtar</span><span data-tier="linked">Bağlayıcı</span><span data-tier="tip">Uç</span>
+          <span data-line="out">Kullandığı</span><span data-line="in">Kullanan</span>
+        </div>
+      </section>
+      <aside class="dependency-inspector" aria-label="Dosya inceleme">
+        <div class="dependency-filters"><input id="dependency-search" placeholder="Dosya veya grup ara…" aria-label="Dosya veya grup ara" autocomplete="off"><select id="dependency-zones" aria-label="Ağaç bölgesi"><option value="">Tümü</option><option value="root">Kökler</option><option value="branch">Dallar</option></select></div>
+        <div id="dependency-files" aria-label="Eşleşen dosyalar"></div>
+        <div id="dependency-detail"></div>
+        <details class="dependency-method"><summary>Önem puanı nasıl hesaplanır?</summary><p>Kullanan dosyalar %50, kullanılan dosyalar %22, dolu kaynak satırları %18 ve kullanan grupların çeşitliliği %10. Yalnızca tür bağlantıları daha az ağırlık taşır.</p><p>Dallar dosyaları gruplar. Kökler yerel çekirdeği, proje verisini ve farklı grupların ortak anahtar dosyalarını gösterir. Renkli çizgiler seçilen dosyanın bağlantılarını işaretler.</p><p>Blood bağları ortak paket simgelerinden çıkarılır. Çalışma sırasında üretilen dosya yolları ve harici paketlerin kendi iç bağlantıları ağaçta gösterilmez.</p></details>
+      </aside>
+    </div>
+  </div>
+</dialog>
 <script>
 var TOKEN='__TOKEN__';
 var WINDOWS_PTY='__WINDOWS_PTY__';
@@ -338,7 +372,7 @@ function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill
 var ICONS={build:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',cekirdek:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',gelistir:'M8 6l-6 6 6 6M16 6l6 6-6 6',klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
 function card(label,big,note,cls,ico,href){return (href?'<a class="card web go" style="text-decoration:none;color:inherit" href="'+esc(href)+'" target="_blank" rel="noopener">':'<div class="card">')+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div>'+(href?'</a>':'</div>');}
 function artifact(label,f,empty,ico,key,extra){if(!f)return card(label,'Yok',empty,'muted','klasor').replace('class="card"','class="card go"');return card(label,f.stale?'Eski':'Güncel',size(f.size)+(extra?' · '+extra:'')+' · '+ago(f.mtime),f.stale?'warn':'ok',ico).replace('class="card"','class="card go" data-show="'+key+'"');}
-var ASK={amend:'Son commit zaten yüklenmiş. Üstüne eklersen sonraki Eşitle uzak depodaki commiti değiştirir. Devam?',discardAll:'Commit edilmemiş tüm değişiklikler kaldırılıp son commite dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',goto:'Proje bu commitin haline getirilecek. Geçmiş silinmez. Emin misin?'};
+var ASK={amend:'Son kayıt uzak depoya gönderilmiş. Üstüne ekledikten sonra eşitlemek uzak depodaki kaydı değiştirir. Devam?',discardAll:'Kaydedilmemiş tüm değişiklikler kaldırılıp son kayda dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',goto:'Proje bu kayıttaki sürüme getirilecek. Geçmiş korunur. Devam?'};
 var lastGit='',lastHistory='';
 function btn(a,label,attr){return '<button class="mini" data-a="'+a+'" '+(attr||'')+'>'+label+'</button>';}
 function renderGit(g){
@@ -411,13 +445,13 @@ var GIT_COMMANDS=[
   ['git status --short','Değişen ve yeni dosyaları listele.'],
   ['git diff','Hazırlanmamış değişiklikleri göster.'],
   ['git diff --staged','Commit için hazırlanmış değişiklikleri göster.'],
-  ['git log --oneline -n 8','Son 8 commiti listele.'],
+  ['git log --oneline','Kayıt geçmişini listele.'],
   ['git branch','Yerel dalları göster.'],
   ['git switch DAL_ADI','DAL_ADI yerine geçilecek dalı yaz.'],
-  ['git add "DOSYA_YOLU"','Belirli bir dosyayı commit için hazırla.'],
-  ['git commit -m "mesaj"','Hazırlanan dosyalardan commit oluştur.'],
-  ['git pull --rebase','Uzak değişiklikleri al ve yerel commitleri onların üstüne taşı.'],
-  ['git push','Yerel commitleri uzak depoya gönder.'],
+  ['git add "DOSYA_YOLU"','Belirli bir dosyayı kayıt için hazırla.'],
+  ['git commit -m "mesaj"','Hazırlanan dosyaları Git geçmişine kaydet.'],
+  ['git pull --rebase','Uzak değişiklikleri al ve yerel kayıtları onların üstüne taşı.'],
+  ['git push','Yerel kayıtları uzak depoya gönder.'],
   ['git stash list','Panelin geri alma yedekleri dahil tüm stash kayıtlarını göster.'],
   ['git stash show -p "stash@{0}"','Son yedeğin içeriğini incele; 0 yerine ilgili sıra numarası kullanılabilir.'],
   ['git stash apply "stash@{0}"','Yedeği uygula fakat stash kaydını koru.']
@@ -578,7 +612,7 @@ var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.
 var tag=d.git&&d.git.tag;
 $('project').hidden=!tag;
 $('project').textContent=tag?tag+(d.git.tagAhead?' +'+d.git.tagAhead:''):'';
-$('project').title=tag?(d.git.tagAhead?'Son Git etiketi · '+d.git.tagAhead+' commit ileride':'HEAD Git etiketi'):'';
+$('project').title=tag?(d.git.tagAhead?'Son Git etiketi · '+d.git.tagAhead+' kayıt ileride':'Etkin kaydın Git etiketi'):'';
 var topKey=JSON.stringify([ts,bd,d.server,d.serverUrl]);
 if(topKey!==lastTop){lastTop=topKey;$('top').innerHTML=statusChip('TypeScript',ts[0],ts[1],ts[2],true)+statusChip('Derleme',bd[0],bd[1],bd[2],true)+statusChip('Sunucu',d.server?'Açık':'Kapalı',d.server?d.serverUrl:'Önizle ile başlat',d.server?'ok':'muted',false,d.server?d.serverUrl:'');}
 var nextUsage=JSON.stringify(d.usage);
@@ -593,7 +627,7 @@ if(largestKey!==lastLargest){
 }
 var statsKey=JSON.stringify([d.lineCount,d.fileCount,d.totalLines,d.commentLines,d.blankLines,d.exe,d.setup,d.zip]);
 if(statsKey!==lastStats){lastStats=statsKey;
-$('stats-cards').innerHTML=code(d)+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Zip',d.zip,'henüz üretilmedi','zip','zip');}
+$('stats-cards').innerHTML=code(d)+artifact('Uygulama',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Arşiv',d.zip,'henüz üretilmedi','zip','zip');}
 showJob(d.job);
 }
 var toastTimer;function toast(t){var el=$('toast');el.textContent=t;el.className='show';clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.className='';},2200);}
@@ -640,6 +674,32 @@ async function tick(){
 }
 setInterval(tick,2500);tick();
 function post(url,body){return fetch(url,{method:'POST',headers:{'x-token':TOKEN},body:body});}
+var dependencyViewRequest=null;
+$('dependency-open').addEventListener('click',async function(){
+  var dialog=$('dependency-dialog');
+  if(dialog.open)return;
+  dialog.showModal();
+  var state=$('dependency-status');
+  state.hidden=false;state.textContent='Bağımlılıklar taranıyor…';
+  try{
+    if(!dependencyViewRequest){
+      dependencyViewRequest=import('/panel/dependency-view.mjs').then(function(module){
+        return module.createDependencyView(dialog,{
+          load:function(){return fetch('/api/bagimlilik',{headers:{'x-token':TOKEN},cache:'no-store'}).then(async function(r){
+            if(!r.ok)throw new Error(await r.text());
+            return r.json();
+          });},
+          openFile:openFile
+        });
+      }).catch(function(error){
+        dependencyViewRequest=null;
+        throw error;
+      });
+    }
+    var dependencyView=await dependencyViewRequest;
+    if(dialog.open)await dependencyView.refresh();
+  }catch(error){state.hidden=false;state.textContent=error.message||'Bağımlılık ağacı açılamadı.';}
+});
 function fileLinkValue(value){
   value=value.trim();
   var line=1,column=1,m=/\((\d+),\s*(\d+)\)$/.exec(value)||/:(\d+)(?::(\d+))?$/.exec(value);

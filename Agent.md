@@ -53,6 +53,11 @@ Canlı envanter, kilit etkileşimi, ölüm, karantina, oda bulmacaları ve kayı
 - Blood verisinden oyun içindeki oda tabelaları ve kapı koşulları alınır. `ROOM_DEFS_JSON.note` panelin oda açıklamasıdır. Konsol mesajları, fırlatılan hatalar ve açılış/ayar istisnaları katalog dışında kalır.
 - Panel açıkken liste kaynak değişikliklerini otomatik algılar. `dev/prompt.md` dosyasını yenilemek ve düzenlemelerini uygulamak için panelde **Prompt** düğmesini kullan. Dinamik değerlerin yerini `[]` veya numaralı parantezler gösterir. Araç denetimini `node --test dev/prompt.test.mjs` ile çalıştır.
 
+## Bağımlılık ağacı
+
+- Paneldeki **Bağımlılık ağacı** Git’in tanıdığı yerel kaynak dosyalarını tarar. `dev/dependency-tree.mjs` yerel içe aktarmaları, tür bağlantılarını, Tauri çağrılarını, yerel arayüzü ve Blood paket simgelerini çözümler. Yeni kaynak dosyaları pencere açıkken yeniden tarandığında görünür.
+- `dev/dependency-view.mjs` dosya gruplarını dallarda, yerel çekirdeği ve ortak anahtar dosyaları köklerde gösterir. Seçilen dosyanın kullandığı ve onu kullanan dosyalar gerçek yönleriyle işaretlenir. Önem hesabı bir inceleme ölçüsüdür. Çalışma sırasında üretilen dosya yolları ve çözümlenemeyen bağlantılar dosya ayrıntısında belirtilir.
+
 ## Derleme ve doğrulama
 
 Windows ortamında Blood 0.0.26, LLVM 23.1.7, MSVC, Windows SDK, Rust, Node ve npm kullanılır. Blood, clang ve lld-link terminalden erişilebilir olmalıdır. Proje kökünde:
