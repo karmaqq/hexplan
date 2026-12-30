@@ -250,8 +250,8 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
     </section>
     <section class="pane" id="usage-pane" aria-label="Proje dağılımı">
       <div class="usage-switch" id="usage-switch" role="group" aria-label="Pasta grafiği türü">
-        <button type="button" data-usage="languages" aria-pressed="true">Diller</button>
         <button type="button" data-usage="folders" aria-pressed="false">Klasörler</button>
+        <button type="button" data-usage="languages" aria-pressed="true">Diller</button>
       </div>
       <figure id="usage-figure" aria-labelledby="usage-caption">
         <div id="usage-pie" aria-hidden="true" hidden></div>
@@ -613,8 +613,9 @@ var tag=d.git&&d.git.tag;
 $('project').hidden=!tag;
 $('project').textContent=tag?tag+(d.git.tagAhead?' +'+d.git.tagAhead:''):'';
 $('project').title=tag?(d.git.tagAhead?'Son Git etiketi · '+d.git.tagAhead+' kayıt ileride':'Etkin kaydın Git etiketi'):'';
-var topKey=JSON.stringify([ts,bd,d.server,d.serverUrl]);
-if(topKey!==lastTop){lastTop=topKey;$('top').innerHTML=statusChip('TypeScript',ts[0],ts[1],ts[2],true)+statusChip('Derleme',bd[0],bd[1],bd[2],true)+statusChip('Sunucu',d.server?'Açık':'Kapalı',d.server?d.serverUrl:'Önizle ile başlat',d.server?'ok':'muted',false,d.server?d.serverUrl:'');}
+var fn=d.functions||{total:0,src:0,dev:0,hex_core:0};
+var topKey=JSON.stringify([ts,bd,d.server,d.serverUrl,fn.total,fn.src,fn.dev,fn.hex_core]);
+if(topKey!==lastTop){lastTop=topKey;$('top').innerHTML=statusChip('TypeScript',ts[0],ts[1],ts[2],true)+statusChip('Derleme',bd[0],bd[1],bd[2],true)+statusChip('Sunucu',d.server?'Açık':'Kapalı',d.server?d.serverUrl:'Önizle ile başlat',d.server?'ok':'muted',false,d.server?d.serverUrl:'')+statusChip('Fonksiyon',num(fn.total),'Src: '+num(fn.src)+' · dev: '+num(fn.dev)+' · hex_core: '+num(fn.hex_core),'ok');}
 var nextUsage=JSON.stringify(d.usage);
 if(nextUsage!==usageKey){usageKey=nextUsage;usageData=d.usage;renderUsage();}
 var largestKey=JSON.stringify(d.largest);

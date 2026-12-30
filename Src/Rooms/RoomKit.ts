@@ -2,7 +2,7 @@ import type { SoundOrigin } from '../Core/SpatialAudio';
 import { matchesAction } from '../Core/Bindings';
 import type { DeathCause } from '../Core/Hazards';
 import * as THREE from 'three';
-import type { Prompt } from '../UI/Hud';
+import { cursorMode, type Prompt } from '../UI/Hud';
 import type { Gesture } from '../Player/Character';
 import { CONFIG, type RoomState, edgeAllowsPass } from '../Core/World';
 
@@ -677,7 +677,7 @@ export function createUse(room: RoomState, x: number, z: number, state: (player:
     return state(player);
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (!matchesAction(e, 'interact') || e.repeat || (e.target as HTMLInputElement).type === 'text') return;
+    if (cursorMode() !== 'play' || !matchesAction(e, 'interact') || e.repeat || (e.target as HTMLInputElement).type === 'text') return;
     current()?.run?.();
   };
   window.addEventListener('keydown', onKey);

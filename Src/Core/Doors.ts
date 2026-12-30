@@ -7,7 +7,7 @@ import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, type ItemId,
 import type { PlayerController } from '../Player/PlayerController';
 import { type ItemSystem, NAMES } from '../Player/Inventory';
 import { createItemModel } from '../Player/ItemModels';
-import type { Prompt, Requirement } from '../UI/Hud';
+import { cursorMode, type Prompt, type Requirement } from '../UI/Hud';
 import { type Box, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomKit';
 
 export type MechanicContext = {
@@ -65,7 +65,7 @@ export class DoorSystem {
   private player: RoomPlayerState | null = null;
   private clock = 0;
   private readonly onKey = (e: KeyboardEvent): void => {
-    if (!matchesAction(e, 'interact') || e.repeat || !this.player) return;
+    if (cursorMode() !== 'play' || !matchesAction(e, 'interact') || e.repeat || !this.player) return;
     if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
     const best = this.nearestPanel();
     if (!best || best.target === 1) return;

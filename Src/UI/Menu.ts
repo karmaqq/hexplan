@@ -2,7 +2,7 @@ import { tools } from '../Tools';
 import { CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { ACTION_KEYS, actionLabel, bindAction, getBindings, loadBindings, type Action } from '../Core/Bindings';
 import { applyDisplayMode, hasGameWindow, quitGame, type DisplayMode } from './Display';
-import { cursorExitAge, initCursor, setEscapePressed, setMenuOpen, cursorMode } from './Hud';
+import { initCursor, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
 export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
@@ -287,7 +287,6 @@ export class NameBar {
 
 let current: PauseMenu | null = null;
 
-const ESC_ECHO = 40;
 const DEFAULT_NOTE = '';
 const ACTION_NAMES: Record<Action, string> = {
   interact: 'Etkileşim', lamp: 'UV feneri', headset: 'Kulaklık', drop: 'Eşyayı at',
@@ -297,7 +296,6 @@ export function installPauseGate(): void {
   const blocked = new Set<string>();
   window.addEventListener('keyup', e => {
     blocked.delete(e.code);
-    if (e.code === 'Escape' || e.key === 'Escape') setEscapePressed(false);
   }, true);
   window.addEventListener('blur', () => blocked.clear());
   window.addEventListener('keydown', e => {
@@ -308,21 +306,6 @@ export function installPauseGate(): void {
       e.preventDefault();
       e.stopImmediatePropagation();
       blocked.add(e.code);
-      return;
-    }
-    if (e.code === 'Escape' || e.key === 'Escape') {
-      if (e.isComposing) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat) return;
-      const openedBySameEscape = menu.isOpen && cursorExitAge() < ESC_ECHO;
-      setEscapePressed(true);
-      if (openedBySameEscape) return;
-      if (!menu.isOpen && cursorMode() === 'chest') {
-        menu.dismissChest();
-        return;
-      }
-      menu.toggle();
       return;
     }
     if (!menu.isOpen) {
@@ -368,7 +351,17 @@ export class PauseMenu {
     this.build();
     window.addEventListener('pagehide', () => this.flush());
     document.body.append(this.root);
-    if (!preview) initCursor(app.renderer.domElement, () => this.show());
+    if (!preview) initCursor(app.renderer.domElement, {
+      onEscape: () => {
+        const menu = current;
+        if (!menu) return;
+        if (menu.isOpen) menu.hide();
+        else if (cursorMode() === 'chest') menu.dismissChest();
+        else menu.show();
+      },
+      onUserExit: () => current?.show(),
+      isEscapeCaptured: () => !!current?.binding,
+    });
   }
 
   get isOpen(): boolean {

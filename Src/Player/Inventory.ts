@@ -7,7 +7,7 @@ import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHE
 import type { PlayerController } from './PlayerController';
 import { beacon } from '../Rooms/RoomKit';
 import { poolStones } from '../Rooms/Room13_23';
-import { renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/Hud';
+import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/Hud';
 import type { RoomBuilder } from '../Rooms/RoomBuilder';
 
 const WEAR_TIME = 0.75;
@@ -130,11 +130,17 @@ export class ItemSystem {
     window.addEventListener('pointermove', (e) => this.moveGhost(e));
     window.addEventListener('pointerup', (e) => this.drop(e));
     window.addEventListener('pointercancel', () => this.endDrag());
+    window.addEventListener('blur', () => this.endDrag());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.endDrag();
+    });
     document.getElementById('app')?.append(this.bar, ...this.tags);
     this.render();
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLInputElement).type === 'text') return;
       if (e.repeat || player.mauled) return;
+      const mode = cursorMode();
+      if (mode !== 'play' && !(mode === 'chest' && matchesAction(e, 'interact'))) return;
       if (player.locked && !(this.chestId !== null && matchesAction(e, 'interact'))) return;
       const n = Number(e.code.replace('Digit', '')) - 1;
       if (matchesAction(e, 'lamp')) {
@@ -466,11 +472,11 @@ export class ItemSystem {
   }
 
   private grab(e: PointerEvent): void {
+    this.endDrag();
     const from = this.chestAt ? this.slotOf(e.clientX, e.clientY) : null;
     const id = from && this.list(from.zone)[from.i];
     if (!this.chestAt || !from || !id || e.button !== 0) return;
     e.preventDefault();
-    this.endDrag();
     const ghost = document.createElement('img');
     ghost.src = this.icons.get(id) ?? '';
     ghost.style.cssText = 'position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;z-index:800';

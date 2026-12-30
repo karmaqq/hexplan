@@ -29,63 +29,111 @@ export function renderIcons(items: ItemId[], createItemModel: (id: ItemId) => TH
 
 export type CursorMode = 'play' | 'chest' | 'menu';
 
-const FOCUS_GRACE = 600;
-const RETRY_AFTER = 1300;
+type CursorHooks = {
+  onEscape: () => void;
+  onUserExit: () => void;
+  isEscapeCaptured?: () => boolean;
+};
+
+const BASE_RETRY = 300;
+const MAX_RETRY = 1350;
+const CENTER_THROTTLE = 120;
+const ESC_GUARD = 110;
+const FOCUS_SETTLE = 120;
+const PENDING_TIMEOUT = 1600;
+const MAX_BACKOFF = 4;
 
 let canvas: HTMLElement | null = null;
-let onUserExit: (() => void) | null = null;
+let hooks: CursorHooks | null = null;
 let menuOpen = false;
 let chestOpen = false;
 let leaving = false;
 let pendingLock = false;
+let lockToken = 0;
 let hadLock = false;
-let escapePressed = false;
+let escapeHeld = false;
+let blurPending = false;
 let retryTimer = 0;
-let blurAt = Number.NEGATIVE_INFINITY;
-let exitAt = Number.NEGATIVE_INFINITY;
+let retryAttempt = 0;
+let pendingWatchdog = 0;
+let centerAt = Number.NEGATIVE_INFINITY;
+let escGuardUntil = 0;
 let lockAt = Number.NEGATIVE_INFINITY;
 
 export const cursorMode = (): CursorMode => (menuOpen ? 'menu' : chestOpen ? 'chest' : 'play');
 export const isCursorLocked = (): boolean => canvas !== null && document.pointerLockElement === canvas;
-export const cursorExitAge = (): number => performance.now() - exitAt;
 export const cursorLockAge = (): number => performance.now() - lockAt;
-
-export const cursorCaptured = isCursorLocked;
 export const cursorUnclaimed = (): boolean => lockAt === Number.NEGATIVE_INFINITY;
 
 const focused = (): boolean => document.hasFocus() && !document.hidden;
+const wantsLock = (): boolean => cursorMode() === 'play' && !escapeHeld && focused();
 
-function centerCursor(): void {
-  if (hasCore() && focused()) {
-    void coreCall('center_cursor').catch(error => console.warn('İmleç ortalanamadı.', error));
-  }
+function centerCursor(force = false): void {
+  const now = performance.now();
+  if (!force && now - centerAt < CENTER_THROTTLE) return;
+  if (!hasCore() || !focused()) return;
+  centerAt = now;
+  void coreCall('center_cursor').catch(error => console.warn('İmleç ortalanamadı.', error));
 }
 
-function lock(again = true): void {
+function scheduleRetry(delay = Math.min(MAX_RETRY, BASE_RETRY * 1.4 ** retryAttempt)): void {
   window.clearTimeout(retryTimer);
-  if (!canvas || pendingLock || leaving || escapePressed || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
+  retryTimer = 0;
+  if (!wantsLock() || isCursorLocked() || pendingLock) return;
+  retryTimer = window.setTimeout(() => {
+    retryTimer = 0;
+    if (wantsLock() && !isCursorLocked()) attemptLock();
+  }, delay);
+}
+
+function failLock(token: number): void {
+  if (token !== lockToken || !pendingLock) return;
+  window.clearTimeout(pendingWatchdog);
+  pendingLock = false;
+  retryAttempt = Math.min(MAX_BACKOFF, retryAttempt + 1);
+  scheduleRetry();
+}
+
+function attemptLock(): void {
+  window.clearTimeout(retryTimer);
+  retryTimer = 0;
+  if (!canvas || leaving || !wantsLock()) return;
+  if (isCursorLocked()) { retryAttempt = 0; return; }
+  if (pendingLock) return;
+  centerCursor();
   pendingLock = true;
-  const retry = (): void => {
-    pendingLock = false;
-    if (again && cursorMode() === 'play') retryTimer = window.setTimeout(() => lock(false), RETRY_AFTER);
-  };
+  const token = ++lockToken;
+  pendingWatchdog = window.setTimeout(() => failLock(token), PENDING_TIMEOUT);
   try {
-    void Promise.resolve(canvas.requestPointerLock()).catch(retry);
+    const result = canvas.requestPointerLock() as unknown;
+    if (result && typeof (result as Promise<unknown>).catch === 'function') {
+      void (result as Promise<unknown>).catch(() => failLock(token));
+    }
   } catch {
-    retry();
+    failLock(token);
   }
 }
 
 function release(): void {
   window.clearTimeout(retryTimer);
+  window.clearTimeout(pendingWatchdog);
+  retryTimer = 0;
+  lockToken++;
+  pendingLock = false;
   if (!isCursorLocked()) return;
   leaving = true;
   document.exitPointerLock();
 }
 
 function sync(): void {
-  if (cursorMode() === 'play') lock();
-  else release();
+  window.clearTimeout(retryTimer);
+  retryTimer = 0;
+  if (cursorMode() !== 'play') {
+    release();
+    return;
+  }
+  if (!wantsLock()) return;
+  attemptLock();
 }
 
 export function setMenuOpen(on: boolean): void {
@@ -101,31 +149,31 @@ export function setChestOpen(on: boolean): void {
   sync();
 }
 
-export function initCursor(el: HTMLElement, userExit: () => void): void {
+export function initCursor(el: HTMLElement, nextHooks: CursorHooks): void {
   canvas = el;
-  onUserExit = userExit;
+  hooks = nextHooks;
   hadLock = isCursorLocked();
 }
 
 export function startCursor(): void {
-  centerCursor();
-  lock();
+  centerCursor(true);
+  sync();
 }
 
-export function setEscapePressed(on: boolean): void {
-  const released = escapePressed && !on;
-  escapePressed = on;
-  exitAt = Number.NEGATIVE_INFINITY;
-  if (released && cursorMode() === 'play') requestAnimationFrame(() => lock());
-}
+document.addEventListener('pointerlockerror', () => {
+  if (pendingLock) failLock(lockToken);
+});
 
-document.addEventListener('pointerlockerror', () => { pendingLock = false; });
 document.addEventListener('pointerlockchange', () => {
+  window.clearTimeout(pendingWatchdog);
   pendingLock = false;
   if (!canvas) return;
   if (isCursorLocked()) {
     hadLock = true;
     leaving = false;
+    retryAttempt = 0;
+    window.clearTimeout(retryTimer);
+    retryTimer = 0;
     if (cursorMode() !== 'play') { release(); return; }
     lockAt = performance.now();
     return;
@@ -135,31 +183,67 @@ document.addEventListener('pointerlockchange', () => {
   if (lost) centerCursor();
   if (leaving) {
     leaving = false;
-    if (cursorMode() === 'play') lock();
+    sync();
     return;
   }
   if (!lost || cursorMode() !== 'play') return;
-  if (!focused() || performance.now() - blurAt < FOCUS_GRACE) return;
-  exitAt = performance.now();
-  onUserExit?.();
+  if (!focused() || blurPending) return;
+  escGuardUntil = performance.now() + ESC_GUARD;
+  hooks?.onUserExit();
 });
 
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' && e.key !== 'Escape') return;
+  if (e.repeat || e.isComposing) { e.preventDefault(); return; }
+  escapeHeld = true;
+  if (document.querySelector('dialog[open]') || hooks?.isEscapeCaptured?.()) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (performance.now() < escGuardUntil) return;
+  hooks?.onEscape();
+}, true);
+
+window.addEventListener('keyup', (e) => {
+  if (e.code !== 'Escape' && e.key !== 'Escape') return;
+  escapeHeld = false;
+  if (cursorMode() === 'play') sync();
+}, true);
+
+function onFocus(): void {
+  blurPending = false;
+  if (cursorMode() !== 'play') return;
+  centerCursor(true);
+  scheduleRetry(FOCUS_SETTLE);
+}
+
+window.addEventListener('focus', onFocus);
 window.addEventListener('blur', () => {
-  blurAt = performance.now();
-  escapePressed = false;
-  exitAt = Number.NEGATIVE_INFINITY;
+  blurPending = true;
+  escapeHeld = false;
+  window.clearTimeout(pendingWatchdog);
+  window.clearTimeout(retryTimer);
+  retryTimer = 0;
+  lockToken++;
+  pendingLock = false;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) blurAt = performance.now();
+  if (document.hidden) {
+    blurPending = true;
+    escapeHeld = false;
+    window.clearTimeout(pendingWatchdog);
+    window.clearTimeout(retryTimer);
+    retryTimer = 0;
+    lockToken++;
+    pendingLock = false;
+  } else onFocus();
 });
 
 const regain = (e: Event): void => {
   if (e.target instanceof Element && e.target.closest('.pause, [data-controls]')) return;
-  if (cursorMode() !== 'play' || isCursorLocked()) return;
+  if (cursorMode() !== 'play' || isCursorLocked() || retryTimer || pendingLock) return;
   if (e instanceof KeyboardEvent && (e.code === 'Escape' || e.repeat || e.altKey || e.metaKey)) return;
-  lock();
+  attemptLock();
 };
-window.addEventListener('keydown', regain, true);
 window.addEventListener('mousedown', regain, true);
 
 let box: HTMLDivElement | null = null;

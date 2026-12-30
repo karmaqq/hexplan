@@ -1,4 +1,5 @@
 import { matchesAction } from '../Core/Bindings';
+import { cursorMode, isCursorLocked } from '../UI/Hud';
 import * as THREE from 'three';
 import { beacon, orientedTouches, type Box, ZONE, setZone, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { game, saveGame, CONFIG, type RoomState } from '../Core/World';
@@ -177,6 +178,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   };
 
   const onKey = (e: KeyboardEvent) => {
+    if (cursorMode() !== 'play') return;
     if ((e.target as HTMLInputElement).type === 'text' && e.target !== field) return;
     const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
     if (typing() && (digit !== undefined || e.code === 'Backspace')) {
@@ -196,7 +198,7 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
   };
   const caster = new THREE.Raycaster();
   const onClick = (e: MouseEvent) => {
-    if (e.button !== 0 || !document.pointerLockElement || !player || !typing()) return;
+    if (e.button !== 0 || !isCursorLocked() || !player || player.mauled || player.usingStation() || !typing()) return;
     caster.ray.copy(player.aim());
     const hit = caster.intersectObjects(panel.buttons, false)[0];
     if (hit) press(hit.object.userData.key as string);

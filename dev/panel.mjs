@@ -4,6 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { PANEL_HTML } from './panel-ui.mjs';
+import { countBloodFunctions, countMainFunctions, isBlood, isScript } from './function-count.mjs';
 import * as tty from './terminal.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -53,7 +54,8 @@ function inspectFile(tools, file) {
       code = filled(tools.stripComments(text, ext).replace(/[\u0000\u0001]/g, ''));
     } catch {}
   }
-  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, comment: lines - blank - code, comments };
+  const functions = isScript(ext) ? countMainFunctions(text) : isBlood(ext) ? countBloodFunctions(text) : 0;
+  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, comment: lines - blank - code, comments, functions };
   fileCache.set(file, rec);
   return rec;
 }
@@ -647,6 +649,12 @@ async function status(tools) {
     totalLines: sum('lines'),
     commentCount: records.reduce((sum, r) => sum + r.comments, 0),
     commentFiles: records.filter((r) => r.comments).map((r) => r.name),
+    functions: {
+      total: all.reduce((sum, r) => sum + (r.functions || 0), 0),
+      src: all.filter((r) => r.file.startsWith('Src/')).reduce((sum, r) => sum + (r.functions || 0), 0),
+      dev: all.filter((r) => r.file.startsWith('dev/')).reduce((sum, r) => sum + (r.functions || 0), 0),
+      hex_core: all.filter((r) => r.file.startsWith('hex_core/')).reduce((sum, r) => sum + (r.functions || 0), 0),
+    },
     largest: [...all].sort((a, b) => b.size - a.size || a.file.localeCompare(b.file, 'tr'))
       .slice(0, 5).map(({ file, name, size, lines }) => ({ file, name, size, lines })),
     usage,

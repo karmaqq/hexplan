@@ -8,7 +8,7 @@ Tek tasarım belgesi. Kapı satırları `hex_core/data.blood` içindeki `DOORS_T
 Bekçi, gözleri alınan eski ekip üyesidir. 7, 11, 15, 22 ve 33. odalardaki notlar isteğe bağlıdır.
 
 ## Temel kurallar
-- Oyun yükleme bittiğinde kayıtlı veya varsayılan karakterle otomatik başlar. Karakter adı ve renkleri ESC menüsünden düzenlenir. İlk oyun girdisi fareyi kamera için yakalar ve merkez nişangâhını gösterir. Menü ve sandıkta sistem imleci serbest kalır. Masaüstü uygulaması imleci pencerenin merkezinden bırakır. ESC menüyü açar ve kapatır, sandık açıksa önce sandığı kapatır.
+- Oyun yükleme bittiğinde kayıtlı veya varsayılan karakterle otomatik başlar. Karakter adı ve renkleri ESC menüsünden düzenlenir. İlk oyun girdisi fareyi kamera için yakalar ve merkez nişangâhını gösterir. Menü ve sandıkta sistem imleci serbest kalır. Masaüstü uygulaması imleci pencerenin merkezinden bırakır. ESC menüyü açar ve kapatır, sandık açıksa önce sandığı kapatır. Menü veya sandıktan oyuna dönünce, ESC bırakılınca ya da pencere odağı geri gelince fare tıklama gerekmeden yeniden kilitlenir; kilit isteği başarısız olursa arka planda yeniden denenir.
 - Hareketli yeşil koniler alınabilir eşyaları, mavi koniler etkileşim noktalarını gösterir. Özel düzeneklerde renk ilgili ışığı veya şalteri izler.
 - E etkileşim, G eşya atma, Q kulaklık, Shift koşu, C eğilme.
 - Gürültü: 0 durma, 1 eğilme, 2 yürüme, 3 koşu, 4 darbe.

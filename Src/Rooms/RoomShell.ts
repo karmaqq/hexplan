@@ -53,7 +53,7 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
         prompt: (fn) => prompts.push(fn),
         press: (fn) => {
           const onKey = (e: KeyboardEvent) => {
-            if (matchesAction(e, 'interact') && !e.repeat && (e.target as HTMLInputElement).type !== 'text') fn();
+            if (cursorMode() === 'play' && matchesAction(e, 'interact') && !e.repeat && (e.target as HTMLInputElement).type !== 'text') fn();
           };
           window.addEventListener('keydown', onKey);
           cleanup.push(() => window.removeEventListener('keydown', onKey));

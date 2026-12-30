@@ -1,6 +1,6 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { cursorMode, cursorUnclaimed } from '../UI/Hud';
+import { cursorLockAge, cursorMode, cursorUnclaimed } from '../UI/Hud';
 import { CONFIG, type WorldState, game } from '../Core/World';
 import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
@@ -9,7 +9,8 @@ import type { SoundSystem } from '../Core/SoundSystem';
 import { SealSequence } from './Seal';
 import { PlayerMovement } from './PlayerMovement';
 
-const MOUSE_SPIKE = 300;
+const MOUSE_SPIKE = 140;
+const LOCK_SETTLE = 90;
 const REST_PITCH = 1.12;
 const REST_HEAD = 1.55;
 
@@ -246,7 +247,7 @@ export class PlayerController extends PlayerMovement {
       { passive: true },
     );
     window.addEventListener("keydown", (e) => {
-      if ((e.target as HTMLInputElement).type === "text") return;
+      if (cursorMode() !== "play" || (e.target as HTMLInputElement).type === "text") return;
       if (e.code.startsWith("Alt")) {
         e.preventDefault();
         this.releaseKeys();
@@ -277,7 +278,8 @@ export class PlayerController extends PlayerMovement {
     });
 
     document.addEventListener("mousemove", (e) => {
-      if (cursorMode() !== "play" || !(this.pointerLocked || cursorUnclaimed()) || this.cine) {
+      if (cursorMode() !== "play" || !(this.pointerLocked || cursorUnclaimed()) || this.cine
+          || (!cursorUnclaimed() && cursorLockAge() < LOCK_SETTLE)) {
         return;
       }
       if (
