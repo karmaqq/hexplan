@@ -676,7 +676,7 @@ const { lstatSync, readFileSync } = fs;
 const { extname, isAbsolute, join, posix, relative, resolve, sep } = path;
 
 const scripts = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
-const relevant = /\.(?:[cm]?[jt]s|[jt]sx|css|html?|json|toml|rs|blood|glsl|vert|frag|wgsl|ps1|sh|cmd|bat)$/i;
+const relevant = /\.(?:[cm]?[jt]s|[jt]sx|css|html?|json|toml|rs|blood|wasm|glsl|vert|frag|wgsl|ps1|sh|cmd|bat)$/i;
 const excluded = /(?:^|\/)(?:node_modules|target|dist|coverage|\.git)(?:\/|$)|(?:^|\/)(?:package-lock\.json|Cargo\.lock)$/i;
 const indexExtensions = ['', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
 const sortText = new Intl.Collator('tr', { numeric: true });
@@ -780,7 +780,7 @@ function inspect(root, file, parseSync) {
     if (!stat.isFile()) return null;
     const previous = cache.get(full);
     if (previous?.mtime === stat.mtimeMs && previous.size === stat.size && previous.ctime === stat.ctimeMs) return previous;
-    const source = readFileSync(full, 'utf8');
+    const source = extname(file).toLowerCase() === '.wasm' ? '' : readFileSync(full, 'utf8');
     let facts;
     try { facts = sourceFacts(file, source, parseSync); }
     catch { facts = { references: [], code: source, error: true }; }

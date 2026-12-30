@@ -175,6 +175,7 @@ test('tür, dinamik, Tauri ve Blood bağlantılarını ayırır', async t => {
   put('Src/App.ts', [
     "import type { Room } from './Room.js';",
     "import './style.css';",
+    "import coreUrl from '../hex_core/hex_core.wasm?url';",
     "import './missing';",
     "import '#local-tools';",
     "coreCall('bootstrap');",
@@ -188,6 +189,7 @@ test('tür, dinamik, Tauri ve Blood bağlantılarını ayırır', async t => {
   put('src-tauri/src/lib.rs', '#[tauri::command]\npub fn bootstrap() { hex_core_bootstrap(); }');
   put('hex_core/lib.blood', '@export("hex_core_bootstrap")\npub fn boot() { load() }');
   put('hex_core/data.blood', 'pub fn load() {}');
+  put('hex_core/hex_core.wasm', Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
   put('dist/ignored.js', '');
   let graph = await dependencyTree(files, root);
   const edge = (from, to) => graph.edges.find(item => item.from === from && item.to === to)?.kinds;
@@ -195,6 +197,8 @@ test('tür, dinamik, Tauri ve Blood bağlantılarını ayırır', async t => {
   assert.deepEqual(edge('Src/App.ts', 'Src/Room.ts'), ['Tür']);
   assert.deepEqual(edge('Src/App.ts', 'Src/Tools.ts'), ['Yayın takma adı']);
   assert.deepEqual(edge('Src/style.css', 'Src/theme.css'), ['Stil']);
+  assert.deepEqual(edge('Src/App.ts', 'hex_core/hex_core.wasm'), ['İçe aktarma']);
+  assert.equal(graph.nodes.find(node => node.id === 'hex_core/hex_core.wasm').lines, 0);
   assert.deepEqual(edge('Src/App.ts', 'src-tauri/src/lib.rs'), ['Tauri çağrısı']);
   assert.deepEqual(edge('src-tauri/src/lib.rs', 'hex_core/lib.blood'), ['Yerel arayüz']);
   assert.deepEqual(edge('hex_core/lib.blood', 'hex_core/data.blood'), ['Blood simgesi']);

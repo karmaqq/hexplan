@@ -20,8 +20,8 @@
 | Hedef ve ilk kapı kararı | `hex_core/route.blood` | `goal`, `next_room`, `passable`, `exits_for`, `need_room` |
 | Başlangıç, kayıt, envanter, kilit işlemi, eşya kurtarma | `hex_core/state.blood` | `fresh`, `load_state`, `normalize_progress`, `fit_storage`, `restore_lost`, `inventory_action`, `recovery_rooms` |
 | Blood C ABI uçları, graf ve kural testleri, paket | `hex_core/lib.blood`, `hex_core/tests.blood`, `hex_core/package.blood` | `hex_core_bootstrap`, `hex_core_route`, `hex_core_inventory`, `hex_core_rooms`, `OpenDoorGraph` |
-| Rust FFI, trap, IPC, izinler | `src-tauri/src/hex_core.rs`, `src-tauri/src/lib.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `hex_core_bootstrap`, `hex_core_route` |
-| Açılış, ana döngü, yapılandırma | `Src/Core/App.ts` | `applyConfig`, `WORLD_BUILD_KEYS` |
+| Rust FFI, trap, IPC, izinler | `src-tauri/src/hex_core.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/main.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `hex_core_bootstrap`, `hex_core_route` |
+| Açılış, ana döngü, yapılandırma | `index.html`, `Src/Core/App.ts` | `applyConfig`, `WORLD_BUILD_KEYS` |
 | Dünya durumu, kapı tablosu, sabitler | `Src/Core/World.ts`, `Src/Core/Defaults.json` | `DOORS`, `CONFIG`, `CHEST_ROOMS`, `BAG_SIZE`, `game` |
 | Vite WebAssembly ve Tauri IPC köprüsü | `Src/Core/CoreBridge.ts` | `prepareCore`, `bootstrapCore`, `routeCore`, `coreInventory`, `coreRooms` |
 | Kapı bayrağı, kilit, tehlike, ölüm | `Src/Core/Rules.ts` | `createLockSystem`, `createDeathSystem`, `manual` |
@@ -39,7 +39,7 @@
 | Araç komutları, terminal, dosya planları | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `harita`, `yorum`, `duzelt` |
 | Panel, harita ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
 | Metin kataloğu ve araç testleri | `dev/prompt.mjs`, `dev/testler.test.mjs` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
-| Oyun içi geliştirme araçları | `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
+| Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
 
 ## Doğrulama
 
@@ -47,4 +47,4 @@
 
 `npm run core:build` · `cargo test --manifest-path src-tauri/Cargo.toml` · `npx tsc --noEmit` · `npm run build`
 
-Geliştirme araçları için `node --test dev/*.test.mjs` ve `node dev/araclar.mjs harita` komutlarını çalıştır.
+Geliştirme araçları için `node --test dev/*.test.mjs` ve `node dev/araclar.mjs harita --denetle` komutlarını çalıştır.

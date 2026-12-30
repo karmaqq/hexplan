@@ -122,11 +122,11 @@ dev/prompt.mjs ─────── metin kaynak bildirimi → dev/prompt.md
 Level.md             ── insan okuru için seviye sözleşmesi (doğrulama referansı)
 ```
 
-`node dev/araclar.mjs harita` kaynak dosyalarının kılavuzlarda karşılığı olup olmadığını gösterir. Katalog testleri metin çıkarma, kategori ve kaynağa geri yazma davranışını doğrular.
+`node dev/araclar.mjs harita` kaynak dosyalarını `AGENTS.md` ve oda indeksinde arar. `--denetle` çözülemeyen proje bağlantılarını da denetler ve eksik varsa hata koduyla çıkar. Katalog testleri metin çıkarma, kategori ve kaynağa geri yazma davranışını doğrular.
 
-## Hedef klasör düzeni
+## Güncel klasör düzeni
 
-Yaklaşık 99 → 37 dosya. Oyuncu karakteri ve Bekçi ayrı dosyadır.
+Geçişten sonra harita kapsamında 46 kaynak dosya var. Oyuncu karakteri ve Bekçi ayrı dosyalardadır.
 
 ```text
 AGENTS.md                  # ~55 satır resepsiyonist
@@ -134,11 +134,12 @@ YAPI_RAPORU.md             # bu dosya: tablo indeksi + oda indeksi + revizyon pl
 Level.md                   # seviye sözleşmesi (varsayılan okunmaz)
 index.html
 hex_core/
-  data.blood grid.blood route.blood state.blood lib.blood tests.blood
+  package.blood data.blood grid.blood route.blood state.blood lib.blood tests.blood
+  hex_core.dll hex_core.lib hex_core.h hex_core.wasm
 src-tauri/src/
   lib.rs hex_core.rs main.rs
 Src/
-  Core/   App.ts World.ts Rules.ts Route.ts Audio.ts Defaults.json
+  Core/   App.ts World.ts Rules.ts Route.ts Audio.ts CoreBridge.ts Defaults.json
   Player/ Controller.ts Character.ts Keeper.ts Inventory.ts
   Rooms/  RoomCore.ts RoomGeometry.ts RoomModels.ts
           RoomsFoundation.ts RoomsChests.ts RoomsHazards.ts
@@ -148,7 +149,7 @@ Src/
   Tools.ts
 dev/
   araclar.mjs panel.mjs panel-ui.mjs prompt.mjs prompt.md testler.test.mjs
-  game/ Dev.local.ts StoryScenes.local.ts
+  game/ Dev.local.ts StoryScenes.local.ts StoryViewer.local.ts ModelViewer.local.ts
 ```
 
 ## Import ve export zinciri
@@ -185,7 +186,7 @@ Her adımda önce Blood testi yazılır, sonra TS giriş noktası Blood'a bağla
 | 2 | `Src/` tema birleştirmeleri, `MODULES` kaydı ve `AGENTS.md` + oda indeksi güncellemesi | her birleştirme sonrası `tsc`, `build`, `core:build` |
 | 3 | `dev/` araç birleştirmesi ve katalog kaynak kurallarının `prompt.mjs` içinde toplanması | `node --test dev/*.test.mjs`, CLI, panel ve 350 katalog kaydının karşılaştırması |
 | 4 | Kural mantığının Blood'a kademeli devri, TS'in incelmesi | `npm run core:build`, `cargo test`, masaüstü + tarayıcı eşdeğerliği |
-| 5 | `harita` ile her kaynak dosyanın `AGENTS.md` satırına erişilebilirliği ve ölü bağlantı denetimi | tam doğrulama zinciri |
+| 5 | Kılavuz yönlendirmesi ve ölü bağlantı denetimi | `harita --denetle`, tam doğrulama zinciri |
 
 Faz 0 doğrulandı. Faz 1'de TypeScript, kayıt sürümü, çanta ve sandık kapasitesi ile mühür konumunu `hex_core/data.blood` üzerinden okuyor. Blood ve TypeScript sandık odalarını oda tablosundan, mühür anahtarlarını kural tablosundan türetiyor. Blood bu listeleri derleme sırasında üretir. `hex_core/package.blood` Windows DLL derlemesinde kullanılan Blood 0.0.26 sürümünü sabitler.
 
@@ -206,6 +207,8 @@ Faz 4 tamamlandı. Oda düzeni, rota, kayıt göçü ve eşya onarımı aynı Bl
 | Çanta, sandık ve tezgâh | Köprü sandığa girmez. Takas iki yuvayı birlikte günceller. Tezgâh seçili uygun parçayı önce kullanır. Son mühür tek yük tüketir. | Blood canlı işlem testleri |
 | Ölüm ve eşya kurtarma | Ulaşılabilen ve ziyaret edilmiş güvenli odalar arasından sandıklar öncelik alır. Taş ölümde dağıtılan eşyalara eklenmez. Eksik zorunlu eşyalar kayıt açılırken bir kez onarılır. | Blood kurtarma ve kayıt tekrar yükleme testleri |
 | Kayıt uyumu | v3 ve v4 kayıtları v5'e taşınır. Geçersiz oda veya eksik bulmaca dizileri onarılır. Geçici karantina alanları kayda alınmaz. Büyük kayıt çıktısı iki hedefte de okunur. | Blood kayıt testleri, Rust FFI ve Vite taşıma testi |
+
+Faz 5 tamamlandı. `harita --denetle` 46 kaynak dosyanın kılavuz yönlendirmesini ve 184 bağımlılık bağlantısını doğruladı. Oda indeksi 0–36 aralığını eksiksiz kapsıyor. `duzelt` değişiklik önermedi.
 
 ## Koruma kuralları
 

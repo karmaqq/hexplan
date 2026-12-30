@@ -1511,16 +1511,20 @@ export function sourceMap(root = process.cwd(), symbols = true) {
     });
   }
   files.sort();
-  const doc = ['AGENTS.md', 'YAPI_RAPORU.md'].map(f => path.join(root, f))
-    .map(f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').join('\n');
+  const readGuide = file => {
+    const full = path.join(root, file);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : '';
+  };
+  const roomIndex = readGuide('YAPI_RAPORU.md').split(/^## Oda indeksi[ \t]*\r?$/m)[1]?.split(/^## /m, 1)[0] ?? '';
+  const doc = readGuide('AGENTS.md') + '\n' + roomIndex;
   return files.map(file => {
     const pattern = symbols ? symbolPatterns[path.extname(file)] : undefined;
     const found = pattern ? [...new Set(Array.from(fs.readFileSync(path.join(root, file), 'utf8').matchAll(pattern), match => match[1] ?? match[2]))] : [];
-    return { file, documented: doc.includes(file) || doc.includes(path.basename(file)), symbols: found };
+    return { file, documented: doc.includes(file), symbols: found };
   });
 }
 
-function harita(args = []) {
+async function harita(args = []) {
   const symbols = args.includes('--sembol');
   const files = sourceMap(process.cwd(), symbols);
   title('Harita', `${files.length} kaynak dosya`);
@@ -1531,6 +1535,21 @@ function harita(args = []) {
   const missing = files.filter(entry => !entry.documented);
   ok(`${files.length - missing.length} dosya haritada`);
   for (const entry of missing) bad(entry.file);
+  if (args.includes('--denetle')) {
+    const tracked = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', windowsHide: true });
+    if (tracked.status !== 0) {
+      bad('Bağımlılık denetimi için proje dosyaları okunamadı.');
+      process.exitCode = 1;
+      return;
+    }
+    const { dependencyTree } = await import('./panel.mjs');
+    const graph = await dependencyTree(tracked.stdout.split('\0'));
+    const broken = graph.nodes.flatMap(node => node.unresolved.map(target => `${node.id} → ${target}`));
+    for (const failure of broken) bad(failure);
+    for (const file of graph.issues) bad(`Kaynak çözümlenemedi: ${file}`);
+    if (!broken.length && !graph.issues.length) ok(`${graph.edges.length} bağımlılık bağlantısı doğrulandı`);
+    if (missing.length || broken.length || graph.issues.length) process.exitCode = 1;
+  }
   info('Sembol indeksi: node dev/araclar.mjs harita --sembol');
 }
 
@@ -1548,7 +1567,7 @@ const COMMANDS = {
   yorum: { group: 'Kod', info: 'Yorumları önizle ve seçerek temizle (--dry --evet --hepsi --sikistir)', run: yorum },
   zip: { group: 'Kod', info: 'Claude için küçük proje zip\'i  [yol ...]', run: zipla },
   duzelt: { group: 'Kod', info: 'Import yollarını önizle (--evet --alias-yok --uzanti-kaldir)', run: duzelt },
-  harita: { group: 'Kod', info: 'Harita kapsamını ve sembol indeksini denetle (--sembol)', run: harita },
+  harita: { group: 'Kod', info: 'Harita kapsamını, sembolleri ve bağımlılıkları göster (--sembol, --denetle)', run: harita },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
   arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
   'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },
