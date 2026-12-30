@@ -1,5 +1,5 @@
 import type { App } from './Core/App';
-import type { RoomBuildContext, RoomPlayerState } from './Rooms/RoomKit';
+import type { RoomBuildContext, RoomPlayerState } from './Rooms/RoomCore';
 import type { Vector3 } from 'three';
 
 declare global {

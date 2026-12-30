@@ -1,5 +1,5 @@
 import type { App } from '../../Src/Core/App';
-import type { DeathCause } from '../../Src/Core/Hazards';
+import type { DeathCause } from '../../Src/Core/Rules';
 import type * as World from '../../Src/Core/World';
 import type { ItemId } from '../../Src/Core/World';
 

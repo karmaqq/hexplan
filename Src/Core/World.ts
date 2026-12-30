@@ -1,13 +1,12 @@
 import defaults from './Defaults.json';
-import { coreCall, coreData, hasCore } from './CoreBridge';
+import { coreCall, coreData, coreNumber, hasCore } from './CoreBridge';
 
 export const CROUCH_RATIO = 0.73;
 export const BOOTS_SPEED = 1.5;
 export const POISON_ROOM = 31;
 
-export const CHEST_ROOMS: readonly number[] = [8, 12, 14, 18];
-export const BAG_SIZE = 2;
-export const CHEST_SIZE = 4;
+export const BAG_SIZE = coreNumber('BAG_SIZE');
+export const CHEST_SIZE = coreNumber('CHEST_SIZE');
 
 export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 
@@ -15,7 +14,8 @@ const TABLE = coreData('DOORS_TABLE');
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
 
-export const SEAL_KEYS = ['muhur3', 'muhur10', 'muhur12'];
+const rules: Record<string, { kind: string }> = JSON.parse(coreData('RULES_JSON'));
+export const SEAL_KEYS = Object.keys(rules).filter(key => rules[key].kind === 'seal');
 export const sealCharges = () => SEAL_KEYS.filter(k => !game.openLocks.includes(k)).length;
 export const driftGateReady = () => game.driftSolved || game.driftNodes[0];
 
@@ -100,6 +100,7 @@ export type RoomDef = {
 };
 
 export const ROOM_DEFS: RoomDef[] = JSON.parse(coreData('ROOM_DEFS_JSON'));
+export const CHEST_ROOMS: readonly number[] = ROOM_DEFS.filter(room => room.role === 'chest').map(room => room.id);
 
 export type Axial = { q: number; r: number };
 
@@ -234,7 +235,7 @@ export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
 export const quarantine = { left: 0, armed: false, catching: false, impact: -1, result: 0, hold: 0 };
-export const SEAL_SITE = { x: 0, z: 1 };
+export const SEAL_SITE = { x: coreNumber('SEAL_SITE_X'), z: coreNumber('SEAL_SITE_Z') };
 export const BRIDGE_BAY={landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
@@ -262,17 +263,17 @@ export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: numb
 export const SPAWNS: readonly Spawn[] = JSON.parse(coreData('SPAWNS_JSON'));
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = 5;
+const VERSION = coreNumber('VERSION');
 export const BRIDGE_COST: Readonly<Record<'wood' | 'nails' | 'rope', number>> = JSON.parse(coreData('BRIDGE_COST_JSON'));
 
 const fresh = () => ({
   version: VERSION,
   room: 0,
   visited: [0] as number[],
-  slots: [null, null] as Array<ItemId | null>,
+  slots: Array<ItemId | null>(BAG_SIZE).fill(null),
   selected: 0,
   pickups: SPAWNS.filter((s) => s.item !== 'nails').map((s): Spawn => ({ ...s })),
-  chest: ['nails', null, null, null] as Array<ItemId | null>,
+  chest: Array.from({ length: CHEST_SIZE }, (_, i): ItemId | null => i === 0 ? 'nails' : null),
   counts: { wood: 0, nails: 0, rope: 0 },
   crafted: false,
   headsetTaken: false,

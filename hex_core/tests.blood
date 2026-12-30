@@ -1,4 +1,4 @@
-test "fresh state has expected defaults" {
+test "yeni durum beklenen varsayılan değerlerle başlar" {
     let s = fresh()?
     assert s.version == 5
     assert s.room == 0
@@ -9,24 +9,30 @@ test "fresh state has expected defaults" {
     assert s.drift_nodes.len() == 3
     assert s.listen_done.len() == 3
     assert s.digits.len() == 4
-    assert seal_keys().len() == 3
     assert s.open_locks.is_empty()
 }
 
-test "state json roundtrip" {
+test "sandık odaları ve mühür anahtarları sıralarını korur" {
+    let chests: Vec<u64> = [8, 12, 14, 18]
+    let seals: Vec<str> = ["muhur3", "muhur10", "muhur12"]
+    assert chest_rooms() == chests
+    assert seal_keys() == seals
+}
+
+test "durum JSON'a dönüşüp kayıpsız geri okunur" {
     let s = fresh()?
     let text = std.json.encode(s)
     let back = std.json.decode<State>(text)?
     assert std.json.encode(back) == text
 }
 
-test "load_state rejects unknown version" {
+test "load_state bilinmeyen sürümü reddeder" {
     let s = load_state(std.text.into_bytes("{\"version\":99}").view_of())?
     assert s.version == 5
     assert s.room == 0
 }
 
-test "doors and rules cover every flagged door" {
+test "kapılar ve kurallar bayraklı her kapıyı kapsar" {
     let list = doors()
     assert list.len() == 61
     let bytes = std.bytes.of_str(RULES_JSON)
@@ -38,7 +44,7 @@ test "doors and rules cover every flagged door" {
     }
 }
 
-test "v3 migration maps raft to bridge and restores boots" {
+test "v3 geçişi salı köprüye çevirir ve botları geri getirir" {
     let raw = "{\"version\":3,\"room\":0,\"slots\":[\"raft\",null],\"openLocks\":[\"sal\"]}"
     let s = load_state(std.text.into_bytes(raw).view_of())?
     assert s.version == 5
@@ -48,14 +54,14 @@ test "v3 migration maps raft to bridge and restores boots" {
     assert pickup_exists(s, "boots")
 }
 
-test "v3 legacy terminal flag requires all three cores" {
+test "v3 eski terminal bayrağı üç çekirdeğin hepsini gerektirir" {
     let partial = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\"]}")
     let complete = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\",\"core1\"]}")
     assert !has_flag(load_state(partial.view_of())?, "kol34")
     assert has_flag(load_state(complete.view_of())?, "kol34")
 }
 
-test "v4 migration moves the legacy sound core and opens the old route" {
+test "v4 geçişi eski ses çekirdeğini taşır ve eski rotayı açar" {
     let raw = std.text.into_bytes("{\"version\":4,\"room\":24,\"pickups\":[{\"item\":\"coreSound\",\"room\":26,\"x\":0,\"z\":0}]}")
     let s = load_state(raw.view_of())?
     assert s.version == 5
@@ -64,7 +70,7 @@ test "v4 migration moves the legacy sound core and opens the old route" {
     assert has_flag(s, "golge")
 }
 
-test "fit_storage trims legacy slots and chest" {
+test "fit_storage eski yuvaları ve sandığı kırpar" {
     let raw = "{\"version\":5,\"room\":0,\"slots\":[\"uvLamp\",\"wood\",\"rope\"],\"chest\":[\"nails\",\"gear\",\"fuse\",\"valve\",\"stone\"]}"
     let s = load_state(std.text.into_bytes(raw).view_of())?
     assert s.slots.len() == 2
@@ -76,7 +82,7 @@ test "fit_storage trims legacy slots and chest" {
     assert !stored(s, "stone")
 }
 
-test "reachable from hub without flags" {
+test "merkezden bayraksız ulaşılabilen odalar" {
     let seen = reachable(0, [])
     assert seen.contains(0)
     assert seen.contains(1)
@@ -88,7 +94,7 @@ test "reachable from hub without flags" {
     assert !seen.contains(22)
 }
 
-test "hex grid has 37 rooms and neighbours" {
+test "altıgen ızgarada 37 oda ve komşuluklar vardır" {
     let layout = world_layout()?
     assert layout.coords.len() == 37
     assert layout.rooms.len() == 37
@@ -126,7 +132,7 @@ impl verify.Model<u64, u64> for OpenDoorGraph {
     }
 }
 
-test "all open doors form a 37 room graph without dead ends" {
+test "tüm kapılar açıkken 37 odalık grafikte çıkmaz yoktur" {
     let spec = verify.spec<OpenDoorGraph, u64, u64>(OpenDoorGraph { doors: doors() })
     let space = spec.explore(.{ name: "open doors", deadlock: true })
     assert space.is_exhausted()
@@ -137,7 +143,7 @@ test "all open doors form a 37 room graph without dead ends" {
     assert out[0].1 == .Some("kacis20")
 }
 
-test "key item rooms are reachable without the flags they enable" {
+test "kilit eşya odalarına, açtıkları bayraklar olmadan ulaşılır" {
     let table = doors()
     let items = [(5u64, "guc"), (25, "disli"), (17, "suited"), (13, "core0"), (24, "core1"), (32, "core2"), (27, "vana")]
     for (item_room, unlocked_by_item) in items {
@@ -151,7 +157,7 @@ test "key item rooms are reachable without the flags they enable" {
     }
 }
 
-test "open routes can return from the terminal without entering the watcher room" {
+test "açık rotalar gözcü odasına girmeden terminalden dönebilir" {
     let without_watcher: Vec<Door> = []
     for door in doors() {
         if door.a != 20 && door.b != 20 {
@@ -175,20 +181,20 @@ test "open routes can return from the terminal without entering the watcher room
     assert next_room(s, fresh_quarantine(), 34, 0) == .Some(35)
 }
 
-test "route chooses a chest destination rather than an intermediate hall" {
+test "rota ara koridor yerine sandığı hedef seçer" {
     let s = fresh()?
     let q = fresh_quarantine()
     assert chest_near(s, q, 0) == 8
     assert next_room(s, q, 0, 8) == .Some(1)
 }
 
-test "one held item is enough to route toward the room 12 chest" {
+test "eldeki tek eşya 12 numaralı odadaki sandığa rota için yeter" {
     let raw = std.text.into_bytes("{\"version\":5,\"hasUv\":true,\"headsetTaken\":true,\"visited\":[0,1],\"slots\":[\"wood\",null],\"openLocks\":[\"bridge\",\"guc\",\"kol11\",\"muhur\"]}")
     let s = overlay(fresh()?, raw.view_of())?
     assert goal(s, fresh_quarantine(), 11, false)? == .Some(12)
 }
 
-test "single storage recovery preserves items in all sampled layouts" {
+test "tek depo kurtarma tüm örnek yerleşimlerde eşyaları korur" {
     verify.property(seed: 2026, trials: 64) { mut tape =>
         let filled = tape.uint_span(0, CHEST_SIZE)
         let chest = std.text.join(Vec.filled<str>(filled, "\"fuse\""), ",")

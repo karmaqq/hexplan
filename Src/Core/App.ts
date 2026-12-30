@@ -1,26 +1,18 @@
 import { tools } from '../Tools';
-import { createDome } from '../Rooms/Room19';
-import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
-import { OutcomeCamera } from '../Story/OutcomeCamera';
+import { createDome, poolStones } from '../Rooms/RoomsHazards';
+import { departing, Intro, OutcomeCamera, playFinale, renderDeparture, stage } from '../Story/Scenes';
 import { createGuide } from './Route';
 import * as THREE from 'three';
-import { startCursor } from '../UI/Hud';
+import { startCursor, PromptView, PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting, restoreDisplayMode, type DisplayMode } from '../UI/UI';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
-import { RoomBuilder } from '../Rooms/RoomBuilder';
-import { RIFT_ENTRY, riftPreview } from '../Rooms/Room15_16_17_26_28_34_35_36';
-import { PlayerController } from '../Player/PlayerController';
-import { PromptView } from '../UI/Hud';
-import { PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting } from '../UI/Menu';
-import { restoreDisplayMode, type DisplayMode } from '../UI/Display';
+import { RoomBuilder, type Box, type RoomPlayerState } from '../Rooms/RoomCore';
+import { RIFT_ENTRY, riftPreview } from '../Rooms/RoomsFinale';
+import { PlayerController } from '../Player/Controller';
 import { ItemSystem } from '../Player/Inventory';
-import { createLockSystem, type Mechanic } from './Doors';
-import { createDeathSystem, createElectricShock } from './Hazards';
-import { SoundSystem } from './SoundSystem';
+import { createDeathSystem, createElectricShock, createLockSystem, type Mechanic } from './Rules';
+import { SoundSystem } from './Audio';
 import { Director } from '../Story/Director';
-import { Intro } from '../Story/Intro';
-import { type Box, type RoomPlayerState } from '../Rooms/RoomKit';
-import '../Rooms/RoomKit';
-import { dust } from '../Rooms/Room03';
+import { dust } from '../Rooms/RoomsFoundation';
 
 import '#local-tools';
 
@@ -129,6 +121,7 @@ export class App {
       this.player,
       this.world,
       this.roomBuilder,
+      poolStones,
       !preview,
     );
     const death = createDeathSystem({

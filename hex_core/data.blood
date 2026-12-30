@@ -99,13 +99,36 @@ pub const RULES_JSON: str = """
 }
 """
 
-pub fn seal_keys() -> Vec<str> {
-    ["muhur3", "muhur10", "muhur12"]
+fn derive_seal_keys() -> Vec<str> fails { std.json.Bad } {
+    let doc = std.json.Doc.parse(RULES_JSON)?
+    let root = doc.root()
+    let fields = root.fields()
+    let keys: Vec<str> = []
+    while fields.next(root) is .Some(field) {
+        if field.value.get("kind") is .Some(kind) && kind.as_str() == .Some("seal") {
+            keys.push(field.key_str())
+        }
+    }
+    keys
 }
 
-pub fn chest_rooms() -> Vec<u64> {
-    [8, 12, 14, 18]
+fn derive_chest_rooms() -> Vec<u64> fails { std.json.Bad } {
+    let rooms = room_defs()?
+    let chests: Vec<u64> = []
+    for room in rooms {
+        if room.role == "chest" {
+            chests.push(room.id)
+        }
+    }
+    chests
 }
+
+const SEAL_KEYS: Vec<str> = derive_seal_keys() ?? []
+const CHEST_ROOMS: Vec<u64> = derive_chest_rooms() ?? []
+
+pub fn seal_keys() -> Vec<str> { SEAL_KEYS.clone() }
+
+pub fn chest_rooms() -> Vec<u64> { CHEST_ROOMS.clone() }
 
 pub const DIRS_JSON: str = """
 [{"q":1,"r":-1},{"q":1,"r":0},{"q":0,"r":1},{"q":-1,"r":1},{"q":-1,"r":0},{"q":0,"r":-1}]

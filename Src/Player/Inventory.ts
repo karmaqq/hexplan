@@ -1,14 +1,10 @@
-import { actionLabel, matchesAction } from '../Core/Bindings';
-import { lightSurfaces } from './Prism';
-import { createItemModel, setItemModelTime } from './ItemModels';
-import { BRIDGE_COST as RECIPE } from '../Core/World';
+import { actionLabel, matchesAction, type PlayerController } from './Controller';
 import * as THREE from 'three';
-import { game, type ItemId, type WorldState, type Spawn, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset } from '../Core/World';
-import type { PlayerController } from './PlayerController';
-import { beacon } from '../Rooms/RoomKit';
-import { poolStones } from '../Rooms/Room13_23';
-import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/Hud';
-import type { RoomBuilder } from '../Rooms/RoomBuilder';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset, quarantine, saveGame, sealCharges } from '../Core/World';
+import { beacon, type RoomBuilder } from '../Rooms/RoomCore';
+import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/UI';
 
 const WEAR_TIME = 0.75;
 
@@ -111,6 +107,7 @@ export class ItemSystem {
     private readonly player: PlayerController,
     private readonly world: WorldState,
     private readonly roomBuilder: RoomBuilder,
+    private readonly findPoolStones: (room: RoomState) => THREE.Vector2[],
     private readonly showHud = true,
   ) {
     this.icons = showHud ? renderIcons(ALL, createItemModel) : new Map();
@@ -427,7 +424,7 @@ export class ItemSystem {
     const off = new THREE.Vector2(p.x + Math.sin(yaw) * 2.4 - c.x, p.z + Math.cos(yaw) * 2.4 - c.z);
     off.clampLength(0, this.world.radius * 0.75);
     if (POOL_ROOMS.includes(room)) {
-      const stones = poolStones(this.world.rooms[room]);
+      const stones = this.findPoolStones(this.world.rooms[room]);
       const best = stones.reduce((a, b) => (off.distanceToSquared(a) <= off.distanceToSquared(b) ? a : b));
       off.copy(best);
     }
@@ -866,5 +863,520 @@ export class ItemSystem {
     this.held.visible = this.chestId === null && !this.player.mauled && !this.player.seals.active;
     parent.add(this.held);
     if (item === 'uvLamp') this.player.lamp = this.held;
+  }
+}
+
+type V = [number, number, number];
+
+function createKit() {
+  const g = new THREE.Group();
+  const mat = (color: string, metalness = 0.1, roughness = 0.6, glow = 0.06) =>
+    new THREE.MeshStandardMaterial({ color, metalness, roughness, emissive: color, emissiveIntensity: glow });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, p: V = [0, 0, 0], r: V = [0, 0, 0]) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(...p);
+    mesh.rotation.set(...r);
+    mesh.castShadow = true;
+    g.add(mesh);
+  };
+  const box = (w: number, h: number, d: number) => new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.25);
+  const rod = (r1: number, r2: number, l: number, seg = 16) =>
+    new THREE.CylinderGeometry(r1, r2, l, seg).rotateX(Math.PI / 2);
+  const ring = (r: number, t: number, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 8, 28, arc);
+  return {
+    g, mat, add, box, rod, ring,
+    steel: mat('#aab6c4', 0.85, 0.3),
+    dark: mat('#252c38', 0.6, 0.45),
+    wood: mat('#8a6240', 0, 0.9),
+    rope: mat('#c9b37e', 0, 1),
+    brass: mat('#c69738', 0.8, 0.35),
+  };
+}
+
+function buildUvLamp(): THREE.Group {
+  const { g, mat, add, box, rod, ring, steel, dark } = createKit();
+  add(rod(0.035, 0.035, 0.19), dark);
+  for (const z of [-0.06, -0.035, -0.01]) add(ring(0.037, 0.005), steel, [0, 0, z]);
+  add(rod(0.058, 0.037, 0.06), steel, [0, 0, 0.12]);
+  add(rod(0.047, 0.047, 0.008), mat('#8f4dff', 0, 0.2, 2), [0, 0, 0.153]);
+  add(box(0.02, 0.012, 0.035), mat('#ff5d5d'), [0, 0.04, 0.03]);
+  return g;
+}
+
+function buildHeadset(): THREE.Group {
+  const { g, mat, add, rod, ring, dark } = createKit();
+  add(ring(0.12, 0.016, Math.PI), dark);
+  add(ring(0.105, 0.012, Math.PI * 0.6), mat('#39424f'), [0, 0, 0], [0, 0, Math.PI * 0.2]);
+  for (const s of [-1, 1]) {
+    add(rod(0.058, 0.058, 0.04), dark, [s * 0.125, -0.025, 0], [0, Math.PI / 2, 0]);
+    add(ring(0.044, 0.016), mat('#4a3b35', 0, 1), [s * 0.1, -0.025, 0], [0, Math.PI / 2, 0]);
+    add(ring(0.032, 0.005), mat('#7dffea', 0, 0.3, 1.2), [s * 0.147, -0.025, 0], [0, Math.PI / 2, 0]);
+  }
+  return g;
+}
+
+const cache = new Map<ItemId, THREE.Group>();
+
+const coreTime = { value: 0 };
+
+export function createItemModel(id: ItemId): THREE.Group {
+  let base = cache.get(id);
+  if (!base) cache.set(id, (base = build(id)));
+  return base.clone();
+}
+
+function build(id: ItemId): THREE.Group {
+  if (id === 'uvLamp') return buildUvLamp();
+  if (id === 'headset') return buildHeadset();
+  const { g, mat, add, box, rod, ring, steel, dark, wood, rope, brass } = createKit();
+  switch (id) {
+    case 'wood':
+      for (const [x, y] of [[-0.055, 0], [0.055, 0], [0, 0.085]]) {
+        add(rod(0.05, 0.05, 0.44, 10), wood, [x, y, 0]);
+        for (const z of [-0.222, 0.222]) add(rod(0.038, 0.038, 0.006, 10), rope, [x, y, z]);
+      }
+      for (const z of [-0.12, 0.12]) add(ring(0.11, 0.008), rope, [0, 0.03, z]);
+      break;
+    case 'nails':
+      add(box(0.18, 0.06, 0.13), wood);
+      for (let i = 0; i < 9; i++) {
+        const x = (i % 3 - 1) * 0.05;
+        const z = (Math.floor(i / 3) - 1) * 0.033;
+        add(new THREE.CylinderGeometry(0.006, 0.002, 0.09, 6), steel, [x, 0.065, z], [z * 4, 0, -x * 4]);
+        add(new THREE.CylinderGeometry(0.014, 0.014, 0.008, 8), steel, [x * 1.2, 0.11, z * 1.2]);
+      }
+      break;
+    case 'rope':
+      for (const y of [-0.03, 0, 0.03]) add(ring(0.1, 0.018), rope, [0, y, 0], [Math.PI / 2, 0, 0]);
+      add(rod(0.016, 0.016, 0.14, 8), rope, [0.1, 0.03, 0.05]);
+      break;
+    case 'bridge':
+      for (let i = -2; i <= 2; i++) add(rod(0.036, 0.036, 0.46 - Math.abs(i) * 0.025, 10), wood, [i * 0.074, 0, 0]);
+      for (const z of [-0.13, 0.13]) {
+        add(box(0.4, 0.022, 0.045), rope, [0, 0.042, z]);
+        for (let i = -2; i <= 2; i++) add(rod(0.008, 0.008, 0.012, 6), steel, [i * 0.074, 0.056, z], [Math.PI / 2, 0, 0]);
+      }
+      break;
+    case 'fuse': {
+      const glass = mat('#bfe9ff', 0.1, 0.05, 0.15);
+      Object.assign(glass, { transparent: true, opacity: 0.28, depthWrite: false });
+      add(rod(0.042, 0.042, 0.14, 24), glass);
+      const turns = Array.from({ length: 97 }, (_, i) => {
+        const a = (i / 96) * Math.PI * 16;
+        return new THREE.Vector3(Math.cos(a) * 0.022, Math.sin(a) * 0.022, (i / 96 - 0.5) * 0.11);
+      });
+      const wire = mat('#ff9d2e', 0.6, 0.3, 1.6);
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns), 192, 0.0035, 6), wire);
+      for (const s of [-1, 1]) {
+        add(rod(0.006, 0.006, 0.03, 6), wire, [0.011, 0, s * 0.062]);
+        add(rod(0.05, 0.05, 0.04, 24), brass, [0, 0, s * 0.088]);
+        add(ring(0.047, 0.006), steel, [0, 0, s * 0.07]);
+        add(rod(0.018, 0.018, 0.022), steel, [0, 0, s * 0.117]);
+      }
+      break;
+    }
+    case 'seal':
+      add(rod(0.085, 0.085, 0.025, 6), brass);
+      add(ring(0.058, 0.008), dark, [0, 0, 0.016]);
+      add(new THREE.OctahedronGeometry(0.035), mat('#ff6f6f', 0.2, 0.2, 1.2), [0, 0, 0.025]);
+      for (const s of [-1, 1]) add(ring(0.078, 0.005), mat('#ffba62', 0.3, 0.2, 1.4), [0, 0, s * 0.014]);
+      break;
+    case 'gear': {
+      add(ring(0.085, 0.028), brass);
+      add(rod(0.03, 0.03, 0.05), steel);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        add(box(0.04, 0.035, 0.035), brass, [Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0], [0, 0, a]);
+        if (i % 3 === 0) add(box(0.075, 0.016, 0.02), brass, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], [0, 0, a]);
+      }
+      const pieces = g.children.filter((m): m is THREE.Mesh => m instanceof THREE.Mesh && m.material === brass);
+      const merged = mergeGeometries(pieces.map(m => {
+        m.updateMatrix();
+        const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+        return geo.applyMatrix4(m.matrix);
+      }));
+      g.remove(...pieces);
+      add(merged,brass);
+      break;
+    }
+    case 'valve': {
+      const red = mat('#ba382c', 0.48, 0.35);
+      add(ring(0.125, 0.019), red);
+      for (let i = 0; i < 3; i++) add(box(0.24, 0.019, 0.021), red, [0, 0, 0], [0, 0, i * Math.PI / 3]);
+      add(rod(0.038, 0.038, 0.056, 6), steel);
+      add(rod(0.019, 0.019, 0.059, 6), dark);
+      break;
+    }
+    case 'coreWater': {
+      const fluid = new THREE.ShaderMaterial({
+        uniforms: { clock: coreTime },
+        vertexShader: `
+          uniform float clock;
+          varying vec3 p, n, v;
+          void main() {
+            p = normal;
+            n = normalMatrix * normal;
+            float wave = sin(9.*p.y+clock*2.)*cos(7.*p.x-clock)*sin(p.z*8.+clock);
+            vec4 pos = modelViewMatrix * vec4(position*(1.+0.038*wave),1.);
+            v = -pos.xyz;
+            gl_Position = projectionMatrix * pos;
+          }`,
+        fragmentShader: `
+          uniform float clock;
+          varying vec3 p, n, v;
+          void main() {
+            vec3 q = p*5.;
+            for(int i=1;i<5;i++) q += sin(q.yzx*float(i)+clock*0.72)/float(i);
+            float foam = pow(1.-abs(sin(q.x+q.y+q.z)),5.);
+            float rim = pow(1.-max(0.,dot(normalize(n),normalize(v))),2.);
+            gl_FragColor = vec4(mix(vec3(.006,.12,.42),vec3(.19,1.,1.),.2+.18*sin(q.y)+foam*.65+rim),1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+      add(new THREE.SphereGeometry(0.158, 48, 32), fluid);
+      const film = mat('#92edff', 0.15, 0.09, 0.4);
+      Object.assign(film, { transparent: true, opacity: 0.19, depthWrite: false });
+      add(new THREE.SphereGeometry(0.166, 36, 24), film);
+      break;
+    }
+    case 'coreSound': {
+      const metal = mat('#101522', 0.72, 0.22, 0.05);
+      metal.onBeforeCompile = shader => {
+        shader.uniforms.clock = coreTime;
+        shader.vertexShader = 'uniform float clock;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+          vec3 axis = normalize(vec3(cos(clock*.76),sin(clock*.92),sin(clock*.76)));
+          float r = acos(clamp(abs(dot(normal,axis)),0.,1.));
+          float wave = sin(39.*r-clock*4.);
+          float pit = (1.-smoothstep(.18,1.14,r))*(.16+.085*tanh(4.*wave)+.04*sin(clock*3.));
+          vec3 transformed = position*(1.-pit+.018*sin(normal.y*18.+clock*2.));
+        `);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+          #include <normal_fragment_begin>
+          normal = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+        `);
+      };
+      add(new THREE.SphereGeometry(0.17, 112, 80), metal);
+      break;
+    }
+    case 'coreLight': {
+      const lens = new THREE.ShaderMaterial({
+        uniforms: { clock: coreTime },
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec3 facet;
+          void main() {
+            facet = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+          }`,
+        fragmentShader: `
+          uniform float clock;
+          varying vec3 facet;
+          void main() {
+            float radius = length(facet.xy);
+            float a = atan(facet.y,facet.x+0.00001);
+            float phase = a + clock*.43 + facet.z*12.;
+            vec3 glass = 0.5 + 0.5*cos(phase + vec3(0.,-2.0944,2.0944));
+            float bevel = pow(abs(cos(3.*a)),12.);
+            vec3 color = .055 + .5*glass*glass + .2*bevel;
+            gl_FragColor = vec4(mix(vec3(1.),color,smoothstep(.035,.098,radius)),.62);
+            #include <colorspace_fragment>
+          }`,
+      });
+      add(rod(0.182, 0.182, 0.064, 3), lens);
+      for (let i = 0; i < 3; i++) {
+        const a = i * Math.PI * 2 / 3;
+        add(box(0.316, 0.013, 0.072), brass, [-0.091*Math.sin(a), 0.091*Math.cos(a), 0], [0, 0, a]);
+      }
+      prismHeart(g);
+      break;
+    }
+    case 'stone':
+      add(new THREE.DodecahedronGeometry(0.09), mat('#8b858c', 0.95, 0, 0.08));
+      break;
+    case 'boots':
+      for (const x of [-0.08, 0.08]) {
+        add(box(0.11, 0.18, 0.12), dark, [x, 0.07, -0.03]);
+        add(box(0.12, 0.07, 0.24), dark, [x, -0.04, 0.03]);
+        add(box(0.13, 0.025, 0.26), dark, [x, -0.09, 0.03]);
+        add(box(0.122, 0.032, 0.138), brass, [x, 0.14, -0.03]);
+        add(box(0.124, 0.045, 0.084), steel, [x, -0.035, 0.119]);
+        for (const y of [0.015, 0.052, 0.089]) add(box(0.085, 0.012, 0.016), rope, [x, y, 0.032]);
+      }
+      break;
+    case 'bag':
+      add(box(0.24, 0.27, 0.13), mat('#4f6d7a', 0, 0.95));
+      add(box(0.25, 0.09, 0.14), mat('#39505a', 0, 0.95), [0, 0.11, 0]);
+      add(box(0.15, 0.11, 0.04), mat('#39505a', 0, 0.95), [0, -0.06, 0.08]);
+      add(ring(0.055, 0.012, Math.PI), dark, [0, 0.155, 0]);
+      add(box(0.035, 0.03, 0.012), brass, [0, 0.07, 0.077]);
+      break;
+  }
+  return g;
+}
+
+function setItemModelTime(time: number): void {
+  coreTime.value = time;
+}
+
+const origin = new Float32Array(4);
+const phase = new Float32Array(2);
+const point = new THREE.Vector3();
+
+for (const shader of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) {
+  Object.assign(shader.uniforms, { prismOrigin: { value: origin }, prismPhase: { value: phase } });
+  shader.fragmentShader = 'uniform vec4 prismOrigin;\nuniform vec2 prismPhase;\n' +
+    shader.fragmentShader.replace('#include <lights_fragment_end>', `
+      #include <lights_fragment_end>
+      if (prismOrigin.w > 0.0) {
+        vec3 toPrism = (viewMatrix * vec4(prismOrigin.xyz, 1.)).xyz + vViewPosition;
+        float dist2 = dot(toPrism, toPrism);
+        if (dist2 < prismOrigin.w * prismOrigin.w) {
+          float dist = sqrt(max(0.0001, dist2));
+          vec3 beam = toPrism / dist;
+          vec3 delta = -toPrism * mat3(viewMatrix);
+          float angle = atan(delta.z, delta.x + 0.0001);
+          float hue = angle + prismPhase.x + 1.08 * sin(delta.y * 1.25 + dist * 1.32 + prismPhase.y)
+            + 0.5 * sin(delta.x * 1.5 - delta.z * 0.86 + prismPhase.y);
+          vec3 tint = 0.5 + 0.5 * cos(hue + vec3(0., -2.0944, 2.0944));
+          tint = mix(vec3(1.), tint*tint, smoothstep(0.08,0.69,length(delta.xz)));
+          float face = max(0.,dot(normal,beam));
+          float fade = 1. - smoothstep(0.04, 1., dist / prismOrigin.w);
+          float power = fade * fade * (0.11 + face * 0.89) / (1. + 0.26*dist2);
+          totalEmissiveRadiance += tint * (0.34 + diffuseColor.rgb) * power * 1.9;
+        }
+      }
+    `);
+}
+
+function lightSurfaces(source: THREE.Object3D | undefined, time: number, yaw: number, radius: number) {
+  origin[3] = 0;
+  if (!source) return;
+  for (let node: THREE.Object3D | null = source; node; node = node.parent) {
+    if (!node.visible) return;
+  }
+  source.getWorldPosition(point).toArray(origin);
+  origin[3] = radius;
+  phase[0] = time * 0.38 + yaw;
+  phase[1] = time * 0.57;
+}
+
+function prismHeart(group: THREE.Group) {
+  group.name = 'light-core';
+  const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045, 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, transparent:true, depthWrite:false }));
+  heart.renderOrder = 1;
+  group.add(heart);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  const aura = ctx.createRadialGradient(96,96,0,96,96,96);
+  aura.addColorStop(0,'#ffffff');
+  aura.addColorStop(0.14,'#fffef5ff');
+  aura.addColorStop(0.21,'#ffeab4a0');
+  aura.addColorStop(0.34,'#a9edff44');
+  aura.addColorStop(0.63,'#bf94ff20');
+  aura.addColorStop(1,'#977aff00');
+  ctx.fillStyle = aura;
+  ctx.fillRect(0,0,192,192);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, toneMapped:false,
+  }));
+  halo.scale.setScalar(0.58);
+  halo.renderOrder = 2;
+  group.add(halo);
+}
+
+const smooth = THREE.MathUtils.smoothstep;
+const mix = THREE.MathUtils.lerp;
+const IMPACT = 0.94;
+const PALM = new THREE.Vector3(0, -0.269, 0.064);
+const UP = new THREE.Vector3(0, 1, 0);
+const FRONT = new THREE.Vector3(0, 0, 1);
+const SIZE = 2.1;
+
+type Reader = { door: THREE.Group; key: string };
+
+export class SealSequence {
+  private readonly seal = createItemModel('seal');
+  private readonly from = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly side = new THREE.Vector3();
+  private readonly palm = new THREE.Vector3();
+  private readonly view = new THREE.Vector3();
+  private readonly focus = new THREE.Vector3();
+  private readonly rotation = new THREE.Quaternion();
+  private readonly face = new THREE.Quaternion();
+  private reader?: Reader;
+  private t = -1;
+  private spin = 0;
+
+  constructor(private readonly p: PlayerController) {}
+
+  get active(): boolean { return this.t >= 0; }
+
+  reset(): void {
+    if (this.active) this.p.cine = false;
+    this.t = -1;
+    this.reader = undefined;
+    this.seal.removeFromParent();
+    quarantine.catching = false;
+    quarantine.impact = -1;
+  }
+
+  private begin(): void {
+    const p = this.p;
+    this.t = 0;
+    p.releaseKeys();
+    p.cine = true;
+    game.lampOut = false;
+    p.body.visible = true;
+    p.clearTrail();
+    this.from.copy(p.group.position);
+    this.side.crossVectors(UP, this.forward);
+    p.group.rotation.y = Math.atan2(this.forward.x, this.forward.z);
+  }
+
+  unlock(door: THREE.Group, key: string): void {
+    if (!game.slots.includes('seal') || this.active || this.p.locked || game.openLocks.includes(key)) return;
+    this.reader = { door, key };
+    this.target.copy(door.position).setY(1.24);
+    this.forward.set(Math.sin(door.rotation.y), 0, Math.cos(door.rotation.y));
+    if (this.p.group.position.clone().sub(door.position).dot(this.forward) > 0) this.forward.negate();
+    this.begin();
+  }
+
+  update(dt: number): void {
+    const p = this.p;
+    const scene = p.group.parent;
+    if (!scene) return;
+    const center = p.world.rooms[22].center;
+    if (!this.active) {
+      if (p.currentRoomId !== 22 || game.openLocks.includes('kasa')) {
+        if (this.seal.parent) this.seal.removeFromParent();
+        return;
+      }
+      this.target.set(center.x + SEAL_SITE.x, 0, center.z + SEAL_SITE.z);
+      this.spin += dt;
+      if (this.seal.parent !== scene) scene.add(this.seal);
+      this.seal.position.copy(this.target).setY(1.62 + 0.06 * Math.sin(2 * this.spin));
+      this.seal.rotation.set(0, this.spin * 1.9, 0);
+      this.seal.scale.setScalar(SIZE);
+      if (!quarantine.armed || quarantine.left <= 0 || p.locked || p.mauled || p.usingStation) return;
+      this.forward.subVectors(this.target, p.group.position).setY(0);
+      if (this.forward.length() > 2.25) return;
+      if (this.forward.lengthSq() < 0.01) this.forward.set(1, 0, 0);
+      this.forward.normalize();
+      quarantine.catching = true;
+      this.begin();
+      return;
+    }
+    const before = this.t;
+    this.t += dt;
+    if (this.reader) this.openDoor(before, this.reader);
+    else this.capture(before);
+  }
+
+  private carry(contact: number, grounded: boolean): void {
+    const hand = this.p.sealRig.arms[0].elbow;
+    hand.localToWorld(this.palm.copy(PALM));
+    const scene = this.p.group.parent!;
+    if (this.seal.parent !== scene) scene.add(this.seal);
+    const blend = grounded ? smooth(this.t, 0.19, 0.4) : 1;
+    this.seal.position.copy(this.target).setY(1.62).lerp(this.palm, blend);
+    this.focus.copy(this.target);
+    if (grounded) this.focus.y = 0.27;
+    else this.focus.addScaledVector(this.forward, -0.18);
+    this.seal.position.lerp(this.focus, contact);
+    hand.getWorldQuaternion(this.rotation);
+    this.face.setFromUnitVectors(FRONT, grounded ? UP : this.view.copy(this.forward).negate());
+    this.seal.quaternion.copy(this.rotation).slerp(this.face, contact);
+    if (grounded && blend < 1) {
+      this.face.setFromAxisAngle(UP, this.spin * 1.9);
+      this.seal.quaternion.slerp(this.face, 1 - blend);
+    }
+    this.seal.scale.setScalar(mix(SIZE, 0.88, blend) + contact * 0.36);
+  }
+
+  private capture(before: number): void {
+    const p = this.p, t = this.t;
+    if (p.currentRoomId !== 22 || (!game.openLocks.includes('kasa') && quarantine.left <= 0)) { this.reset(); return; }
+    const { hips, spine, head, legs, arms } = p.sealRig;
+    const leap = Math.min(1, t / 0.71);
+    const air = 4 * leap * (1 - leap);
+    const reach = smooth(t, 0.03, 0.34) * (1 - smooth(t, 0.47, 0.81));
+    const down = smooth(t, 0.54, IMPACT) * (1 - smooth(t, 1.19, 1.85));
+    const show = smooth(t, 1.4, 1.92) * (1 - smooth(t, 2.33, 2.74));
+    const contact = smooth(t, 0.76, IMPACT) * (1 - smooth(t, 1.18, 1.44));
+    this.view.copy(this.target).addScaledVector(this.forward, -0.62).addScaledVector(this.side, -0.24);
+    p.group.position.lerpVectors(this.from, this.view, 1 - (1 - leap) ** 2);
+    p.group.position.y = this.from.y * (1 - leap) + air * 0.52 + 0.22 * smooth(t, 0.52, 0.73);
+    hips.position.y = mix(0.82, 0.43, down);
+    spine.rotation.set(0.23 * air + 1.05 * down, 0, -0.09 * air);
+    head.rotation.x = -0.36 * air - 0.5 * down + 0.22 * show;
+    legs.forEach((l, i) => {
+      l.hip.rotation.x = (i ? 0.28 : -1.05) * air - (i ? 0.25 : 1.54) * down;
+      l.knee.rotation.x = 1.03 * air + (i ? 1.75 : 1.6) * down;
+      l.ankle.rotation.x = -0.5 * air - (i ? 1.4 : 0.1) * down;
+    });
+    arms[0].shoulder.rotation.set(-1.72 * reach - 1.42 * down - 0.72 * show, 0, 0.05);
+    arms[0].elbow.rotation.x = -0.16 - 1.42 * show;
+    arms[1].shoulder.rotation.set(0.95 * air - 0.6 * down, 0, -0.28 - air * 0.48);
+    arms[1].elbow.rotation.x = -0.35 - 0.54 * down;
+    this.carry(contact, true);
+    if (before < IMPACT && t >= IMPACT) quarantine.impact = IMPACT - before;
+    this.view.copy(this.target).addScaledVector(this.side, 3.2 - 1.95 * show)
+      .addScaledVector(this.forward, 0.94 + 0.54 * show).setY(1.51 + air * 0.45 - 0.62 * down);
+    this.focus.copy(p.group.position).addScaledVector(this.forward, 0.35);
+    this.focus.y += 0.94 - 0.58 * down;
+    this.focus.lerp(this.palm, show * 0.82);
+    p.camera.position.copy(this.view);
+    p.camera.lookAt(this.focus);
+    if (t >= 2.74) this.finish();
+  }
+
+  private openDoor(before: number, reader: Reader): void {
+    const p = this.p, t = this.t;
+    const arm = p.sealRig.arms[0];
+    const reach = smooth(t, 0.24, 0.74) * (1 - smooth(t, 1.03, 1.49));
+    const contact = smooth(t, 0.54, 0.76) * (1 - smooth(t, 0.9, 1.16));
+    this.view.copy(this.target).setY(0).addScaledVector(this.forward, -0.74).addScaledVector(this.side, -0.26);
+    p.group.position.lerpVectors(this.from, this.view, smooth(t, 0, 0.42));
+    p.sealRig.spine.rotation.x = 0.16 * reach;
+    arm.shoulder.rotation.set(-1.6 * reach, 0, 0);
+    arm.elbow.rotation.x = -0.14;
+    this.carry(contact, false);
+    this.view.copy(this.target).addScaledVector(this.forward, -1.56).addScaledVector(this.side, 1.38).setY(1.56);
+    p.camera.position.copy(this.view);
+    p.camera.lookAt(this.target);
+    if (before < 0.76 && t >= 0.76) {
+      reader.door.userData.sealGlow.color.set('#73ffab');
+      game.openLocks.push(reader.key);
+      if (sealCharges() === 0) {
+        game.openLocks.push('muhur');
+        const slot = game.slots.indexOf('seal');
+        if (slot >= 0) game.slots[slot] = null;
+      }
+      p.sealClick();
+      saveGame();
+    }
+    if (game.openLocks.includes('muhur')) this.seal.scale.multiplyScalar(1 - smooth(t, 0.84, 1.45));
+    if (t >= 1.68) {
+      if (game.openLocks.includes('muhur')) showNotice('Mühür tükendi');
+      else showNotice('Mühür · ' + sealCharges() + ' yük kaldı');
+      this.finish();
+    }
+  }
+
+  private finish(): void {
+    const p = this.p;
+    p.group.position.y = 0;
+    p.yaw = p.group.rotation.y;
+    p.pitch = -0.16;
+    this.reset();
+    p.poseCamera();
   }
 }

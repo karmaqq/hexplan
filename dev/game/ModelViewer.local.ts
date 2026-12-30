@@ -4,10 +4,9 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { App } from '../../Src/Core/App';
 import { CONFIG, type ItemId } from '../../Src/Core/World';
 import { CharacterModel, type CharacterMotion, type Gesture } from '../../Src/Player/Character';
-import { createItemModel } from '../../Src/Player/ItemModels';
-import { NAMES } from '../../Src/Player/Inventory';
-import { createKeeper, type KeeperPose } from '../../Src/Rooms/Room20';
-import { createRoomKit } from '../../Src/Rooms/RoomKit';
+import { createItemModel, NAMES } from '../../Src/Player/Inventory';
+import { createKeeper, type KeeperPose } from '../../Src/Player/Keeper';
+import { createRoomKit } from '../../Src/Rooms/RoomCore';
 
 type ModelKind = 'room' | 'object' | 'item' | 'actor';
 type Built = { root: THREE.Group; update?: (dt: number) => void; dispose?: () => void; controls?: HTMLElement };
@@ -32,12 +31,13 @@ const GESTURES: Record<Gesture, string> = {
   push: 'İt', take: 'Al', don: 'Tak', doff: 'Çıkar', lever: 'Kol', lower: 'İndir', valve: 'Vana', pull: 'Çek',
   insert: 'Yerleştir', placeTop: 'Üste koy', dig: 'Kaz', hang: 'As',
 };
-const sources = import.meta.glob<string>('./{Core,Player,Rooms,Story}/*.ts', { query: '?raw', import: 'default' });
+const sources = import.meta.glob<string>('../../Src/{Core,Player,Rooms,Story}/*.ts', { query: '?raw', import: 'default' });
 
 function roomFile(id: number): string {
   const shared: Array<[string, number[]]> = [
-    ['Room08_12_14_18', [8, 12, 14, 18]], ['Room13_23', [13, 23]], ['Room24_25', [24, 25]],
-    ['Room30_31_32_33', [30, 31, 32, 33]], ['Room15_16_17_26_28_34_35_36', [15, 16, 17, 26, 28, 34, 35, 36]],
+    ['RoomsFoundation', [0, 1, 2, 3, 4, 5, 6, 7]],
+    ['RoomsChests', [8, 12, 14, 18]], ['RoomsHazards', [9, 10, 11, 13, 19, 20, 21, 22, 23]], ['RoomsMechanisms', [24, 25, 27, 29]],
+    ['RoomsFinale', [15, 16, 17, 26, 28, 30, 31, 32, 33, 34, 35, 36]],
   ];
   return `Rooms/${shared.find(([, ids]) => ids.includes(id))?.[0] ?? 'Room' + String(id).padStart(2, '0')}.ts`;
 }
@@ -344,8 +344,8 @@ export class ModelViewer {
     for (const room of this.app.world.rooms) {
       const nodes = this.app.roomBuilder.roomRoots(room.id);
       nodes.forEach(node => taken.add(node));
-      const shell = ['Rooms/RoomBuilder.ts', 'Rooms/RoomArchitecture.ts', 'Rooms/RoomFloor.ts'];
-      const own = [roomFile(room.id), 'Rooms/RoomShell.ts', 'Rooms/RoomKit.ts'];
+      const shell = ['Rooms/RoomCore.ts', 'Rooms/RoomGeometry.ts'];
+      const own = [roomFile(room.id), 'Rooms/RoomGeometry.ts', 'Rooms/RoomCore.ts'];
       models.push({
         id: 'room:' + room.id, kind: 'room', title: room.label, room: room.id, live: nodes,
         build: () => this.copy(nodes, room.id, [shell, own]),
@@ -361,7 +361,7 @@ export class ModelViewer {
       if (!(node instanceof THREE.Group) || !node.name || node === this.app.player.group || taken.has(node) || !usable(node)) return;
       models.push({
         id: 'scene:' + i, kind: 'object', title: human(node.name), live: [node],
-        build: () => this.copy([node], undefined, [['Core/Doors.ts', 'Core/Route.ts']]),
+        build: () => this.copy([node], undefined, [['Core/Rules.ts', 'Core/Route.ts']]),
       });
     });
     models.push({ id: 'player', kind: 'actor', title: 'Oyuncu robotu', live: [this.app.player.body], build: () => this.robot() });
@@ -374,7 +374,7 @@ export class ModelViewer {
         build: () => {
           const root = new THREE.Group();
           const item = createItemModel(id);
-          item.userData.sources = ['Player/ItemModels.ts', 'Player/Prism.ts'];
+          item.userData.sources = ['Player/Inventory.ts'];
           root.add(item);
           return { root };
         },
@@ -454,9 +454,9 @@ export class ModelViewer {
 
   private keeper(): Built {
     const kit = createRoomKit(this.app.world.rooms[20], this.app.world.radius, 'viewer-keeper');
-    const keeper = createKeeper(kit);
+    const keeper = createKeeper(kit.keep);
     const root = new THREE.Group();
-    keeper.root.userData.sources = ['Rooms/Room20.ts', 'Rooms/RoomKit.ts'];
+    keeper.root.userData.sources = ['Player/Keeper.ts', 'Rooms/RoomCore.ts'];
     root.add(keeper.root);
     const pose: KeeperPose = { speed: 0, alert: 0, sniff: 0, maul: 0 };
     const panel = element('div');
@@ -855,7 +855,7 @@ export class ModelViewer {
     const patterns = [...numbers].map(n => new RegExp(`(?<![\\w.])${n.replace(/^0\./, '0?\\.').replace(/(?<!\?\\)\./, '\\.')}(?![\\w.])`));
     const found: Array<{ score: number; text: string }> = [];
     for (const [order, file] of this.files(object).entries()) {
-      const load = sources['./' + file];
+      const load = sources['../../Src/' + file];
       if (!load) continue;
       const lines = (await load()).split('\n');
       const declared: RegExp[] = [];

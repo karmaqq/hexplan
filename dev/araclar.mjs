@@ -4,11 +4,12 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
-import { commentPlan, importPlan } from './code-plans.mjs';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const SELF = fileURLToPath(import.meta.url);
-process.chdir(path.join(path.dirname(SELF), '..'));
 
 const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
@@ -824,6 +825,8 @@ async function webBuild() {
 async function cekirdek() {
   title('Çekirdek', 'Blood kontrol, test ve DLL');
   await buildCore();
+  const source = fs.readFileSync('hex_core/tests.blood', 'utf8');
+  for (const [, name] of source.matchAll(/^test "(.+)" \{/gm)) ok(name);
 }
 
 async function gelistir() {
@@ -890,6 +893,583 @@ export default defineConfig({
 }
 
 
+const SOURCE_EXT = new Set(['.ts', '.tsx', '.mts', '.cts']);
+const inside = (root, file) => {
+  const relative = path.relative(root, file);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
+
+function findFiles(root, targets, extensions, warnings) {
+  const files = new Set();
+  function visit(full) {
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) return;
+    if (st.isDirectory()) {
+      for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+        if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+        visit(path.join(full, entry.name));
+      }
+    } else if (st.isFile() && extensions.has(path.extname(full).toLowerCase())) files.add(full);
+  }
+  for (const target of targets) {
+    try {
+      const full = fs.realpathSync(path.resolve(root, target));
+      if (!inside(root, full)) throw Error('Proje dışındaki konum atlandı');
+      visit(full);
+    } catch (error) {
+      warnings.push({ file: String(target), message: error.code === 'ENOENT' ? 'Tarama konumu bulunamadı' : error.message });
+    }
+  }
+  return [...files].sort((a, b) => a.localeCompare(b, 'tr'));
+}
+
+function commentPlan({ root = process.cwd(), targets = ['Src', 'index.html'], all = false, compact = false }, cleanText, extensions) {
+  root = fs.realpathSync(root);
+  const warnings = [], items = [];
+  const files = findFiles(root, targets, extensions, warnings);
+  for (const full of files) {
+    const file = posix(path.relative(root, full));
+    try {
+      const before = fs.readFileSync(full, 'utf8');
+      const result = cleanText(before, path.extname(full).toLowerCase(), { all, keepLayout: !compact });
+      if (result.error) { warnings.push({ file, message: result.error }); continue; }
+      if (!result.count || result.text === before) continue;
+      items.push({ file, before, after: result.text, count: result.count, details: [] });
+    } catch (error) { warnings.push({ file, message: error.message }); }
+  }
+  return { scanned: files.length, warnings, items };
+}
+
+function actualTarget(base) {
+  const known = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+  const ext = path.extname(base).toLowerCase();
+  const mapped = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }[ext] || [];
+  const possible = [base, ...mapped.map((x) => base.slice(0, -ext.length) + x)];
+  if (!known.includes(ext)) possible.push(...known.map((x) => base + x), ...known.map((x) => path.join(base, 'index' + x)));
+  for (const name of possible) {
+    try {
+
+      if (fs.existsSync(name)) return name;
+    } catch {}
+  }
+  return null;
+}
+
+function specFor(file, target, oldSpec, normalize) {
+  let rel = posix(path.relative(path.dirname(file), target));
+  const ext = path.extname(rel).toLowerCase(), oldExt = path.extname(oldSpec).toLowerCase();
+  if (SOURCE_EXT.has(ext)) {
+    if (![...SOURCE_EXT, '.js', '.jsx', '.mjs', '.cjs'].includes(oldExt) || (normalize && ['.ts', '.tsx'].includes(oldExt))) rel = rel.slice(0, -ext.length);
+    else if (['.js', '.jsx', '.mjs', '.cjs'].includes(oldExt)) rel = rel.slice(0, -ext.length) + oldExt;
+  }
+  return rel.startsWith('.') ? rel : './' + rel;
+}
+
+
+
+
+function scanImportLiterals(source) {
+  const tokens = [], n = source.length;
+  const id = (c) => !!c && /[A-Za-z0-9_$]/.test(c);
+  function quoted(i) {
+    const q = source[i]; let j = i + 1;
+    while (j < n) {
+      if (source[j] === '\\') { j += 2; continue; }
+      if (source[j] === q) return j + 1;
+      if (source[j] === '\n' || source[j] === '\r') return j;
+      j++;
+    }
+    return n;
+  }
+  function commentEnd(i) {
+    if (source[i + 1] === '/') { const end = source.indexOf('\n', i + 2); return end < 0 ? n : end; }
+    const end = source.indexOf('*/', i + 2); return end < 0 ? n : end + 2;
+  }
+  function template(i) {
+    let j = i + 1;
+    while (j < n) {
+      if (source[j] === '\\') { j += 2; continue; }
+      if (source[j] === '`') return j + 1;
+      if (source[j] === '$' && source[j + 1] === '{') {
+        j += 2; let depth = 1;
+        while (j < n && depth) {
+          const c = source[j];
+          if (c === '"' || c === "'") { j = quoted(j); continue; }
+          if (c === '`') { j = template(j); continue; }
+          if (c === '/' && ['/', '*'].includes(source[j + 1])) { j = commentEnd(j); continue; }
+          if (c === '{') depth++; else if (c === '}') depth--;
+          j++;
+        }
+      } else j++;
+    }
+    return n;
+  }
+  for (let i = 0; i < n;) {
+    const c = source[i], next = source[i + 1], prev = tokens.at(-1)?.value;
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '/' && (next === '/' || next === '*')) { i = commentEnd(i); continue; }
+    if (c === '"' || c === "'") {
+      const end = quoted(i), closed = source[end - 1] === c;
+      const raw = source.slice(i + 1, end - 1);
+
+      tokens.push({ kind: closed && !raw.includes('\\') ? 'string' : 'opaque', value: raw, start: i, end });
+      i = Math.max(i + 1, end); continue;
+    }
+    if (c === '`') { const end = template(i); tokens.push({kind:'opaque',value:'template'}); i = end; continue; }
+    if (c === '/' && (!prev || ['=','(', '[','{',',',':',';','return','throw','=>','!','?','&&','||'].includes(prev))) {
+      let j = i + 1, inClass = false, closed = false;
+      while (j < n && !/[\r\n]/.test(source[j])) {
+        if (source[j] === '\\') { j += 2; continue; }
+        if (source[j] === '[') inClass = true; else if (source[j] === ']') inClass = false;
+        else if (source[j] === '/' && !inClass) { j++; while (id(source[j])) j++; closed = true; break; }
+        j++;
+      }
+      if (closed) { tokens.push({kind:'opaque',value:'regex'}); i = j; continue; }
+    }
+    if (id(c)) { let j = i + 1; while (id(source[j])) j++; tokens.push({kind:'id',value:source.slice(i,j),start:i,end:j});i=j;continue; }
+    const two = source.slice(i,i+2);if(['=>','?.','&&','||'].includes(two)){tokens.push({kind:'symbol',value:two});i+=2;continue;}
+    tokens.push({kind:'symbol',value:c,start:i,end:i+1});i++;
+  }
+  const found = [], seen = new Set();
+  const add = (t) => { if(t?.kind==='string'&&!seen.has(t.start)){seen.add(t.start);found.push({text:t.value,start:t.start,end:t.end,line:source.slice(0,t.start).split('\n').length});} };
+  let depth = 0;
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i],v=t.value,prev=tokens[i-1]?.value,next=tokens[i+1];
+    if(t.kind==='symbol'){if(v==='{')depth++;else if(v==='}')depth=Math.max(0,depth-1);continue;}
+    if(t.kind!=='id'||(v!=='import'&&v!=='export')||prev==='.'||prev==='?.')continue;
+    if(v==='import'&&next?.value==='('){if([')',','].includes(tokens[i+3]?.value))add(tokens[i+2]);continue;}
+    if(depth!==0)continue;
+    if(v==='import'&&next?.kind==='string'){add(next);continue;}
+    if(v==='export'&&(!['{','*','type'].includes(next?.value)||(next.value==='type'&&!['{','*'].includes(tokens[i+2]?.value))))continue;
+    let braces=0;
+    for(let j=i+1;j<Math.min(tokens.length,i+200);j++){
+      const q=tokens[j],value=q.value;
+      if(q.kind==='symbol'){if(value==='{')braces++;else if(value==='}')braces--;if(value===';'&&braces===0)break;}
+      if(braces===0&&q.kind==='id'&&value==='from'){add(tokens[j+1]);break;}
+      if(braces===0&&v==='import'&&value==='require'&&tokens[j+1]?.value==='('){if(tokens[j+3]?.value===')')add(tokens[j+2]);break;}
+      if(braces===0&&q.kind==='id'&&['import','export','const','let','function','class'].includes(value))break;
+    }
+  }
+  return found;
+}
+
+async function importPlan({ root = process.cwd(), targets = ['Src', 'dev'], aliases = true, normalize = false } = {}) {
+  root = fs.realpathSync(root);
+  const module = await import('typescript');
+  const ts = module.default || module;
+  const astAvailable = typeof ts.createSourceFile === 'function' && !!ts.ScriptTarget;
+  const warnings = [], items = [];
+  const files = findFiles(root, targets, SOURCE_EXT, warnings);
+  const pool = new Set([...files, ...findFiles(root, ['Src', 'dev'].filter((d) => fs.existsSync(path.join(root, d))), SOURCE_EXT, [])]);
+  const names = new Map();
+  const fold = (s) => process.platform === 'win32' ? s.toLowerCase() : s;
+  for (const f of pool) {
+    const name = path.basename(f, path.extname(f));
+    for (const key of new Set([name, ...(name === 'index' ? [path.basename(path.dirname(f))] : [])])) {
+      const k = fold(key);
+      if (!names.has(k)) names.set(k, []);
+      names.get(k).push(f);
+    }
+  }
+  const alias = { TestArena: 'RoomOverrides' };
+  for (const full of files) {
+    const file = posix(path.relative(root, full));
+    try {
+      const before = fs.readFileSync(full, 'utf8');
+      const changes = [];
+      function inspect(literal) {
+        if (!literal || !/^\.{1,2}[\\/]/.test(literal.text)) return;
+        const source = literal.text, match = /^(.*?)([?#].*)?$/.exec(source), spec = match[1], suffix = match[2] || '';
+        const {start,line,end} = literal;
+        const current = actualTarget(path.resolve(path.dirname(full), spec));
+        let target = current;
+        if (current && !(normalize && /\.tsx?$/i.test(spec))) return;
+        if (!current) {
+          const name = path.basename(spec).replace(/\.(?:tsx?|mts|cts|jsx?|mjs|cjs)$/i, '');
+          const direct = names.get(fold(name)) || [];
+          const alternatives = direct.length ? direct : aliases && alias[name] ? names.get(fold(alias[name])) || [] : [];
+          if (alternatives.length !== 1) {
+            warnings.push({ file, line, message: alternatives.length ? 'Birden fazla aday: ' + source : 'Bulunamadı: ' + source, candidates: alternatives.map((x) => posix(path.relative(root, x))) });
+            return;
+          }
+          target = alternatives[0];
+        }
+        if (!inside(root, target) || target === full) return;
+        const to = specFor(full, target, spec, normalize) + suffix;
+        if (to === source) return;
+        const q = before[start], escaped = to.replace(/\\/g, '\\\\').split(q).join('\\' + q);
+        changes.push({ start: start + 1, end: end - 1, replacement: escaped, line, from: source, to, target: posix(path.relative(root, target)) });
+      }
+      if (astAvailable) {
+        const ast = ts.createSourceFile(full, before, ts.ScriptTarget.Latest, true);
+        function fromNode(node) {
+          if(!node || !ts.isStringLiteralLike(node))return;
+          const start=node.getStart(ast);
+          inspect({text:node.text,start,end:node.getEnd(),line:ast.getLineAndCharacterOfPosition(start).line+1});
+        }
+        function visit(node) {
+          if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) fromNode(node.moduleSpecifier);
+          else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) fromNode(node.arguments[0]);
+          else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) fromNode(node.moduleReference.expression);
+          ts.forEachChild(node, visit);
+        }
+        visit(ast);
+      } else for (const literal of scanImportLiterals(before)) inspect(literal);
+      if (!changes.length) continue;
+      let after = before;
+      for (const change of [...changes].sort((a, b) => b.start - a.start)) after = after.slice(0, change.start) + change.replacement + after.slice(change.end);
+      items.push({ file, before, after, count: changes.length, details: changes.map(({ line, from, to, target }) => ({ line, from, to, target })) });
+    } catch (error) { warnings.push({ file, message: error.message }); }
+  }
+  return { scanned: files.length, items, warnings };
+}
+
+const SCRIPT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+const REGEX_TOKENS = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^']);
+const REGEX_KEYWORDS = new Set(['return', 'throw', 'case', 'typeof', 'in', 'of', 'new', 'delete', 'void', 'await', 'yield', 'else', 'do', 'instanceof']);
+const FUNCTION_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*\(/gm;
+const FUNCTION_ASSIGN = /^(?:export\s+)?(?:const|let|var)\s+[A-Za-z_$][\w$]*(?:\s*:[^=]+)?\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm;
+const BLOOD_FN = /^\s*(?:(?:pub|static|extern|inline|unsafe)\s+)*fn\s+[A-Za-z_]\w*\s*\(/gm;
+
+export const isScript = (ext) => SCRIPT_EXT.has(ext);
+export const isBlood = (ext) => ext === '.blood';
+
+const blank = (text, from, to) => text.slice(from, to).replace(/[^\n]/g, ' ');
+
+function scanRegex(text, start) {
+  let j = start + 1;
+  let inClass = false;
+  while (j < text.length) {
+    const ch = text[j];
+    if (ch === '\\') { j += 2; continue; }
+    if (ch === '[') inClass = true;
+    else if (ch === ']') inClass = false;
+    else if (ch === '/' && !inClass) { j++; break; }
+    else if (ch === '\n') return start;
+    j++;
+  }
+  if (text[j - 1] !== '/') return start;
+  while (j < text.length && /[a-z]/i.test(text[j])) j++;
+  return j;
+}
+
+function stripLiterals(text) {
+  let out = '';
+  let i = 0;
+  let last = '';
+  let word = '';
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      let j = text.indexOf('\n', i);
+      if (j < 0) j = n;
+      out += blank(text, i, j);
+      i = j;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      let j = text.indexOf('*/', i + 2);
+      j = j < 0 ? n : j + 2;
+      out += blank(text, i, j);
+      i = j;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1;
+      while (j < n) {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (text[j] === c) { j++; break; }
+        j++;
+      }
+      j = Math.min(j, n);
+      out += blank(text, i, j);
+      i = j;
+      last = c;
+      word = '';
+      continue;
+    }
+    if (c === '/' && (REGEX_TOKENS.has(last) || REGEX_KEYWORDS.has(word))) {
+      const j = scanRegex(text, i);
+      if (j > i + 1) {
+        out += blank(text, i, j);
+        i = j;
+        last = '/';
+        word = '';
+        continue;
+      }
+    }
+    out += c;
+    if (/[A-Za-z_$0-9]/.test(c)) word += c;
+    else if (!/\s/.test(c)) { last = c; word = ''; }
+    i++;
+  }
+  return out;
+}
+
+function scriptParts(text) {
+  const parts = [text];
+  for (const match of text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (!/\bsrc\s*=/.test(match[1])) parts.push(match[2]);
+  }
+  return parts;
+}
+
+export function countMainFunctions(text) {
+  let count = 0;
+  for (const part of scriptParts(text)) {
+    const code = stripLiterals(part);
+    count += (code.match(FUNCTION_DECL) || []).length;
+    count += (code.match(FUNCTION_ASSIGN) || []).length;
+  }
+  return count;
+}
+
+export function countBloodFunctions(text) {
+  return (stripLiterals(text).match(BLOOD_FN) || []).length;
+}
+
+const require = createRequire(import.meta.url);
+const clients = new Set();
+const HISTORY_LIMIT = 2_000_000;
+const EVENT_LIMIT = 20_000;
+let history = [];
+let historySize = 0;
+let shell = null;
+let size = [100, 30];
+let started = false;
+let restarting = null;
+let state = { status: 'idle', name: '', code: null, session: 0 };
+const windowsBuild = IS_WIN ? Number(os.release().split('.')[2]) : 0;
+const useConptyDll = windowsBuild >= 18309;
+const windowsPty = IS_WIN ? { backend: windowsBuild >= 18309 ? 'conpty' : 'winpty', buildNumber: windowsBuild } : undefined;
+const C = { red: 31, green: 32, yellow: 33, cyan: 36, dim: 2, bold: 1 };
+const paintTerminal = (c, s) => `\x1b[${C[c]}m${s}\x1b[0m`;
+
+function send(res, event) {
+  if (!res.destroyed && !res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+function broadcast(event) {
+  for (const res of clients) send(res, event);
+}
+
+function record(event) {
+  history.push(event);
+  historySize += event.text?.length || 0;
+  if (historySize > HISTORY_LIMIT || history.length > EVENT_LIMIT) {
+    let remove = 0;
+    while (remove < history.length - 1 && (historySize > HISTORY_LIMIT * .85 || history.length - remove > EVENT_LIMIT * .85)) {
+      historySize -= history[remove++].text?.length || 0;
+    }
+    history.splice(0, remove);
+  }
+  broadcast(event);
+}
+
+function setState(next) {
+  state = { ...state, ...next };
+  broadcast({ type: 'state', ...state });
+}
+
+function output(text) {
+  if (text) record({ type: 'output', text: String(text) });
+}
+
+function print(text) {
+  output(String(text).replace(/\r?\n/g, '\r\n'));
+}
+
+function md(text) {
+  const rows = text.split(/\r?\n/);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '\x1b[1m$1\x1b[22m').replace(/`([^`]+)`/g, '\x1b[36m$1\x1b[39m');
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].startsWith('|')) {
+      const table = [];
+      while (rows[i]?.startsWith('|')) table.push(cells(rows[i++]));
+      i--;
+      const body = table.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
+      if (!body.length) continue;
+      const widths = Array.from({ length: Math.max(...body.map((r) => r.length)) }, (_, k) =>
+        Math.max(1, Math.min(60, Math.max(...body.map((r) => Array.from(r[k] || '').length)))));
+      while (widths.reduce((a, b) => a + b + 3, -3) >= size[0] && Math.max(...widths) > 8) widths[widths.indexOf(Math.max(...widths))]--;
+      body.forEach((r, n) => {
+        const wrapped = widths.map((w, k) => {
+          const char = Array.from(r[k] || '');
+          const lines = [];
+          for (let pos = 0; pos < char.length; pos += w) lines.push(char.slice(pos, pos + w).join(''));
+          return lines;
+        });
+        for (let line = 0; line < Math.max(1, ...wrapped.map((c) => c.length)); line++) {
+          out.push(widths.map((w, k) => (wrapped[k][line] || '').padEnd(w)).join(paintTerminal('dim', ' │ ')));
+        }
+        if (!n) out.push(paintTerminal('dim', widths.map((w) => '─'.repeat(w)).join('─┼─')));
+      });
+    } else if (/^#+ /.test(rows[i])) out.push(paintTerminal('cyan', paintTerminal('bold', rows[i].replace(/^#+ /, ''))));
+    else out.push(inline(rows[i].replace(/^(\s*)[-*] /, '$1• ')));
+  }
+  return out.join('\n') + '\n';
+}
+
+function report(name, code, log, ms) {
+  const found = [];
+  for (const m of log.matchAll(/^(.+?)(?:\((\d+),\d+\)|:(\d+):\d+ -):? error (TS\d+): (.*)$/gm)) found.push([`${m[1]}:${m[2] || m[3]}`, m[4], m[5]]);
+  for (const m of log.matchAll(/^error(?:\[(\w+)\])?: (.*)\r?\n\s*--> (.+?):(\d+)/gm)) found.push([`${m[3]}:${m[4]}`, m[1] || 'rust', m[2]]);
+  if (!found.length && code) for (const l of log.split('\n').filter((l) => /error|hata|✗|panic|failed/i.test(l)).slice(-8)) found.push(['—', 'çıktı', l.trim()]);
+  const warnings = (log.match(/^\s*(warning|uyarı)\b/gim) || []).length;
+  if (found.length) print('\n' + md(['## Sorunlar', '| Konum | Kod | Mesaj |', '|---|---|---|', ...found.slice(0, 20).map((r) => `| ${r.join(' | ').replace(/\n/g, ' ')} |`)].join('\n')));
+  const status = code ? paintTerminal('red', `✗ ${name} başarısız (kod ${code})`) : paintTerminal('green', `✓ ${name} tamamlandı`);
+  print(`${status}${warnings ? paintTerminal('yellow', `  ⚠ ${warnings} uyarı`) : ''}  ${paintTerminal('dim', (ms / 1000).toFixed(1) + ' sn')}\n`);
+}
+
+function pickShell() {
+  if (process.platform !== 'win32') return [process.env.SHELL || 'bash', []];
+  const has = (exe) => spawnSync('where', [exe], { windowsHide: true }).status === 0;
+  const bash = `${process.env.ProgramFiles}\\Git\\bin\\bash.exe`;
+  if (process.env.HEXPLAN_SHELL) return [process.env.HEXPLAN_SHELL, []];
+  if (has('pwsh.exe')) return ['pwsh.exe', ['-NoLogo']];
+  return fs.existsSync(bash) ? [bash, ['--login', '-i']] : ['powershell.exe', ['-NoLogo']];
+}
+
+const clearPowerShellLine = Buffer.from(
+  "if (Get-Module PSReadLine) { Set-PSReadLineKeyHandler -Chord Escape -ScriptBlock { " +
+  "$line = ''; $cursor = 0; [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor); " +
+  "if ($line.Length) { [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, '') } } }",
+  'utf16le',
+).toString('base64');
+
+function open() {
+  if (shell) return true;
+  started = true;
+  try {
+    const [file, args] = pickShell();
+    const name = file.split(/[\\/]/).pop();
+    const powerShell = /^(powershell|pwsh)(\.exe)?$/i.test(name);
+    const clearable = powerShell || /^bash(\.exe)?$/i.test(name);
+    const shellArgs = powerShell ? [...args, '-NoExit', '-EncodedCommand', clearPowerShellLine] : args;
+    setState({ status: 'starting', name, code: null, clearable, session: state.session + 1 });
+    const child = require('node-pty').spawn(file, shellArgs, {
+      name: 'xterm-256color', cols: size[0], rows: size[1], cwd: process.cwd(), useConptyDll,
+      env: { ...process.env, LANGUAGE: 'tr', CHERE_INVOKING: '1', CARGO_TERM_COLOR: 'always' },
+    });
+    shell = child;
+    child.onData((data) => { if (shell === child) output(data); });
+    child.onExit(({ exitCode }) => {
+      if (shell !== child) return;
+      shell = null;
+      if (state.status === 'stopping') return;
+      print(paintTerminal(exitCode ? 'red' : 'dim', `\nKabuk kapandı (kod ${exitCode}). Enter: yeniden aç\n`));
+      setState({ status: 'exited', code: exitCode });
+    });
+    setState({ status: 'running' });
+    return true;
+  } catch (error) {
+    print(paintTerminal('red', `Terminal açılamadı: ${error.message}\n`) + 'Kur: npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0\n');
+    setState({ status: 'error' });
+    return false;
+  }
+}
+
+function input(text) {
+  if (state.status === 'stopping') return false;
+  if (!shell) return /^[\r\n]+$/.test(text) && open();
+  try {
+    shell.write(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function clearInput() {
+  if (state.status !== 'running' || !state.clearable) return false;
+  return input(/^bash(\.exe)?$/i.test(state.name) ? '\x01\x0b' : '\x1b');
+}
+const resize = (c, r) => {
+  if (!Number.isInteger(c) || !Number.isInteger(r) || c < 2 || r < 2 || c > 1000 || r > 500) return false;
+  if (c === size[0] && r === size[1]) return true;
+  size = [c, r];
+  try { shell?.resize(c, r); return true; } catch { return false; }
+};
+const treeArgs = child => ['/PID', String(child.pid), '/T', '/F'];
+const hiddenProcess = { windowsHide: true, timeout: 4000 };
+
+function killPty(child) {
+  try { child.kill(IS_WIN ? undefined : 'SIGKILL'); } catch {}
+}
+
+function processExited(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+}
+
+async function stopShell(child) {
+  if (IS_WIN) await new Promise(resolve => execFile('taskkill.exe', treeArgs(child), hiddenProcess, () => resolve()));
+  killPty(child);
+  const deadline = Date.now() + 4000;
+  while (shell === child && !processExited(child.pid)) {
+    if (Date.now() >= deadline) return false;
+    await delay(50);
+  }
+  if (shell === child) shell = null;
+  return true;
+}
+
+function close() {
+  const child = shell;
+  if (!child) return;
+  if (IS_WIN) spawnSync('taskkill.exe', treeArgs(child), { ...hiddenProcess, stdio: 'ignore' });
+  killPty(child);
+}
+
+function restart() {
+  if (restarting) return restarting;
+  restarting = (async () => {
+    if (shell) {
+      setState({ status: 'stopping' });
+      if (!await stopShell(shell)) {
+        setState({ status: shell ? 'running' : 'exited' });
+        return false;
+      }
+    }
+    history = [];
+    historySize = 0;
+    broadcast({ type: 'reset' });
+    return open();
+  })().finally(() => { restarting = null; });
+  return restarting;
+}
+function stream(res) {
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
+  send(res, { type: 'snapshot', events: history, state });
+  clients.add(res);
+  const heartbeat = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
+  }, 15000);
+  heartbeat.unref();
+  res.on('close', () => { clearInterval(heartbeat); clients.delete(res); });
+  if (!started) open();
+}
+
+function demo() {
+  print('\n' + md(['## Markdown örneği', 'Bu bir **deneme çıktısı**, projede hiçbir şey değişmez.', '- Liste maddesi', '- Komut adı: `git status`', '', '| Araç | Görev | Süre |', '|---|---|---|', '| tsc | Tür denetimi | 2 sn |', '| vite | Web build | 6 sn |', '| cargo | Exe derleme | 90 sn |'].join('\n')));
+  print('\n' + paintTerminal('cyan', '▶ örnek: başarılı iş') + '\n');
+  report('başarılı örnek', 0, '', 1200);
+  print('\n' + paintTerminal('cyan', '▶ örnek: uyarılı iş') + '\n');
+  report('uyarılı örnek', 0, 'warning: kullanılmayan değişken', 800);
+  print('\n' + paintTerminal('cyan', '▶ örnek: hatalı iş (sahte)') + '\n');
+  report('hatalı örnek', 1, "Src/Ornek.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.\nerror[E0425]: cannot find value `oda` in this scope\n  --> src-tauri/src/ornek.rs:8", 2400);
+  print(paintTerminal('dim', 'Örnek bitti. Enter ile kabuk satırına dön.') + '\n');
+}
+
+export const terminal = { windowsPty, paint: paintTerminal, print, md, report, input, clearInput, resize, close, restart, stream, demo };
+
 async function panel() {
   const { runPanel } = await import('./panel.mjs');
   const countComments = (text, ext) => {
@@ -907,12 +1487,45 @@ async function panel() {
     devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip', 'prompt'],
+    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip', 'prompt', 'harita'],
   });
 }
 
+function harita(args = []) {
+  const roots = ['Src', 'dev', 'hex_core', 'src-tauri/src'];
+  const exts = new Set(['.ts', '.mjs', '.css', '.blood', '.rs', '.json', '.html']);
+  const symbolPatterns = {
+    '.ts': /^export[ \t]+(?:default[ \t]+|declare[ \t]+|abstract[ \t]+|async[ \t]+)*(?:function\*?|class|const|let|var|type|interface|enum)[ \t]+([A-Za-z_$][\w$]*)/gm,
+    '.blood': /^(?:pub[ \t]+(?:fn|type|struct|const)[ \t]+(\w+)|@export\(["']([^"']+)["']\))/gm,
+    '.rs': /^[ \t]*(?:pub(?:\([^\r\n)]+\))?[ \t]+)?(?:async[ \t]+)?(?:fn|struct|enum|const|type|trait)[ \t]+(\w+)/gm,
+  };
+  symbolPatterns['.mjs'] = symbolPatterns['.ts'];
+  const files = ['index.html', 'src-tauri/build.rs', 'src-tauri/capabilities/default.json'].filter((rel) => fs.existsSync(rel));
+  for (const root of roots) walk(root, (full) => {
+    const rel = posix(path.relative('.', full));
+    if (exts.has(path.extname(rel))) files.push(rel);
+  });
+  files.sort();
+  const doc = ['AGENTS.md', 'YAPI_RAPORU.md'].map((f) => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').join('\n');
+  const symbols = args.includes('--sembol');
+  title('Harita', `${files.length} kaynak dosya`);
+  const missing = [];
+  for (const rel of files) {
+    const base = path.basename(rel);
+    if (!doc.includes(rel) && !doc.includes(base)) missing.push(rel);
+    if (!symbols) continue;
+    const pattern = symbolPatterns[path.extname(rel)];
+    const found = pattern ? [...new Set(Array.from(fs.readFileSync(rel, 'utf8').matchAll(pattern), (match) => match[1] ?? match[2]))] : [];
+    line([rel, found.join(', ')].filter(Boolean).join('  '));
+  }
+  if (symbols) return;
+  ok(`${files.length - missing.length} dosya haritada`);
+  for (const rel of missing) bad(rel);
+  info('Sembol indeksi: node dev/araclar.mjs harita --sembol');
+}
+
 const COMMANDS = {
-  md: { group: 'Kod', info: 'Markdown dosyasını terminalde tablo ve listeyle göster', run: async ([file = 'README.md']) => process.stdout.write((await import('./terminal.mjs')).md(fs.readFileSync(file, 'utf8'))) },
+  md: { group: 'Kod', info: 'Markdown dosyasını terminalde tablo ve listeyle göster', run: ([file = 'README.md']) => process.stdout.write(md(fs.readFileSync(file, 'utf8'))) },
   sunucu: { group: 'Önizleme', info: 'Yerel sunucuyu başlat, linki yaz', run: sunucu },
   tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve tarayıcıda aç', run: tarayici },
   prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./prompt.mjs')).syncPrompts()) },
@@ -925,6 +1538,7 @@ const COMMANDS = {
   yorum: { group: 'Kod', info: 'Yorumları önizle ve seçerek temizle (--dry --evet --hepsi --sikistir)', run: yorum },
   zip: { group: 'Kod', info: 'Claude için küçük proje zip\'i  [yol ...]', run: zipla },
   duzelt: { group: 'Kod', info: 'Import yollarını önizle (--evet --alias-yok --uzanti-kaldir)', run: duzelt },
+  harita: { group: 'Kod', info: 'Harita kapsamını ve sembol indeksini denetle (--sembol)', run: harita },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
   arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
   'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },
@@ -935,11 +1549,19 @@ const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duz
 
 const normalize = (s) => s.toLowerCase().replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 
-const [rawCmd, ...rest] = process.argv.slice(2);
-const cmdName = rawCmd ? normalize(rawCmd) : 'panel';
-const resolved = ALIASES[cmdName] ?? cmdName;
-if (COMMANDS[resolved]) await COMMANDS[resolved].run(rest);
-else {
-  bad(`Bilinmeyen komut: ${rawCmd}`);
-  process.exit(1);
+if (import.meta.main ?? (process.argv[1] && path.resolve(process.argv[1]) === SELF)) {
+  process.chdir(path.join(path.dirname(SELF), '..'));
+  const [rawCmd, ...rest] = process.argv.slice(2);
+  const cmdName = rawCmd ? normalize(rawCmd) : 'panel';
+  const resolved = ALIASES[cmdName] ?? cmdName;
+  if (COMMANDS[resolved]) {
+    Promise.resolve(COMMANDS[resolved].run(rest)).catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  }
+  else {
+    bad(`Bilinmeyen komut: ${rawCmd}`);
+    process.exit(1);
+  }
 }
