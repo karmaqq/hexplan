@@ -11,7 +11,7 @@ process.chdir(path.dirname(SELF));
 
 const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
-const DEV_URL = `http://localhost:${PORT}/?surface=editor`;
+const DEV_URL = `http://localhost:${PORT}/`;
 
 const MARK = '\u0000';
 const TPL = '\u0001';
@@ -644,6 +644,21 @@ function reveal(file) {
   else detach('xdg-open', [path.dirname(full)]);
 }
 
+function coreStale() {
+  const dll = 'hex_core/hex_core.dll';
+  if (!fs.existsSync(dll)) return true;
+  const built = fs.statSync(dll).mtimeMs;
+  return fs.readdirSync('hex_core')
+    .filter((f) => (f.endsWith('.blood') && f !== 'tests.blood') || f === 'package.lock')
+    .some((f) => fs.statSync(path.join('hex_core', f)).mtimeMs > built);
+}
+
+const buildCore = () => step('Blood çekirdeği kontrol, test ve derleme', 'npm run core:build');
+
+async function ensureCore() {
+  if (coreStale()) await buildCore();
+}
+
 async function prepareBuild() {
   const marker = path.join('src-tauri', 'target', '.hexplan-root');
   const here = process.cwd();
@@ -654,6 +669,7 @@ async function prepareBuild() {
   if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
   fs.mkdirSync(path.dirname(marker), { recursive: true });
   fs.writeFileSync(marker, here);
+  await ensureCore();
 }
 
 async function oyna() {
@@ -748,8 +764,8 @@ function probe(port = PORT) {
   });
 }
 
-async function sunucu() {
-  title('Önizleme', 'VS Code');
+async function sunucu(args = []) {
+  title('Önizleme', 'linke Ctrl + sol tık');
   if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
   if (await probe()) {
     ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
@@ -765,9 +781,85 @@ async function sunucu() {
   });
   ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
   info('Durdurmak için Ctrl+C');
+  if (!args.includes('--arka')) return;
+  let idle = 0;
+  setInterval(() => {
+    idle = server.ws.clients.size ? 0 : idle + 1;
+    if (idle >= 15) process.exit(0);
+  }, 60000);
+}
+
+const PANEL_URL_FILE = 'node_modules/.hexplan-panel-url';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const readText = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+};
+
+const reachable = (url) => new Promise((resolve) => {
+  if (!url) return resolve(false);
+  const request = http.get(url, (response) => {
+    response.resume();
+    resolve(response.statusCode === 200);
+  });
+  request.setTimeout(1000, () => request.destroy());
+  request.once('error', () => resolve(false));
+});
+
+async function background(args, logFile, ready) {
+  const fd = fs.openSync(logFile, 'w');
+  const child = spawn(process.execPath, [SELF, ...args], { detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+  fs.closeSync(fd);
+  child.unref();
+  for (let i = 0; i < 120 && child.exitCode === null; i++) {
+    await pause(250);
+    if (await ready()) return;
+  }
+  bad('Başlatılamadı');
+  line(readText(logFile));
+  process.exit(1);
+}
+
+async function onizle() {
+  if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
+  if (!(await probe())) await background(['sunucu', '--arka'], 'node_modules/.hexplan-server.log', probe);
+}
+
+async function panelAc() {
+  if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
+  const running = readText(PANEL_URL_FILE);
+  if (await reachable(running)) {
+    openUrl(running, { app: true, browsers: ['brave', 'edge', 'chrome'] });
+    return;
+  }
+  fs.rmSync(PANEL_URL_FILE, { force: true });
+  await background(['panel'], 'node_modules/.hexplan-panel.log', () => reachable(readText(PANEL_URL_FILE)));
+}
+
+async function tarayici() {
+  if (!(await probe())) await sunucu();
+  openUrl(DEV_URL);
+  ok('Tarayıcıda açıldı');
+}
+
+async function webBuild() {
+  title('Build', 'web sürümü, dist klasörü');
+  if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
+  await step('Web sürümü derleniyor', 'npm run build');
+}
+
+async function cekirdek() {
+  title('Çekirdek', 'Blood kontrol, test ve DLL');
+  await buildCore();
 }
 
 async function gelistir() {
+  await ensureCore();
   const code = await new Promise(resolve => {
     const child = spawn('npm run tauri:dev', { shell: true, stdio: 'inherit' });
     child.once('error', () => resolve(1));
@@ -829,7 +921,7 @@ export default defineConfig({
 }
 
 
-async function panel(args = []) {
+async function panel() {
   const { runPanel } = await import('./panel.mjs');
   const countComments = (text, ext) => {
     const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
@@ -843,16 +935,19 @@ async function panel(args = []) {
     stripComments,
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, reveal, title, info, countComments,
     codeExt: CODE_EXT,
-    devUrl: DEV_URL, integrated: args.includes('--vscode'),
+    devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'gelistir', 'oyna', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
+    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
   });
 }
 
 const COMMANDS = {
-  sunucu: { group: 'Önizleme', info: 'VS Code önizlemesi için yerel sunucuyu başlat', run: sunucu },
+  sunucu: { group: 'Önizleme', info: 'Yerel sunucuyu başlat, linki yaz', run: sunucu },
+  tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve tarayıcıda aç', run: tarayici },
   gelistir: { group: 'Önizleme', info: 'Tauri geliştirme penceresini yerel Vite sunucusu ile aç', run: gelistir },
+  build: { group: 'Derle', info: 'Web sürümünü dist klasörüne derle', run: webBuild },
+  cekirdek: { group: 'Derle', info: 'Blood çekirdeğini test et ve DLL üret', run: cekirdek },
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },
@@ -860,10 +955,12 @@ const COMMANDS = {
   zip: { group: 'Kod', info: 'Claude için küçük proje zip\'i  [yol ...]', run: zipla },
   duzelt: { group: 'Kod', info: 'Taşınan dosyalar için import yollarını düzelt', run: duzelt },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
+  arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
+  'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },
   hazirla: { group: 'Proje', info: 'İlk kurulum: yapılandırma, paketler, Tauri iskeleti', run: hazirla },
 };
 
-const ALIASES = { onizle: 'sunucu', tarayici: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duzelt' };
+const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duzelt' };
 
 const normalize = (s) => s.toLowerCase().replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 

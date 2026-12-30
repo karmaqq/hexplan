@@ -1,6 +1,6 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { cursorCaptured, cursorMode } from '../UI/Hud';
+import { cursorMode, cursorUnclaimed } from '../UI/Hud';
 import { CONFIG, type WorldState, game } from '../Core/World';
 import { type RestSpot, type Box } from '../Rooms/RoomKit';
 import type { WallSegment } from '../Rooms/RoomBuilder';
@@ -296,19 +296,28 @@ export class PlayerController extends PlayerMovement {
 
     window.addEventListener("blur", () => this.releaseKeys());
 
-    this.domElement.addEventListener('mousemove', e => {
-      if (!cursorCaptured() || cursorMode() !== 'play' || this.cine) return;
-      if (Math.abs(e.movementX) <= MOUSE_SPIKE && Math.abs(e.movementY) <= MOUSE_SPIKE) {
-        this.lookBy(e.movementX, e.movementY);
+    document.addEventListener("pointerlockchange", () => {
+      this.pointerLocked = document.pointerLockElement === this.domElement;
+      if (!this.pointerLocked && cursorMode() !== "chest") {
+        this.releaseKeys();
       }
     });
-  }
 
-  private lookBy(x: number, y: number): void {
-    const { lookSensitivity, invertY } = CONFIG.player;
-    this.yaw -= x * lookSensitivity;
-    this.pitch -= y * lookSensitivity * (invertY ? -1 : 1);
-    this.clampPitch();
+    document.addEventListener("mousemove", (e) => {
+      if (cursorMode() !== "play" || !(this.pointerLocked || cursorUnclaimed()) || this.cine) {
+        return;
+      }
+      if (
+        Math.abs(e.movementX) > MOUSE_SPIKE ||
+        Math.abs(e.movementY) > MOUSE_SPIKE
+      ) {
+        return;
+      }
+      const { lookSensitivity, invertY } = CONFIG.player;
+      this.yaw -= e.movementX * lookSensitivity;
+      this.pitch -= e.movementY * lookSensitivity * (invertY ? -1 : 1);
+      this.clampPitch();
+    });
   }
 
   restart(): void {

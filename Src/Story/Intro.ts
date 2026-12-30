@@ -1,6 +1,8 @@
 import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from './Capsule';
 import * as THREE from 'three';
 import { CONFIG, game, LAMP_STAND, lampStandOffset, saveGame } from '../Core/World';
+import { setChestOpen } from '../UI/Hud';
+import { CHARACTER_ITEMS, persistSetting } from '../UI/Menu';
 import { createDome } from '../Rooms/Room19';
 import type { PlayerController } from '../Player/PlayerController';
 import type { SoundSystem } from '../Core/SoundSystem';
@@ -9,12 +11,13 @@ const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
 const FALL_TIME = 5.2;
 const SETTLE_TIME = 4.8;
+const SHIFT = 0.2;
 const BRAKE_AT = 0.81;
 
-type Phase = 'seal' | 'fall' | 'settle';
+type Phase = 'select' | 'seal' | 'fall' | 'settle';
 
 export class Intro {
-  private phaseName: Phase = 'seal';
+  private phaseName: Phase = 'select';
   private t = 0;
   private done = false;
   private readonly tube = new THREE.Group();
@@ -22,9 +25,11 @@ export class Intro {
   private readonly sky = createDome(120);
   private readonly travelLights: THREE.LineSegments;
   private readonly travelMat: THREE.LineBasicMaterial;
+  private spin = 0;
   private readonly returning: boolean;
   private readonly line = document.createElement("div");
 
+  private readonly screen = document.createElement('div');
   private readonly center = new THREE.Vector3();
   private readonly from = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
@@ -73,12 +78,81 @@ export class Intro {
       this.tube.position.y = 0;
       this.openShell(1);
       this.next('settle');
+    } else {
+      this.buildScreen();
+      setChestOpen(true);
     }
     document.body.classList.add('cinematic');
   }
 
   get phase(): 'fly' | 'sit' | null {
     return this.done ? null : 'fly';
+  }
+
+  private buildScreen(): void {
+    this.screen.className = 'start-screen';
+    const panel = document.createElement('div');
+    panel.className = 'start-panel';
+    panel.innerHTML = '<h1>HEXPLAN</h1>';
+    for (const item of CHARACTER_ITEMS) {
+      const label = document.createElement('label');
+      label.textContent = item.label;
+      const row = document.createElement('div');
+      if (item.type === 'text') {
+        const input = document.createElement('input');
+        input.maxLength = item.max;
+        input.value = CONFIG.player.name;
+        input.oninput = () => {
+          CONFIG.player.name = input.value;
+          persistSetting(item.path);
+          this.player.refreshAppearance();
+        };
+        row.append(input);
+      } else if (item.type === 'swatch') {
+        const key = item.path.split('.')[1] as 'bodyColor' | 'accentColor' | 'visorColor';
+        for (const color of item.colors) {
+          const swatch = document.createElement('button');
+          swatch.className = 'start-swatch';
+          swatch.style.background = color.value;
+          swatch.title = color.label;
+          swatch.classList.toggle('on', CONFIG.player[key] === color.value);
+          swatch.onclick = () => {
+            CONFIG.player[key] = color.value;
+            persistSetting(item.path);
+            this.player.recolor();
+            row.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === swatch));
+          };
+          row.append(swatch);
+        }
+      }
+      panel.append(label, row);
+    }
+    const start = document.createElement('button');
+    start.className = 'start-button';
+    start.textContent = 'BAŞLA';
+    start.onclick = () => this.begin();
+    panel.append(start);
+    this.screen.append(panel);
+    let drag = false;
+    this.screen.onpointerdown = (e) => {
+      drag = e.target === this.screen;
+      if (drag) this.screen.setPointerCapture(e.pointerId);
+    };
+    this.screen.onpointerup = () => (drag = false);
+    this.screen.onpointermove = (e) => {
+      if (drag) this.spin += e.movementX * 0.012;
+    };
+    document.getElementById('app')?.append(this.screen);
+  }
+
+  private begin(): void {
+    if (this.phaseName !== 'select') return;
+    this.screen.classList.add('leaving');
+    window.setTimeout(() => this.screen.remove(), SEAL_TIME * 1000);
+    setChestOpen(false);
+    this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
+    this.sound.device('lever', 0.55);
+    this.next('seal');
   }
 
   private next(phase: Phase): void {
@@ -88,12 +162,12 @@ export class Intro {
 
   update(dt: number): void {
     if (this.done) return;
-    if (this.phaseName === 'seal' && this.t === 0) this.sound.device('lever', 0.55);
     this.t += dt;
     this.sky.uniforms.time.value += dt;
     if (this.phaseName === 'settle') return this.settle(dt);
     const ease = (k: number) => THREE.MathUtils.smootherstep(k, 0, 1);
     const mix = THREE.MathUtils.lerp;
+    let shift = SHIFT;
     let az = 0;
     let dist = 3.18;
     let lift = 1.27;
@@ -103,6 +177,8 @@ export class Intro {
     if (this.phaseName === 'seal') {
       const k = ease(this.t / SEAL_TIME);
       this.openShell(1 - k);
+      shift *= 1 - k;
+      this.spin *= Math.exp(-dt * 7);
       az = 0.44 * k;
       dist = mix(3.18, 4.04, k);
       lift = mix(1.27, 2.25, k);
@@ -125,6 +201,7 @@ export class Intro {
       dist = mix(dist, 1.15, through);
       lookHeight += through * 0.42;
       lookHeight -= speed * 0.32;
+      shift = 0;
       this.travelMat.opacity = speed * 0.16;
       this.player.body.rotation.x = -0.11 * speed;
       this.sound.breeze(speed);
@@ -132,7 +209,7 @@ export class Intro {
     this.player.group.position.copy(this.center).setY(height);
     this.tube.position.y = height;
     this.sky.mesh.position.y = height;
-    this.player.group.rotation.y = CAPSULE_HATCH_YAW;
+    this.player.group.rotation.y = CAPSULE_HATCH_YAW + this.spin;
     this.player.yaw = CAPSULE_HATCH_YAW;
     this.player.pitch = 0;
 
@@ -140,6 +217,10 @@ export class Intro {
     this.camera.position.set(this.center.x + Math.sin(a) * dist, height + lift, this.center.z + Math.cos(a) * dist);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.center.x, height + lookHeight, this.center.z);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (shift > 0.001 && w > h) this.camera.setViewOffset(w, h, w * shift, 0, w, h);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
 
     if (this.phaseName === 'fall' && this.t >= FALL_TIME) {
       this.sound.breeze(0);

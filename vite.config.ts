@@ -24,6 +24,11 @@ export default defineConfig(({ command, isPreview }) => {
       name: 'hexplan-dev-ready',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
+          if (req.method === 'POST' && req.url === '/__hexplan/stop' && req.headers['x-hexplan-dev'] === '1') {
+            res.writeHead(204);
+            res.end(() => process.exit(0));
+            return;
+          }
           if (req.method !== 'GET' || req.url !== '/__hexplan/ready') return next();
           res.writeHead(204, { 'x-hexplan-dev': '1' });
           res.end();

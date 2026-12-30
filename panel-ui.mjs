@@ -90,11 +90,12 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
 #roomfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding-top:10px;font-size:12px;color:var(--dim)}
 #roomfoot button{color:var(--accent);padding:5px 12px;font-size:12px}
 
-.actions{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px}
-.actions button{display:flex;align-items:center;gap:10px;min-width:0}
-.actions button:hover{transform:translateY(-2px);background:#19242c}
-.actions svg{width:34px;height:34px;padding:7px;flex:none;border-radius:8px;background:var(--soft);color:var(--accent)}
-.actions span{min-width:0}.actions b,.actions small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions{display:flex;gap:18px;flex:none}
+.group{min-width:0}.group>div:last-child{display:flex;gap:8px}
+.actions button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:7px 4px}
+.actions button:hover{transform:translateY(-2px)}
+.actions svg{width:30px;height:30px;padding:6px;border-radius:8px}
+.actions b{white-space:nowrap}
 
 dialog{margin:auto;width:85vw;max-height:80vh;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:0 20px 60px #000a}
 dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
@@ -137,10 +138,11 @@ body{min-width:0;padding:0}
 #map{flex:none;height:190px}#map svg{width:100%;height:100%;max-height:none}
 #room{flex:1;height:auto;min-height:0;margin-top:6px}
 .bar{margin:1px 0}#folders{margin-top:8px;padding-top:6px;white-space:nowrap;overflow:hidden}#folders span{margin-right:10px}
-.actions{flex:none;grid-template-columns:repeat(7,minmax(0,1fr))}
-.actions button{background:#08090b;border-color:#ff8a1f66;color:#ffe4c7}
-.actions button:hover{background:#17100a;border-color:var(--orange)}
-.actions svg{background:#ff8a1f1f;color:var(--orange)}
+.group{--c:#ff8a1f}.group.g1{--c:#4aa8ff}.group.g2{--c:#ff5d5d}
+.group>.label{text-align:center;color:var(--c);font-weight:700}
+.actions button{background:#08090b;border-color:color-mix(in srgb,var(--c) 40%,transparent);color:#e6edf3}
+.actions button:hover{background:color-mix(in srgb,var(--c) 10%,#08090b);border-color:var(--c)}
+.actions svg{background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
 button:disabled{opacity:.35;pointer-events:none}
 [hidden]{display:none!important}
 #top .web .ico{color:#4aa8ff;background:#4aa8ff1f;fill:none}
@@ -168,14 +170,15 @@ button:disabled{opacity:.35;pointer-events:none}
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var ACTIONS=[['sunucu','Önizle','VS Code için yerel sunucu'],['gelistir','Tauri Dev','canlı geliştirme penceresi'],['oyna','Oyna','derle ve aç'],['exe','Exe','yalnız derle'],['kurulum','Kurulum','derle ve kur'],['yorum','Yorum','temizle'],['duzelt','Import','yolları düzelt'],['zip','Zip','Claude paketi']];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Exe derle ve aç']]],['Derle',[['build','Build','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood test ve DLL'],['exe','Exe','Yalnız exe derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','Import','Import yollarını düzelt'],['zip','Zip','Claude paketi']]]];
+var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function num(n){return Number(n).toLocaleString('tr-TR');}
 function size(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
 function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s<45)return 'az önce';if(s<3600)return Math.round(s/60)+' dk önce';if(s<86400)return Math.round(s/3600)+' sa önce';return Math.round(s/86400)+' gün önce';}
 function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';}
-var ICONS={klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
+var ICONS={build:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',cekirdek:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',gelistir:'M8 6l-6 6 6 6M16 6l6 6-6 6',klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
 function card(label,big,note,cls,ico,href){return (href?'<a class="card web go" style="text-decoration:none;color:inherit" href="'+esc(href)+'" target="_blank" rel="noopener">':'<div class="card">')+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div>'+(href?'</a>':'</div>');}
 function chip(cls,text){return '<div class="chip '+cls+'" title="'+esc(text)+'">'+esc(text)+'</div>';}
 function artifact(label,f,empty,ico,key,extra){if(!f)return card(label,'Yok',empty,'muted','klasor').replace('class="card"','class="card go"');return card(label,f.stale?'Eski':'Güncel',size(f.size)+(extra?' · '+extra:'')+' · '+ago(f.mtime),f.stale?'warn':'ok',ico).replace('class="card"','class="card go" data-show="'+key+'"');}
@@ -317,7 +320,7 @@ document.addEventListener('change',function(e){if(e.target.id==='stashsel')e.tar
 addEventListener('resize',fit);fit();
 $('stop').addEventListener('click',function(){fetch('/api/durdur',{method:'POST',headers:{'x-token':TOKEN}}).then(tick);});
 document.addEventListener('click',function(e){var el=e.target.closest('[data-show]');if(el)fetch('/api/goster?k='+el.dataset.show,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)toast('Dosya bulunamadı');});});
-$('actions').innerHTML=ACTIONS.map(function(a){return '<button data-k="'+a[0]+'" onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]]||ICONS.oyna)+'<span><b>'+a[1]+'</b><small>'+a[2]+'</small></span></button>';}).join('');
+$('actions').innerHTML=GROUPS.map(function(g){return '<div class="group g'+GROUPS.indexOf(g)+'" style="flex:'+g[1].length+'"><div class="label">'+g[0]+'</div><div>'+g[1].map(function(a){return '<button data-k="'+a[0]+'" title="'+a[2]+'" onclick="run(\''+a[0]+'\')">'+icon(ICONS[a[0]]||ICONS.oyna)+'<b>'+a[1]+'</b></button>';}).join('')+'</div></div>';}).join('');
 var checkingStatus=false,lastHeartbeat=0;
 async function tick(){
   if(document.hidden){if(Date.now()-lastHeartbeat>30000){lastHeartbeat=Date.now();fetch('/api/is',{headers:{'x-token':TOKEN}}).catch(function(){});}return;}

@@ -3,78 +3,84 @@
   "tasks": [
     {
       "label": "$(dashboard) Panel",
-      "type": "shell",
-      "command": "node araclar.mjs panel --vscode",
-      "isBackground": true,
+      "problemMatcher": [],
+      "type": "process",
+      "command": "node",
+      "args": [
+        "araclar.mjs",
+        "panel-ac"
+      ],
       "presentation": {
-        "reveal": "always",
+        "reveal": "silent",
         "focus": false,
-        "panel": "dedicated"
-      },
-      "problemMatcher": []
+        "panel": "shared",
+        "close": true,
+        "echo": false
+      }
     },
     {
       "label": "$(globe) Önizle",
-      "type": "shell",
-      "command": "node araclar.mjs sunucu",
-      "isBackground": true,
+      "problemMatcher": [],
+      "dependsOn": [
+        "onizle-sunucu",
+        "onizle-ac"
+      ],
+      "dependsOrder": "sequence"
+    },
+    {
+      "label": "onizle-sunucu",
+      "problemMatcher": [],
+      "type": "process",
+      "command": "node",
+      "args": [
+        "araclar.mjs",
+        "arka"
+      ],
       "presentation": {
         "reveal": "silent",
-        "panel": "dedicated"
+        "focus": false,
+        "panel": "shared",
+        "close": true,
+        "echo": false
       },
-      "problemMatcher": {
-        "owner": "hexplan-vite",
-        "fileLocation": "relative",
-        "pattern": { "regexp": "^(.+):(\\d+):(\\d+): (.+)$", "file": 1, "line": 2, "column": 3, "message": 4 },
-        "background": { "activeOnStart": true, "beginsPattern": "Sunucu başlıyor", "endsPattern": "Önizleme hazır" }
+      "hide": true,
+      "options": {
+        "statusbar": {
+          "hide": true
+        }
       }
     },
     {
-      "label": "$(debug-alt) Tauri Geliştirme",
-      "type": "shell",
-      "command": "node araclar.mjs gelistir",
-      "presentation": { "reveal": "silent", "panel": "dedicated" },
-      "problemMatcher": []
-    },
-    {
-      "label": "$(play) Oyna",
-      "type": "shell",
-      "command": "node araclar.mjs oyna",
+      "label": "onizle-ac",
       "problemMatcher": [],
-      "group": {
-        "kind": "build",
-        "isDefault": true
+      "type": "process",
+      "command": "node",
+      "args": [
+        "-e",
+        "0",
+        "${input:oyun}"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "focus": false,
+        "panel": "shared",
+        "close": true,
+        "echo": false
+      },
+      "hide": true,
+      "options": {
+        "statusbar": {
+          "hide": true
+        }
       }
-    },
+    }
+  ],
+  "inputs": [
     {
-      "label": "$(package) Exe",
-      "type": "shell",
-      "command": "node araclar.mjs exe",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(desktop-download) Kurulum",
-      "type": "shell",
-      "command": "node araclar.mjs kurulum",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(comment) Yorum",
-      "type": "shell",
-      "command": "node araclar.mjs yorum",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(wand) Import",
-      "type": "shell",
-      "command": "node araclar.mjs duzelt",
-      "problemMatcher": []
-    },
-    {
-      "label": "$(file-zip) Zip",
-      "type": "shell",
-      "command": "node araclar.mjs zip",
-      "problemMatcher": []
+      "id": "oyun",
+      "type": "command",
+      "command": "simpleBrowser.show",
+      "args": "http://localhost:5173/"
     }
   ]
 }

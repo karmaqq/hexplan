@@ -22,12 +22,12 @@ html, body {
   height: 100%;
   position: relative;
 }
-body.cursor-captured #app { cursor: none; }
 canvas {
   display: block;
   width: 100%;
   height: 100%;
   outline: none;
+  cursor: none;
 }
 .hud-card {
   position: absolute;
@@ -115,8 +115,9 @@ body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-ti
 .lesson.on { opacity: 1; transform: translate(-50%, 0); }
 .lesson b { font-size: 15px; }
 .lesson > span { font-size: 13px; line-height: 1.4; color: var(--muted); }
+body.chest-interaction :is(#app, #app canvas, .hotbar, .hotbar *) { cursor: crosshair; }
 body.chest-interaction.chest-dragging :is(#app, #app canvas, .hotbar, .hotbar *) { cursor: grabbing; }
-:is(body:not(.cursor-captured), body.chest-open, body.menu-open, body:has(#loading)) #crosshair { visibility: hidden; }
+body:is(.menu-open, .chest-interaction, :has(#loading), :has(.start-screen), :has(dialog[open])) #crosshair { visibility: hidden; }
 .drift-warning { display: none; position: fixed; top: 7vh; left: 50%; transform: translateX(-50%); width: min(600px, 90vw); text-align: center; color: #edddff; z-index: 12; pointer-events: none; text-shadow: 0 2px 7px #1a092c; }
 .drift-warning.on { display: grid; gap: .35rem; }
 .drift-warning b { color: #dc9aff; font-size: clamp(22px, 4vw, 40px); font-weight: 850; }
@@ -463,6 +464,15 @@ body.chest-interaction.chest-dragging :is(#app, #app canvas, .hotbar, .hotbar *)
   .pause-foot { padding-block: 4px; }
 }
 
+
+.start-screen{position:fixed;inset:0;z-index:50;cursor:grab;touch-action:none}
+.start-screen.leaving{pointer-events:none}.start-screen.leaving .start-panel{transform:translate(130%,-50%)}
+.start-panel{cursor:default;transition:transform .4s cubic-bezier(.65,0,.35,1);position:absolute;right:6vw;top:50%;transform:translateY(-50%);width:min(320px,88vw);max-height:92vh;overflow:auto;padding:24px;background:#0c111bd9;border:1px solid #2c5560;border-radius:14px;color:#dff;font-family:"Segoe UI",sans-serif}
+.start-panel h1{letter-spacing:8px;margin:0 0 16px}.start-panel label{display:block;margin:14px 0 6px;font-size:13px}
+.start-panel input{width:100%;box-sizing:border-box;padding:8px;background:#07181a;color:#7dffea;border:1px solid #2c5560;border-radius:6px}
+.start-swatch{width:28px;height:28px;margin:0 6px 6px 0;border-radius:50%;border:2px solid transparent;cursor:pointer}.start-swatch.on{border-color:#fff}
+.start-button{width:100%;margin-top:22px;padding:14px;font:700 22px "Segoe UI",sans-serif;letter-spacing:6px;color:#04222a;background:#36e6c8;border:0;border-radius:8px;cursor:pointer}
+.start-button:hover{filter:brightness(1.15);transform:scale(1.03)}
 
 .q-timer{position:fixed;top:18px;left:50%;transform:translateX(-50%);width:min(530px,86vw);text-align:center;display:none;pointer-events:none;z-index:20;--alarm:#ffd390;background:#0b101de8;border:1px solid #4b4e63;padding:8px 16px 0;border-radius:8px;box-shadow:0 5px 24px #0008}
 .q-timer.on{display:block}.q-timer b{font:850 clamp(20px,3.5vw,34px) "Segoe UI",sans-serif;letter-spacing:.07em;color:var(--alarm);text-shadow:0 2px 6px #000;font-variant-numeric:tabular-nums}

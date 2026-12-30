@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { PANEL_HTML } from './panel-ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
-const COUNT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.htm', '.md', '.bat', '.cmd', '.ps1', '.sh', '.py', '.rs', '.glsl', '.vert', '.frag', '.wgsl']);
+const COUNT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.htm', '.md', '.bat', '.cmd', '.ps1', '.sh', '.py', '.rs', '.glsl', '.vert', '.frag', '.wgsl', '.blood']);
 const WARN_LINES = 800;
 const MAX_LINES = 1000;
 const BUILD_DIR = 'node_modules/.hexplan-panel';
@@ -68,6 +68,7 @@ function sourceRecords(tools) {
 const job = { key: '', running: false, log: '', code: null, child: null, cwd: '' };
 let term = null;
 let server = null;
+let previewUp = false;
 
 const checks = {
   ts: { state: 'wait', count: 0, first: '' },
@@ -125,7 +126,7 @@ const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' };
 const base = ['-c', 'core.quotepath=false'];
 
 const gitRead = (args) => {
-  const r = spawnSync('git', [...base, ...args], { encoding: 'utf8', timeout: 4000, env, maxBuffer: 8e6 });
+  const r = spawnSync('git', [...base, ...args], { windowsHide: true, encoding: 'utf8', timeout: 4000, env, maxBuffer: 8e6 });
   return r.status === 0 ? r.stdout.trimEnd() : null;
 };
 
@@ -328,7 +329,7 @@ function killTree(child) {
   }
 }
 
-function startJob(tools, key) {
+function startJob(tools, key, onReady) {
   if (job.running || busy) return 'Başka bir işlem sürüyor.';
   if (key === 'sunucu' && server) return 'Önizleme zaten açık.';
   const args = key === 'yorum-onay' ? ['yorum', '--evet'] : key === 'yorum' ? ['yorum', '--dry'] : [key];
@@ -345,6 +346,7 @@ function startJob(tools, key) {
       server = child;
       job.running = false;
       job.code = 0;
+      onReady?.();
     }
   };
   const finish = (code) => {
@@ -423,7 +425,7 @@ function runShell(tools, command) {
   return '';
 }
 
-const jobState = () => ({ key: job.key, running: job.running, log: job.log, code: job.code, server: Boolean(server), cwd: job.cwd || process.cwd() });
+const jobState = () => ({ key: job.key, running: job.running, log: job.log, code: job.code, server: Boolean(server) || previewUp, cwd: job.cwd || process.cwd() });
 
 export async function gitAction(body) {
   if (job.running && body.a !== 'diff') return { ok: false, text: 'Bir araç çalışıyor, bitmesini bekle.' };
@@ -577,6 +579,7 @@ function zipTokens(file) {
 async function status(tools) {
   const records = sourceRecords(tools);
   const preview = await tools.probe();
+  previewUp = preview;
   if (!preview) runChecks(tools, records).catch(() => (checks.running = false));
 
   const all = projectRecords(tools);
@@ -593,7 +596,7 @@ async function status(tools) {
     pkg = tools.readJson('package.json');
   } catch {}
 
-  const newest = records.reduce((max, r) => Math.max(max, r.mtime), 0);
+  const newest = [...records, ...all.filter((r) => r.ext === '.blood')].reduce((max, r) => Math.max(max, r.mtime), 0);
   const artifact = (p) => {
     const stat = fileStat(p);
     return stat && { ...stat, stale: stat.mtime < newest };
@@ -662,7 +665,7 @@ export async function runPanel(tools) {
     }
     if (url.pathname === '/api/kapat' && req.method === 'POST' && url.searchParams.get('t') === token) {
       if (closing !== null) clearTimeout(closing);
-      closing = setTimeout(() => process.exit(0), 30000);
+      closing = setTimeout(() => process.exit(0), 4000);
       return send(204, 'text/plain');
     }
     if (req.headers['x-token'] !== token) return send(403, 'text/plain');
@@ -677,7 +680,13 @@ export async function runPanel(tools) {
     if (url.pathname === '/api/calis' && req.method === 'POST') {
       const key = url.searchParams.get('k');
       if (key !== 'yorum-onay' && !tools.commands.includes(key)) return send(400, 'text/plain');
-      return send(200, 'application/json', JSON.stringify({ text: startJob(tools, key) }));
+      let text;
+      if (key !== 'tarayici') text = startJob(tools, key);
+      else if (await tools.probe()) {
+        tools.openUrl(tools.devUrl);
+        text = 'Tarayıcıda açıldı';
+      } else text = startJob(tools, 'sunucu', () => tools.openUrl(tools.devUrl));
+      return send(200, 'application/json', JSON.stringify({ text }));
     }
     if (url.pathname === '/api/is') return send(200, 'application/json', JSON.stringify(jobState()));
     if (url.pathname === '/api/durdur' && req.method === 'POST') {
@@ -690,6 +699,8 @@ export async function runPanel(tools) {
       } else {
         killTree(server);
         server = null;
+        await fetch(new URL('/__hexplan/stop', tools.devUrl), { method: 'POST', headers: { 'x-hexplan-dev': '1' } }).catch(() => {});
+        previewUp = false;
       }
       return send(204, 'text/plain');
     }
@@ -728,6 +739,7 @@ export async function runPanel(tools) {
     return send(404, 'text/plain');
   });
 
+  process.once('SIGINT', () => process.exit(0));
   setInterval(() => {
     const idle = Date.now() - lastSeen;
     if ((seen && !job.running && idle > 10 * 60 * 1000) || (!seen && Date.now() - started > 60 * 1000)) process.exit(0);
@@ -735,7 +747,8 @@ export async function runPanel(tools) {
 
   web.listen(0, '127.0.0.1', () => {
     const panelUrl = `http://127.0.0.1:${web.address().port}/?t=${token}`;
+    fs.writeFileSync(tools.urlFile, panelUrl);
     tools.title('Hexplan panel', 'pencereyi kapatınca durur');
-    if (tools.integrated || !tools.openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) tools.info(panelUrl);
+    if (!tools.openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) tools.info(panelUrl);
   });
 }

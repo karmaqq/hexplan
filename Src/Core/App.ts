@@ -4,6 +4,8 @@ import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
 import * as THREE from 'three';
+import { hasCore } from './CoreBridge';
+import { startCursor } from '../UI/Hud';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
 import { RIFT_ENTRY, riftPreview } from '../Rooms/Room15_16_17_26_28_34_35_36';
@@ -66,7 +68,7 @@ export class App {
   private readonly fps = document.createElement('output');
   private fpsSpan = 0;
   private fpsFrames = 0;
-  private readonly editorPreview = new URLSearchParams(window.location.search).get('surface') === 'editor';
+  private readonly editorPreview = __LOCAL__ && !hasCore();
   private editorScale = 1;
   private budgetSpan = 0;
   private budgetFrames = 0;
@@ -752,6 +754,7 @@ void (async () => {
     await app.load(step);
     screen.remove();
     app.start();
+    startCursor();
   } catch (error) {
     console.error(error);
     screen.querySelector('p')!.textContent = 'Yükleme başarısız oldu. Oyunu yeniden başlat.';
