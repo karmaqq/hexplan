@@ -637,6 +637,7 @@ export abstract class PlayerCamera {
         p.y > b.y1 + CAMERA_RADIUS
       )
         return false;
+      if (b.shape) return b.shape.push(p.x, p.z, p.y - CAMERA_RADIUS, p.y + CAMERA_RADIUS, CAMERA_RADIUS) !== null;
       if (b.rot !== undefined)
         return orientedTouches(b, p.x, p.z, CAMERA_RADIUS);
       return (

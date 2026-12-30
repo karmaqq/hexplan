@@ -48,6 +48,7 @@ const ROOMS: Record<
 
 const ROOM_ECHO: Record<number, number> = { 16: 0.85, 19: 0.02 };
 const OPEN_SKY = [19];
+const SOURCE_ONLY_ROOMS = [7, 20];
 
 const clamp = (v: number, min = 0, max = 1): number =>
   Math.min(max, Math.max(min, v));
@@ -78,9 +79,11 @@ export class SoundSystem {
   private readonly bank = new Map<SoundName, Array<AudioBuffer | undefined>>();
   private readonly last = new Map<SoundName, number>();
   private room: RoomAcoustics | null = null;
+  private listener: SoundPoint = { x: 0, y: 0, z: 0 };
   private paused = false;
   private breezeLevel = 0;
   private noiseBuffer: AudioBuffer | null = null;
+  private keeperBreath?: { source: AudioBufferSourceNode; level: GainNode };
 
   constructor() {
     const unlock = (): void => this.unlock();
@@ -112,6 +115,8 @@ export class SoundSystem {
     this.ctx = ctx;
 
     const limiter = ctx.createDynamicsCompressor();
+    limiter.channelCount = 2;
+    limiter.channelCountMode = "explicit";
     limiter.threshold.value = -6;
     limiter.knee.value = 4;
     limiter.ratio.value = 12;
@@ -217,12 +222,15 @@ export class SoundSystem {
 
   update(motion: AudioMotion, room: RoomAcoustics, listener: SoundPoint, yaw: number): void {
     const changed = this.room !== null && this.room.id !== room.id;
+    if (changed && this.room?.id === 20) this.stopKeeperBreath();
     this.room = room;
+    this.listener = listener;
     this.calm(room.id);
     if (!this.ready()) return;
 
     const a = CONFIG.audio;
-    this.spatial.setOutput(a.output === 'surround');
+    const sourceOnly = SOURCE_ONLY_ROOMS.includes(room.id);
+    this.spatial.setOutput(sourceOnly || a.output === 'surround');
     this.spatial.update(listener, yaw, a.enabled ? a.masterVolume : 0, a.sfxVolume, this.muffle.frequency.value);
     const now = this.ctx!.currentTime;
     const set = (param: AudioParam, value: number, ease: number): void => {
@@ -264,13 +272,13 @@ export class SoundSystem {
     const space = ROOMS[room.role];
     let echo = a.roomAcoustics ? (ROOM_ECHO[room.id] ?? space.echo) : 0.2;
     if (CONFIG.world.showCeiling && !OPEN_SKY.includes(room.id)) echo += 0.1;
-    set(this.reverbSend.gain, echo * a.reverbAmount, 0.3);
+    set(this.reverbSend.gain, sourceOnly ? 0 : echo * a.reverbAmount, sourceOnly ? 0.06 : 0.3);
 
     set(this.tone.filter.frequency, a.roomAcoustics ? space.tone : 260, 1);
     set(
       this.tone.gain.gain,
-      a.ambienceVolume * 0.1 * (a.roomAcoustics ? space.level : 0.7),
-      0.8,
+      sourceOnly ? 0 : a.ambienceVolume * 0.1 * (a.roomAcoustics ? space.level : 0.7),
+      sourceOnly ? 0.075 : 0.8,
     );
 
     const fall = clamp(
@@ -285,7 +293,7 @@ export class SoundSystem {
     const gust = 0.75 + 0.25 * Math.sin(now * 0.37) * Math.sin(now * 0.83);
     set(
       this.wind.gain.gain,
-      a.windVolume * Math.max(fall * 0.35, run * a.runWindVolume * 0.2, this.breezeLevel * 0.09 * gust),
+      sourceOnly ? 0 : a.windVolume * Math.max(fall * 0.35, run * a.runWindVolume * 0.2, this.breezeLevel * 0.09 * gust),
       0.15,
     );
     set(
@@ -294,7 +302,7 @@ export class SoundSystem {
       0.15,
     );
 
-    set(this.hum.gain.gain, motion.uv ? a.uvHumVolume * 0.1 : 0, 0.08);
+    set(this.hum.gain.gain, motion.uv && !sourceOnly ? a.uvHumVolume * 0.1 : 0, 0.08);
 
     if (changed && room.id !== 22) this.roomEnter();
   }
@@ -303,6 +311,7 @@ export class SoundSystem {
     foot: 0 | 1,
     gait: "walk" | "run" | "crouch",
     surface: Surface,
+    origin?: SoundPoint,
   ): void {
     const a = CONFIG.audio;
     const level = { walk: a.walkLevel, run: a.runLevel, crouch: a.crouchLevel }[
@@ -315,13 +324,14 @@ export class SoundSystem {
       gain: v * a.stepWeight,
       pan,
       rate,
+      origin,
     });
-    this.play("stepGrit", { gain: v * a.stepTexture, pan, rate });
-    if (gait === "run") this.play("cloth", { gain: 0.25 * a.clothVolume });
+    this.play("stepGrit", { gain: v * a.stepTexture, pan, rate, origin });
+    if (gait === "run") this.play("cloth", { gain: 0.25 * a.clothVolume, origin });
   }
 
   jump(): void {
-    this.play("jump", { gain: CONFIG.audio.jumpVolume });
+    this.play("jump", { gain: CONFIG.audio.jumpVolume, origin: this.bodyOrigin(0.05) });
   }
 
   land(impact: number, surface: Surface, hard: boolean): void {
@@ -330,17 +340,18 @@ export class SoundSystem {
     const force = clamp((impact - a.landMinSpeed) / 8);
     const gain = a.landVolume * (0.3 + 0.7 * force);
     const rate = (1.1 - 0.2 * force) * (surface === "platform" ? 1.3 : 1);
-    this.play(hard ? "landHard" : "land", { gain, rate });
+    this.play(hard ? "landHard" : "land", { gain, rate, origin: this.bodyOrigin(0.05) });
   }
 
   bodyFall(): void {
-    this.play("bodyFall", { gain: CONFIG.audio.collapseVolume });
+    this.play("bodyFall", { gain: CONFIG.audio.collapseVolume, origin: this.bodyOrigin(0.22) });
   }
 
   getUp(duration: number): void {
     this.play("getUp", {
       gain: CONFIG.audio.collapseVolume,
       rate: 0.95 / duration,
+      origin: this.bodyOrigin(0.46),
     });
   }
 
@@ -348,16 +359,18 @@ export class SoundSystem {
     this.play("cloth", {
       gain: CONFIG.audio.clothVolume,
       rate: down ? 0.85 : 1.1,
+      origin: this.bodyOrigin(0.71),
     });
   }
 
   headBump(): void {
-    this.play("head", { gain: CONFIG.audio.bumpVolume });
+    this.play("head", { gain: CONFIG.audio.bumpVolume, origin: this.bodyOrigin(CONFIG.player.height) });
   }
 
   wallBump(speed: number): void {
     this.play("wall", {
       gain: CONFIG.audio.bumpVolume * clamp(speed / 6, 0.35, 1),
+      origin: this.bodyOrigin(0.78),
     });
   }
 
@@ -365,14 +378,22 @@ export class SoundSystem {
     this.play("skid", {
       gain: CONFIG.audio.skidVolume,
       rate: surface === "platform" ? 0.8 : 1,
+      origin: this.bodyOrigin(0.05),
     });
   }
 
   roomEnter(): void {
+    if (this.room && SOURCE_ONLY_ROOMS.includes(this.room.id)) return;
     this.play("roomShift", {
       gain: CONFIG.audio.roomShiftVolume,
       rate: this.room?.role === "drift" ? 0.6 : 1,
     });
+  }
+
+  private bodyOrigin(height: number): SoundPoint | undefined {
+    if (!this.room || !SOURCE_ONLY_ROOMS.includes(this.room.id)) return;
+    const { x, y, z } = this.listener;
+    return { x, y: y - CONFIG.player.cameraHeight + height, z };
   }
 
   cue(name: "step" | "fail" | "solve", rate = 1): void {
@@ -451,7 +472,17 @@ export class SoundSystem {
   }
 
   device(name: DeviceSound, gain: number, at: number | SoundOrigin = 0): void {
+    if (name === "keeperListen" || name === "keeperCharge" || name === "keeperSleep") this.stopKeeperBreath();
     this.play(name, { gain, ...this.location(at) });
+  }
+
+  private stopKeeperBreath(): void {
+    const breath = this.keeperBreath;
+    if (!breath || !this.ctx) return;
+    this.keeperBreath = undefined;
+    const now = this.ctx.currentTime;
+    breath.level.gain.setTargetAtTime(0, now, 0.012);
+    breath.source.stop(now + 0.06);
   }
 
   lamp(on: boolean): void {
@@ -579,6 +610,12 @@ export class SoundSystem {
       ui || steady ? rate : rate * jitter(CONFIG.audio.variation);
     const level = ctx.createGain();
     level.gain.value = gain;
+    if (name === "keeperSleep") {
+      this.keeperBreath = { source, level };
+      source.addEventListener("ended", () => {
+        if (this.keeperBreath?.source === source) this.keeperBreath = undefined;
+      }, { once: true });
+    }
     const target = clean ? this.clean : ui ? this.ui : this.sfx;
     if (origin) {
       source.connect(level);

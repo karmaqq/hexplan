@@ -248,8 +248,9 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Ferahlık
 
 ### 20. Kör Bekçi (Kurulu)
-- **Kapılar:** 7 (yalnız geliş), 19 (tek yön çıkış)
-- **Kural:** Kör bekçi uykusunda homurdanır, sesi algıladığında kükrer ve avına atılır. Eğil, taşla uzaklaştır, 19 kapısından çık. İsteğe bağlı.
+- **Kapılar:** 7 (yalnız geliş), 19 (tek yön çıkış). 19 kapısı içeriden E ile açılır.
+- **Kural:** Düz geçitteki gevşek ızgaralar ses çıkarır. Amber zemin ışıkları siperlerin önünden dolaşan sessiz yolu gösterir. Eğilerek ilerle veya siperlerin arasından bir taş fırlat. Taş isteğe bağlıdır ve üç taş yığınından yeniden alınabilir.
+- **Karşılaşma:** Bekçi sesi duyunca nefesini keser ve dinler. Sıçramadan önce yönünü belirler. Sıçrayış sırasında rota değişmez ve siperler geçişini keser. Iskaladığında toparlanırken kaçış için zaman kalır. 19 kapısının alçak servis eşiğine geldiğinde oyuncu güvendedir.
 - **Kazanım:** Hikâye
 - **His:** Dehşet, sonra acıma
 

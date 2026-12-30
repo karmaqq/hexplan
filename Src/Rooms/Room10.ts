@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { type RoomState, game, saveGame } from '../Core/World';
+import { CONFIG, type RoomState, game, saveGame } from '../Core/World';
 import { beacon, createRoomKit, createTheme, createMotes, createUse, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { createItemModel } from '../Player/ItemModels';
+import { createKitTracker } from './IndustrialModels';
+import { buildCompressionTank, buildPressurePanel, buildPressureSupport, buildPressureWall, buildReservoir, PRESSURE_FLUID } from './Room10Models';
 
 const PANEL_ANGLE = Math.PI / 3;
 const LIMIT = 2;
@@ -21,96 +23,50 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   const amber = theme.flat('#ffb020', 0.55);
   const red = theme.flat('#ff4a3d', 0.4);
   const steam = theme.flat('#ff8a3d', 0.4);
-  const brass = theme.flat('#e3b341', 0.15, 0.55);
+  const models = kit.keep(createKitTracker());
+  for (const angle of room.edgeAngles) {
+    buildPressureWall(models, theme.at(angle, kit.face), kit.face, CONFIG.world.wallHeight);
+  }
   const green = theme.flat('#35d07f', 0.05);
 
   const tiles = theme.floor(['#212d39', '#2b3742', '#202a34'], 0.56, 1);
   const heat = theme.flat('#842c22', 0.35);
   const hotEdge = theme.flat('#f7602a', 0.72);
-  const pistons = theme.corners.map((angle, i) => {
+  const window = kit.mat('#b5efff', 0.08, 0.12);
+  Object.assign(window, { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  const reservoirs = theme.corners.flatMap((angle, i) => {
+    const reach = radius * (i % 2 ? 0.8 : 0.82);
+    const bank = theme.at(angle, reach);
     if (i % 2) {
-      const side = theme.tank(angle, radius * 0.8, steam);
-      const window = kit.mat('#b5efff', 0.08, 0.12);
-      Object.assign(window, { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
-      kit.add(new THREE.CylinderGeometry(0.68, 0.68, 2.16, 32, 1, true), window, 0, 1.41, 0, side.group).castShadow = false;
-      for (const y of [0.36, 2.44]) ring(0.69, theme.steel, 0, y, 0, side.group, 0.045);
-      return side.fill;
+      kit.solid(bank.position.x, bank.position.z, 1.3, 1.3, 2.7);
+      return [buildReservoir(models, bank, steam, window, reach)];
     }
-    theme.pillar(angle, radius * 0.82, amber);
-    return null;
+    kit.solid(bank.position.x, bank.position.z, 1.1, 1.1, 3.5);
+    buildPressureSupport(models, bank);
+    return [];
   });
+  const reservoirDrop = PRESSURE_FLUID.rise * (PRESSURE_FLUID.chamberRadius / PRESSURE_FLUID.reservoirRadius) ** 2
+    / reservoirs.length;
 
   const panel = theme.at(PANEL_ANGLE, kit.face);
-  theme.hive(PANEL_ANGLE, amber, 0, 3.5);
-  for (const x of [-2.1, 2.1]) {
-    hex(0.24, 3, theme.steel, x, 1.5, 0.15, panel);
-    for (const y of [0.4, 1.5, 2.6]) ring(0.27, amber, x, y, 0.15, panel);
-  }
-  kit.add(new THREE.BoxGeometry(3.8, 2.3, 0.16), theme.dark, 0, 1.4, 0.06, panel);
-  kit.add(new THREE.BoxGeometry(4.4, 0.16, 0.4), theme.steel, 0, 2.66, 0.12, panel);
-
-  const socketFace = theme.flat('#596772', 0.18, 0.45);
-  hex(0.48, 0.12, socketFace, -1, 1.2, 0.18, panel).rotation.x = Math.PI / 2;
+  const { socketFace, socketGlow, pivot, lamps, gauge } = buildPressurePanel(models, panel);
   const alertRed = new THREE.Color('#ff271c');
-  const socketGlow = theme.flat('#ff4a3d', 0.8);
-  ring(0.42, socketGlow, -1, 1.2, 0.26, panel).rotation.x = Math.PI / 2;
-  for (const s of [-1, 1]) kit.add(new THREE.BoxGeometry(0.07, 0.16, 0.2), brass, -1 + s * 0.17, 1.2, 0.33, panel);
   const fuse = createItemModel('fuse');
   fuse.rotation.y = Math.PI / 2;
   fuse.scale.setScalar(1.5);
   panel.add(fuse);
-
-  const pivot = new THREE.Group();
-  pivot.position.set(1, 1.18, 0.26);
-  panel.add(pivot);
-  for (const x of [0.72, 1.28]) kit.add(new THREE.BoxGeometry(0.1, 0.36, 0.24), brass, x, 1.18, 0.22, panel);
-  for (const x of [-0.17, 0.17]) kit.add(new THREE.BoxGeometry(0.07, 0.44, 0.07), theme.pale, x, 0.22, 0, pivot);
-  hex(0.06, 0.5, red, 0, 0.45, 0, pivot).rotation.z = Math.PI / 2;
-  for (const y of [0.6, 1.75]) kit.add(new THREE.BoxGeometry(0.6, 0.08, 0.1), theme.steel, 1, y, 0.18, panel);
-
-  const lamp = (x: number) => {
-    const material = theme.flat('#35d07f', 0);
-    kit.add(new THREE.SphereGeometry(0.126, 20, 12), material, x, 2.155, 0.2, panel);
-    return material;
-  };
-  const lamps = [lamp(-1), lamp(1)];
-  const gauge = Array.from({ length: 9 }, (_, i) => {
-    const material = theme.flat('#35d07f', 0.05);
-    hex(0.14, 0.06, material, -1.2 + i * 0.3, 2.42, 0.18, panel).rotation.x = Math.PI / 2;
-    return material;
-  });
   kit.obstacles.push({
     x:room.center.x+cos*(kit.face-0.14),z:room.center.z+sin*(kit.face-0.14),
     w:4.56,d:0.52,y0:0,y1:2.74,rot:Math.PI/2-PANEL_ANGLE,
   });
 
   const press = new THREE.Group();
-  kit.group.add(press);
-  kit.solid(0, 0, 1.88, 1.88, 2.3);
-  hex(1.7, 0.5, theme.steel, 0, 0, 0, press);
-  ring(1.72, red, 0, -0.2, 0, press, 0.07);
-  const glass = kit.mat('#95e9ff',0.15,0.15);
-  glass.transparent=true;
-  glass.opacity=0.24;
-  glass.depthWrite=false;
   const tank = new THREE.Group();
-  kit.group.add(tank);
-  glass.side = THREE.DoubleSide;
-  const shell = kit.add(new THREE.CylinderGeometry(0.89,0.89,1.96,32,1,true),glass,0,1.12,0,tank);
-  shell.renderOrder=2;
-  shell.castShadow = false;
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    const rib = kit.add(new THREE.BoxGeometry(0.085, 1.98, 0.1), theme.steel, Math.sin(a) * 0.94, 1.1, Math.cos(a) * 0.94, tank);
-    rib.rotation.y = a;
-  }
-  for (const y of [0.32, 1.87]) kit.add(new THREE.TorusGeometry(0.92, 0.035, 6, 32), theme.steel, 0, y, 0, tank).rotation.x = Math.PI / 2;
-  const fluid=kit.add(new THREE.CylinderGeometry(0.82,0.82,1,32),steam,0,0.3,0,tank);
-  hex(1,0.14,theme.steel,0,0.09,0);
-  hex(1,0.14,theme.steel,0,2.1,0,tank);
-  hex(0.61,1.24,theme.dark,0,4.45,0);
-  hex(0.42,2.52,theme.steel,0,1.35,0,press);
-  for (const y of [3.86,4,4.84]) ring(0.62,brass,0,y,0,undefined,0.045);
+  kit.group.add(press, tank);
+  kit.solid(0, 0, 1.88, 1.88, 2.3);
+  const glass = kit.mat('#95e9ff', 0.15, 0.15);
+  Object.assign(glass, { transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+  const fluid = buildCompressionTank(models, kit.group, tank, press, glass, steam, red, CONFIG.world.wallHeight);
   const fracture = kit.light('#ecffff');
   const cracks = new THREE.Group();
   tank.add(cracks);
@@ -191,7 +147,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       const slot = game.slots.indexOf('fuse');
       return {
         title: 'Sigorta yuvası',
-        needs: [{ label: 'Gerekli: Sigorta', have: slot >= 0 ? 1 : 0, need: 1, met: slot >= 0 }],
+        needs: [{ label: 'Sigorta', have: slot >= 0 ? 1 : 0, need: 1, met: slot >= 0 }],
         run: slot < 0 ? undefined : () => {
           const s = spot(-1);
           player.station(s.x, s.z, s.faceX, s.faceZ, INSERT_TIME, () => {
@@ -244,6 +200,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   let inside = false;
   let time = 0;
   let beat = 0;
+  let transfer = 0;
 
   return {
     group: kit.group,
@@ -354,8 +311,14 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       tank.visible = !broken;
       cracks.visible = age >= 0;
       cracks.scale.y = THREE.MathUtils.smoothstep(age,0,0.14);
-      fluid.scale.y = 0.12 + (hit ? 1 : pressure) * 1.72;
+      const target = hit ? 1 : pressure;
+      transfer = Math.max(target, THREE.MathUtils.damp(transfer, target, 7, dt));
+      fluid.scale.y = 0.12 + transfer * PRESSURE_FLUID.rise;
       fluid.position.y = 0.16 + fluid.scale.y/2;
+      for (const fill of reservoirs) {
+        fill.scale.y = PRESSURE_FLUID.reserve + (1 - transfer) * reservoirDrop;
+        fill.position.y = 0.35 + fill.scale.y / 2;
+      }
       press.position.set(shake, hit ? 2.42 - 2.05*THREE.MathUtils.smoothstep(age,0.1,0.25) : 3.85 - pressure*1.43,-shake);
       const blast = Math.max(0,age-0.16);
       shock.visible = broken && blast < 0.46;
@@ -377,10 +340,6 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       steam.color.set(powered ? '#35d07f' : pressure > 0.65 ? '#ff3b30' : '#ff9d35');
       steam.emissive.copy(steam.color);
       steam.emissiveIntensity = 0.32 + pressure;
-      for (const fill of pistons) if (fill) {
-        fill.scale.y = 0.035 + level * 1.33;
-        fill.position.y = 0.35 + 0.75 * fill.scale.y;
-      }
       plate.emissive.set(powered ? '#35d07f' : '#ff3b30');
       plate.emissiveIntensity = powered ? 0.4 : pressure * (0.6 + Math.sin(time * (4 + pressure * 14)) * 0.4);
       vapor.material.opacity = powered ? 0 : broken ? Math.min(0.86,hit) : pressure * 0.7;

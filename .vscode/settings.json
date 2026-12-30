@@ -9,7 +9,7 @@
     "**/node_modules": true,
     "**/dist": true,
     "package-lock.json": true,
-    "src-tauri/target": true
+    "src-tauri": true
   },
   "search.exclude": {
     "**/dist": true,

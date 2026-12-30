@@ -234,7 +234,7 @@ export class App {
 
   private createLocks(): Mechanic {
     return createLockSystem({
-      slam: () => this.sound.device("slam", 1),
+      slam: (x, z) => this.sound.device("slam", 1, x !== undefined && z !== undefined ? { x, y: 1.05, z } : 0),
       clank: (name, x, z) => {
         const dx = x - this.player.group.position.x;
         const dz = z - this.player.group.position.z;

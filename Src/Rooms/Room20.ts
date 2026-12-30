@@ -1,640 +1,700 @@
-import { matchesAction } from '../Core/Bindings';
-import { tools } from '../Tools';
 import * as THREE from 'three';
-import { beacon, createRoomKit, ZONE, setZone, drawClaws, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
-import { type RoomState, game } from '../Core/World';
+import { matchesAction } from '../Core/Bindings';
+import { CONFIG, game, type RoomState } from '../Core/World';
+import { tools } from '../Tools';
 import { showNotice } from '../UI/Hud';
+import { createKitTracker, cylinder, frame, hose, quarterTurn, shell, socket, type Kit } from './IndustrialModels';
 import { onWall } from './Room05';
+import { createKeeperAnimation, type KeeperPose } from '../Player/KeeperAnimation';
+import { createKeeperModel } from '../Player/KeeperModel';
+import { beacon, createRoomKit, setZone, ZONE, type DeviceSound, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 
-export type KeeperPose = { speed: number; alert: number; sniff: number; maul?: number };
+const HEARING = [0, 2.5, 10, 18, 22];
+const NOTICE = [0, 1.85, 3.1, 6.5, 10];
+const LISTEN = 0.55;
+const COIL = 0.56;
+const LEAP = 0.61;
+const RECOVER = 1.7;
+const THROW_RANGE = 10;
+type Mode = 'sleep' | 'listen' | 'stalk' | 'search' | 'return' | 'coil' | 'lunge' | 'impact' | 'recover';
+export type { KeeperPose } from '../Player/KeeperAnimation';
 
 export function createKeeper(kit: ReturnType<typeof createRoomKit>) {
-  const { add, mat, group, keep } = kit;
-  const skin = mat('#3a4550', 0.7, 0.1, 0.12);
-  const dark = mat('#17141f', 0.85, 0.05, 0.08);
-  const bone = mat('#d8ccb4', 0.6, 0.05, 0.14);
-  const flesh = mat('#913746', 0.55, 0.05, 0.3);
-  const ball = keep(new THREE.SphereGeometry(1, 16, 12));
-  const spike = keep(new THREE.ConeGeometry(0.06, 0.32, 6));
-  const claw = keep(new THREE.ConeGeometry(0.035, 0.24, 6));
+  const model = createKeeperModel(kit.keep);
+  return { ...model, update: createKeeperAnimation(model) };
+}
 
-  const root = new THREE.Group();
-  root.name = 'keeper';
-  group.add(root);
-  const body = new THREE.Group();
-  body.position.y = 0.92;
-  root.add(body);
-  add(ball, skin, 0, 0, -0.1, body).scale.set(0.5, 0.46, 0.78);
-  add(ball, skin, 0, 0.14, 0.3, body).scale.set(0.58, 0.5, 0.48);
-  for (let i = 0; i < 7; i++) {
-    const s = add(spike, bone, 0, 0.6 - Math.abs(i - 2) * 0.07, 0.45 - i * 0.19, body);
-    s.rotation.x = -0.5;
-  }
+export const KEEPER_CLEARANCE = 1.25;
 
-  const head = new THREE.Group();
-  head.position.set(0, 0.16, 0.75);
-  body.add(head);
-  add(ball, skin, 0, 0, 0.18, head).scale.set(0.33, 0.285, 0.38);
-  add(ball, dark, 0, -0.02, 0.53, head).scale.set(0.09, 0.06, 0.07);
-  const jaw = new THREE.Group();
-  jaw.position.set(0, -0.13, 0.08);
-  head.add(jaw);
-  add(ball, dark, 0, -0.04, 0.2, jaw).scale.set(0.2, 0.07, 0.3);
-  add(ball, flesh, 0, 0.005, 0.2, jaw).scale.set(0.13, 0.025, 0.24);
-  const tooth = keep(new THREE.ConeGeometry(0.018, 0.09, 5));
-  for (let i = -3; i <= 3; i++) {
-    add(tooth, bone, i * 0.045, 0.04, 0.45 - Math.abs(i) * 0.025, jaw);
-    add(tooth, bone, i * 0.05, -0.12, 0.49 - Math.abs(i) * 0.025, head).rotation.x = Math.PI;
-  }
-  const rib = keep(new THREE.TorusGeometry(0.5, 0.022, 6, 18, Math.PI * 0.55));
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const r = add(rib, bone, side * 0.02, 0.02, 0.36 - i * 0.2, body);
-      r.rotation.set(0, 0, side > 0 ? -0.35 : Math.PI - 0.6);
-      r.scale.setScalar(1.02 - i * 0.06);
-    }
-    for (let i = 0; i < 3; i++) {
-      const cord = add(new THREE.CylinderGeometry(0.018, 0.028, 0.55, 5), flesh, side * (0.1 + i * 0.06), -0.08 - i * 0.05, 0.62, body);
-      cord.rotation.set(1.25, 0, side * 0.2);
-    }
-  }
-  for (const [x, y, z, s] of [[0.45, 0.18, 0.2, 0.08], [-0.4, 0.3, -0.05, 0.11], [0.3, 0.36, -0.35, 0.06]]) {
-    add(ball, flesh, x, y, z, body).scale.setScalar(s);
-  }
-  const tail: THREE.Group[] = [];
-  let link: THREE.Object3D = body;
-  for (let i = 0; i < 6; i++) {
-    const seg = new THREE.Group();
-    seg.position.set(0, i ? -0.04 : 0, i ? -0.24 : -0.78);
-    link.add(seg);
-    add(ball, i % 2 ? dark : skin, 0, 0, -0.12, seg).scale.set(0.15 - i * 0.019, 0.13 - i * 0.017, 0.18);
-    add(spike, bone, 0, 0.13 - i * 0.014, -0.12, seg).scale.setScalar(0.75 - i * 0.09);
-    tail.push(seg);
-    link = seg;
-  }
-  for (const side of [-1, 1]) {
-    for (let i=0;i<5;i++) {
-      const blade = add(ball, i%2 ? skin : dark, side*(0.09+i*0.042),0.115-i*0.026,0.494-i*0.023,head);
-      blade.scale.set(0.068,0.17-i*0.011,0.078);
-      blade.rotation.z = -side*0.52;
-      const hook = add(spike,bone,side*(0.22+i*0.036),-0.105,0.385-i*0.075,jaw);
-      hook.rotation.set(2.65,0,side*0.5);
-      hook.scale.setScalar(0.92-i*0.08);
-    }
-    for (let i=0;i<7;i++) {
-      const plate = add(ball,dark,side*(0.44-0.012*i),0.22-i*0.039,0.44-i*0.145,body);
-      plate.scale.set(0.19,0.34-i*0.019,0.11);
-      plate.rotation.x = -0.46;
-      const spine = add(spike,bone,side*(0.57-i*0.018),0.42-i*0.032,0.37-i*0.14,body);
-      spine.rotation.set(-0.84,0,-side*0.74);
-      spine.scale.y = 1.6-i*0.12;
-    }
-    const fang = add(new THREE.ConeGeometry(0.03, 0.2, 6), bone, side * 0.13, -0.16, 0.42, head);
-    fang.rotation.x = Math.PI;
-    add(new THREE.CylinderGeometry(0.012, 0.022, 0.26, 5), flesh, side * 0.03, 0.02, 0.56, jaw).rotation.set(Math.PI / 2 + 0.15, 0, -side * 0.18);
-  }
-  const ears = [-1, 1].map((side) => {
-    const ear = new THREE.Group();
-    ear.position.set(side * 0.22, 0.14, 0.02);
-    head.add(ear);
-    for (let i=0;i<4;i++) {
-      const frill = add(new THREE.TorusGeometry(0.19-i*0.033,0.019,5,20,4.9),i%2 ? flesh : bone,side*0.17,0.15,0.025*i,ear);
-      frill.scale.y = 1.68;
-      frill.rotation.set(-0.48,side*0.72,side*0.7);
-    }
-    return ear;
-  });
-
-  const limbs = [[-0.46, 0.45, 0], [0.46, 0.45, Math.PI], [-0.38, -0.55, Math.PI], [0.38, -0.55, 0]].map(([x, z, phase], i) => {
-    const front = i < 2;
-    const side = Math.sign(x);
-    const shoulder = new THREE.Group();
-    shoulder.position.set(x, 0, z);
-    body.add(shoulder);
-    add(new THREE.CylinderGeometry(0.13, 0.09, 0.62, 8), skin, side * 0.14, -0.2, 0, shoulder).rotation.z = side * 0.7;
-    const elbow = new THREE.Group();
-    elbow.position.set(side * 0.33, -0.42, 0);
-    shoulder.add(elbow);
-    add(ball, dark, 0, 0, 0, elbow).scale.setScalar(0.11);
-    add(new THREE.CylinderGeometry(0.085, 0.055, 0.5, 8), dark, 0, -0.24, 0, elbow);
-    add(ball, dark, 0, -0.47, 0.05, elbow).scale.set(0.12, 0.07, 0.15);
-    for (let c = -1; c <= 1; c++) {
-      add(claw, bone, c * 0.07, -0.47, 0.25, elbow).rotation.set(Math.PI / 2, 0, -c * 0.25, 'ZXY');
-    }
-    return { shoulder, elbow, phase, front };
-  });
-
-  let stride = 0;
-  let time = 0;
+export function keeperLayout(radius: number) {
+  const scale = radius / 12;
+  const point = (x: number, z: number) => new THREE.Vector2(x * scale, z * scale);
+  const blocks = [
+    { x: -3.75, z: -4.5, w: 2.98, d: 1.6, h: 2.08 },
+    { x: 3.85, z: -4.75, w: 2.7, d: 1.55, h: 2.3 },
+    { x: 0, z: 1.25, w: 3.5, d: 1.65, h: 2.55 },
+    { x: -5.9, z: 1.7, w: 1.55, d: 2.5, h: 1.62 },
+    { x: 5.95, z: 1.65, w: 1.6, d: 2.45, h: 1.94 },
+  ].map(({ x, z, w, d, h }) => ({ x: x * scale, z: z * scale, w: w * scale, d: d * scale, h }));
+  const grates = [
+    { x: 0, z: -8.14, w: 2.85, d: 1.38 },
+    { x: -4.35, z: 0.4, w: 1.56, d: 1.6 },
+    { x: 4.4, z: -0.55, w: 1.6, d: 1.8 },
+  ].map(({ x, z, w, d }) => ({ x: x * scale, z: z * scale, w: w * scale, d: d * scale }));
   return {
-    root,
-    mouth: (): THREE.Vector3 => jaw.localToWorld(new THREE.Vector3(0, 0, 0.42)),
-    update(dt: number, { speed, alert, sniff, maul = 0 }: KeeperPose): void {
-      time += dt;
-      stride += dt * speed * 3.2;
-      const moving = Math.min(1, speed);
-      const rest = (1 - moving) * (1 - alert);
-      const breathe = Math.sin(time * (1.6 + alert * 3));
-      body.position.y = 0.92 - rest * 0.34 + breathe * 0.025 + Math.abs(Math.sin(stride)) * 0.06 * moving;
-      body.rotation.z = Math.sin(stride) * 0.06 * moving;
-      body.scale.set(1 + breathe * 0.025, 1 + breathe * 0.035, 1);
-      limbs.forEach((l) => {
-        const swing = Math.sin(stride + l.phase) * moving;
-        l.shoulder.rotation.x = swing * 0.55;
-        l.shoulder.position.y = rest * 0.14 + Math.max(0, Math.cos(stride + l.phase)) * 0.12 * moving;
-        l.elbow.rotation.x = -Math.max(0, -swing) * 0.5 - rest * (l.front ? 0.9 : 0.4);
-      });
-      head.rotation.x = rest * 0.45 - alert * 0.15 + Math.sin(time * 13) * 0.14 * sniff;
-      head.rotation.y = Math.sin(time * 2.7) * 0.5 * sniff + Math.sin(time * 0.5) * 0.12 * (1 - moving);
-      jaw.rotation.x = 0.08 + alert * (0.49 + 0.14*Math.sin(time*8)) + Math.max(0, breathe) * 0.06;
-      tail.forEach((seg, i) => {
-        seg.rotation.y = Math.sin(time * (1.3 + alert * 4) - i * 0.7) * 0.22;
-      });
-      body.rotation.x = 0.3 * maul;
-      if (maul > 0) {
-        body.position.y = 0.92 - 0.22 * maul + Math.abs(Math.sin(time * 9)) * 0.1;
-        head.rotation.x = 0.55 * maul + Math.sin(time * 11) * 0.35;
-        head.rotation.y = Math.sin(time * 15) * 0.45;
-        jaw.rotation.x = 0.25 + Math.abs(Math.sin(time * 10)) * 0.55;
-        limbs.forEach((l, i) => {
-          if (!l.front) return;
-          l.shoulder.rotation.x = -0.7 - Math.sin(time * 12 + i * 3) * 0.3;
-          l.elbow.rotation.x = -0.3;
-        });
+    scale,
+    apothem: radius * Math.sqrt(3) / 2,
+    nest: point(-0.55, 5.65),
+    entry: point(-Math.sqrt(3) * 3, -9),
+    exit: point(Math.sqrt(3) * 3, -9),
+    stones: [point(-5, -7), point(2.1, -6.22), point(-3.27, 2.32)],
+    blocks,
+    grates,
+  };
+}
+
+export type KeeperLayout = ReturnType<typeof keeperLayout>;
+
+const normals = Array.from({ length: 6 }, (_, i) => new THREE.Vector2(Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)));
+
+function insetBlocks(layout: KeeperLayout, margin: number) {
+  return layout.blocks.map(b => ({
+    left: b.x - b.w / 2 - margin,
+    right: b.x + b.w / 2 + margin,
+    near: b.z - b.d / 2 - margin,
+    far: b.z + b.d / 2 + margin,
+  }));
+}
+
+type Rect = ReturnType<typeof insetBlocks>[number];
+
+function crossing(a: THREE.Vector2, b: THREE.Vector2, rect: Rect) {
+  let enter = 0, leave = 1;
+  for (const [start, delta, lo, hi] of [
+    [a.x, b.x - a.x, rect.left, rect.right],
+    [a.y, b.y - a.y, rect.near, rect.far],
+  ]) {
+    if (Math.abs(delta) < 1e-8) {
+      if (start < lo || start > hi) return 1;
+      continue;
+    }
+    const t0 = (lo - start) / delta, t1 = (hi - start) / delta;
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+    if (enter > leave) return 1;
+  }
+  return enter;
+}
+
+export function keeperNavigation(layout: KeeperLayout) {
+  const clear = KEEPER_CLEARANCE * layout.scale;
+  const inner = layout.apothem - 1.48 * layout.scale;
+  const walkBlocks = insetBlocks(layout, clear);
+  const sightBlocks = insetBlocks(layout, 0);
+  const bodyBlocks = insetBlocks(layout, clear + 0.22 * layout.scale);
+  const inside = (p: THREE.Vector2, depth: number) => normals.every(n => n.dot(p) <= depth + 1e-6);
+  const walkable = (p: THREE.Vector2) => inside(p, inner) &&
+    walkBlocks.every(b => p.x <= b.left || p.x >= b.right || p.y <= b.near || p.y >= b.far);
+  const clearLine = (a: THREE.Vector2, b: THREE.Vector2) => walkBlocks.every(r => crossing(a, b, r) >= 1);
+  const nodes = walkBlocks.flatMap(b => [
+    new THREE.Vector2(b.left - 0.04, b.near - 0.04),
+    new THREE.Vector2(b.left - 0.04, b.far + 0.04),
+    new THREE.Vector2(b.right + 0.04, b.near - 0.04),
+    new THREE.Vector2(b.right + 0.04, b.far + 0.04),
+  ]).filter(walkable);
+  const graph = nodes.map((a, i) => nodes.flatMap((b, j) =>
+    i !== j && clearLine(a, b) ? [{ index: j, distance: a.distanceTo(b) }] : []));
+
+  const clamp = (p: THREE.Vector2, depth = inner) => {
+    const result = p.clone();
+    for (let i = 0; i < 2; i++) for (const n of normals) {
+      const overlap = n.dot(result) - depth;
+      if (overlap > 0) result.addScaledVector(n, -overlap);
+    }
+    return result;
+  };
+  const target = (p: THREE.Vector2) => {
+    const q = clamp(p);
+    if (walkable(q)) return q;
+    const candidates = nodes.slice();
+    for (const b of walkBlocks) {
+      if (q.x <= b.left || q.x >= b.right || q.y <= b.near || q.y >= b.far) continue;
+      candidates.push(new THREE.Vector2(b.left - 0.045, q.y), new THREE.Vector2(b.right + 0.045, q.y),
+        new THREE.Vector2(q.x, b.near - 0.045), new THREE.Vector2(q.x, b.far + 0.045));
+    }
+    return candidates.filter(walkable).reduce((best, c) =>
+      c.distanceToSquared(q) < best.distanceToSquared(q) ? c : best, layout.nest).clone();
+  };
+  const waypoint = (from: THREE.Vector2, to: THREE.Vector2) => {
+    if (clearLine(from, to)) return to;
+    const distance = nodes.map(n => clearLine(from, n) ? from.distanceTo(n) : Infinity);
+    const first = nodes.map((_, i) => i);
+    const seen = new Set<number>();
+    let best = Infinity;
+    let result = from;
+    for (let i = 0; i < nodes.length; i++) {
+      let next = -1;
+      for (let j = 0; j < nodes.length; j++) {
+        if (!seen.has(j) && distance[j] < (next < 0 ? best : distance[next])) next = j;
       }
-      ears.forEach((ear, i) => {
-        ear.rotation.z = (i ? -1 : 1) * (rest * 0.7 - alert * 0.1) + Math.sin(time * 9 + i * 2) * 0.12 * alert;
-      });
+      if (next < 0) break;
+      seen.add(next);
+      const remaining = nodes[next].distanceTo(to);
+      if (distance[next] + remaining < best && clearLine(nodes[next], to)) {
+        best = distance[next] + remaining;
+        result = nodes[first[next]];
+      }
+      for (const edge of graph[next]) {
+        const cost = distance[next] + edge.distance;
+        if (cost >= distance[edge.index]) continue;
+        distance[edge.index] = cost;
+        first[edge.index] = first[next];
+      }
+    }
+    return result;
+  };
+
+  return {
+    target,
+    waypoint,
+    occluded: (a: THREE.Vector2, b: THREE.Vector2) => sightBlocks.some(r => crossing(a, b, r) < 1),
+    charge: (a: THREE.Vector2, b: THREE.Vector2) => {
+      const limit = clamp(b);
+      const fraction = Math.min(1, ...bodyBlocks.map(r => crossing(a, limit, r)));
+      return a.clone().lerp(limit, fraction < 1 ? Math.max(0, fraction - 0.025) : 1);
+    },
+    stone: (a: THREE.Vector2, b: THREE.Vector2) => {
+      const limit = clamp(b, layout.apothem - 0.53);
+      const fraction = Math.min(1, ...sightBlocks.map(r => crossing(a, limit, r)));
+      return a.clone().lerp(limit, fraction < 1 ? Math.max(0, fraction - 0.02) : 1);
     },
   };
 }
 
-const DOOR_7 = 240;
-const DOOR_19 = 300;
-const NEST = { x: 0, z: 4.6 };
-const PILES = [{ x: -3.4, z: -7 }];
-const WALL_END = 2;
-const GAP_TOP = 7.2;
-const ATTACK = 3;
-const HEAPS = [{ x: 3.2, z: -2.6 }, { x: -3.8, z: 1.2 }, { x: 4.8, z: 1.4 }, { x: -4.5, z: -3.5 }];
-const HEAP_R = 1.1;
-const ROAM = 9.1;
-const REACH = 1.5;
-const HEARING = [0, 3.5, 15, 30, 30];
-const SPEED = [0, 1.1, 2.1, 3.8, 3.8];
-const THROW_RANGE = 12;
+function buildKeeperLair(root: THREE.Group, kit: Kit, layout: KeeperLayout, face: number, height: number, ceiling: boolean) {
+  const { mats } = kit;
+  const room = new THREE.Group();
+  room.name = 'keeper-maintenance-bay';
+  root.add(room);
+  const wet = kit.std('#28151a', 0.21, 0.44);
+  const black = kit.std('#202025', 0.36, 0.8);
+  const darkCopper = kit.std('#67402f', 0.58, 0.57);
+  const amber = kit.flat('#bd712b');
+  const { scale: s, nest } = layout;
+  const parts = kit.batch(room);
+  const { add } = parts;
 
-type Mode = 'sleep' | 'alert' | 'go' | 'sniff' | 'roam' | 'maul';
+  for (let deg = 0; deg < 360; deg += 60) {
+    const at = (u: number, y: number, inset: number, mat: THREE.Material, geometry: THREE.BufferGeometry) => {
+      const p = onWall(face, deg, u * s, inset);
+      add(mat, geometry, p.x, y, p.z, p.rot);
+    };
+    const run = 2 * (face - 0.15) / Math.sqrt(3) - 0.38;
+    at(0, height - 1.34, 0.14, darkCopper, cylinder(0.119, run, 20).rotateZ(quarterTurn));
+    at(0, height - 1.01, 0.13, mats.iron, cylinder(0.069, run, 16).rotateZ(quarterTurn));
+    const angle = THREE.MathUtils.degToRad(deg + 30);
+    const corner = (face - 0.15) / Math.cos(Math.PI / 6);
+    for (const [y, r, mat] of [[height - 1.34, 0.153, darkCopper], [height - 1.01, 0.086, mats.iron]] as const) {
+      add(mat, new THREE.SphereGeometry(r, 14, 8), Math.cos(angle) * corner, y, Math.sin(angle) * corner);
+    }
+    for (const side of [-1, 1]) {
+      for (const u of [2.65, 4.57]) {
+        at(side * u, 1.58, 0.054, black, shell(1.75 * s, 2.76, 0.16, 0.18));
+        at(side * u, 1.58, 0.14, mats.iron, frame(1.61 * s, 2.61, 0.17, 0.052, 0.04));
+        at(side * u, 1.27, 0.147, mats.enamel, shell(1.29 * s, 1.38, 0.062, 0.16));
+        for (const offset of [-0.6, 0.6]) for (const y of [0.49, 2.68]) {
+          at(side * u + offset, y, 0.169, mats.brass, socket(0.034, 0.031, 6));
+        }
+        for (const y of [0.7, 0.83, 0.96]) {
+          at(side * u, y, 0.186, mats.rubber, shell(0.94 * s, 0.046, 0.023, 0.014).rotateX(-0.3));
+        }
+        at(side * u, height - 1.34, 0.16, mats.iron, cylinder(0.166, 0.17, 16).rotateZ(quarterTurn));
+      }
+      at(side * 1.52, 1.55, 0.105, mats.rubber, cylinder(0.041, 3.1, 10));
+      for (const y of [0.47, 1.74, 2.83]) at(side * 1.52, y, 0.11, mats.iron, cylinder(0.069, 0.12, 10));
+    }
+  }
 
-function buildRoom20(room: RoomState, radius: number): RoomRuntime {
+  const cover = new THREE.Group();
+  cover.name = 'keeper-cover-baffles';
+  room.add(cover);
+  const covers = kit.batch(cover);
+  for (const [i, b] of layout.blocks.entries()) {
+    covers.add(mats.iron, shell(b.w - 0.035, b.h, b.d - 0.035, 0.21), b.x, b.h / 2, b.z);
+    covers.add(black, shell(b.w + 0.02, 0.16, b.d + 0.016, 0.07), b.x, 0.09, b.z);
+    covers.add(mats.enamel, shell(b.w - 0.032, 0.123, b.d + 0.012, 0.06), b.x, b.h - 0.066, b.z);
+    for (const side of [-1, 1]) {
+      const z = b.z + side * b.d / 2;
+      covers.add(mats.rubber, frame(b.w - 0.135, b.h - 0.3, 0.147, 0.096, 0.047), b.x, b.h / 2, z);
+      for (const x of [-1, 0, 1]) {
+        const px = b.x + x * (b.w * 0.29);
+        covers.add(black, shell(b.w * 0.22, b.h * 0.59, 0.05, 0.095), px, b.h * 0.51, z + side * 0.018);
+        covers.add(darkCopper, shell(0.105, b.h * 0.53, 0.065, 0.034).rotateZ(0.16 * side),
+          px, b.h * 0.51, z + side * 0.055);
+        for (const y of [0.27, b.h - 0.27]) covers.add(mats.edge, socket(0.04, 0.038, 6), px, y, z + side * 0.035);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const x = b.x + side * (b.w / 2 - 0.22);
+      covers.add(mats.brass, hose([[x, b.h - 0.018, b.z - 0.16], [x, b.h + 0.10, b.z - 0.1],
+        [x, b.h + 0.10, b.z + 0.1], [x, b.h - 0.018, b.z + 0.16]], 0.027, 12));
+    }
+    if (i < 2) {
+      const z = b.z - b.d / 2 - 0.04;
+      covers.add(mats.rubber, shell(0.56, 0.093, 0.045, 0.036), b.x, 0.38, z);
+      covers.add(amber, shell(0.443, 0.03, 0.021, 0.01), b.x, 0.38, z - 0.03);
+    }
+  }
+  covers.finish();
+  cover.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true; });
+
+  for (const g of layout.grates) {
+    add(mats.rubber, shell(g.w, g.d, 0.038, 0.105).rotateX(-quarterTurn), g.x, 0.018, g.z);
+    add(mats.iron, frame(g.w - 0.027, g.d - 0.027, 0.092, 0.069, 0.038).rotateX(-quarterTurn), g.x, 0.029, g.z);
+    const bars = Math.ceil(g.w / 0.17);
+    for (let i = 1; i < bars; i++) {
+      const x = g.x + g.w * (i / bars - 0.5);
+      add(mats.iron, shell(0.078, g.d - 0.083, 0.028, 0.022).rotateX(-quarterTurn), x, 0.038, g.z);
+    }
+    for (const side of [-1, 1]) {
+      add(mats.brass, shell(g.w * 0.72, 0.063, 0.023, 0.021).rotateX(-quarterTurn), g.x, 0.054, g.z + side * (g.d / 2 - 0.091));
+    }
+  }
+
+  for (const [i, p] of layout.stones.entries()) {
+    add(black, shell(0.59, 0.43, 0.035, 0.087).rotateX(-quarterTurn), p.x, 0.022, p.y);
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI * 2 / 6 + i;
+      add(mats.iron, new THREE.DodecahedronGeometry(0.058 + k * 0.006), p.x + Math.cos(a) * 0.155, 0.075, p.y + Math.sin(a) * 0.138);
+    }
+  }
+
+  add(wet, new THREE.CircleGeometry(2.55 * s, 47).scale(1, 0.84, 1).rotateX(-quarterTurn), nest.x, 0.005, nest.y);
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.39996;
+    const r = Math.sqrt(i / 24) * 2.56 * s;
+    const x = nest.x + Math.cos(a) * r;
+    const z = nest.y + Math.sin(a) * r * 0.82;
+    add(i % 3 ? mats.rubber : darkCopper, shell(0.54 + (i % 3) * 0.14, 0.11, 0.04, 0.042)
+      .rotateZ(i * 1.74).rotateX(-quarterTurn), x, 0.03 + (i % 4) * 0.009, z);
+  }
+  for (const [u, depth, a] of [[-1.43, -0.62, 0.2], [0.79, -1.37, -0.29], [2.51, -2.32, -0.56]]) {
+    for (let i = 0; i < 4; i++) {
+      const x = nest.x + (u + i * 0.108) * s;
+      const z = nest.y + depth * s - i * 0.09;
+      add(wet, shell(0.052, (0.68 + i * 0.078) * s, 0.012, 0.015).rotateZ(a + i * 0.076).rotateX(-quarterTurn),
+        x, 0.023 + i * 0.003, z);
+    }
+  }
+
+  for (const [x, z, yaw] of [[-4.55, -7.46, -0.48], [-2.45, -6.53, -0.15], [-0.72, -6.45, 0.065],
+    [0.97, -6.48, 0.08], [2.48, -6.76, 0.36], [4.12, -7.61, 0.56]]) {
+    add(mats.enamel, shell(0.53, 0.164, 0.034, 0.049).rotateX(-quarterTurn), x * s, 0.02, z * s, yaw);
+    add(amber, shell(0.39, 0.034, 0.019, 0.012).rotateX(-quarterTurn), x * s, 0.041, z * s, yaw);
+  }
+
+  const exitNormal = new THREE.Vector2(0.5, -Math.sqrt(3) / 2);
+  const exitRoot = new THREE.Group();
+  exitRoot.name = 'keeper-exit-service-light';
+  exitRoot.position.set(layout.exit.x - exitNormal.x * 0.27, 0, layout.exit.y - exitNormal.y * 0.27);
+  exitRoot.rotation.y = -Math.PI / 6;
+  room.add(exitRoot);
+  const threshold = kit.batch(exitRoot);
+  const exitLens = kit.flat('#73b6a5');
+  for (const side of [-1, 1]) {
+    threshold.add(mats.iron, shell(0.166, 1.94, 0.155, 0.067), side * 1.01, 0.99, 0.035);
+    threshold.add(exitLens, shell(0.042, 1.45, 0.021, 0.02), side * 1.01, 1.01, 0.123);
+    for (const y of [0.25, 1.8]) threshold.add(mats.brass, socket(0.038, 0.042, 6), side * 1.01, y, 0.115);
+  }
+  threshold.add(mats.iron, shell(2.28, 0.215, 0.83, 0.1), 0, 2.12, 0.24);
+  threshold.add(exitLens, shell(1.46, 0.027, 0.024, 0.01), 0, 2.082, 0.667);
+  threshold.finish();
+
+  if (ceiling) {
+    for (const z of [-8.35, -4.53, -0.25, 4.7, 7.75]) {
+      const span = (layout.apothem - Math.abs(z * s) / Math.sqrt(3)) - 0.32;
+      const at = z * s;
+      add(mats.enamel, shell(span * 2, 0.22, 0.23, 0.07), 0, height - 0.127, at);
+      add(mats.rubber, shell(span * 1.8, 0.1, 0.12, 0.04), 0, height - 0.254, at);
+      for (const side of [-1, 1]) {
+        add(darkCopper, hose([[side * (span - 0.04), height - 0.97, at],
+          [side * (span - 0.18), height - 0.45, at], [side * (span - 0.46), height - 0.22, at],
+          [side * (span - 0.96), height - 0.21, at]], 0.07, 18));
+      }
+    }
+    const fixture = (x: number, z: number, y: number, lens: THREE.Material) => {
+      add(mats.rubber, cylinder(0.054, height - y - 0.06), x, (height + y - 0.06) / 2, z);
+      add(mats.iron, shell(0.66, 0.37, 0.21, 0.105).rotateX(-quarterTurn), x, y, z);
+      add(lens, shell(0.47, 0.213, 0.069, 0.069).rotateX(-quarterTurn), x, y - 0.108, z);
+      for (const off of [-0.164, 0, 0.164]) {
+        add(mats.iron, shell(0.034, 0.28, 0.061, 0.014).rotateX(-quarterTurn), x + off, y - 0.152, z);
+      }
+    };
+    fixture(nest.x + 2.3 * s, nest.y - 2.1 * s, height - 1.21, amber);
+    fixture(nest.x - 2.4 * s, nest.y + 1.65 * s, height - 1.06, kit.flat('#5c7098'));
+    fixture(-4.22 * s, -6.9 * s, height - 0.86, amber);
+    for (const offset of [-0.18, 0, 0.2]) {
+      add(mats.rubber, hose([[-3.4, height - 0.18, 3.17 + offset], [-2.53, height - 0.53, 4.26 + offset],
+        [-1.52, height - 0.88, 4.67 + offset], [-0.45, height - 0.59, 4.93 + offset],
+        [0.97, height - 0.24, 5.21 + offset]], 0.028, 28));
+    }
+  }
+  parts.finish();
+
+  const key = new THREE.PointLight('#cf8a61', 47, 12, 1.85);
+  key.position.set(nest.x + 2.3 * s, height - 1.55, nest.y - 2.1 * s);
+  const cold = new THREE.PointLight('#637cbd', 30, 10, 1.8);
+  cold.position.set(nest.x - 2.4 * s, height - 1.41, nest.y + 1.65 * s);
+  const exitLight = new THREE.PointLight('#75bdab', 18, 8, 1.75);
+  exitLight.position.set(layout.exit.x - 0.9, 2.8, layout.exit.y + 1.3);
+  const corridor = new THREE.PointLight('#c18143', 26, 9, 1.75);
+  corridor.position.set(layout.entry.x + 1.6, 1.4, layout.entry.y + 2.4);
+  root.add(key, cold, exitLight, corridor);
+  return { key, cold };
+}
+
+function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'room-20-keeper');
-  const { group, add, mat, light, decal, keep, face, apothem } = kit;
-  setZone(ZONE.lair, room.center.x, room.center.z, apothem, 0.6, '#140a10', 0.02);
-  const local = (x: number, y: number, z: number) => new THREE.Vector3(room.center.x + x, y, room.center.z + z);
+  const models = kit.keep(createKitTracker());
+  const layout = keeperLayout(radius);
+  const nav = keeperNavigation(layout);
+  const { scale } = layout;
+  const { key, cold } = buildKeeperLair(kit.group, models, layout, kit.face, wallHeight, CONFIG.world.showCeiling);
+  for (const b of layout.blocks) kit.solid(b.x, b.z, b.w, b.d, b.h);
+  setZone(ZONE.lair, room.center.x, room.center.z, layout.apothem, 0.66, '#150e15', 0.025);
 
-  const iron = mat('#474a52', 0.5, 0.75);
-  const rust = mat('#714836', 0.75, 0.45);
-  const stoneMat = mat('#8b858c', 0.95, 0, 0.08);
-  const boneMat = mat('#cfc3a8', 0.8, 0, 0.1);
-  const wood = mat('#5c4332', 0.9);
+  const model = createKeeper(kit);
+  model.root.name = 'keeper';
+  model.root.scale.setScalar(scale);
+  kit.group.add(model.root);
 
-  const floorDisc = (x: number, z: number, r: number, color: string, opacity: number): void => {
-    const d = add(new THREE.CircleGeometry(r, 28), light(color, opacity, true), x, 0.011, z);
-    d.rotation.x = -Math.PI / 2;
-    d.castShadow = false;
-  };
-
-  const boneGeo = keep(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6));
-  const knobGeo = keep(new THREE.SphereGeometry(0.045, 6, 5));
-  const skull = keep(new THREE.SphereGeometry(0.14, 10, 8));
-  const anywhere = (): { x: number; z: number } => {
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.sqrt(Math.random()) * (apothem - 0.9);
-    return { x: Math.cos(a) * d, z: Math.sin(a) * d };
-  };
-  let count = 0;
-  const heaped = HEAPS.flatMap((h) => Array.from({ length: 24 }, () => {
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.random() * (HEAP_R - 0.2);
-    return { x: h.x + Math.cos(a) * d, z: h.z + Math.sin(a) * d, y: 0.03 + (1 - d / HEAP_R) * Math.random() * 0.22 };
-  }));
-  while (count < 60 + heaped.length) {
-    const p = count < heaped.length ? heaped[count] : { ...anywhere(), y: 0.03 };
-    if (p.z < -7 && p.x < -2) continue;
-    count++;
-    const bit = new THREE.Group();
-    bit.position.set(p.x, p.y, p.z);
-    bit.rotation.y = Math.random() * 6.3;
-    bit.scale.setScalar(0.6 + Math.random() * 0.7);
-    group.add(bit);
-    if (count % 9 === 0) add(skull, boneMat, 0, 0.09, 0, bit).scale.set(1, 0.85, 1.15);
-    else {
-      add(boneGeo, boneMat, 0, 0, 0, bit).rotation.z = Math.PI / 2;
-      for (const s of [-0.2, 0.2]) add(knobGeo, boneMat, s, 0, 0, bit);
-    }
-  }
-  const splat = (ctx: CanvasRenderingContext2D, w: number, h: number): void => {
-    ctx.fillStyle = 'rgba(88,5,12,0.88)';
-    for (let i = 0; i < 34; i++) {
-      const far = Math.random() ** 2;
-      const a = Math.random() * Math.PI * 2;
-      ctx.beginPath();
-      ctx.arc(w / 2 + Math.cos(a) * far * w * 0.42, h / 2 + Math.sin(a) * far * h * 0.42, (1 - far) * w * 0.11 + 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-  for (let i = 0; i < 16; i++) {
-    const p = anywhere();
-    const d = decal(0.6 + Math.random() * 1.4, 0.6 + Math.random() * 1.4, splat);
-    d.position.set(p.x, 0.013 + i * 0.0002, p.z);
-    d.rotation.set(-Math.PI / 2, 0, Math.random() * 6.3);
-  }
-
-  floorDisc(NEST.x, NEST.z, 1.9, '#150c10', 0.75);
-  const straw = keep(new THREE.CylinderGeometry(0.018, 0.012, 0.8, 4));
-  const strawMat = mat('#7d6a44', 1);
-  for (let i = 0; i < 90; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const d = 0.9 + Math.random() * 1.0;
-    add(straw, strawMat, NEST.x + Math.cos(a) * d, 0.04 + Math.random() * 0.08, NEST.z + Math.sin(a) * d)
-      .rotation.set(Math.PI / 2, 0, -a + Math.random() - 0.5, 'YXZ');
-  }
-
-  const rock = keep(new THREE.DodecahedronGeometry(0.4));
-  for (const [deg, u] of [[0, -4], [0, 3], [60, -3], [60, 4], [120, 1], [180, -3], [180, 3.6]]) {
-    for (let i = 0; i < 5; i++) {
-      const p = onWall(face, deg, u + (Math.random() - 0.5) * 1.8, 0.35 + Math.random() * 0.45);
-      const m = add(rock, stoneMat, p.x, 0.15, p.z);
-      m.rotation.set(i, u, deg);
-      m.scale.setScalar(0.4 + Math.random() * 0.7);
-    }
-    const scar = decal(2.2, 2, drawClaws(2, 0.85));
-    const p = onWall(face, deg, u * 0.6, 0.015);
-    scar.position.set(p.x, 1.4, p.z);
-    scar.rotation.y = p.rot;
-  }
-
-  const ringGeo = keep(new THREE.TorusGeometry(0.07, 0.018, 6, 10));
-  const ribGeo = keep(new THREE.TorusGeometry(0.34, 0.025, 6, 14, Math.PI));
-  for (const [deg, u] of [[0, -1.5], [0, 4.5], [60, -4.5], [60, 1], [120, -2], [120, 3.8], [180, 0], [180, -4.6], [240, 4], [300, -4]]) {
-    const p = onWall(face, deg, u, 0.12);
-    const g = new THREE.Group();
-    g.position.set(p.x, 0, p.z);
-    g.rotation.y = p.rot;
-    group.add(g);
-    for (const x of [-0.35, 0.35]) {
-      const len = 7 + Math.floor(Math.random() * 8);
-      for (let i = 0; i < len; i++) add(ringGeo, iron, x, 3.4 - i * 0.11, 0, g).rotation.y = i % 2 ? Math.PI / 2 : 0;
-      add(ringGeo, rust, x, 3.4 - len * 0.11, 0, g).scale.setScalar(2);
-    }
-    if (Math.abs(u) > 2) {
-      for (let i = 0; i < 4; i++) add(ribGeo, boneMat, 0, 1.7 - i * 0.2, 0, g).scale.setScalar(1 - i * 0.12);
-      add(skull, boneMat, 0, 2.15, 0.02, g);
-    }
-    const smear = decal(1.6, 1.8, splat);
-    const q = onWall(face, deg, u + 0.9, 0.02);
-    smear.position.set(q.x, 1.1 + Math.random() * 0.8, q.z);
-    smear.rotation.y = q.rot;
-  }
-
-  const pebble = keep(new THREE.DodecahedronGeometry(0.11));
-  for (const p of PILES) {
-    floorDisc(p.x, p.z, 0.62, '#4fd6c8', 0.13);
-    for (let i = 0; i < 9; i++) {
-      const layer = i < 6 ? 0 : 1;
-      const a = (i / (layer ? 3 : 6)) * Math.PI * 2;
-      const d = layer ? 0.1 : 0.26;
-      add(pebble, stoneMat, p.x + Math.cos(a) * d, 0.09 + layer * 0.15, p.z + Math.sin(a) * d).rotation.set(i, i * 2, 0);
-    }
-  }
-
-  const exit = onWall(apothem, DOOR_19, 0);
-  const rubble = keep(new THREE.DodecahedronGeometry(0.5));
-  const barGeo = keep(new THREE.CylinderGeometry(0.035, 0.035, 5, 6));
-  for (const [from, to] of [[-radius + 0.3, WALL_END], [GAP_TOP, radius - 0.3]]) {
-  for (let z = from, i = 0; z <= to; z += 0.5, i++) {
-    add(barGeo, iron, (i % 2 ? 0.12 : -0.12), 2.5, z);
-    for (let j = 0; j < 3; j++) {
-      const m = add(rubble, j === 1 ? wood : stoneMat, (Math.random() - 0.5) * 0.3, 0.3 + j * 0.55, z);
-      m.rotation.set(i, j * 2, i + j);
-      m.scale.setScalar(0.85 - j * 0.15);
-    }
-    if (i % 3 === 0) add(skull, boneMat, i % 2 ? 0.3 : -0.3, 1.75, z).scale.set(1, 0.9, 1.15);
-  }
-  for (const y of [2.3, 3.6]) add(new THREE.BoxGeometry(0.1, 0.1, to - from), rust, 0, y, (from + to) / 2);
-  kit.solid(0, (from + to) / 2, 0.7, to - from, 5);
-  }
-
-  const red = new THREE.PointLight('#d0586e', 22, 15, 1.5);
-  red.position.set(NEST.x, 3.2, NEST.z - 1.5);
-  group.add(red);
-  const fungus = light('#c0607a');
-  const cap = keep(new THREE.SphereGeometry(0.09, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2));
-  for (const [deg, u] of [[0, 1], [60, 0], [120, -3], [180, 0], [300, -4], [240, 3]]) {
-    for (let i = 0; i < 6; i++) {
-      const p = onWall(face, deg, u + Math.random() * 1.1, 0.12 + Math.random() * 0.2);
-      add(cap, fungus, p.x, 0.02 + Math.random() * 0.12, p.z).scale.setScalar(0.5 + Math.random());
-    }
-  }
-
-  const target = light('#4fd6c8', 0.55);
-  const marker = add(new THREE.RingGeometry(0.22, 0.3, 24), target, 0, 0.04, 0);
-  marker.rotation.x = -Math.PI / 2;
-  marker.visible = false;
-
-  const keeper = createKeeper(kit);
-  keeper.root.scale.setScalar(1.18);
-
-  const flyer = add(new THREE.DodecahedronGeometry(0.12), stoneMat, 0, -5, 0);
-  flyer.visible = false;
-
-  let state: RoomPlayerState | null = null;
+  const stone = models.std('#736970', 0.1, 0.8);
+  const flyer = models.mesh(kit.group, stone, new THREE.DodecahedronGeometry(0.12));
+  const marker = models.mesh(kit.group, models.flat('#7cccba'), new THREE.RingGeometry(0.17, 0.209, 24).rotateX(-Math.PI / 2));
+  marker.raycast = () => {};
+  const stoneMarks = layout.stones.map(p => beacon(kit.group, p.x, 0.47, p.y, 'take', 0.51));
+  const pos = layout.nest.clone();
+  const goal = layout.nest.clone();
+  const direction = new THREE.Vector2();
+  const pawWorld = new THREE.Vector3();
+  const mouthWorld = new THREE.Vector3();
+  const chargeStart = new THREE.Vector2();
+  const chargeEnd = new THREE.Vector2();
+  let state: RoomPlayerState | undefined;
+  let inside = false;
   let mode: Mode = 'sleep';
   let timer = 0;
-  let focus = 0;
-  let lured = false;
   let speed = 0;
-  let moved = 0;
-  let flight: { from: THREE.Vector3; to: THREE.Vector3; t: number; time: number } | null = null;
-  let breath = 1;
-  let crunch = 0;
-  let growlWait = 0;
-  let sealed = false;
+  let yaw = Math.PI;
+  let foot = 0;
+  let stride = 0;
+  let breath = 0.36;
+  let grateRattle = 0;
+  let suspicion = 0;
+  let memory = 0;
+  let decoy = 0;
   let time = 0;
-  let inside = false;
-  const lunge = new THREE.Vector2();
-  const pos = new THREE.Vector2(NEST.x, NEST.z);
-  const goal = new THREE.Vector2(NEST.x, NEST.z);
-  let goalSpeed = 0;
+  let flight: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | undefined;
 
-  const sound = (name: Parameters<RoomPlayerState['device']>[0], x: number, z: number, gain: number): void => {
-    if (!state) return;
-    const dx = room.center.x + x - state.position.x;
-    const dz = room.center.z + z - state.position.z;
-    const g = gain * THREE.MathUtils.clamp(1.15 - Math.hypot(dx, dz) / 22, 0.15, 1);
-    const ground = { x: room.center.x + x, y: 0.2, z: room.center.z + z };
-    const moving = name === 'stone' ? ground : name === 'scratch'
-      ? () => ({ x: room.center.x + pos.x, y: 0.2, z: room.center.z + pos.y })
-      : keeper.mouth;
-    state.device(name, g, moving);
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(room.center.x + x, y, room.center.z + z);
+  const mouth = () => model.mouth.getWorldPosition(mouthWorld);
+  const hearSound = (name: DeviceSound, gain: number, origin: THREE.Vector3 | (() => THREE.Vector3) = mouth) =>
+    state?.device(name, gain, origin);
+  const localPlayer = () => new THREE.Vector2(state!.position.x - room.center.x, state!.position.z - room.center.z);
+  const nearExit = (p: THREE.Vector2) => p.distanceTo(layout.exit) < 1.73 * scale;
+  const atDoor = (p: THREE.Vector2) => p.distanceTo(layout.exit) < 2.25 || p.distanceTo(layout.entry) < 1.8;
+  const hasStone = () => !game.lampOut && game.slots[game.selected] === 'stone';
+  const pile = (p: THREE.Vector2) => layout.stones.find(stones => stones.distanceTo(p) < 1.45);
+  const bearing = (p: THREE.Vector2) => Math.atan2(p.x - pos.x, p.y - pos.y);
+  const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const turn = (target: number, rate: number, dt: number) => {
+    yaw += THREE.MathUtils.clamp(angleDiff(target, yaw), -rate * dt, rate * dt);
   };
-
-  const hear = (x: number, z: number, pace: number, urgent = false): void => {
-    goal.set(x, z).clampLength(0, ROAM);
-    if ((goal.y < WALL_END || goal.y > GAP_TOP) && Math.abs(goal.x) < 1.2) goal.x = 1.2 * Math.sign(goal.x || pos.x || 1);
-    goalSpeed = pace;
-    if ((urgent || mode === 'sleep' || mode === 'roam') && !lured && growlWait <= 0) {
-      growlWait = 3;
-      sound('roar', pos.x, pos.y, 0.95);
-    }
-    if (mode === 'sleep' || mode === 'roam') {
-      mode = 'alert';
-      timer = 0.45;
-      sound('sniff', pos.x, pos.y, 0.8);
-    } else if (mode === 'sniff') mode = 'go';
+  const syncPose = (dt: number, pose: KeeperPose) => {
+    model.root.position.set(pos.x, 0, pos.y);
+    model.root.rotation.y = yaw;
+    model.update(dt, pose);
   };
-
-  const reset = (): void => {
-    keeper.root.position.set(NEST.x,0,NEST.z);
-    keeper.root.rotation.y=Math.PI;
-    keeper.update(0,{speed:0,alert:0,sniff:0});
-    red.intensity=22;
-    mode = 'sleep';
-    pos.set(NEST.x, NEST.z);
+  const enter = (next: Mode, duration = 0) => {
+    mode = next;
+    timer = duration;
+  };
+  const reset = () => {
+    enter('sleep');
+    pos.copy(layout.nest);
     goal.copy(pos);
-    speed = focus = 0;
-    sealed = false;
-    flight = null;
-    flyer.visible = false;
-    marker.visible = false;
+    yaw = Math.PI;
+    memory = suspicion = speed = decoy = stride = grateRattle = 0;
+    breath = 0.32;
+    flight = undefined;
+    marker.visible = flyer.visible = false;
+    for (const mark of stoneMarks) mark(0, false);
+    syncPose(0, { mode: 'sleep', speed: 0, alert: 0, sniff: 0 });
   };
+  reset();
 
-  const playerLocal = (): THREE.Vector2 =>
-    new THREE.Vector2(state!.position.x - room.center.x, state!.position.z - room.center.z);
-  const heapMarks = HEAPS.map((h) => beacon(kit.group, h.x, 0.75, h.z, 'take'));
-  const hasStone = (): boolean => !game.lampOut && game.slots[game.selected] === 'stone';
-  const near = (x: number, z: number, reach = REACH): boolean => {
-    const p = playerLocal();
-    return Math.hypot(p.x - x, p.y - z) < reach;
-  };
-  const pile = () => PILES.find((p) => near(p.x, p.z));
-
-  const aimSpot = (): THREE.Vector2 => {
+  const aimSpot = (me: THREE.Vector2) => {
     const ray = state!.aim();
-    const me = playerLocal();
-    const hit = new THREE.Vector2();
-    if (ray.direction.y < -0.04) {
+    const hit = new THREE.Vector2(ray.direction.x, ray.direction.z).setLength(THROW_RANGE).add(me);
+    if (ray.direction.y < -0.055) {
       const t = -ray.origin.y / ray.direction.y;
       hit.set(ray.origin.x + ray.direction.x * t - room.center.x, ray.origin.z + ray.direction.z * t - room.center.z);
-    } else {
-      hit.set(ray.direction.x, ray.direction.z).setLength(THROW_RANGE).add(me);
     }
     hit.sub(me).clampLength(0, THROW_RANGE).add(me);
-    return hit.clampLength(0, ROAM);
+    return nav.stone(me, hit);
   };
 
-  const onKey = (e: KeyboardEvent): void => {
-    if (!state || state.roomId !== room.id || e.repeat || mode === 'maul' || !matchesAction(e, 'interact')) return;
-    if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-    if (near(exit.x, exit.z, 2.2)) return;
+  const onKey = (e: KeyboardEvent) => {
+    if (!state || state.roomId !== room.id || state.mauled || mode === 'impact' ||
+        e.repeat || !matchesAction(e, 'interact') || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    const me = localPlayer();
+    if (atDoor(me)) return;
     if (hasStone() && !flight) {
-      const aim = aimSpot();
-      const me = playerLocal();
-      const from = new THREE.Vector3(me.x, state.position.y + 1.4, me.y);
-      const to = new THREE.Vector3(aim.x, 0.1, aim.y);
-      flight = { from, to, t: 0, time: 0.35 + from.distanceTo(to) * 0.045 };
-      state.face?.(room.center.x + aim.x, room.center.z + aim.y);
-      state.act('throw');
+      const target = aimSpot(me);
+      const from = new THREE.Vector3(me.x, state.position.y + 1.32, me.y);
+      const to = new THREE.Vector3(target.x, 0.08, target.y);
+      flight = { from, to, elapsed: 0, duration: 0.28 + from.distanceTo(to) * 0.057 };
       game.slots[game.selected] = null;
-    } else if (pile() && !game.slots.includes('stone')) {
-      const free = game.slots.indexOf(null);
-      if (free < 0) {
-        state.cue('fail');
-        state.act('deny');
-        showNotice('Envanter dolu');
-        return;
-      }
-      game.slots[free] = 'stone';
-      game.selected = free;
-      game.lampOut = false;
-      state.act('reach');
+      state.act('throw');
+      return;
     }
+    if (!pile(me) || game.slots.includes('stone')) return;
+    const slot = game.slots.indexOf(null);
+    if (slot < 0) {
+      state.act('deny');
+      showNotice('Envanter dolu');
+      return;
+    }
+    game.slots[slot] = 'stone';
+    game.selected = slot;
+    game.lampOut = false;
+    state.act('reach');
   };
   window.addEventListener('keydown', onKey);
 
-  const think = (dt: number, me: THREE.Vector2): void => {
-    focus = Math.max(0, focus - dt);
-    growlWait = Math.max(0, growlWait - dt);
-    let want = 0;
-    if (mode === 'alert') {
-      timer -= dt;
-      if (timer <= 0) mode = 'go';
-    } else if (mode === 'go' || mode === 'roam') {
-      const gap = goal.distanceTo(pos);
-      if (gap < 0.25) {
-        mode = mode === 'go' ? 'sniff' : 'sleep';
-        timer = mode === 'sniff' ? (lured ? 8 : 3.5) : 0;
-        lured = false;
-        if (mode === 'sniff') sound('sniff', pos.x, pos.y, 0.9);
-      } else want = goalSpeed;
-    } else if (mode === 'sniff') {
-      timer -= dt;
-      if (timer <= 0) {
-        mode = 'roam';
-        goalSpeed = 0.8;
-        goal.set(NEST.x, NEST.z);
+  const investigate = (p: THREE.Vector2, thrown: boolean) => {
+    goal.copy(nav.target(p));
+    memory = thrown ? 4 : 2.05;
+    if (!thrown && (mode === 'listen' || mode === 'stalk')) return;
+    hearSound('keeperListen', 0.47);
+    enter('listen', LISTEN);
+  };
+  const updateStone = (dt: number) => {
+    if (!flight) return;
+    flight.elapsed += dt;
+    const t = Math.min(1, flight.elapsed / flight.duration);
+    flyer.visible = true;
+    flyer.position.lerpVectors(flight.from, flight.to, t);
+    flyer.position.y += Math.sin(Math.PI * t) * 0.85;
+    flyer.rotation.x += 13 * dt;
+    if (t < 1) return;
+    const { x, z } = flight.to;
+    flight = undefined;
+    flyer.visible = false;
+    hearSound('stone', 0.95, at(x, 0.09, z));
+    if (mode === 'coil' || mode === 'lunge' || mode === 'recover') return;
+    decoy = 5.2;
+    suspicion = 0;
+    investigate(new THREE.Vector2(x, z), true);
+  };
+  const sampleNoise = (me: THREE.Vector2, dt: number) => {
+    if (!state) return;
+    let level: number = state.impact ? 4 : state.noise;
+    const grating = state.position.y < 0.18 && level > 0 && layout.grates.some(g =>
+      Math.abs(g.x - me.x) < g.w / 2 && Math.abs(g.z - me.y) < g.d / 2);
+    grateRattle = Math.max(0, grateRattle - dt);
+    if (grating) {
+      level = Math.max(level, state.crouched ? 2 : 3);
+      if (grateRattle === 0) {
+        grateRattle = state.crouched ? 0.63 : 0.34;
+        hearSound('keeperClaw', state.crouched ? 0.2 : 0.52, at(me.x, 0.04, me.y));
       }
     }
-    speed = THREE.MathUtils.damp(speed, want, 6, dt);
-    if (want > 0) {
-      const via = goal.clone();
-      if (Math.sign(pos.x) !== Math.sign(goal.x)) {
-        const lined = Math.abs(pos.y - NEST.z) < 1 || Math.abs(pos.x) < 1;
-        via.set(lined ? (Math.sign(goal.x) || 1) * 1.8 : Math.sign(pos.x) * 1.6, NEST.z);
-      }
-      const step = Math.min(speed * dt, via.distanceTo(pos));
-      const dir = via.sub(pos).normalize();
-      pos.addScaledVector(dir, step);
-      const yaw = Math.atan2(dir.x, dir.y);
-      const diff = yaw - keeper.root.rotation.y;
-      keeper.root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-7 * dt));
-      moved += step;
-      if (moved > 1.1) {
-        moved = 0;
-        sound('scratch', pos.x, pos.y, 0.28);
-      }
-    }
-    const blocked = (me.y < WALL_END || me.y > GAP_TOP) && Math.sign(me.x) !== Math.sign(pos.x);
-    if (inside && !(__LOCAL__ && tools.ghostActive) && !blocked && me.distanceTo(pos) < ATTACK) attack(me);
+    if (decoy > 0 || nearExit(me) || mode === 'coil' || mode === 'lunge' || mode === 'recover') return;
+    const distance = me.distanceTo(pos);
+    const concealed = nav.occluded(pos, me);
+    const audible = distance < HEARING[level] * (concealed ? 0.47 : 1) * scale;
+    const close = !concealed && distance < 1.86 * scale;
+    suspicion = THREE.MathUtils.clamp(suspicion + (close ? 4.8 : audible ? NOTICE[level] : -2.9) * dt, 0, 1);
+    if (suspicion < 1 && !(audible && (mode === 'stalk' || mode === 'listen'))) return;
+    if (audible || close) investigate(me, false);
   };
 
-  const attack = (me: THREE.Vector2): void => {
-    mode = 'maul';
-    flight = null;
-    flyer.visible = false;
-    marker.visible = false;
-    const victim = me.clone().clampLength(0, 7.5);
-    if ((victim.y < WALL_END + 1 || victim.y > GAP_TOP - 1) && Math.abs(victim.x) < 2.2) victim.x = 2.2 * Math.sign(victim.x || 1);
-    state!.position.set(room.center.x + victim.x, 0, room.center.z + victim.y);
-    const face = Math.atan2(pos.x - victim.x, pos.y - victim.y);
-    const start = pos.clone();
-    lunge.set(victim.x - Math.sin(face) * 0.3, victim.y - Math.cos(face) * 0.3);
-    let nextGrowl = 0;
-    sound('growl', pos.x, pos.y, 1);
-    state!.maul({
-      cx: room.center.x,
-      cz: room.center.z,
-      apothem,
-      yaw: face,
-      pose: (t, dt) => {
-        const k = THREE.MathUtils.clamp((t - 0.1) / 0.45, 0, 1);
-        pos.lerpVectors(start, lunge, k);
-        keeper.root.position.set(pos.x, Math.sin(Math.PI * k) * 0.9, pos.y);
-        keeper.root.rotation.y = face + Math.PI;
-        keeper.update(dt, { speed: k < 1 ? 2 : 0, alert: 1, sniff: 0, maul: k });
-        if (t >= nextGrowl && t < 4.2) {
-          nextGrowl = t + 0.8;
-          sound('growl', pos.x, pos.y, 1);
-          sound('crunch', pos.x, pos.y, 1);
-        }
-      },
-      mouth: () => keeper.mouth(),
+  const walk = (dt: number, velocity: number) => {
+    const via = nav.waypoint(pos, goal);
+    direction.copy(via).sub(pos);
+    const gap = direction.length();
+    if (gap < 0.04) {
+      speed = 0;
+      return;
+    }
+    direction.multiplyScalar(1 / gap);
+    const facing = Math.atan2(direction.x, direction.y);
+    turn(facing, 7.1, dt);
+    const aligned = Math.max(0, Math.cos(angleDiff(facing, yaw)));
+    speed = THREE.MathUtils.damp(speed, velocity * aligned, 7.5, dt);
+    const step = Math.min(gap, speed * dt);
+    pos.addScaledVector(direction, step);
+    stride += step;
+    if (stride < (velocity > 3 ? 0.83 : 0.68) * scale) return;
+    stride = 0;
+    const paw = model.legs[foot++ % model.legs.length].paw;
+    paw.getWorldPosition(pawWorld);
+    hearSound('keeperPaw', velocity > 3 ? 0.51 : 0.32, pawWorld.clone().setY(0.09));
+  };
+  const coilAt = (me: THREE.Vector2) => {
+    if (nav.occluded(pos, me)) return false;
+    direction.copy(me).sub(pos).normalize();
+    const wanted = Math.min(5.8 * scale, pos.distanceTo(me) + 0.38 * scale);
+    chargeStart.copy(pos);
+    chargeEnd.copy(nav.charge(pos, pos.clone().addScaledVector(direction, wanted)));
+    if (chargeEnd.distanceTo(pos) < 0.68 * scale) return false;
+    speed = 0;
+    enter('coil', COIL);
+    hearSound('keeperClaw', 0.46, at(pos.x, 0.1, pos.y));
+    return true;
+  };
+  const contact = (me: THREE.Vector2, from: THREE.Vector2) => {
+    if (!state || state.mauled || state.previewTime !== undefined || (__LOCAL__ && tools.ghostActive) ||
+        state.position.y > 1.15 || nearExit(me) || nav.occluded(pos, me)) return false;
+    direction.copy(chargeEnd).sub(chargeStart).normalize();
+    const dx = me.x - pos.x, dz = me.y - pos.y;
+    const forward = direction.x * dx + direction.y * dz;
+    const across = direction.x * dz - direction.y * dx;
+    return forward >= -from.distanceTo(pos) - 0.15 && forward < 1.55 * scale && Math.abs(across) < 0.86 * scale;
+  };
+  const attack = (me: THREE.Vector2) => {
+    if (!state) return;
+    enter('impact');
+    speed = 0;
+    flight = undefined;
+    flyer.visible = marker.visible = false;
+    hearSound('keeperImpact', 1.02, at(me.x, 0.52, me.y));
+    syncPose(0, { mode: 'impact', speed: 0, alert: 1, sniff: 0 });
+    state.maul({
+      yaw: Math.atan2(pos.x - me.x, pos.y - me.y),
+      pose: (t, dt) => syncPose(dt, { mode: 'impact', speed: 0, alert: 1, sniff: 0, phase: Math.min(1, t / 0.8) }),
       end: reset,
     });
   };
 
+  const tick = (dt: number, me: THREE.Vector2): KeeperPose => {
+    timer = Math.max(0, timer - dt);
+    memory = Math.max(0, memory - dt);
+    decoy = Math.max(0, decoy - dt);
+    const distance = pos.distanceTo(me);
+    const look = bearing(goal);
+    if (mode === 'sleep') {
+      breath -= dt;
+      if (breath <= 0) {
+        hearSound('keeperSleep', 0.46);
+        breath = 2.6 + Math.random() * 0.62;
+      }
+    } else if (mode === 'listen') {
+      turn(look, 2.75, dt);
+      if (timer === 0) enter('stalk');
+    } else if (mode === 'stalk') {
+      if (!decoy && !nearExit(me) && memory > 0.25 && distance > 0.45 * scale && distance < 6.4 * scale &&
+          Math.abs(angleDiff(bearing(me), look)) < 0.52 && coilAt(me)) {
+        return { mode: 'coil', speed: 0, phase: 0, alert: 1, sniff: 0 };
+      }
+      if (pos.distanceTo(goal) < 0.24 || memory === 0) {
+        speed = 0;
+        enter('search', decoy ? 2.4 : 1.25);
+      } else walk(dt, decoy ? 4.3 : 4.05);
+    } else if (mode === 'search') {
+      turn(look + Math.sin(time * 2.8) * 0.68, 1.6, dt);
+      if (timer === 0) {
+        goal.copy(layout.nest);
+        enter('return');
+      }
+    } else if (mode === 'return') {
+      walk(dt, 1.7);
+      if (pos.distanceTo(goal) < 0.24) {
+        speed = 0;
+        suspicion = 0;
+        enter('sleep');
+      }
+    } else if (mode === 'coil') {
+      turn(bearing(chargeEnd), 7, dt);
+      if (timer === 0) {
+        enter('lunge', LEAP);
+        hearSound('keeperCharge', 1);
+      } else return { mode, speed: 0, alert: 1, sniff: 0, phase: 1 - timer / COIL };
+    } else if (mode === 'lunge') {
+      const phase = 1 - timer / LEAP;
+      const previous = pos.clone();
+      const travel = phase * phase * (2 - phase);
+      pos.lerpVectors(chargeStart, chargeEnd, travel);
+      speed = pos.distanceTo(previous) / Math.max(dt, 1e-6);
+      if (contact(me, previous)) {
+        attack(me);
+        return { mode: 'impact', speed: 0, alert: 1, sniff: 0 };
+      }
+      if (timer > 0) return { mode, speed, alert: 1, sniff: 0, phase };
+      speed = 0;
+      hearSound('keeperImpact', 0.69, at(pos.x, 0.09, pos.y));
+      hearSound('keeperRecover', 0.49);
+      enter('recover', RECOVER);
+    } else if (mode === 'recover') {
+      if (timer > 0) return { mode, speed: 0, alert: 0.75, sniff: 0, phase: 1 - timer / RECOVER };
+      enter('search', 1.15);
+      suspicion = 0;
+      memory = 0;
+    }
+    return {
+      mode: mode === 'return' ? 'stalk' : mode,
+      speed,
+      alert: mode === 'sleep' ? 0 : 0.85,
+      sniff: mode === 'search' || mode === 'listen' ? 1 : 0,
+      turn: THREE.MathUtils.clamp(angleDiff(look, yaw) / 0.9, -1, 1),
+    };
+  };
+
   return {
-    group,
+    group: kit.group,
     obstacles: kit.obstacles,
     prompt: () => {
-      if (!state || state.roomId !== room.id || mode === 'maul') return null;
-      if (hasStone()) return { title: 'Taşı fırlat', at: local(marker.position.x, 0.5, marker.position.z), ready: true };
-      const p = game.slots.includes('stone') ? undefined : pile();
-      return p ? { title: 'Taş al', at: local(p.x, 0.7, p.z), ready: true } : null;
+      if (!state || state.roomId !== room.id || state.mauled || mode === 'impact') return null;
+      const me = localPlayer();
+      if (atDoor(me)) return null;
+      if (hasStone() && !flight) return { title: 'Taşı fırlat', at: at(marker.position.x, 0.44, marker.position.z), ready: true };
+      const p = !game.slots.includes('stone') && pile(me);
+      return p ? { title: 'Taş al', at: at(p.x, 0.47, p.y), ready: true } : null;
     },
     update: (dt, _uv, player) => {
       state = player;
+      const here = player.roomId === room.id;
       time += dt;
-      const was = inside;
-      inside = player.roomId === room.id;
-
-      keeper.root.visible = true;
-      if (mode === 'maul') return;
-      if (!inside) {
-        if (was) reset();
-        keeper.root.position.set(pos.x, 0, pos.y);
-        keeper.update(dt, { speed: 0, alert: 0, sniff: 0 });
+      if (!here) {
+        if (inside) {
+          hearSound('keeperListen', 0);
+          reset();
+        }
+        inside = false;
+        syncPose(dt, { mode: 'sleep', speed: 0, alert: 0, sniff: 0 });
         return;
       }
-      if (!was) {
-        breath = 0.6;
-        keeper.root.rotation.y = Math.PI;
-      }
-
-      const me = playerLocal();
-      const door = onWall(apothem, DOOR_7, 0);
-      if (!sealed && Math.hypot(me.x - door.x, me.y - door.z) > 2.2) {
-        sealed = true;
-      }
-
-      let level: number = player.impact ? 4 : player.noise;
-      const onBones = level > 0 && player.position.y < 0.15 && HEAPS.some((h) => Math.hypot(me.x - h.x, me.y - h.z) < HEAP_R);
-      if (onBones) {
-        level = Math.max(level, 3);
-        crunch -= dt;
-        if (crunch <= 0) {
-          crunch = 0.42;
-          player.device('crunch', 0.8);
-        }
-      }
-      if (level > 0 && me.distanceTo(pos) < HEARING[level] && (focus <= 0 || level >= 3)) {
-        hear(me.x, me.y, SPEED[level], level >= 3);
-      }
-
-      heapMarks.forEach((mark) => mark(dt, player.roomId === room.id && !game.slots.includes('stone')));
-      marker.visible = hasStone();
+      inside = true;
+      if (mode === 'impact') return;
+      const me = localPlayer();
+      const carrying = hasStone();
+      stoneMarks.forEach(mark => mark(dt, !game.slots.includes('stone')));
+      marker.visible = carrying && !flight && !atDoor(me);
       if (marker.visible) {
-        const aim = aimSpot();
-        marker.position.set(aim.x, 0.04, aim.y);
+        const aim = aimSpot(me);
+        marker.position.set(aim.x, 0.061, aim.y);
       }
-      if (flight) {
-        flight.t = Math.min(1, flight.t + dt / flight.time);
-        flyer.visible = true;
-        flyer.position.lerpVectors(flight.from, flight.to, flight.t);
-        flyer.position.y += Math.sin(Math.PI * flight.t) * (0.6 + flight.time);
-        flyer.rotation.x += dt * 12;
-        if (flight.t >= 1) {
-          const { x, z } = flight.to;
-          flight = null;
-          flyer.visible = false;
-          sound('stone', x, z, 1);
-          focus = 2.8;
-          hear(x, z, 3.6);
-          lured = true;
-        }
-      }
-
-      think(dt, me);
-      if ((mode as Mode) === 'maul') return;
-      keeper.root.position.set(pos.x, 0, pos.y);
-      keeper.update(dt, {
-        speed,
-        alert: mode === 'sleep' || mode === 'roam' ? (sealed && mode === 'sleep' ? 0.15 : 0) : 1,
-        sniff: mode === 'sniff' || mode === 'alert' ? 1 : 0,
-      });
-      breath -= dt;
-      if (breath <= 0) {
-        breath = mode === 'sleep' ? 3.6 : 2.2;
-        if (mode === 'sleep') sound('growl', pos.x, pos.y, 0.32);
-        sound('breath', pos.x, pos.y, mode === 'sleep' ? 0.6 : 0.9);
-      }
-      red.intensity = THREE.MathUtils.damp(red.intensity, mode === 'go' ? 34 : 22, 3, dt);
-      fungus.color.set('#c0607a').multiplyScalar(0.8 + Math.sin(time * 1.4) * 0.2);
+      updateStone(dt);
+      sampleNoise(me, dt);
+      syncPose(dt, tick(dt, me));
+      key.intensity = 47 + Math.sin(time * 1.6) * 2.2;
+      cold.intensity = 30 + Math.sin(time * 0.51) * 1.6;
     },
     dispose: () => {
+      hearSound('keeperListen', 0);
       window.removeEventListener('keydown', onKey);
       setZone(ZONE.lair, 0, 0, 0, 1, '#000000', 0);
-      red.dispose();
       kit.dispose();
     },
   };

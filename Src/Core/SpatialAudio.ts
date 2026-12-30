@@ -5,6 +5,8 @@ type Voice = {
   origin: SoundOrigin;
   clean: boolean;
   level: GainNode;
+  filter: BiquadFilterNode;
+  target: AudioNode;
   panner?: PannerNode;
   speakers?: GainNode[];
   lfe?: BiquadFilterNode;
@@ -40,6 +42,7 @@ export class SpatialAudio {
     if (enabled) {
       try { destination.channelCount = 8; }
       catch { return; }
+      destination.channelInterpretation = 'discrete';
       if (!this.merger) this.buildChannels();
       this.stereo.disconnect(destination);
       this.stereo.connect(this.front!);
@@ -48,9 +51,15 @@ export class SpatialAudio {
       this.stereo.disconnect(this.front!);
       this.merger!.disconnect(destination);
       destination.channelCount = Math.min(2, destination.maxChannelCount);
+      destination.channelInterpretation = 'speakers';
       this.stereo.connect(destination);
     }
     this.surround = enabled;
+    for (const voice of this.voices) {
+      this.disconnect(voice);
+      this.route(voice);
+      this.place(voice, true);
+    }
   }
 
   private buildChannels(): void {
@@ -87,7 +96,20 @@ export class SpatialAudio {
     const { cut = 20000 } = typeof origin === 'function' ? origin() : origin;
     filter.frequency.value = Math.min(clean ? 20000 : this.muffle, cut);
     input.connect(filter).connect(level);
-    const voice: Voice = { origin, clean, level };
+    const voice: Voice = { origin, clean, level, filter, target };
+    this.route(voice);
+    this.voices.add(voice);
+    this.place(voice, true);
+    source.addEventListener('ended', () => {
+      this.voices.delete(voice);
+      this.disconnect(voice);
+      filter.disconnect();
+      input.disconnect();
+    }, { once: true });
+  }
+
+  private route(voice: Voice): void {
+    const ctx = this.context;
     if (this.surround) {
       voice.speakers = this.channels.map((channel, index) => {
         const gain = ctx.createGain();
@@ -97,8 +119,8 @@ export class SpatialAudio {
           low.type = 'lowpass';
           low.frequency.value = 85;
           voice.lfe = low;
-          level.connect(low).connect(gain);
-        } else level.connect(gain);
+          voice.level.connect(low).connect(gain);
+        } else voice.level.connect(gain);
         gain.connect(channel);
         return gain;
       });
@@ -106,19 +128,19 @@ export class SpatialAudio {
       const panner = ctx.createPanner();
       panner.panningModel = 'HRTF';
       panner.rolloffFactor = 0;
-      level.connect(panner).connect(target);
+      voice.level.connect(panner).connect(voice.target);
       voice.panner = panner;
     }
-    this.voices.add(voice);
-    this.place(voice, true);
-    source.onended = () => {
-      this.voices.delete(voice);
-      for (const node of voice.speakers ?? []) node.disconnect();
-      voice.panner?.disconnect();
-      voice.lfe?.disconnect();
-      level.disconnect();
-      filter.disconnect();
-    };
+  }
+
+  private disconnect(voice: Voice): void {
+    voice.level.disconnect();
+    for (const node of voice.speakers ?? []) node.disconnect();
+    voice.panner?.disconnect();
+    voice.lfe?.disconnect();
+    voice.speakers = undefined;
+    voice.panner = undefined;
+    voice.lfe = undefined;
   }
 
   private place(voice: Voice, immediate = false): void {
@@ -137,13 +159,14 @@ export class SpatialAudio {
     const rolloff = voice.clean ? 1 : 1 / (1 + Math.max(0, distance - 3) * 0.065);
     const stem = voice.speakers ? this.volume * (voice.clean ? 1 : this.effects) : 1;
     set(voice.level.gain, rolloff * stem);
+    set(voice.filter.frequency, Math.min(voice.clean ? 20000 : this.muffle, point.cut ?? 20000));
     if (voice.panner) {
       set(voice.panner.positionX, right);
       set(voice.panner.positionY, dy);
       set(voice.panner.positionZ, -forward);
       return;
     }
-    const heading = Math.atan2(right, forward || 0.0001) * 180 / Math.PI;
+    const heading = Math.atan2(right, forward) * 180 / Math.PI;
     const angle = heading < -150 ? heading + 360 : heading;
     const upper = SPEAKERS.findIndex(speaker => speaker.angle >= angle && speaker.angle > -150);
     const left = SPEAKERS[upper - 1];

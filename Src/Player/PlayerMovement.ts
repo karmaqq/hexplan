@@ -123,7 +123,12 @@ export abstract class PlayerMovement extends PlayerCamera {
         : this.isSprinting()
           ? "run"
           : "walk";
-      this.sound?.footstep(foot, gait, this.surface());
+      const { x, y, z } = this.group.position;
+      const side = foot === 0 ? 0.17 : -0.17;
+      const origin = this.currentRoomId === 7 || this.currentRoomId === 20
+        ? { x: x + side * Math.cos(this.yaw), y: y + 0.05, z: z - side * Math.sin(this.yaw) }
+        : undefined;
+      this.sound?.footstep(foot, gait, this.surface(), origin);
     }
 
     const crouched = this.crouch > 0.5;
@@ -386,8 +391,8 @@ export abstract class PlayerMovement extends PlayerCamera {
 
   protected pitAt(pos: THREE.Vector3, height = pos.y): Box | undefined {
     const support = height < -0.01 ? 0 : CONFIG.player.radius * 0.9;
-    return this.obstacles.find(b => b.pit && Math.abs(pos.x - b.x) + support < b.w / 2 &&
-      Math.abs(pos.z - b.z) + support < b.d / 2);
+    return this.obstacles.find(b => b.pit && Math.abs(pos.x - b.x) + (b.pitInset ?? support) < b.w / 2 &&
+      Math.abs(pos.z - b.z) + (b.pitInset ?? support) < b.d / 2);
   }
 
   protected resolveObstacles(): void {
@@ -402,6 +407,14 @@ export abstract class PlayerMovement extends PlayerCamera {
       pos.z = THREE.MathUtils.clamp(pos.z, pit.z - dz, pit.z + dz);
     }
     for (const b of this.obstacles) {
+      if (b.shape) {
+        const push = b.shape.push(pos.x, pos.z, pos.y + 0.05, pos.y + height, radius);
+        if (push) {
+          pos.x += push.x;
+          pos.z += push.z;
+        }
+        continue;
+      }
       const floorSkip = b.y1 <= 0 ? pos.y > b.y1 - 0.35 : b.y1 <= pos.y + 0.05;
       if (
         b.pit !== undefined ||
@@ -496,6 +509,18 @@ export abstract class PlayerMovement extends PlayerCamera {
     const groundPit = this.pitAt(pos, before);
     let ground = groundPit?.pit ? -groundPit.pit : pool ? -POOL_DEPTH : 0;
     for (const b of this.obstacles) {
+      if (b.shape) {
+        const surface = b.shape.heights(pos.x, pos.z);
+        if (!surface) continue;
+        if (surface.high <= before + 0.05) ground = Math.max(ground, surface.high);
+        else if (this.velocityY > 0 && before + height <= surface.low + 0.05 && pos.y + height > surface.low) {
+          pos.y = surface.low - height;
+          this.velocityY = 0;
+          this.sound?.headBump();
+          this.bang = true;
+        }
+        continue;
+      }
       if (!this.touches(b, CONFIG.player.radius * 0.7)) continue;
       if (b.y1 <= before + 0.05) ground = Math.max(ground, b.y1);
       else if (

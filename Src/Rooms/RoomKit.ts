@@ -15,17 +15,14 @@ export type RoomUvState = {
 export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
-  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch';
+  | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch'
+  | Extract<import('../Core/SoundBank').SoundName, `keeper${string}`>;
 
 export type RestSpot = { sauna?: boolean; sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
 export type Maul = {
-  cx: number;
-  cz: number;
-  apothem: number;
   yaw: number;
   pose: (t: number, dt: number) => void;
-  mouth: () => THREE.Vector3;
   end: () => void;
 };
 
@@ -75,6 +72,8 @@ export type Box = {
   y1: number;
   rot?: number;
   pit?: number;
+  pitInset?: number;
+  shape?: import('./ConvexCollider').ConvexCollider;
 };
 
 export type RoomRuntime = {

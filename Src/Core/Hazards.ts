@@ -12,7 +12,7 @@ const DEATHS = {
   basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
   vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
-  bekci: 'Kör Bekçi seni görmedi ama gayet iyi duydu. Kolunu bacağını ayrı ayrı sevdi. Eğilmek (C) bedavaydı.',
+  bekci: 'Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.',
   isin: '{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?',
   lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
   pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
@@ -601,71 +601,21 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     black.style.opacity = '0';
   }
 
-  const SEVER = [1.9, 2.7, 3.6];
-  const GRIP = 0.35;
-  const END = 8;
-  type Bit = { obj: THREE.Object3D; v: THREE.Vector3; spin: THREE.Vector3; hold: number; r: number };
-  const drop = new THREE.SphereGeometry(0.035, 6, 4);
-  const blood = new THREE.MeshBasicMaterial({ color: '#6d0f14' });
-  let scene: { attack: Maul; t: number; next: number; bits: Bit[]; hidden: THREE.Object3D[] } | null = null;
-  const rand = (s: number): number => (Math.random() - 0.5) * s;
-
-  const spray = (at: THREE.Vector3, count: number): void => {
-    for (let i = 0; i < count; i++) {
-      const obj = new THREE.Mesh(drop, blood);
-      obj.position.copy(at);
-      ctx.scene.add(obj);
-      scene!.bits.push({ obj, v: new THREE.Vector3(rand(3), 1 + Math.random() * 3, rand(3)), spin: new THREE.Vector3(), hold: 0, r: 0.012 });
-    }
-  };
+  const KEEPER_IMPACT_TIME = 1.26;
+  let scene: { attack: Maul; t: number } | null = null;
 
   const maul = (attack: Maul): void => {
     if ((__LOCAL__ && tools.ghostActive) || doom) { attack.end(); return; }
     if (scene) return;
-    scene = { attack, t: 0, next: 0, bits: [], hidden: [] };
+    scene = { attack, t: 0 };
     ctx.player.mauled = true;
-    ctx.player.group.rotation.y = attack.yaw;
     ctx.player.body.visible = true;
-    ctx.player.detachables().forEach((part) => (part.visible = true));
-    ctx.cue('fail', 0.6);
-  };
-
-  const fly = (bit: Bit, dt: number, { cx, cz, apothem }: Maul): void => {
-    const p = bit.obj.position;
-    bit.v.y -= 9.8 * dt;
-    p.addScaledVector(bit.v, dt);
-    for (let k = 0; k < 6; k++) {
-      const nx = Math.cos((k * Math.PI) / 3);
-      const nz = Math.sin((k * Math.PI) / 3);
-      const over = (p.x - cx) * nx + (p.z - cz) * nz - (apothem - 0.35);
-      const out = bit.v.x * nx + bit.v.z * nz;
-      if (over <= 0 || out <= 0) continue;
-      p.x -= nx * over;
-      p.z -= nz * over;
-      bit.v.x -= 1.7 * out * nx;
-      bit.v.z -= 1.7 * out * nz;
-    }
-    if (p.y < bit.r) {
-      p.y = bit.r;
-      bit.v.y = Math.abs(bit.v.y) > 1 ? -bit.v.y * 0.4 : 0;
-      bit.v.x *= 0.8;
-      bit.v.z *= 0.8;
-      bit.spin.multiplyScalar(0.8);
-      if (bit.r < 0.05) {
-        bit.v.set(0, 0, 0);
-        bit.obj.scale.set(2.4, 0.15, 2.4);
-      }
-    }
-    bit.obj.rotation.x += bit.spin.x * dt;
-    bit.obj.rotation.z += bit.spin.z * dt;
   };
 
   function cleanAttack(): void {
     if (!scene) return;
-    const { attack, bits, hidden } = scene;
+    const { attack } = scene;
     scene = null;
-    bits.forEach((b) => b.obj.removeFromParent());
-    hidden.forEach((part) => (part.visible = true));
     ctx.player.body.rotation.set(0, 0, 0);
     ctx.player.body.position.y = 0;
     ctx.player.mauled = false;
@@ -674,53 +624,16 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   }
 
   const play = (dt: number): void => {
-    const s = scene!;
-    s.t += dt;
-    const { attack, t } = s;
-    const yaw = ctx.player.group.rotation.y;
+    const active = scene!;
+    active.t += dt;
+    const { attack, t } = active;
     attack.pose(t, dt);
-
     const body = ctx.player.body;
-    const fall = Math.min(1, t / 0.45);
-    body.rotation.x = (-Math.PI / 2) * fall * fall;
-    body.position.y = 0.18 * fall;
-    const fighting = t > 0.5 && t < SEVER[2];
-    body.rotation.z = fighting ? Math.sin(t * 17) * 0.09 : 0;
-    const parts = ctx.player.detachables();
-    parts.forEach((part, i) => {
-      if (fighting && part.visible) part.rotation.set(-2 + Math.sin(t * 14 + i * 2) * 0.7, Math.sin(t * 9 + i) * 0.4, part.rotation.z);
-    });
-
-    if (s.next < SEVER.length && t >= SEVER[s.next]) {
-      const part = parts[s.next++];
-      part.updateWorldMatrix(true, false);
-      const clone = part.clone();
-      part.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
-      clone.visible = true;
-      ctx.scene.add(clone);
-      spray(clone.position, 22);
-      part.visible = false;
-      s.hidden.push(part);
-      s.bits.push({ obj: clone, v: new THREE.Vector3(), spin: new THREE.Vector3(), hold: GRIP, r: 0.13 });
-      ctx.cue('fail', 0.45 + s.next * 0.1);
-    }
-
-    for (const bit of s.bits) {
-      if (bit.hold > 0) {
-        bit.hold -= dt;
-        bit.obj.position.copy(attack.mouth());
-        if (bit.hold <= 0) {
-          const a = yaw + (s.next % 2 ? 1 : -1) * (Math.PI / 2) + rand(1.2);
-          const power = 5 + Math.random() * 3;
-          bit.v.set(Math.sin(a) * power, 2.5 + Math.random() * 2, Math.cos(a) * power);
-          bit.spin.set(rand(16), 0, rand(16));
-        }
-      } else fly(bit, dt, attack);
-    }
-
-    danger(t < SEVER[2] ? 0.45 + Math.sin(t * 9) * 0.3 : Math.max(0, 1 - (t - SEVER[2]) / 1.5));
-    black.style.opacity = String(THREE.MathUtils.clamp((t - (END - 1.1)) / 0.9, 0, 1));
-    if (t >= END) die('bekci');
+    const fall = THREE.MathUtils.smoothstep(t, 0, 0.38);
+    body.rotation.set(-Math.PI * 0.5 * fall, attack.yaw - ctx.player.group.rotation.y, Math.sin(t * 22) * 0.055 * (1 - fall));
+    body.position.y = 0.16 * fall;
+    black.style.opacity = String(THREE.MathUtils.smoothstep(t, 0.86, 1.23));
+    if (t >= KEEPER_IMPACT_TIME) die('bekci');
   };
 
   return {
@@ -754,8 +667,6 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       cleanAttack();
       veil.remove();
       black.remove();
-      drop.dispose();
-      blood.dispose();
       notice.remove();
       lost.remove();
       chunkGeo.dispose();

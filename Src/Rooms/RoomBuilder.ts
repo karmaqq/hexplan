@@ -9,6 +9,7 @@ import { room02 } from './Room02';
 import { room03 } from './Room03';
 import { room04 } from './Room04';
 import { room05 } from './Room05';
+import { createFrequencyDoor } from './Room05Models';
 import { room06 } from './Room06';
 import { room07 } from './Room07';
 import { room09 } from './Room09';
@@ -809,7 +810,7 @@ export class RoomBuilder {
       phase: Math.random() * LASER_PERIOD,
     };
     if (mode === "panel") {
-      this.roomObstacles.push(this.doors!.addPanel(opening));
+      this.roomObstacles.push(this.doors!.addPanel(opening, room.id === 5 ? createFrequencyDoor : undefined));
     } else if (mode === "laser") {
       this.doors!.addLaser(opening);
     }

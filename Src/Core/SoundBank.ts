@@ -45,6 +45,45 @@ class Layer {
     return this;
   }
 
+  throat(at: number, duration: number, attack: number, from: number, to: number, gain: number): this {
+    const bands = [[230, 5, 0.85], [490, 6, 0.58], [930, 8, 0.27]].map(([freq, q, weight]) => {
+      const angle = TAU * freq / this.rate;
+      const alpha = Math.sin(angle) / (2 * q);
+      return {
+        input: alpha / (1 + alpha),
+        previous: (2 * Math.cos(angle)) / (1 + alpha),
+        older: (1 - alpha) / (1 + alpha),
+        weight,
+        y1: 0,
+        y2: 0,
+      };
+    });
+    const start = Math.floor(at * this.rate);
+    const end = Math.min(this.data.length, start + Math.floor(duration * this.rate));
+    let phase = 0, last = 0, older = 0;
+    const flutter = rand(0, TAU);
+    for (let i = start; i < end; i++) {
+      const t = (i - start) / this.rate;
+      const pitch = from + (to - from) * t / duration;
+      const wobble = 1 + 0.08 * Math.sin(62 * t + flutter) + 0.045 * Math.sin(158 * t);
+      phase += TAU * (pitch * wobble + rand(-4, 4)) / this.rate;
+      const pulse = Math.max(0, Math.sin(phase)) ** 3;
+      const x = pulse + rand(-1, 1) * (0.14 + 0.12 * pulse);
+      let sum = Math.sin(phase) * 0.23;
+      for (const band of bands) {
+        const y = band.input * (x - older) + band.previous * band.y1 - band.older * band.y2;
+        band.y2 = band.y1;
+        band.y1 = y;
+        sum += y * band.weight;
+      }
+      older = last;
+      last = x;
+      const envelope = Math.min(1, t / attack) * (1 - t / duration) ** 1.35;
+      this.data[i] += sum * gain * envelope;
+    }
+    return this;
+  }
+
   finish(peak: number): Float32Array {
     let max = 0;
     for (const v of this.data) max = Math.max(max, Math.abs(v));
@@ -288,6 +327,59 @@ export const RECIPES = {
     l.noise(0, 0.36, 0.48, 'lowpass', 680, 0.5);
     for(let i=0;i<16;i++) l.noise(rand(0,1.5),0.002,rand(0.006,0.026),'bandpass',rand(800,3200),rand(0.12,0.42));
   }),
+  keeperSleep: recipe(4, 2.8, 0.33, l => {
+    const exhale = rand(1.04, 1.29);
+    l.noise(0, rand(0.46, 0.64), 0.18, 'bandpass', rand(285, 395), 0.7, 1.3)
+      .noise(0.17, 0.31, 0.21, 'lowpass', 755, 0.3)
+      .throat(exhale, 1.37, 0.24, rand(44, 49), rand(33, 39), 0.53)
+      .noise(exhale, 0.28, 0.4, 'bandpass', rand(180, 270), 0.64, 1.55)
+      .noise(exhale + 0.16, 0.15, 0.34, 'bandpass', 680, 0.25, 2);
+  }),
+  keeperListen: recipe(3, 0.46, 0.27, l => {
+    l.noise(0, 0.026, 0.032, 'bandpass', rand(700, 920), 0.85, 1.6)
+      .noise(0.034, 0.018, 0.041, 'bandpass', rand(330, 460), 0.62, 2)
+      .mode(0.087, rand(130, 171), 0.042, 0.13, 0.21)
+      .noise(0.092, 0.005, 0.035, 'bandpass', 385, 0.21);
+  }),
+  keeperPaw: recipe(5, 0.32, 0.61, l => {
+    l.mode(0, rand(46, 66), 0.073, 0.77, 0.5)
+      .noise(0, 0.004, 0.04, 'lowpass', rand(290, 395), 1.65)
+      .noise(0.008, 0.003, 0.023, 'bandpass', rand(635, 990), 0.46, 1.2);
+    for (const at of [rand(0.02, 0.037), rand(0.042, 0.072)]) {
+      l.noise(at, 0.003, 0.012, 'bandpass', rand(1550, 2480), 0.46, 2.4);
+    }
+  }),
+  keeperClaw: recipe(4, 0.73, 0.46, l => {
+    const base = rand(660, 970);
+    l.noise(0, 0.004, 0.075, 'lowpass', rand(330, 530), 0.9);
+    for (let t = 0.011; t < 0.46; t += rand(0.025, 0.048)) {
+      const weight = Math.sin(Math.PI * (t + 0.08) / 0.62);
+      l.noise(t, 0.004, 0.025, 'bandpass', base + t * 1180, weight * 0.83, 2.5)
+        .mode(t, base * 1.7 - t * 690, 0.032, weight * 0.11, 0.12);
+    }
+  }),
+  keeperCharge: recipe(3, 0.91, 0.78, l => {
+    l.noise(0, 0.041, 0.046, 'bandpass', rand(820, 1080), 0.58, 2)
+      .throat(0.061, 0.82, 0.063, rand(52, 63), rand(37, 46), 1.35)
+      .noise(0.067, 0.074, 0.22, 'bandpass', rand(260, 390), 0.93, 2.4)
+      .noise(0.11, 0.053, 0.12, 'bandpass', rand(970, 1400), 0.66, 3.3)
+      .noise(0.27, 0.065, 0.18, 'lowpass', 530, 0.56);
+  }),
+  keeperImpact: recipe(3, 0.67, 0.83, l => {
+    l.mode(0, rand(39, 51), 0.126, 0.92, 0.7)
+      .noise(0, 0.002, 0.092, 'lowpass', 420, 2)
+      .noise(0.012, 0.005, 0.04, 'bandpass', rand(350, 510), 0.9, 1.45)
+      .mode(0.043, rand(88, 109), 0.105, 0.5, -0.2)
+      .noise(0.048, 0.002, 0.024, 'bandpass', rand(1400, 1950), 0.74, 2.25)
+      .noise(0.115, 0.013, 0.15, 'bandpass', 610, 0.5, 1.4);
+  }),
+  keeperRecover: recipe(3, 1.38, 0.39, l => {
+    const next = rand(0.5, 0.61);
+    l.noise(0, 0.09, 0.12, 'bandpass', rand(290, 410), 0.62, 1.35)
+      .throat(0.1, 0.55, 0.1, rand(41, 46), rand(30, 36), 0.52)
+      .noise(next, 0.07, 0.12, 'bandpass', rand(600, 820), 0.63, 1.65)
+      .noise(next + 0.22, 0.066, 0.13, 'bandpass', rand(290, 420), 0.55, 1.25);
+  }),
   roar: recipe(3, 2.25, 0.85, l => {
     l.mode(0,48,0.75,0.82).mode(0.1,91,0.55,0.48);
     for(let t=0;t<1.64;t+=rand(0.016,0.028)) {
@@ -307,6 +399,19 @@ export const RECIPES = {
       }
       l.mode(at+0.59,208,0.21,0.32);
     }
+  }),
+  keeperWallClaw: recipe(5, 0.75, 0.51, l => {
+    const steel = rand(1480, 1990);
+    l.noise(0, 0.004, 0.066, 'lowpass', rand(330, 510), 1.2)
+      .mode(0.012, rand(98, 137), 0.18, 0.52)
+      .noise(0.045, 0.024, 0.12, 'bandpass', rand(460, 690), 0.75, 1.8);
+    for (let t = 0.075; t < 0.56; t += rand(0.017, 0.037)) {
+      const grip = Math.sin(Math.PI * (t - 0.04) / 0.55);
+      l.noise(t, 0.005, 0.033, 'bandpass', steel - 720 * t, 1.15 * grip, 3.8)
+        .mode(t, steel * 1.43 - t * 965, 0.041, grip * 0.165)
+        .noise(t + 0.008, 0.004, 0.015, 'bandpass', 420 + 310 * t, grip * 0.57, 2);
+    }
+    l.mode(0.55, rand(112, 183), 0.115, 0.34).noise(0.55, 0.004, 0.046, 'bandpass', 1090, 0.6, 2);
   }),
   growl: recipe(2, 1.7, 0.7, (l) => {
     l.mode(0, rand(52, 60), 0.7, 0.7, 0.3).mode(0.05, rand(108, 122), 0.5, 0.3);

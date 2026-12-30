@@ -40,11 +40,12 @@ function canopy(id: number, draw: Pen) {
         draw(i*1.98,y-2.21,i*1.98,y+2.21,id===1?0.044:0.17,0.19,3);
       }
       break;
-    case 2: case 5: case 16: case 24:
+    case 5:
+      break;
+    case 2: case 16: case 24:
       for(let i=0;i<6;i++){
         const r=1.63+i*1.46;
         if (id===24) rim(r,12,0.62,0.12+(i%2)*0.13,i%2?1:2,i*0.19,4);
-        else if (id===5) rim(r,6,0.13,0.19,i%2?2:3,Math.PI/6,3);
         else rim(r,id===2?12:24,i%2?0.22:0.058,0.08+i*0.024,i%2?1:3,i*0.06,id===16?6:0);
       }
       if (id===24) rack(4,3.25,0.05,0.29,3,true);
@@ -82,11 +83,6 @@ function canopy(id: number, draw: Pen) {
     case 21:
       break;
     case 20:
-      for (let i=0;i<15;i++) {
-        const a=i*TAU/15;
-        ray(a,3.1+Math.cos(i*2.86),9.73,0.24,0.29,1,0.34);
-        ray(a+0.12,1.9+Math.sin(i*2.28),6.7,0.09,0.18,2,0.51);
-      }
       break;
     case 9: case 10: case 23: case 25:
       if(id===25) {

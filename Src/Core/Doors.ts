@@ -16,7 +16,7 @@ export type MechanicContext = {
   player: PlayerController;
   items: ItemSystem;
   cue: (name: "step" | "fail" | "solve", rate?: number) => void;
-  slam?: () => void;
+  slam?: (x?: number, z?: number) => void;
   clank?: (name: "chain" | "clank" | "unlatch" | "hiss", x: number, z: number) => void;
 };
 
@@ -45,7 +45,7 @@ export type Opening = {
 type Panel = {
   o: Opening;
   box: Box;
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   slide: number;
   progress: number;
   target: 0 | 1;
@@ -105,23 +105,31 @@ export class DoorSystem {
     window.addEventListener("keydown", this.onKey);
   }
 
-  addPanel(o: Opening): Box {
+  addPanel(o: Opening, model?: (width: number, height: number, depth: number) =>
+    { group: THREE.Object3D; dispose(): void }): Box {
     const inner = o.width - FRAME_W * 2;
     const slide = o.width;
-    const geo = new THREE.BoxGeometry(inner, o.top, PANEL_THICKNESS);
-    const mat = new THREE.MeshStandardMaterial({
-      color: "#b8c6d6",
-      roughness: 0.4,
-      metalness: 0.45,
-      emissive: new THREE.Color("#1d3550"),
-      emissiveIntensity: 0.3,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
+    let mesh: THREE.Object3D;
+    if (model) {
+      const visual = model(inner, o.top, PANEL_THICKNESS);
+      mesh = visual.group;
+      this.disposables.push(visual);
+    } else {
+      const geo = new THREE.BoxGeometry(inner, o.top, PANEL_THICKNESS);
+      const mat = new THREE.MeshStandardMaterial({
+        color: "#b8c6d6",
+        roughness: 0.4,
+        metalness: 0.45,
+        emissive: new THREE.Color("#1d3550"),
+        emissiveIntensity: 0.3,
+      });
+      mesh = new THREE.Mesh(geo, mat);
+      this.disposables.push(geo, mat);
+    }
     mesh.position.set(0, o.top / 2, 0);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     o.parent.add(mesh);
-    this.disposables.push(geo, mat);
 
     const box: Box = {
       x: o.cx,
@@ -414,6 +422,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         }
         d.pulled = true;
         d.from = ctx.player.currentRoomId;
+        if (d.flag === "kacis20") ctx.clank?.("unlatch", d.group.position.x, d.group.position.z);
         ctx.player.act("push");
       }
       return;
@@ -540,7 +549,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           }
           const before = d.swing ?? 0;
           d.swing = d.dungeon.update(dt, !!d.pulled, d.from === d.b ? 1 : -1);
-          if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.();
+          if (d.style === "entry" && before > 0 && d.swing === 0 && room === d.b) ctx.slam?.(x, z);
         }
         const armed = d.flag === "kasa" && quarantine.armed;
         const unstable = d.flag === "ekip" && (d.a === 6 || d.b === 6) && !driftGateReady();

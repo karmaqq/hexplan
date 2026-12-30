@@ -6,7 +6,6 @@ import { noteStand } from './RoomShell';
 
 const DOOR_20 = 60;
 const SPOTS = [-3.9, 3.0, 4.8];
-const HEARD_FROM = [7];
 const DUST = 70;
 const NOTE = [
   'Bekçinin Notu',
@@ -89,8 +88,14 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
 
   let wait = 1.6;
   let flash = 0;
-  let spot = 0;
+  let spot = -1;
   let quiet = 0;
+  let returnClaw = -1;
+
+  const clawAt = (offset: number, y: number) => {
+    const p = onWall(face, DOOR_20, SPOTS[spot] + offset, -0.48);
+    return { x: room.center.x + p.x, y, z: room.center.z + p.z, cut: 2150 };
+  };
 
   return {
     group,
@@ -100,28 +105,29 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
       page.follow(player, dt);
       const inside = player.roomId === room.id;
 
-      if (inside) wait -= dt;
-      quiet = Math.max(0, quiet - dt);
-      if (inside && !quiet && (player.noise >= 3 || player.impact)) wait = Math.min(wait, 0.7);
-      if (wait <= 0) {
-        quiet = 6;
-        wait = 10 + Math.random() * 6;
-        if (HEARD_FROM.includes(player.roomId)) {
-          spot = (spot + 1) % SPOTS.length;
-          const p = onWall(face, DOOR_20, SPOTS[spot], -0.3);
-          const dx = room.center.x + p.x - player.position.x;
-          const dz = room.center.z + p.z - player.position.z;
-          const far = Math.hypot(dx, dz);
-          const gain = THREE.MathUtils.clamp(1.1 - far / 20, 0, 1) * (inside ? 1 : 0.35);
-          if (gain > 0.03) {
-            const at = { x: room.center.x + p.x, y: 1.45, z: room.center.z + p.z };
-            player.device('scratch', gain * 0.72, at);
-            flash = 1;
-            marks[spot].visible = true;
-            shed(SPOTS[spot]);
-            if (inside && Math.random() < 0.18) player.device('growl', gain * 0.3, at);
+      if (inside) {
+        wait -= dt;
+        if (returnClaw >= 0) {
+          returnClaw -= dt;
+          if (returnClaw <= 0) {
+            returnClaw = -1;
+            player.device('keeperWallClaw', 0.59, clawAt(0.39, 1.23));
+            flash = 0.72;
+            shed(SPOTS[spot] + 0.25);
           }
         }
+      } else returnClaw = -1;
+      quiet = Math.max(0, quiet - dt);
+      if (inside && !quiet && (player.noise >= 3 || player.impact)) wait = Math.min(wait, 0.7);
+      if (inside && wait <= 0) {
+        quiet = 6;
+        wait = 10 + Math.random() * 6;
+        spot = (spot + 1) % SPOTS.length;
+        returnClaw = 0.66;
+        player.device('keeperWallClaw', 0.76, clawAt(-0.27, 1.61));
+        flash = 1;
+        marks[spot].visible = true;
+        shed(SPOTS[spot] - 0.21);
       }
 
       flash = Math.max(0, flash - dt * 0.9);
