@@ -246,7 +246,7 @@ function pressRoom(p: Parts): void {
       });
     },
   })));
-  const mark = beacon(p.kit.group, LX, 2.2, LZ, '#ff9662');
+  const mark = beacon(p.kit.group, LX, 2.2, LZ, 'alert');
   p.tick((dt) => {
     mark(dt, !has('pres'));
     let up = has('pres') ? 1 : 0;

@@ -247,7 +247,7 @@ export class ItemSystem {
     const model = createItemModel(s.item);
     model.scale.setScalar(1.6);
     const top = new THREE.Box3().setFromObject(model).max.y;
-    model.userData.pulse = beacon(model, 0, (top + 0.36) / model.scale.y, 0, '#20ff68', 1 / model.scale.y);
+    model.userData.pulse = beacon(model, 0, (top + 0.36) / model.scale.y, 0, 'take', 1 / model.scale.y);
     model.visible = false;
     this.scene.add(model);
     this.pickups.push({ ...s, model, source: s });

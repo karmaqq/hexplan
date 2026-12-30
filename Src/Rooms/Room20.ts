@@ -1,7 +1,7 @@
 import { matchesAction } from '../Core/Bindings';
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { createRoomKit, ZONE, setZone, drawClaws, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
+import { beacon, createRoomKit, ZONE, setZone, drawClaws, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomKit';
 import { type RoomState, game } from '../Core/World';
 import { showNotice } from '../UI/Hud';
 import { onWall } from './Room05';
@@ -411,6 +411,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
 
   const playerLocal = (): THREE.Vector2 =>
     new THREE.Vector2(state!.position.x - room.center.x, state!.position.z - room.center.z);
+  const heapMarks = HEAPS.map((h) => beacon(kit.group, h.x, 0.75, h.z, 'take'));
   const hasStone = (): boolean => !game.lampOut && game.slots[game.selected] === 'stone';
   const near = (x: number, z: number, reach = REACH): boolean => {
     const p = playerLocal();
@@ -590,6 +591,7 @@ function buildRoom20(room: RoomState, radius: number): RoomRuntime {
         hear(me.x, me.y, SPEED[level], level >= 3);
       }
 
+      heapMarks.forEach((mark) => mark(dt, player.roomId === room.id && !game.slots.includes('stone')));
       marker.visible = hasStone();
       if (marker.visible) {
         const aim = aimSpot();

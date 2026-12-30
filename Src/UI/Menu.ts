@@ -91,7 +91,16 @@ export const SETTING_GROUPS: SettingGroup[] = [
     items: [
       { type: 'toggle', path: 'ui.showPlayerName', label: 'Oyuncu adını göster' },
       { type: 'toggle', path: 'ui.showFps', label: 'FPS göster' },
+    ],
+  },
+  {
+    id: 'rehber',
+    title: 'Rehber',
+    items: [
       { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları' },
+      { type: 'toggle', path: 'ui.showRoute', label: 'Önerilen rota' },
+      { type: 'toggle', path: 'ui.showMarkers', label: 'Görev işaretleri' },
+      { type: 'toggle', path: 'ui.showTasks', label: 'Tezgâh görev listesi' },
     ],
   },
   {
@@ -447,7 +456,7 @@ export class PauseMenu {
     const head = el('header', 'pause-head');
     const title = el('h1', 'pause-title', 'Hexplan');
     title.id = 'pause-title';
-    head.append(el('div', 'pause-kicker', 'OYUN DURAKLATILDI'), title);
+    head.append(title);
     this.note.setAttribute('role', 'status');
     this.note.setAttribute('aria-live', 'polite');
 
@@ -521,7 +530,7 @@ export class PauseMenu {
     foot.append(this.note, this.replayButton, this.resumeButton);
 
     panel.append(head, nav, body, foot);
-    root.append(panel, this.confirmation);
+    root.append(el('div', 'pause-kicker', 'Oyun duraklatıldı'), panel, this.confirmation);
   }
 
   private syncPreviews(): void {

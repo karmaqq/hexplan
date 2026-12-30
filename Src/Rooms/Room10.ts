@@ -183,8 +183,8 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
   let held = false;
   let busy: RoomPlayerState | null = null;
 
-  const fuseSignal = beacon(panel, -1, 1.755, 0.49, '#42dfff', 0.65);
-  const leverSignal = beacon(panel, 1, 1.43, 0.65, '#ffcf32', 0.85);
+  const fuseSignal = beacon(panel, -1, 1.755, 0.49, 'use', 0.65);
+  const leverSignal = beacon(panel, 1, 1.43, 0.65, 'use', 0.85);
   const use = createUse(room, cos * (kit.face - 1), sin * (kit.face - 1), (player) => {
     if (game.openLocks.includes('guc') || player.usingStation() || inserting >= 0 || throwing >= 0) return null;
     if (!game.fuseIn) {

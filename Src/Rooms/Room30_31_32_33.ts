@@ -564,6 +564,8 @@ function secondLine(p: OpticalRoom) {
         player.device('key',0.45);
       },
     }));
+    const mark=beacon(p.kit.group,at.x,center.y+0.95,at.y);
+    p.tick((dt,_player,inside)=>mark(dt,inside && !locked()));
     return {panel,glass,glow};
   });
   let through=false;

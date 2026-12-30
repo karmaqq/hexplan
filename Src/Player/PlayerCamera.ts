@@ -370,34 +370,30 @@ export abstract class PlayerCamera {
 
   protected createNameSprite(name: string): THREE.Sprite {
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 96;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      const mat = new THREE.SpriteMaterial({ transparent: true, opacity: 0 });
-      return new THREE.Sprite(mat);
-    }
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "rgba(28, 30, 34, 0.45)";
-    this.roundRect(ctx, 28, 18, 200, 54, 18);
+    const ctx = canvas.getContext("2d")!;
+    const font = '600 64px "Segoe UI", sans-serif';
+    const label = name.trim().slice(0, 12) || "NOVA";
+    ctx.font = font;
+    canvas.width = Math.ceil(ctx.measureText(label).width) + 96;
+    canvas.height = 112;
+    ctx.fillStyle = "rgba(10, 18, 28, 0.78)";
+    this.roundRect(ctx, 4, 8, canvas.width - 8, 88, 22);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 34px Segoe UI";
+    ctx.fillStyle = "#4fe6ff";
+    this.roundRect(ctx, canvas.width / 2 - 24, 92, 48, 8, 4);
+    ctx.fill();
+    ctx.font = font;
+    ctx.fillStyle = "#f2f8fc";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(name, 128, 46);
+    ctx.fillText(label, canvas.width / 2, 52);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({
-      map: tex,
-      transparent: true,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(1.3, 0.48, 1);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+    }));
+    sprite.renderOrder = 10;
+    sprite.scale.set(canvas.width * 0.0027, canvas.height * 0.0027, 1);
     return sprite;
   }
 

@@ -1,7 +1,8 @@
-import { driftGateReady, SEAL_KEYS } from './World';
+import { CONFIG, driftGateReady, SEAL_KEYS } from './World';
 import { coreCall, hasCore } from './CoreBridge';
 import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
+import { createHologram } from './RouteHologram';
 import { routeHeight } from '../Rooms/Room13_23';
 import { BRIDGE_BAY, BRIDGE_COST, DOORS, CHEST_ROOMS, ROOM_DEFS, bagFull, game, quarantine, type GameState, type ItemId, type RoomState, type Spawn } from './World';
 
@@ -208,53 +209,20 @@ function routeReader(): (id: number) => number | null {
 }
 
 export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#080c14';
-  ctx.lineWidth = 11;
-  ctx.beginPath();
-  ctx.moveTo(128, 10);
-  ctx.lineTo(242, 58);
-  ctx.lineTo(242, 119);
-  ctx.lineTo(128, 71);
-  ctx.lineTo(14, 119);
-  ctx.lineTo(14, 58);
-  ctx.closePath();
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.stroke();
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  const material = new THREE.MeshBasicMaterial({
-    map, transparent: true, depthWrite: false, fog: false, toneMapped: false,
-  });
-  const length = 1.5;
-  const arrows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, length / 3).rotateX(-Math.PI / 2), material, 3);
-  const orange = new THREE.Color('#ff920d');
-  const red = new THREE.Color('#ff2510');
-  const tint = new THREE.Color();
-  for (let i = 0; i < arrows.count; i++) {
-    arrows.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, (1 - i) * length / 3));
-    arrows.setColorAt(i, orange);
-  }
-  arrows.visible = false;
-  arrows.raycast = () => {};
-  scene.add(arrows);
+  const hologram = createHologram(scene);
   const nextFor = routeReader();
-  let time = 0;
+  const position = new THREE.Vector3();
+  const length = 1.5;
   return {
-    update(dt: number, id: number): void {
-      time += dt;
-      const next = nextFor(id);
+    update(dt: number, id: number, player: THREE.Vector3): void {
+      const next = CONFIG.ui.showRoute ? nextFor(id) : null;
       const room = rooms[id];
-      material.opacity = id === 3 ? 1 - dust.cover : 1;
       const side = next === null ? -1 : room.neighbors.indexOf(next);
-      arrows.visible = false;
-      if (next === null || side < 0 || material.opacity < 0.01) return;
+      const cover = id === 3 ? dust.cover : 0;
+      if (next === null || side < 0) {
+        hologram.update(dt, null, player, cover);
+        return;
+      }
       const angle = room.edgeAngles[side];
       const neighbor = rooms[next].center;
       const threshold = Math.hypot(neighbor.x - room.center.x, neighbor.z - room.center.z) / 2;
@@ -264,14 +232,8 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const r = threshold - gap - length / 2;
       const x = Math.cos(angle) * r;
       const z = Math.sin(angle) * r;
-      arrows.position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
-      arrows.rotation.y = -angle - Math.PI / 2;
-      for (let i = 0; i < arrows.count; i++) {
-        const pulse = 0.5 + 0.5 * Math.cos((time / 1.2 - i / 3) * Math.PI * 2);
-        arrows.setColorAt(i, tint.lerpColors(orange, red, pulse * pulse));
-      }
-      arrows.instanceColor!.needsUpdate = true;
-      arrows.visible = true;
+      position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
+      hologram.update(dt, { key: `${id}:${next}:${gap}`, position, heading: -angle - Math.PI / 2 }, player, cover);
     },
   };
 }

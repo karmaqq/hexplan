@@ -1,7 +1,7 @@
 import { matchesAction } from '../Core/Bindings';
 import * as THREE from 'three';
 import { type RoomState, CONFIG, reachable, ROOM_DEFS, driftPlate, game, saveGame } from '../Core/World';
-import { doorOpening, ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
+import { beacon, doorOpening, ZONE, setZone, PLATE_W, PLATE_H, PLATE_LIFT, drawDoorPlate, type RoomPlayerState, type RoomModule, type RoomRuntime } from './RoomKit';
 
 const SHIFTS = [[1, -1, 0, 2], [2, 1, -1, 0], [-1, 2, 1, 0]];
 export const PURPLE = '#a36bff';
@@ -506,6 +506,8 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
   };
   window.addEventListener('keydown', onKey);
 
+  const marks = anchors.dials.map((d) => beacon(fx.group, d.x, 1.7, d.z));
+
   return {
     group: fx.group,
     obstacles: anchors.dials.map((d) => ({
@@ -525,6 +527,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
       const stage = solvedCount();
       fx.update(dt, state, stage);
       anchors.update(time);
+      anchors.dials.forEach((d, i) => marks[i](dt, state.roomId === room.id && !d.solved && state.previewTime === undefined));
       doors.update(time, state.previewTime !== undefined);
       const x = state.position.x - room.center.x;
       const z = state.position.z - room.center.z;

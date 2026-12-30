@@ -471,26 +471,81 @@ export function createRoomKit(room: RoomState, radius: number, name: string) {
 
 export type Use = { title: string; needs?: Array<{ label: string; met: boolean }>; run?: () => void };
 
-const pointer = new THREE.ConeGeometry(0.145, 0.265, 32).rotateZ(Math.PI);
-const inks = new Map<string, THREE.MeshStandardMaterial>();
+const MARK_KINDS = {
+  use: { color: '#4fe6ff', icon: 'use' },
+  take: { color: '#ffc857', icon: 'take' },
+  alert: { color: '#ff6b5e', icon: 'alert' },
+} as const;
+const markMaps = new Map<string, THREE.CanvasTexture>();
 
-export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, color = '#42dfff', size = 1) {
-  if (!inks.has(color)) inks.set(color, new THREE.MeshStandardMaterial({
-    color, emissive: color, emissiveIntensity: 0.68, flatShading: false,
-    roughness: 0.36, fog: false, toneMapped: false, side: THREE.DoubleSide,
-  }));
-  const marker = new THREE.Mesh(pointer, inks.get(color)!);
+function markMap(color: string, icon: 'use' | 'take' | 'alert') {
+  const key = color + icon;
+  let map = markMaps.get(key);
+  if (map) return map;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 160;
+  const g = canvas.getContext('2d')!;
+  const path = (points: number[][]) => {
+    g.beginPath();
+    points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.closePath();
+  };
+  path([[64, 14], [108, 39], [108, 89], [64, 114], [20, 89], [20, 39]]);
+  g.fillStyle = 'rgba(8, 16, 26, 0.72)';
+  g.fill();
+  g.shadowColor = color;
+  g.shadowBlur = 14;
+  g.strokeStyle = g.fillStyle = color;
+  g.lineWidth = 7;
+  g.stroke();
+  if (icon === 'alert') {
+    g.fillRect(58, 38, 12, 34);
+    g.fillRect(58, 80, 12, 12);
+  } else if (icon === 'take') {
+    path([[56, 38], [72, 38], [72, 62], [88, 62], [64, 90], [40, 62], [56, 62]]);
+    g.fill();
+  } else {
+    path([[64, 44], [84, 64], [64, 84], [44, 64]]);
+    g.fill();
+  }
+  path([[50, 130], [78, 130], [64, 148]]);
+  g.fill();
+  map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  markMaps.set(key, map);
+  return map;
+}
+
+export function beacon(parent: THREE.Object3D, x: number, y: number, z: number, mark: string = 'use', size = 1) {
+  const kind = mark in MARK_KINDS ? MARK_KINDS[mark as keyof typeof MARK_KINDS] : { color: mark, icon: 'use' as const };
+  const material = new THREE.SpriteMaterial({
+    map: markMap(kind.color, kind.icon), transparent: true, depthWrite: false, fog: false, toneMapped: false,
+  });
+  const marker = new THREE.Sprite(material);
   marker.position.set(x, y, z);
-  marker.scale.setScalar(size);
   marker.raycast = () => {};
   marker.visible = false;
   parent.add(marker);
   let clock = x + z;
+  let life = 0;
+  let near = 1;
+  const at = new THREE.Vector3();
+  marker.onBeforeRender = (_renderer, _scene, camera) => {
+    const distance = at.setFromMatrixPosition(marker.matrixWorld).distanceTo(camera.position);
+    near = THREE.MathUtils.smoothstep(distance, 1.5, 5);
+  };
   return (dt: number, active: boolean) => {
-    marker.visible = active;
+    const on = active && CONFIG.ui.showMarkers;
+    life = dt ? THREE.MathUtils.clamp(life + (on ? dt / 0.35 : -dt / 0.2), 0, 1) : on ? life : 0;
+    marker.visible = life > 0;
+    if (!marker.visible) return;
     clock += dt;
-    marker.position.y = y + (0.18 + Math.sin(clock * 3.4) * 0.082) * size;
-    marker.rotation.y = clock * 1.45;
+    const wave = Math.sin(clock * (kind.icon === 'alert' ? 5 : 2.2));
+    const scale = size * (0.7 + 0.3 * life) * (1 + wave * (kind.icon === 'alert' ? 0.08 : 0.025));
+    marker.scale.set(0.36 * scale, 0.45 * scale, 1);
+    marker.position.y = y + (0.12 + wave * 0.035) * size;
+    material.opacity = life * (0.45 + 0.5 * near);
   };
 }
 

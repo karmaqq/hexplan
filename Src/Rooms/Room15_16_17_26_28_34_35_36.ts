@@ -415,7 +415,7 @@ export const storyRooms: RoomModule[] = [
       p.kit.add(new THREE.BoxGeometry(0.05,0.36,0.1),trim,-side*0.94,1.22,0.06,hinge);
       return {hinge,side};
     });
-    const lockerMark = beacon(p.kit.group, 0, 2.91, -0.08, '#20ff68');
+    const lockerMark = beacon(p.kit.group, 0, 2.91, -0.08, 'take');
     p.tick((dt, _player, inside) => lockerMark(dt, inside && has('exposed') && !game.hasBoots));
     const padlock=new THREE.Group();
     padlock.name = 'locker-padlock';

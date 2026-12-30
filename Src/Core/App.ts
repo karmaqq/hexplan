@@ -551,12 +551,12 @@ export class App {
     );
     this.gameTime+=dt;
     this.items.update(this.gameTime);
-    this.guide.update(dt, this.player.currentRoomId);
+    this.guide.update(dt, this.player.currentRoomId, this.player.group.position);
     const introducing = !!this.intro?.phase;
     this.intro?.update(dt);
     if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
-    this.prompts.bench(introducing || this.player.mauled || this.player.seals.active ? null : this.items.benchPrompt(true));
+    this.prompts.bench(!CONFIG.ui.showTasks || introducing || this.player.mauled || this.player.seals.active ? null : this.items.benchPrompt(true));
     this.prompts.update(
       introducing || this.player.mauled || this.player.seals.active ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,

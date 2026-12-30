@@ -57,7 +57,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   hex(0.55, 1, theme.steel, 0, 0.55, 1.05, console3d, 0.45);
   hex(0.66, 0.14, theme.dark, 0, 1.08, 1.05, console3d);
   ring(0.36, amber, 0, 1.17, 1.15, console3d);
-  const signal = beacon(console3d, 0, 2, 1.2, "#ff785c");
+  const signal = beacon(console3d, 0, 2, 1.2, 'alert');
   const buttonMat = theme.flat('#ff3b30', 0.2);
   const button = hex(0.2, 0.14, buttonMat, 0, 1.19, 1.15, console3d);
   const cos = Math.cos(CONSOLE_ANGLE);

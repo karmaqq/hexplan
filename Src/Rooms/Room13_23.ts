@@ -400,7 +400,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const gem = createItemModel('coreWater');
   gem.position.set(0, 0.27, 0);
   chest.add(gem);
-  const flag = beacon(cache, 0, 0.56, 0, '#37c8ff');
+  const flag = beacon(cache, 0, 0.56, 0);
   const buried = () => game.pickups.find((p) => p.item === 'coreWater' && p.room === room.id && p.y === 1);
   let dug = 0;
   let digging = false;
@@ -741,7 +741,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   };
   const switchPost = post(SWITCH_ANGLE, pool + 2);
   const moveBreaker = breakerHandle(kit, theme, switchPost);
-  const switchMark = beacon(switchPost, 0, 2.1, 0.12);
+  const switchMark = beacon(switchPost, 0, 2.1, 0.12, 'alert');
   for (const r of [2.45, 4.75]) {
     const at = polar(r, 120);
     kit.add(new THREE.BoxGeometry(0.12, 0.045, 1.4), amber, at.x, 0.044, at.y).rotation.y = -SWITCH_ANGLE;

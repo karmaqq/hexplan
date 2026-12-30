@@ -33,6 +33,9 @@
   },
   "ui": {
     "showHelp": true,
+    "showRoute": true,
+    "showMarkers": true,
+    "showTasks": true,
     "showFps": false,
     "showPlayerName": true,
     "pickupReach": 1.8

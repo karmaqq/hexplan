@@ -163,7 +163,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     }),
   );
 
-  const climbSignal = beacon(group, LAYOUT.kule.x, ladder.top + 0.42, LAYOUT.kule.z, '#ff68ed');
+  const climbSignal = beacon(group, LAYOUT.kule.x, ladder.top + 0.42, LAYOUT.kule.z);
   const meter = document.createElement('div');
   meter.className = 'q-timer course-meter';
   meter.setAttribute('role', 'status');
@@ -172,7 +172,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
   meter.append(tally, line);
   document.getElementById('app')?.append(meter);
   const startSignal = beacon(group, PX, 1.34, PZ);
-  const signal = beacon(headset, 0, new THREE.Box3().setFromObject(headset).max.y + 0.15, 0, '#20ff68', 1/2.2);
+  const signal = beacon(headset, 0, new THREE.Box3().setFromObject(headset).max.y + 0.15, 0, 'take', 1/2.2);
   let up = false, rise = 0, step = 0, progress = 0, wrong = 0, clock = 0, next = 0, slot = 0;
   let jumped = false, topped = false;
   let peakY = 0, inside = false, open = game.soundSolved ? 1 : 0, taken = game.headsetTaken, flight = 1;
