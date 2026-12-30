@@ -207,7 +207,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 
 ### 13. Balıklı Havuz (Kurulu)
 - **Kapılar:** 4 (açık), 14 (açık), 29 (kilit: Köprü (13 tarafından))
-- **Kural:** Saunada E ile banka oturulur, E veya hareketle kalkılır. İskelede 29'a giden boşluğu köprüyle kapat. Sabit engelin altından iki yönde eğilerek geç. 23’te vana çevrilince kum açığa çıkar. İskele altındaki direklerin arasından geçip hazinenin önünde kaz ve Su Çekirdeği’ni al.
+- **Kural:** İskelede 29'a giden boşluğu köprüyle kapat. Sabit engelin altından iki yönde eğilerek geç. 23’te vana çevrilince kum açığa çıkar. İskele altındaki direklerin arasından geçip hazinenin önünde kaz ve Su Çekirdeği’ni al.
 - **Kazanım:** Su Çekirdeği
 - **His:** Korku, sonra zafer
 
@@ -291,7 +291,7 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Kendi geçmişinden kaçma
 
 ### 27. Ters Yüz Boşluk (Kurulu)
-- **Kapılar:** 12 (demir parmaklık, 27 tarafından açılır), 28 (kilit: 28 kolu)
+- **Kapılar:** 12 (demir parmaklık, ilk kez 27 tarafından açılır, sonra iki yönlü), 28 (kilit: 28 kolu)
 - **Kural:** UV ile zemindeki üç izi ara. İpe asılınca üçüncü sert çekiş kapağı açar ve tavandaki kutudan düşen vana ilk seferde oyuncuyu öldürür. Yeniden doğunca 29 ve 28 üzerinden 27’ye dönerek vanayı al.
 - **Kazanım:** Vana kolu
 - **His:** Yabancılık
@@ -315,13 +315,13 @@ Durum: **Kurulu** = oda modülü var. **Boş** = yalnız kapılar ve varsa yer e
 - **His:** Ustalık
 
 ### 31. Zehirli Sera (Kurulu)
-- **Kapılar:** 30 (açık), 32 (bot gerekli)
+- **Kapılar:** 30 (açık), 32 (açık; botsuz zehirden geçilemez)
 - **Kural:** 15 ile ortak cam bölmenin ardındaki iskeletler düşüşte görünür. Zehir süresi, tam oda genişliğini koşma süresine 0,95 sn eklenerek hesaplanır. Ortadaki aynayı çevirip 32’ye koş.
 - **Kazanım:** 32'ye geçiş
 - **His:** Tanıdık yerin bozulması
 
 ### 32. Seyir Cebi (Kurulu)
-- **Kapılar:** 31 (bot gerekli), 33 (açık)
+- **Kapılar:** 31 (açık), 33 (açık)
 - **Kural:** 31 ve 33’ten gelen ışınlar tabanı yatay altın üçgenin iki kenarına vurur. Mercek kendiliğinden parlamaz. İki ışın da gelince tepeden çıkan ışın kubbenin çemberle çevrili açıklığından geçer. Altında beyaz merkezli, ters üçgen Işık Çekirdeği belirir ve alınabilir. Renkli ışığın menzili elde ve yerde 4,8 m, orta kaidede 7,2 m’dir. Elde ve yerde renkler çevredeki yüzeylere yayılır, uzaklaştıkça solar. Eşya seçimi kaldırılınca eldeki ışık söner.
 - **Kazanım:** Işık Çekirdeği
 - **His:** Hayranlık, kalma isteği

@@ -27,6 +27,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   capsule.visible = false;
   ctx.group.add(capsule);
   const { open } = buildCapsule(capsule);
+  capsule.rotation.y = CAPSULE_HATCH_YAW;
   capsule.traverse(node => {
     if (node instanceof THREE.Mesh) {
       ctx.geometries.push(node.geometry);

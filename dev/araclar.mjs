@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 
 const SELF = fileURLToPath(import.meta.url);
-process.chdir(path.dirname(SELF));
+process.chdir(path.join(path.dirname(SELF), '..'));
 
 const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
@@ -524,9 +524,9 @@ function zipla(args) {
   walk('.', (file) => {
     const rel = posix(path.relative('.', file));
     const ext = path.extname(rel).toLowerCase();
-    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('Src/') && ZIP_TEXT_EXT.has(ext))
+    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || ((rel.startsWith('Src/') || rel.startsWith('dev/')) && ZIP_TEXT_EXT.has(ext))
       || (rel.startsWith('hex_core/') && ext === '.blood');
-    if (!wanted || /^Src\/[^/]+\.local\.ts$/.test(rel)) return;
+    if (!wanted || /\.local\.ts$/.test(rel)) return;
     if (prefixes.length && !prefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return;
     if (fs.statSync(file).size > ZIP_MAX_BYTES) {
       skipped.push(rel);
@@ -561,9 +561,9 @@ function duzelt() {
     process.exit(1);
   }
   const ALIAS = { TestArena: 'RoomOverrides' };
-  const files = fs.readdirSync('Src', { recursive: true })
+  const files = ['Src', 'dev'].filter((d) => fs.existsSync(d)).flatMap((d) => fs.readdirSync(d, { recursive: true })
     .filter((f) => f.endsWith('.ts'))
-    .map((f) => path.join('Src', f));
+    .map((f) => path.join(d, f)));
 
   const byName = new Map();
   for (const f of files) {
@@ -882,7 +882,7 @@ async function hazirla() {
     build: 'npm run check:unused -- --project tsconfig.release.json && vite build',
     'check:unused': 'tsc --noEmit --noUnusedLocals --noUnusedParameters',
     preview: 'vite preview',
-    araclar: 'node araclar.mjs',
+    araclar: 'node dev/araclar.mjs',
   };
   writeJson('package.json', pkg);
 
@@ -898,9 +898,9 @@ export default defineConfig({
       target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler',
       lib: ['ES2022', 'DOM'], strict: true, noEmit: true, skipLibCheck: true,
     },
-    include: ['Src'],
+    include: ['Src', 'dev'],
   }, null, 2) + '\n');
-  createIfMissing('tsconfig.release.json', JSON.stringify({ extends: './tsconfig.json', exclude: ['Src/**/*.local.ts'] }, null, 2) + '\n');
+  createIfMissing('tsconfig.release.json', JSON.stringify({ extends: './tsconfig.json', exclude: ['dev/**/*.local.ts'] }, null, 2) + '\n');
   createIfMissing('.gitignore', 'node_modules\ndist\nsrc-tauri/target\n*.zip\n');
   ensureGitignore();
   ok('Yapılandırma dosyaları hazır');
@@ -938,13 +938,14 @@ async function panel() {
     devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
+    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip', 'prompt'],
   });
 }
 
 const COMMANDS = {
   sunucu: { group: 'Önizleme', info: 'Yerel sunucuyu başlat, linki yaz', run: sunucu },
   tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve tarayıcıda aç', run: tarayici },
+  prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./prompt.mjs')).syncPrompts()) },
   gelistir: { group: 'Önizleme', info: 'Tauri geliştirme penceresini yerel Vite sunucusu ile aç', run: gelistir },
   build: { group: 'Derle', info: 'Web sürümünü dist klasörüne derle', run: webBuild },
   cekirdek: { group: 'Derle', info: 'Blood çekirdeğini test et ve DLL üret', run: cekirdek },

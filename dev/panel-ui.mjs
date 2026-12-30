@@ -170,7 +170,7 @@ button:disabled{opacity:.35;pointer-events:none}
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Exe derle ve aç']]],['Derle',[['build','Build','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood test ve DLL'],['exe','Exe','Yalnız exe derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','Import','Import yollarını düzelt'],['zip','Zip','Claude paketi']]]];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Exe derle ve aç']]],['Derle',[['build','Build','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood test ve DLL'],['exe','Exe','Yalnız exe derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','Import','Import yollarını düzelt'],['zip','Zip','Claude paketi'],['prompt','Prompt','prompt.md metinlerini koda uygula']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}

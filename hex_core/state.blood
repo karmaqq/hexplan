@@ -478,9 +478,6 @@ pub fn load_state(raw: [u8]) -> State fails { std.json.Bad } {
     if s.open_locks.contains("ray30") && !s.open_locks.contains("exposed") {
         s.open_locks.push("exposed")
     }
-    if s.has_boots && !s.open_locks.contains("suited") {
-        s.open_locks.push("suited")
-    }
     if c.opt_field("listenDone")? is .None {
         let done: Vec<bool> = []
         let i: u64 = 0

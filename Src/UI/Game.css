@@ -526,3 +526,4 @@ body:is(.menu-open, .chest-interaction, :has(#loading), :has(.start-screen), :ha
   *, *::before, *::after { transition-duration: .01ms !important; }
   .quest.fresh { animation: none; }
 }
+.pause, .pause :focus, .pause :focus-visible { outline: none !important; }

@@ -18,7 +18,7 @@ export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' |
   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch'
   | Extract<import('../Core/SoundBank').SoundName, `keeper${string}`>;
 
-export type RestSpot = { sauna?: boolean; sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
+export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
 export type Maul = {
   yaw: number;

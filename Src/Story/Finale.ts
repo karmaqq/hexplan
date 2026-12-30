@@ -1,3 +1,4 @@
+import { ribbonMaterial } from '../Rooms/Room30_31_32_33';
 import { buildWorldState, CONFIG } from '../Core/World';
 
 import * as THREE from 'three';
@@ -127,6 +128,7 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   const own = capsule();
   own.pod.rotation.y = CAPSULE_HATCH_YAW;
   own.pod.add(rider());
+  const stood = avatar.position.clone(), faced = avatar.rotation.y;
   avatar.visible = false;
 
   const dome = keep(createDome(1300));
@@ -134,7 +136,7 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   extra.add(dome.mesh);
 
   const optical = buildWorldState().rooms[32].center;
-  const emitter = new THREE.Vector3(optical.x, CONFIG.world.wallHeight + 2, optical.z);
+  const emitter = new THREE.Vector3(optical.x, 0, optical.z);
   const orbit = new THREE.Vector3(optical.x, 305, optical.z);
   const mirror = new THREE.Group();
   mirror.position.copy(orbit);
@@ -155,28 +157,29 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   mirror.add(gasket);
   extra.add(mirror);
   const colors = ['#8ceaff', '#cf9dff', '#fff0bc'];
-  const beamMesh = (color: string, radius: number) => {
-    const mat = keep(new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true,
-      depthWrite: false, opacity: 0.82, blending: THREE.AdditiveBlending }));
-    const mesh = new THREE.Mesh(keep(new THREE.CylinderGeometry(radius, radius, 1, 12, 1, true)), mat);
+  const lines = colors.map((color, i) => {
+    const clock = { value: 0 };
+    const mesh = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 10 + i * 4)), keep(ribbonMaterial(color, clock, { value: i })));
     mesh.frustumCulled = false;
     extra.add(mesh);
-    return mesh;
-  };
-  const lines = colors.map((color, i) => beamMesh(color, 0.38 + i * 0.65));
-  const strike = beamMesh('#fff3b0', 1.4);
+    return { mesh, clock };
+  });
+  const strikeClock = { value: 0 };
+  const strike = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 16)), keep(ribbonMaterial('#fff3b0', strikeClock, { value: 0 })));
+  strike.frustumCulled = false;
+  extra.add(strike);
   const vertical = new THREE.Vector3(0, 1, 0);
   const axis = new THREE.Vector3();
   const end = new THREE.Vector3();
   const earthHit = new THREE.Vector3();
   const normal = new THREE.Vector3();
-  const poseBeam = (mesh: typeof strike, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const poseRay = (mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
     mesh.visible = t > 0;
-    if (!mesh.visible) return;
     end.copy(a).lerp(b, t);
     mesh.position.copy(a).lerp(end, 0.5);
-    mesh.scale.y = axis.subVectors(end, a).length();
-    mesh.quaternion.setFromUnitVectors(vertical, axis.normalize());
+    mesh.scale.x = axis.subVectors(end, a).length();
+    mesh.quaternion.setFromUnitVectors(xAxis, axis.normalize());
   };
   const line = document.createElement('p');
   line.className = 'finale-caption';
@@ -262,6 +265,8 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
       fog.color.copy(tint!);
     }
     avatar.visible = shown;
+    avatar.position.copy(stood);
+    avatar.rotation.y = faced;
     document.body.classList.remove('cinematic');
     if (!rehearse) stage.restart(camera);
   };
@@ -290,35 +295,40 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     if (time >= LANDING_TIME && time - dt < LANDING_TIME) player.device('hiss', 0.75);
     const podY = track(time, [[0.8, 0], [4, 15], [9, 130], [16, 342], [24, 74], [26.8, 12], [LANDING_TIME, 0]]);
     own.pod.position.y = podY;
+    avatar.visible = time < 3 || time > 24;
+    if (avatar.visible) {
+      avatar.position.set(0, podY, 0);
+      avatar.rotation.y = CAPSULE_HATCH_YAW;
+      player.body().visible = true;
+    }
     own.flame.visible = podY > 1.8;
     own.flame.scale.y = 1 + Math.sin(time * 33) * 0.1;
     const height = podY + track(time, [[0, 2.65], [7, 9], [12, 36], [19, 28], [LANDING_TIME, 2.65]]);
     const radial = track(time, [[0, 4.6], [6, 24], [12, 94], [19, 60], [LANDING_TIME, 4.6]]);
     const clearance = ease(Math.abs(height - CONFIG.world.wallHeight), 0.65, 4.1);
     const back = THREE.MathUtils.lerp(0.84, radial, clearance);
-    const turn = track(time, [[0, CAPSULE_HATCH_YAW + 0.82], [13, CAPSULE_HATCH_YAW + 1.7],
-      [21, CAPSULE_HATCH_YAW + 2.55], [LANDING_TIME, CAPSULE_HATCH_YAW + 0.82]]);
+    const turn = track(time, [[0, CAPSULE_HATCH_YAW], [1.2, CAPSULE_HATCH_YAW], [13, CAPSULE_HATCH_YAW + 1.7],
+      [21, CAPSULE_HATCH_YAW + 2.55], [26.8, CAPSULE_HATCH_YAW], [LANDING_TIME, CAPSULE_HATCH_YAW]]);
     camera.position.set(Math.sin(turn) * back, height, Math.cos(turn) * back);
     const reveal = ease(time, 10, 13.8) * (1 - ease(time, 17.7, 21.5));
     earthHit.copy(camera.position).addScaledVector(EARTH, 1150);
     normal.subVectors(earthHit, orbit).normalize().sub(vertical).normalize();
     mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
     mirrorGlass.color.set('#9edaff').lerp(new THREE.Color('#fff4c9'), ease(time, 14.2, 15.4) * (1 - ease(time, 16.9, 18.2)));
-    lines.forEach((beam, i) => {
-      const lit = ease(time, 12.7 + i * 0.22, 14.5 + i * 0.22);
-      poseBeam(beam, emitter, orbit, lit);
-      beam.material.opacity = lit * (1 - ease(time, IMPACT + 0.4, IMPACT + 1.8)) * (0.33 + 0.16 * Math.sin(time * (21 + i * 3)));
-      if (beam.material.opacity <= 0) beam.visible = false;
+    lines.forEach(({ mesh, clock }, i) => {
+      clock.value = time * 6;
+      poseRay(mesh, emitter, orbit, ease(time, 12.7 + i * 0.22, 14.5 + i * 0.22));
+      mesh.visible = mesh.visible && time < IMPACT + 0.5;
     });
-    poseBeam(strike, orbit, earthHit, ease(time, 14.85, IMPACT));
-    strike.material.opacity = 0.88 * (1 - ease(time, IMPACT + 0.1, IMPACT + 1.05));
-    if (strike.material.opacity <= 0) strike.visible = false;
+    strikeClock.value = time * 6;
+    poseRay(strike, orbit, earthHit, ease(time, 14.85, IMPACT));
+    strike.visible = strike.visible && time < IMPACT + 0.5;
     dome.uniforms.rupture.value = ease(time, IMPACT, IMPACT + 2.8);
     look.set(0, podY + 1.35, 0);
     const target = orbit.clone().lerp(earthHit, ease(time, 13.7, IMPACT) * 0.65);
     look.lerp(target, reveal);
     camera.lookAt(look);
-    const caption = time >= IMPACT + 0.35 && time < 20.5 ? 'DÜNYA SUSTU. DÖNGÜ YENİDEN BAŞLIYOR.'
+    const caption = time >= IMPACT + 0.35 && time < 20.5 ? ''
       : time > 12.2 && time < IMPACT ? 'YÖRÜNGE AYNASI · HEDEF DÜNYA' : '';
     if (line.textContent !== caption) line.textContent = caption;
     camera.aspect = renderer.domElement.width / renderer.domElement.height;

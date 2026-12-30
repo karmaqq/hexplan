@@ -382,7 +382,6 @@ function loadBrowserSave(): GameState {
           .filter(f => f !== 'kol34' || [0,1,2].every(i => state.openLocks.includes('core'+i)));
       }
       if (state.openLocks.includes('ray30') && !state.openLocks.includes('exposed')) state.openLocks.push('exposed');
-      if (state.hasBoots && !state.openLocks.includes('suited')) state.openLocks.push('suited');
       if (!saved.listenDone) state.listenDone = state.listenDone.map((_, i) => state.listenSolved || i < state.listenStep);
       if (saved.introDone === undefined) state.introDone = state.hasUv || state.lessons.includes('look');
       if (!state.hasBoots && !state.pickups.some((p) => p.item === 'boots')) {

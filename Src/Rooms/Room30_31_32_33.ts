@@ -2,7 +2,6 @@ import { beamContact, mirrorPath, adjustment, SETTINGS, BOUNCES } from './Mirror
 import { tools } from '../Tools';
 import * as THREE from 'three';
 import { BOOTS_SPEED, CROUCH_RATIO, CONFIG, POISON_ROOM, game } from '../Core/World';
-import { showNotice } from '../UI/Hud';
 import { beacon, createUse, garden, setZone, ZONE, type RoomModule } from './RoomKit';
 import { has, make, set, type Parts } from './RoomShell';
 
@@ -49,10 +48,8 @@ function opticalRoom(setup:(room:OpticalRoom)=>void){
   };
 }
 
-function lightRibbon(p: OpticalRoom, tone: string, width: number) {
-  const clock = { value: 0 };
-  const offset = { value: 0 };
-  const material = p.kit.keep(new THREE.ShaderMaterial({
+export function ribbonMaterial(tone: string, clock: { value: number }, offset: { value: number }) {
+  return new THREE.ShaderMaterial({
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
     uniforms: { clock, offset, tint: { value: new THREE.Color(tone === CYAN ? '#00ceff' : tone === AMBER ? '#ff9208' : tone) } },
@@ -89,7 +86,13 @@ function lightRibbon(p: OpticalRoom, tone: string, width: number) {
         gl_FragColor = vec4(color, min(1.,intensity) * (1.-smoothstep(.79,1.,y)));
         #include <colorspace_fragment>
       }`,
-  }));
+  });
+}
+
+function lightRibbon(p: OpticalRoom, tone: string, width: number) {
+  const clock = { value: 0 };
+  const offset = { value: 0 };
+  const material = p.kit.keep(ribbonMaterial(tone, clock, offset));
   const mesh = p.kit.add(new THREE.PlaneGeometry(1,width),material,0,BEAM_Y,0);
   mesh.visible = mesh.castShadow = mesh.receiveShadow = false;
   mesh.raycast = () => {};
@@ -380,7 +383,7 @@ function greenhouse(p: OpticalRoom) {
     outgoing(lit ? center : null, direction, through ? p.kit.apothem : wallGap(p, center, direction), p.kit.apothem);
     turner.pose(index, lit);
     const sprint = CONFIG.player.speed * CONFIG.player.sprintMultiplier;
-    const limit = 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95;
+    const limit = game.hasBoots ? 2 * p.kit.apothem / (sprint * BOOTS_SPEED) + 0.95 : 1.2;
     if (player.mauled) {
       timer.classList.remove('on');
       veil.style.opacity = '0';
@@ -388,11 +391,7 @@ function greenhouse(p: OpticalRoom) {
       return;
     }
     dose = inside ? dose + dt : 0;
-    if (inside && through && !locked() && game.hasBoots) {
-      set('ray1');
-      player.cue('solve');
-      showNotice('Ayna kilitlendi');
-    }
+    if (lit && !locked()) set('ray1');
     if (dose >= limit && !(__LOCAL__ && tools.ghostActive)) {
       dose = 0;
       if (!game.hasBoots) set('gassed');

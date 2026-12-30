@@ -33,7 +33,7 @@ Canlı envanter, kilit etkileşimi, ölüm, karantina, oda bulmacaları ve kayı
 | Klavye, fare ve arayüz | `Core/Bindings.ts`, `Player/PlayerController.ts`, `UI/Hud.ts`, `UI/Menu.ts`. Oyun yüzeyi ilk tuş veya tıklamayla göreli fare girdisini alır. ESC menüyü yönetir ve açık sandığı önce kapatır. Tauri `center_cursor`, kilit kalkınca imleci odaktaki pencerenin iç alanında ortalar. |
 | Tehlike ve hikâye | `Core/Hazards.ts` ölüm ve yeniden doğmayı, `Room09.ts` karantina sayacını yönetir. Oda olayları `player.die(neden)` çağırır. `Story/` sinematikleri ve kamera geçişlerini yürütür. |
 | Ayar ve ses | `Core/Defaults.json` varsayılanları, `App.applyConfig()` uygulamayı, `WORLD_BUILD_KEYS` dünya yenilemesini tanımlar. `SoundBank.ts`, `SoundSystem.ts`, `SpatialAudio.ts` ses katmanıdır. |
-| Yerel araçlar | `araclar.mjs` derleme ve önizleme, `panel.mjs` proje durumu, `panel-ui.mjs` panel arayüzüdür. `*.local.ts` geliştirme araçları yayın derlemesinin dışındadır. Panel kapı ve oda tablolarını Blood kaynağından okur. |
+| Yerel araçlar | `dev/araclar.mjs` derleme ve önizleme, `dev/panel.mjs` proje durumu, `dev/panel-ui.mjs` panel arayüzüdür. `dev/prompt.mjs` oyun metinlerini `dev/prompt.md` ile eşitler. Oyun içi araçlar `dev/game/` altındadır ve oyuna yalnız `#local-tools` girişinden (`dev/game/Dev.local.ts`) bağlanır. `*.local.ts` geliştirme araçları yayın derlemesinin dışındadır. Panel kapı ve oda tablolarını Blood kaynağından okur. |
 
 ## Çalışırken koru
 
@@ -45,7 +45,7 @@ Canlı envanter, kilit etkileşimi, ölüm, karantina, oda bulmacaları ve kayı
 - 24 yalnız 25’e bağlıdır. 26 gölge kilidini, 25 presi açar. Eski Ses Çekirdeği konumu kayıt dönüşümünde 24’e taşınır. 5’te sigorta kapak açılınca görünür. 29’da kaideler Su, Işık, Ses sırasındadır ve kayıt bayrakları `core0`, `core2`, `core1` olarak kalır.
 - 31’de ilk zehir teması 17’deki bot dolabını açar. Bot 32’ye geçişi sağlar. Aynalar için `Rooms/MirrorPath.ts` ve `ray30`, `ray1`, `ray2` bayraklarına bak. Üç çekirdek 34 terminalini etkinleştirir. `kol34` dönüş yarığını açar.
 - ESC menüsü benzetimi ve sesi durdurur. Sandık açıksa dünya çalışır. Göreli fare yakalandığında merkez nişangâhı görünür. Menü, sandık ve okuyucu sistem imlecini bırakır. Tarayıcı sistem imlecini yeniden konumlandıramadığı için bırakma konumunu tarayıcı belirler. Yükleme biter bitmez kayıtlı veya varsayılan karakterle oyun başlar.
-- Story Viewer tarifleri `Src/StoryScenes.local.ts` içindedir. `StoryViewer.local.ts` yeni sahneyi geçici kayıtlı iframe'de başlatır, ana oyun çizimini durdurur ve tamamlanan görüntüyü boyutu sınırlı önbellekte döngüye alır. Önizleme oyun açılış ısıtmasını ve HUD simgesi üretimini atlar. Pencere kapatılınca ana oyun çizimi sürer.
+- Story Viewer tarifleri `dev/game/StoryScenes.local.ts` içindedir. `StoryViewer.local.ts` yeni sahneyi geçici kayıtlı iframe'de başlatır, ana oyun çizimini durdurur ve tamamlanan görüntüyü boyutu sınırlı önbellekte döngüye alır. Önizleme oyun açılış ısıtmasını ve HUD simgesi üretimini atlar. Pencere kapatılınca ana oyun çizimi sürer.
 
 ## Derleme ve doğrulama
 

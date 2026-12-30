@@ -48,7 +48,7 @@ const ROOMS: Record<
 
 const ROOM_ECHO: Record<number, number> = { 16: 0.85, 19: 0.02 };
 const OPEN_SKY = [19];
-const SOURCE_ONLY_ROOMS = [7, 20];
+const SOURCE_ONLY_ROOMS = [20];
 
 const clamp = (v: number, min = 0, max = 1): number =>
   Math.min(max, Math.max(min, v));

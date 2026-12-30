@@ -257,7 +257,6 @@ export class ItemSystem {
     if (id === 'uvLamp') return (game.hasUv = true);
     if (id === 'headset') return (game.headsetTaken = true);
     if (id === 'boots') {
-      if (!game.openLocks.includes('suited')) game.openLocks.push('suited');
       return (game.hasBoots = true);
     }
     const free = this.slots.indexOf(null);

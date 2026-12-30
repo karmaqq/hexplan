@@ -108,26 +108,26 @@ void main() {
   float axis = dot(d, earth);
   vec3 offset = (d - axis * earth) / 0.38;
   float r = length(offset);
-  if (axis > 0.0) {
-    sky += vec3(0.09, 0.38, 0.92) * exp(-abs(r - 1.0) * 38.0);
-    if (r < 1.0) {
-      vec3 normal = offset - earth * sqrt(1.0 - r * r);
+  float size = 1.0 - smoothstep(0.08, 0.82, rupture);
+  if (axis > 0.0 && size > 0.001) {
+    float q = r / size;
+    sky += vec3(0.09, 0.38, 0.92) * exp(-abs(q - 1.0) * 38.0) * size * (1.0 - smoothstep(0.0, 0.35, rupture));
+    if (q < 1.0) {
+      vec3 local = offset / size;
+      vec3 normal = local - earth * sqrt(1.0 - q * q);
       float sun = max(0.0, dot(normal, normalize(vec3(0.9, 0.5, 0.34))));
       float coast = fbm(normal * 4.5);
       vec3 surface = mix(vec3(0.015,0.15,0.48),vec3(0.2,0.38,0.21),smoothstep(0.49,0.54,coast));
       float cloud = fbm(normal * 13.0 + vec3(time * 0.009,0.0,0.0));
       surface = mix(surface,vec3(0.92),smoothstep(0.48,0.64,cloud));
-      sky = mix(sky, surface * (0.055 + sun) + vec3(0.1,0.46,0.95) * pow(r, 9.0) * (0.25 + sun), 1.0 - smoothstep(0.12, 0.66, rupture));
-      float cracks = smoothstep(0.55, 0.63, abs(sin(coast * 39.0 + r * 8.0)));
-      sky += vec3(1.0, 0.21, 0.035) * cracks * smoothstep(0.0, 0.44, rupture) * (1.0 - smoothstep(0.46, 0.9, rupture));
+      vec3 lit = surface * (0.055 + sun) + vec3(0.1,0.46,0.95) * pow(q, 9.0) * (0.25 + sun) * (1.0 - smoothstep(0.0, 0.35, rupture));
+      float cracks = smoothstep(0.55, 0.63, abs(sin(coast * 39.0 + q * 8.0)));
+      sky = lit + vec3(1.0, 0.21, 0.035) * cracks * smoothstep(0.0, 0.4, rupture) * 1.6;
     }
   }
   if (axis > 0.0 && rupture > 0.0) {
-    float ring = exp(-abs(r - (0.1 + rupture * 2.1)) * 18.0);
-    float flash = exp(-r * r * 3.0) * sin(rupture * 3.14159);
-    float debris = stars(normalize(d - earth * rupture * 0.08), 100.0, 0.82);
-    sky += vec3(1.0, 0.48, 0.16) * (ring * 1.5 + debris * exp(-abs(r - rupture * 2.6) * 2.9)) * (1.0 - rupture);
-    sky += vec3(1.0, 0.95, 0.74) * flash * 2.5;
+    float flash = exp(-r * r * 40.0) * smoothstep(0.65, 0.82, rupture) * (1.0 - smoothstep(0.82, 1.0, rupture));
+    sky += vec3(1.0, 0.95, 0.74) * flash * 3.0;
   }
   gl_FragColor = vec4(sky, 1.0);
 }`;

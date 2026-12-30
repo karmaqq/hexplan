@@ -389,8 +389,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         Math.hypot(p.x - o.group.position.x, p.z - o.group.position.z) < 2.2,
     );
     if (!d) return;
-    if (room !== d.a && !(d.style === "terrace" && d.open)) {
-      return d.style === "entry" || (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
+    if (room !== d.a && !((d.style === "terrace" || d.flag === "parmaklik27") && d.open)) {
+      return (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
     }
     return [d, d.pulled ? "open" : "shut"];
   }
@@ -466,7 +466,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const { x, z } = d.group.position;
         const at = new THREE.Vector3(x, 1.7, z);
         if (state === "wrong") {
-          const label = d.flag === "kacis20" ? "Buradan giremezsin" : "Diğer taraftan açılır";
+          const label = d.flag === "kacis20" ? "Buradan giremezsin" : d.style === "entry" ? "Buradan dönemezsin" : "Diğer taraftan açılır";
           return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
         }
         const title = state === "shut" ? "Aç" : "Kilitli";

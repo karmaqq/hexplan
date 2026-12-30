@@ -1,3 +1,4 @@
+import { CAPSULE_HATCH_YAW } from './Capsule';
 import { cacheSpot } from '../Rooms/Room13_23';
 import * as THREE from 'three';
 import { BENCH, DOORS, game, quarantine } from '../Core/World';
@@ -186,7 +187,8 @@ export class OutcomeCamera {
       cam.position.lerp(new THREE.Vector3(x+site.x*0.52,0.12,z+site.z*0.52),pan);
       cam.lookAt(x-0.6+(site.x+0.6)*pan,-0.25-1.78*pan,z-0.45+(site.z+0.45)*pan);
     }else if(id===0){
-      cam.position.set(x+2.4-t,2.1,z+6.2);
+      const front=CAPSULE_HATCH_YAW+0.3-0.3*t;
+      cam.position.set(x+Math.sin(front)*6.4,2.1,z+Math.cos(front)*6.4);
       cam.lookAt(x, 1.2+5*(1-THREE.MathUtils.smoothstep(this.elapsed,0,2.6)),z);
     }else if(id===32){
       const angle=app.world.rooms[32].edgeAngles[app.world.rooms[32].neighbors.indexOf(31)]+0.19;

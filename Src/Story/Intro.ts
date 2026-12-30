@@ -194,7 +194,7 @@ export class Intro {
       const drop = k < BRAKE_AT ? k * k / BRAKE_AT : 1 - (1 - k) ** 2 / (1 - BRAKE_AT);
       const speed = Math.min(k / BRAKE_AT, (1 - k) / (1 - BRAKE_AT));
       height = DROP_HEIGHT * (1 - drop);
-      az = mix(0.44, 0.82, ease(Math.max(0, (k - 0.58) / 0.42)));
+      az = mix(0.44, 0, ease(Math.max(0, (k - 0.58) / 0.42)));
       dist = mix(4.04, 3.32, ease(k)) + speed * 0.14;
       lift = mix(2.25, 1.72, ease(k));
       const through = 1 - THREE.MathUtils.smoothstep(Math.abs(height + lift - CONFIG.world.wallHeight - 0.25), 0.65, 3.4);
@@ -236,17 +236,17 @@ export class Intro {
     const ease = THREE.MathUtils.smootherstep;
     const passing = ease(this.t, 0.75, 2.02);
     const hatch = this.returning ? 1 : ease(this.t, 0.04, 0.68);
-    this.openShell(hatch * (1 - ease(this.t, 2.11, 2.64)));
+    this.openShell(hatch);
     this.tube.position.y = (CONFIG.world.wallHeight + 6) * ease(this.t, 2.65, 4.24);
     const position = this.player.group.position;
     position.set(this.center.x + this.exit.x * passing, 0, this.center.z + this.exit.z * passing);
 
     const turned = ease(this.t, 1.83, 3.25);
-    const yaw = THREE.MathUtils.lerp(CAPSULE_HATCH_YAW, this.targetYaw, turned);
+    const yaw = THREE.MathUtils.lerp(CAPSULE_HATCH_YAW, this.returning ? CAPSULE_HATCH_YAW : this.targetYaw, turned);
     this.player.group.rotation.y = yaw;
     this.player.yaw = yaw;
     this.player.pitch = Math.atan2(this.stand.y - CONFIG.player.cameraHeight,
-      Math.hypot(this.stand.x - position.x, this.stand.z - position.z)) * turned;
+      Math.hypot(this.stand.x - position.x, this.stand.z - position.z)) * (this.returning ? 0 : turned);
     const step = (this.t - 0.75) / (2.02 - 0.75);
     this.player.cinematicStride(dt, step > 0 && step < 1 ? 2 * Math.sin(step * Math.PI) : 0);
 
@@ -258,7 +258,7 @@ export class Intro {
     }
 
     this.player.poseCamera();
-    const handoff = ease(this.t, 0.86, 4.4);
+    const handoff = ease(this.t, this.returning ? 2.3 : 0.86, 4.4);
     this.camera.position.lerp(this.from, 1 - handoff);
     this.camera.quaternion.slerp(this.turn, 1 - handoff);
     if (handoff < 0.77) this.player.body.visible = true;

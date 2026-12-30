@@ -4,10 +4,11 @@ import { resolve } from 'node:path';
 
 const localModules = /\.local\.ts(?:\?|$)|[/\\]lil-gui[/\\]/i;
 const localMarkers = /lil-gui|model-viewer|story-viewer|hexplan-viewer-open|teleport-board|hex:defaults|god-mode|grid-helper|dev-info|showGridHelper|hexplan-local-controls|boardHeightOffset|ghostActive|flyCamera/i;
+const devRoot = resolve('dev').replaceAll('\\', '/') + '/';
 const productionPolicy = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 export default defineConfig(({ command, isPreview }) => {
-  const entry = resolve('Src/Dev.local.ts');
+  const entry = resolve('dev/game/Dev.local.ts');
   const local = command === 'serve' && !isPreview && existsSync(entry);
   const defaults = resolve('Src/Core/Defaults.json');
   return {
@@ -73,7 +74,7 @@ export default defineConfig(({ command, isPreview }) => {
       },
       generateBundle(_, bundle) {
         for (const file of Object.values(bundle)) {
-          const localModule = file.type === 'chunk' && Object.keys(file.modules).some(id => localModules.test(id));
+          const localModule = file.type === 'chunk' && Object.keys(file.modules).some(id => localModules.test(id) || id.replaceAll('\\', '/').startsWith(devRoot));
           const content = file.type === 'chunk' ? file.code : file.source;
           if (localModule || localModules.test(file.fileName) || localMarkers.test(file.fileName) ||
               (/\.(?:js|css|html|json|map)$/i.test(file.fileName) && localMarkers.test(content.toString()))) {

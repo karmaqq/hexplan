@@ -12,7 +12,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "deploy": "npm run build && npx --yes netlify-cli deploy --prod --dir=dist",
-    "araclar": "node araclar.mjs"
+    "araclar": "node dev/araclar.mjs"
   },
   "license": "ISC",
   "type": "module",

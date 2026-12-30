@@ -1,4 +1,3 @@
-import { sauna } from './Sauna';
 import { createItemModel } from '../Player/ItemModels';
 import * as THREE from 'three';
 import { CONFIG, BRIDGE_BAY, basinExtent, type RoomState, POOL_DEPTH, POOL_ROOMS, poolRadius, edgeAllowsPass, quarantine, game, saveGame } from '../Core/World';
@@ -91,9 +90,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   splash.frustumCulled = false;
   group.add(splash);
 
-  const bath=sauna(room,radius);
-  group.add(bath.group);
-  const obstacles: Box[] = [...bath.obstacles];
+  const obstacles: Box[] = [];
   const height = STONE_H + POOL_DEPTH;
   const slab = new THREE.BoxGeometry(1, 1, 1);
   const brass = new THREE.MeshStandardMaterial({ color: '#c9a15c', roughness: 0.9 });
@@ -450,10 +447,10 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   return {
     group,
     obstacles,
-    ladders: [ladder,bath.ladder],
+    ladders: [ladder],
     prompt: () => {
       const prompt = dig.prompt();
-      if (!prompt) return bath.prompt();
+      if (!prompt) return null;
       if (prompt) prompt.at = (lidOpen > 0.75 ? gem : chest).getWorldPosition(new THREE.Vector3()).add(
         new THREE.Vector3(0, lidOpen > 0.75 ? 0.81 : dug > 0 ? 0.56 : 0.85, 0),
       );
@@ -494,7 +491,6 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       surface = THREE.MathUtils.damp(surface, drainedAll() ? low : -0.12, 1.15, dt);
       pose(surface);
       const dry = drainedAll();
-      bath.update(dt,time,player,dry);
       if (dry || occupied !== inside || player.mauled) crumble.fill(-1);
       occupied=inside;
       const inPit = inside && py < -0.3 && basinExtent(px, pz) < pool;
@@ -615,7 +611,6 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       }
     },
     dispose: () => {
-      bath.dispose();
       dig.dispose();
       cache.traverse(node=>{if(node instanceof THREE.Mesh && [grain,gilt,timber].includes(node.material)) node.geometry.dispose();});
       for(const mat of [grain,gilt,timber]) mat.dispose();

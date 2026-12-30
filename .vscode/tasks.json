@@ -7,7 +7,7 @@
       "type": "process",
       "command": "node",
       "args": [
-        "araclar.mjs",
+        "dev/araclar.mjs",
         "panel-ac"
       ],
       "presentation": {
@@ -33,7 +33,7 @@
       "type": "process",
       "command": "node",
       "args": [
-        "araclar.mjs",
+        "dev/araclar.mjs",
         "arka"
       ],
       "presentation": {

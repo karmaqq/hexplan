@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { CONFIG, game } from '../Core/World';
-import { showNotice } from '../UI/Hud';
 import { batchDecor, beacon, createUse, garden, type RoomModule } from './RoomKit';
 import { CORES, has, make, note, set, type Parts } from './RoomShell';
 
@@ -354,6 +353,11 @@ export const storyRooms: RoomModule[] = [
     p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
     p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
     p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
+    const { x: cx, z: cz } = p.room.center;
+    p.watch(createUse(p.room, 0, -3.3, player => ({
+      title: player.resting() ? 'Kalk' : 'Otur',
+      run: () => player.rest(player.resting() ? null : { sit: true, x: cx, y: 0, z: cz - 3.3, yaw: 0, exitX: cx, exitZ: cz - 2.5 }),
+    })));
     const edges = [16, 5].map(id => p.room.edgeAngles[p.room.neighbors.indexOf(id)]);
     const corner = Math.atan2(edges.reduce((z, a) => z + Math.sin(a), 0), edges.reduce((x, a) => x + Math.cos(a), 0));
     note(p, 0, 0, 'Doğayı özledim, temiz havayı… Bir dakika, benim burnum yok ki.', Math.PI / 2 - corner);
@@ -461,7 +465,6 @@ export const storyRooms: RoomModule[] = [
       if (inside && !has('kol28') && Math.hypot(x, z) < 0.95 && player.position.y < 0.16) {
         set('kol28');
         player.cue('solve');
-        showNotice('Eşik açıldı · 27');
       }
       plate.position.y = has('kol28') ? -0.03 : 0.07;
       mark(dt, !has('kol28'));
