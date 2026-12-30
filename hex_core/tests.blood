@@ -1,0 +1,204 @@
+test "fresh state has expected defaults" {
+    let s = fresh()?
+    assert s.version == 5
+    assert s.room == 0
+    assert s.slots.len() == 2
+    assert s.chest.len() == 4
+    assert s.chest[0] == .Some("nails")
+    assert s.pickups.len() == 14
+    assert s.drift_nodes.len() == 3
+    assert s.listen_done.len() == 3
+    assert s.digits.len() == 4
+    assert seal_keys().len() == 3
+    assert s.open_locks.is_empty()
+}
+
+test "state json roundtrip" {
+    let s = fresh()?
+    let text = std.json.encode(s)
+    let back = std.json.decode<State>(text)?
+    assert std.json.encode(back) == text
+}
+
+test "load_state rejects unknown version" {
+    let s = load_state(std.text.into_bytes("{\"version\":99}").view_of())?
+    assert s.version == 5
+    assert s.room == 0
+}
+
+test "doors and rules cover every flagged door" {
+    let list = doors()
+    assert list.len() == 61
+    let bytes = std.bytes.of_str(RULES_JSON)
+    let table = std.json.Cursor.new(bytes.view_of())
+    for door in list {
+        if door.flag is .Some(flag) {
+            assert table.opt_field(flag)? is .Some(_)
+        }
+    }
+}
+
+test "v3 migration maps raft to bridge and restores boots" {
+    let raw = "{\"version\":3,\"room\":0,\"slots\":[\"raft\",null],\"openLocks\":[\"sal\"]}"
+    let s = load_state(std.text.into_bytes(raw).view_of())?
+    assert s.version == 5
+    assert s.slots[0] == .Some("bridge")
+    assert s.open_locks.contains("bridge")
+    assert !s.open_locks.contains("sal")
+    assert pickup_exists(s, "boots")
+}
+
+test "v3 legacy terminal flag requires all three cores" {
+    let partial = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\"]}")
+    let complete = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\",\"core1\"]}")
+    assert !has_flag(load_state(partial.view_of())?, "kol34")
+    assert has_flag(load_state(complete.view_of())?, "kol34")
+}
+
+test "v4 migration moves the legacy sound core and opens the old route" {
+    let raw = std.text.into_bytes("{\"version\":4,\"room\":24,\"pickups\":[{\"item\":\"coreSound\",\"room\":26,\"x\":0,\"z\":0}]}")
+    let s = load_state(raw.view_of())?
+    assert s.version == 5
+    assert s.pickups[0].room == 24
+    assert has_flag(s, "pres")
+    assert has_flag(s, "golge")
+}
+
+test "fit_storage trims legacy slots and chest" {
+    let raw = "{\"version\":5,\"room\":0,\"slots\":[\"uvLamp\",\"wood\",\"rope\"],\"chest\":[\"nails\",\"gear\",\"fuse\",\"valve\",\"stone\"]}"
+    let s = load_state(std.text.into_bytes(raw).view_of())?
+    assert s.slots.len() == 2
+    assert s.chest.len() == 4
+    assert stored(s, "nails")
+    assert stored(s, "gear")
+    assert stored(s, "fuse")
+    assert stored(s, "valve")
+    assert !stored(s, "stone")
+}
+
+test "reachable from hub without flags" {
+    let seen = reachable(0, [])
+    assert seen.contains(0)
+    assert seen.contains(1)
+    assert seen.contains(2)
+    assert seen.contains(3)
+    assert seen.contains(4)
+    assert seen.contains(5)
+    assert seen.contains(6)
+    assert !seen.contains(22)
+}
+
+test "hex grid has 37 rooms and neighbours" {
+    let layout = world_layout()?
+    assert layout.coords.len() == 37
+    assert layout.rooms.len() == 37
+    assert layout.edges.len() == 37
+    assert layout.edges[0][0] == "drift"
+    assert layout.edges[0][1] == "two-way"
+    for door in doors() {
+        assert layout.neighbors[door.a].contains(.Some(door.b))
+        assert layout.neighbors[door.b].contains(.Some(door.a))
+    }
+}
+
+struct OpenDoorGraph {
+    doors: Vec<Door>
+}
+
+impl verify.Model<u64, u64> for OpenDoorGraph {
+    fn init(model: Self, mut out: Vec<u64>) {
+        out.push(0)
+    }
+
+    fn actions(model: Self, room: u64, mut out: Vec<u64>) {
+        for (next, _) in exits_for(room, model.doors.view_of()) {
+            out.push(next)
+        }
+    }
+
+    fn step(model: Self, room: u64, next: u64) -> Option<u64> {
+        for (target, _) in exits_for(room, model.doors.view_of()) {
+            if target == next {
+                return .Some(next)
+            }
+        }
+        .None
+    }
+}
+
+test "all open doors form a 37 room graph without dead ends" {
+    let spec = verify.spec<OpenDoorGraph, u64, u64>(OpenDoorGraph { doors: doors() })
+    let space = spec.explore(.{ name: "open doors", deadlock: true })
+    assert space.is_exhausted()
+    assert space.states_len() == 37
+    let out = exits_for(20, doors().view_of())
+    assert out.len() == 1
+    assert out[0].0 == 19
+    assert out[0].1 == .Some("kacis20")
+}
+
+test "key item rooms are reachable without the flags they enable" {
+    let table = doors()
+    let items = [(5u64, "guc"), (25, "disli"), (17, "suited"), (13, "core0"), (24, "core1"), (32, "core2"), (27, "vana")]
+    for (item_room, unlocked_by_item) in items {
+        let flags: Vec<str> = ["exposed"]
+        for door in table {
+            if door.flag is .Some(flag) && flag != unlocked_by_item {
+                flags.push(flag.clone())
+            }
+        }
+        assert reachable(0, flags.view_of()).contains(item_room)
+    }
+}
+
+test "open routes can return from the terminal without entering the watcher room" {
+    let without_watcher: Vec<Door> = []
+    for door in doors() {
+        if door.a != 20 && door.b != 20 {
+            without_watcher.push(Door { a: door.a, b: door.b, kind: door.kind.clone(), flag: door.flag.clone() })
+        }
+    }
+    let spec = verify.spec<OpenDoorGraph, u64, u64>(OpenDoorGraph { doors: move without_watcher })
+    let space = spec.explore(.{ name: "open doors without watcher", deadlock: true })
+    assert space.is_exhausted()
+    assert space.states_len() == 36
+    let s = fresh()?
+    s.has_boots = true
+    s.drift_solved = true
+    let flags: Vec<str> = ["exposed"]
+    for door in doors() {
+        if door.flag is .Some(flag) {
+            flags.push(flag.clone())
+        }
+    }
+    s.open_locks = flags
+    assert next_room(s, fresh_quarantine(), 34, 0) == .Some(35)
+}
+
+test "route chooses a chest destination rather than an intermediate hall" {
+    let s = fresh()?
+    let q = fresh_quarantine()
+    assert chest_near(s, q, 0) == 8
+    assert next_room(s, q, 0, 8) == .Some(1)
+}
+
+test "one held item is enough to route toward the room 12 chest" {
+    let raw = std.text.into_bytes("{\"version\":5,\"hasUv\":true,\"headsetTaken\":true,\"visited\":[0,1],\"slots\":[\"wood\",null],\"openLocks\":[\"bridge\",\"guc\",\"kol11\",\"muhur\"]}")
+    let s = overlay(fresh()?, raw.view_of())?
+    assert goal(s, fresh_quarantine(), 11, false)? == .Some(12)
+}
+
+test "single storage recovery preserves items in all sampled layouts" {
+    verify.property(seed: 2026, trials: 64) { mut tape =>
+        let filled = tape.uint_span(0, CHEST_SIZE)
+        let chest = std.text.join(Vec.filled<str>(filled, "\"fuse\""), ",")
+        let raw = "{\"version\":5,\"slots\":[null,null,\"gear\"],\"chest\":[$chest]}"
+        try {
+            let state = load_state(std.text.into_bytes(raw).view_of())?
+            state.slots.len() == BAG_SIZE && state.chest.len() == CHEST_SIZE &&
+                (stored(state, "gear") || pickup_exists(state, "gear"))
+        } catch {
+            std.json.Bad { .. } => false
+        }
+    }
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { actionLabel } from '../Core/Bindings';
+import { coreCall, hasCore } from '../Core/CoreBridge';
 import type { ItemId } from '../Core/World';
 
 export function renderIcons(items: ItemId[], createItemModel: (id: ItemId) => THREE.Group): Map<ItemId, string> {
@@ -28,123 +29,81 @@ export function renderIcons(items: ItemId[], createItemModel: (id: ItemId) => TH
 
 export type CursorMode = 'play' | 'chest' | 'menu';
 
-const FOCUS_GRACE = 600;
-const RETRY_AFTER = 1300;
-
-let canvas: HTMLElement | null = null;
-let onUserExit: (() => void) | null = null;
 let menuOpen = false;
 let chestOpen = false;
-let leaving = false;
-let pendingLock = false;
-let hadLock = false;
-let escapePressed = false;
-let retryTimer = 0;
-let blurAt = Number.NEGATIVE_INFINITY;
-let exitAt = Number.NEGATIVE_INFINITY;
-let lockAt = Number.NEGATIVE_INFINITY;
+let surface: HTMLElement | undefined;
+let locked = false;
+let requested = false;
+let releasing = false;
+let unlockedAt = -Infinity;
 
 export const cursorMode = (): CursorMode => (menuOpen ? 'menu' : chestOpen ? 'chest' : 'play');
-export const isCursorLocked = (): boolean => canvas !== null && document.pointerLockElement === canvas;
-export const cursorExitAge = (): number => performance.now() - exitAt;
-export const cursorLockAge = (): number => performance.now() - lockAt;
+export const cursorCaptured = (): boolean => locked;
+export const cursorJustReleased = (): boolean => performance.now() - unlockedAt < 120;
 
-const focused = (): boolean => document.hasFocus() && !document.hidden;
-
-function lock(again = true): void {
-  window.clearTimeout(retryTimer);
-  if (!canvas || pendingLock || leaving || escapePressed || cursorMode() !== 'play' || isCursorLocked() || !focused()) return;
-  pendingLock = true;
-  const retry = (): void => {
-    pendingLock = false;
-    if (again && cursorMode() === 'play') retryTimer = window.setTimeout(() => lock(false), RETRY_AFTER);
-  };
-  try {
-    void Promise.resolve(canvas.requestPointerLock()).catch(retry);
-  } catch {
-    retry();
+function centerCursor(): void {
+  if (hasCore() && document.hasFocus()) {
+    void coreCall('center_cursor').catch(error => console.warn('İmleç ortalanamadı.', error));
   }
 }
 
-function release(): void {
-  window.clearTimeout(retryTimer);
-  if (!isCursorLocked()) return;
-  leaving = true;
-  document.exitPointerLock();
+function releaseCursor(): void {
+  if (surface && document.pointerLockElement === surface) {
+    releasing = true;
+    document.exitPointerLock();
+  }
 }
 
-function sync(): void {
-  if (cursorMode() === 'play') lock();
-  else release();
+export function initCursor(canvas: HTMLElement, pause: () => void): void {
+  surface = canvas;
+  const capture = (event: Event) => {
+    if (!event.isTrusted || requested || releasing || locked || cursorMode() !== 'play' || !document.hasFocus()
+      || document.getElementById('loading') || document.querySelector('dialog[open]')) return;
+    if (!canvas.requestPointerLock) return;
+    requested = true;
+    try {
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => { requested = false; });
+    } catch {
+      requested = false;
+    }
+  };
+  canvas.addEventListener('click', capture);
+  window.addEventListener('keydown', event => {
+    if (event.code !== 'Escape' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) capture(event);
+  });
+  document.addEventListener('pointerlockerror', () => { requested = false; });
+  document.addEventListener('pointerlockchange', () => {
+    requested = false;
+    const wasLocked = locked;
+    locked = document.pointerLockElement === canvas;
+    document.body.classList.toggle('cursor-captured', locked);
+    if (locked) {
+      if (cursorMode() !== 'play' || !document.hasFocus()) releaseCursor();
+      return;
+    }
+    const expected = releasing;
+    releasing = false;
+    if (!wasLocked || document.hidden || !document.hasFocus()) return;
+    centerCursor();
+    if (!expected && cursorMode() === 'play') {
+      unlockedAt = performance.now();
+      pause();
+    }
+  });
+  window.addEventListener('blur', releaseCursor);
 }
 
 export function setMenuOpen(on: boolean): void {
-  if (menuOpen === on) return;
   menuOpen = on;
   document.body.classList.toggle('menu-open', on);
-  sync();
+  if (on) releaseCursor();
 }
 
 export function setChestOpen(on: boolean): void {
-  if (chestOpen === on) return;
   chestOpen = on;
-  sync();
+  document.body.classList.toggle('chest-open', on);
+  if (on) releaseCursor();
 }
-
-export function initCursor(el: HTMLElement, userExit: () => void): void {
-  canvas = el;
-  onUserExit = userExit;
-  hadLock = isCursorLocked();
-}
-
-export function setEscapePressed(on: boolean): void {
-  const released = escapePressed && !on;
-  escapePressed = on;
-  exitAt = Number.NEGATIVE_INFINITY;
-  if (released && cursorMode() === 'play') requestAnimationFrame(() => lock());
-}
-
-document.addEventListener('pointerlockerror', () => { pendingLock = false; });
-document.addEventListener('pointerlockchange', () => {
-  pendingLock = false;
-  if (!canvas) return;
-  if (isCursorLocked()) {
-    hadLock = true;
-    leaving = false;
-    if (cursorMode() !== 'play') { release(); return; }
-    lockAt = performance.now();
-    return;
-  }
-  const lost = hadLock;
-  hadLock = false;
-  if (leaving) {
-    leaving = false;
-    if (cursorMode() === 'play') lock();
-    return;
-  }
-  if (!lost || cursorMode() !== 'play') return;
-  if (!focused() || performance.now() - blurAt < FOCUS_GRACE) return;
-  exitAt = performance.now();
-  onUserExit?.();
-});
-
-window.addEventListener('blur', () => {
-  blurAt = performance.now();
-  escapePressed = false;
-  exitAt = Number.NEGATIVE_INFINITY;
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) blurAt = performance.now();
-});
-
-const regain = (e: Event): void => {
-  if (e.target instanceof Element && e.target.closest('.pause, [data-controls]')) return;
-  if (cursorMode() !== 'play' || isCursorLocked()) return;
-  if (e instanceof KeyboardEvent && (e.code === 'Escape' || e.repeat || e.altKey || e.metaKey)) return;
-  lock();
-};
-window.addEventListener('keydown', regain, true);
-window.addEventListener('mousedown', regain, true);
 
 let box: HTMLDivElement | null = null;
 let timer = 0;

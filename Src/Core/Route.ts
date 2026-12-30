@@ -1,8 +1,9 @@
 import { driftGateReady, SEAL_KEYS } from './World';
+import { coreCall, hasCore } from './CoreBridge';
 import { dust } from '../Rooms/Room03';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/Room13_23';
-import { BRIDGE_BAY, BRIDGE_COST, DOORS, CHEST_ROOMS, ROOM_DEFS, bagFull, game, quarantine, type ItemId, type RoomState } from './World';
+import { BRIDGE_BAY, BRIDGE_COST, DOORS, CHEST_ROOMS, ROOM_DEFS, bagFull, game, quarantine, type GameState, type ItemId, type RoomState, type Spawn } from './World';
 
 const has = (flag: string) => game.openLocks.includes(flag);
 const held = (item: ItemId) => game.slots.includes(item);
@@ -150,6 +151,62 @@ export function nextRoom(from: number, target: number): number | null {
   return from === target ? null : search(from, target);
 }
 
+const ROUTE_LISTS = ['openLocks', 'visited', 'slots', 'chest'] as const;
+const ROUTE_FLAGS = ['hasBoots', 'hasUv', 'headsetTaken', 'driftSolved', 'crafted', 'fuseIn'] as const;
+type RouteSnapshot = Pick<GameState, typeof ROUTE_LISTS[number] | typeof ROUTE_FLAGS[number] | 'counts'> & {
+  id: number;
+  active: boolean;
+  armed: boolean;
+  full: boolean;
+  drift: boolean;
+  pickups: Pick<Spawn, 'item' | 'room'>[];
+};
+
+function routeReader(): (id: number) => number | null {
+  const native = hasCore();
+  let snapshot: RouteSnapshot | undefined;
+  let pending = false;
+  let room = -1;
+  let next: number | null = null;
+  function changed(id: number, active: boolean, armed: boolean, full: boolean): boolean {
+    const last = snapshot;
+    return !last || id !== last.id || active !== last.active || armed !== last.armed || full !== last.full
+      || game.driftNodes[0] !== last.drift
+      || ROUTE_FLAGS.some(key => game[key] !== last[key])
+      || game.counts.wood !== last.counts.wood || game.counts.rope !== last.counts.rope || game.counts.nails !== last.counts.nails
+      || ROUTE_LISTS.some(key => game[key].length !== last[key].length || game[key].some((value, i) => value !== last[key][i]))
+      || game.pickups.length !== last.pickups.length
+      || game.pickups.some((p, i) => p.item !== last.pickups[i].item || p.room !== last.pickups[i].room);
+  }
+  return id => {
+    if (room !== id) next = null;
+    room = id;
+    const active = quarantine.left > 0;
+    const armed = quarantine.armed;
+    const full = Number.isFinite(bagFull.at);
+    if (pending || !changed(id, active, armed, full)) return next;
+    snapshot = {
+      id, active, armed, full, drift: game.driftNodes[0],
+      openLocks: game.openLocks.slice(), visited: game.visited.slice(), slots: game.slots.slice(), chest: game.chest.slice(),
+      counts: { ...game.counts }, pickups: game.pickups.map(({ item, room }) => ({ item, room })),
+      hasBoots: game.hasBoots, hasUv: game.hasUv, headsetTaken: game.headsetTaken,
+      driftSolved: game.driftSolved, crafted: game.crafted, fuseIn: game.fuseIn,
+    };
+    if (native) {
+      pending = true;
+      void coreCall<number | null>('core_route', {
+        raw: JSON.stringify(game), room: id, active, armed, bagFull: full,
+      }).then(result => {
+        if (!changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) next = result;
+      }).catch(error => console.error('Rota okunamadı', error)).finally(() => { pending = false; });
+    } else {
+      const target = goal(id);
+      next = target === null ? null : nextRoom(id, target);
+    }
+    return next;
+  };
+}
+
 export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -187,12 +244,12 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
   arrows.visible = false;
   arrows.raycast = () => {};
   scene.add(arrows);
+  const nextFor = routeReader();
   let time = 0;
   return {
     update(dt: number, id: number): void {
       time += dt;
-      const aim = goal(id);
-      const next = aim === null ? null : nextRoom(id, aim);
+      const next = nextFor(id);
       const room = rooms[id];
       material.opacity = id === 3 ? 1 - dust.cover : 1;
       const side = next === null ? -1 : room.neighbors.indexOf(next);

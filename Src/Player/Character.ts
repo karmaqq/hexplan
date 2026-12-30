@@ -947,24 +947,6 @@ export class CharacterModel {
     this.scarf.computeVertexNormals();
   }
 
-  recolor(palette: CharacterPalette): void {
-    const next = new CharacterModel(palette);
-    const list = (root: THREE.Object3D) => {
-      const meshes: THREE.Mesh[] = [];
-      root.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-      return meshes;
-    };
-    const fresh = list(next.root);
-    list(this.root).forEach((mesh, i) => {
-      const to = mesh.material as THREE.MeshStandardMaterial;
-      const from = fresh[i]?.material as THREE.MeshStandardMaterial | undefined;
-      if (!from) return;
-      to.color.copy(from.color);
-      if (to.emissive) to.emissive.copy(from.emissive);
-    });
-    next.dispose();
-  }
-
   private material(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial(params);
     this.materials.add(mat);

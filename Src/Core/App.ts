@@ -4,7 +4,7 @@ import { departing, playFinale, renderDeparture, stage } from '../Story/Finale';
 import { OutcomeCamera } from '../Story/OutcomeCamera';
 import { createGuide } from './Route';
 import * as THREE from 'three';
-import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, resetRun, saveGame } from './World';
+import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
 import { RoomBuilder } from '../Rooms/RoomBuilder';
 import { RIFT_ENTRY, riftPreview } from '../Rooms/Room15_16_17_26_28_34_35_36';
 import { PlayerController } from '../Player/PlayerController';
@@ -66,8 +66,14 @@ export class App {
   private readonly fps = document.createElement('output');
   private fpsSpan = 0;
   private fpsFrames = 0;
+  private readonly editorPreview = new URLSearchParams(window.location.search).get('surface') === 'editor';
+  private editorScale = 1;
+  private budgetSpan = 0;
+  private budgetFrames = 0;
+  private slowWindows = 0;
+  private fastWindows = 0;
 
-  constructor() {
+  constructor(preview = false) {
     const container = document.getElementById("app");
     if (!container) {
       throw new Error("app container bulunamadı");
@@ -77,12 +83,10 @@ export class App {
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioCap),
-    );
+    this.renderer.setPixelRatio(this.renderRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.localClippingEnabled = true;
-    this.renderer.debug.checkShaderErrors = __LOCAL__;
+    this.renderer.debug.checkShaderErrors = __LOCAL__ && !preview;
     this.renderer.shadowMap.enabled = CONFIG.render.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -130,6 +134,7 @@ export class App {
       this.player,
       this.world,
       this.roomBuilder,
+      !preview,
     );
     const death = createDeathSystem({
       slam: () => this.sound.device('slam', 1),
@@ -219,9 +224,9 @@ export class App {
     this.guide = createGuide(this.scene, this.world.rooms);
     this.setupLights();
     applyStoredSettings();
-    restoreDisplayMode(CONFIG.render.displayMode as DisplayMode);
+    if (!preview) restoreDisplayMode(CONFIG.render.displayMode as DisplayMode);
     this.applyConfig();
-    this.pause = new PauseMenu(this);
+    this.pause = new PauseMenu(this, preview);
     if (__LOCAL__) tools.mount();
     this.bindEvents();
     this.resume();
@@ -280,9 +285,14 @@ export class App {
   }
 
   start(): void {
-    cancelAnimationFrame(this.frameId);
+    this.stop();
+    if (CONFIG.audio.enabled) this.sound.unlock();
     this.clock.start();
     this.loop();
+  }
+
+  stop(): void {
+    cancelAnimationFrame(this.frameId);
   }
 
   private warmup(): void {
@@ -363,11 +373,7 @@ export class App {
       this.player.refreshAppearance();
     }
     if (mode === 'light') return;
-    const ratio = Math.min(window.devicePixelRatio, render.pixelRatioCap);
-    if (this.renderer.getPixelRatio() !== ratio) {
-      this.renderer.setPixelRatio(ratio);
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-    }
+    this.applyRenderRatio();
     if (this.renderer.shadowMap.enabled !== render.shadows) {
       this.renderer.shadowMap.enabled = render.shadows;
       this.scene.traverse((obj: THREE.Object3D) => {
@@ -378,6 +384,37 @@ export class App {
     }
     this.applyLights();
     this.applyBackground();
+  }
+
+  private renderRatio(): number {
+    const max = Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioCap);
+    return this.editorPreview ? Math.min(max, 1.25) * this.editorScale : max;
+  }
+
+  private applyRenderRatio(): void {
+    const ratio = this.renderRatio();
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+  }
+
+  private adaptEditor(delta: number): void {
+    if (!this.editorPreview) return;
+    if (this.paused || this.player.cine || this.outcome.active || document.hidden || !document.hasFocus()) {
+      this.budgetSpan = this.budgetFrames = this.slowWindows = this.fastWindows = 0;
+      return;
+    }
+    if (delta <= 0 || delta > 0.2) return;
+    this.budgetSpan += delta;
+    this.budgetFrames++;
+    if (this.budgetSpan < 1.25) return;
+    const frameMs = 1000 * this.budgetSpan / this.budgetFrames;
+    this.budgetSpan = this.budgetFrames = 0;
+    this.slowWindows = frameMs > 18 ? this.slowWindows + 1 : 0;
+    this.fastWindows = frameMs < 16.9 ? this.fastWindows + 1 : 0;
+    const step = this.slowWindows >= 2 ? -0.1 : this.fastWindows >= 5 ? 0.05 : 0;
+    if (!step) return;
+    this.slowWindows = this.fastWindows = 0;
+    this.editorScale = THREE.MathUtils.clamp(this.editorScale + step, 0.65, 1);
+    this.applyRenderRatio();
   }
 
   private applyLights(): void {
@@ -461,7 +498,7 @@ export class App {
     sun.name = "sun-light";
     sun.position.set(44, 68, 28);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.mapSize.setScalar(this.editorPreview ? 2048 : 4096);
     const d = 75;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
@@ -488,8 +525,7 @@ export class App {
     });
     window.addEventListener("pagehide", () => this.save());
     window.addEventListener("resize", () => {
-      const ratio=Math.min(window.devicePixelRatio,CONFIG.render.pixelRatioCap);
-      if(ratio!==this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+      this.applyRenderRatio();
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -644,6 +680,7 @@ export class App {
   private loop(): void {
     this.frameId = requestAnimationFrame(this.loop);
     const delta = this.clock.getDelta();
+    this.adaptEditor(delta);
     this.fps.hidden = !CONFIG.ui.showFps;
     if (CONFIG.ui.showFps) {
       this.fpsSpan += delta;
@@ -703,18 +740,18 @@ const screen = document.getElementById('loading')!;
 const step: Step = async (text, done) => {
   screen.querySelector('p')!.textContent = text;
   screen.querySelector('progress')!.value = done;
-  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+  await new Promise(resolve => setTimeout(resolve, 0));
 };
 
 void (async () => {
+  if (__LOCAL__ && tools.storyPlayback) return;
   try {
     await step('Harita ve odalar yükleniyor…', 0.05);
+    await loadGame();
     const app = new App();
     await app.load(step);
-    const button = screen.querySelector('button')!;
-    button.hidden = false;
-    button.focus();
-    button.onclick = () => { screen.remove(); app.start(); };
+    screen.remove();
+    app.start();
   } catch (error) {
     console.error(error);
     screen.querySelector('p')!.textContent = 'Yükleme başarısız oldu. Oyunu yeniden başlat.';

@@ -6,7 +6,7 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node araclar.mjs sunucu",
     "beforeBuildCommand": "npm run build"
   },
   "app": {
@@ -27,7 +27,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "resources": { "../hex_core/hex_core.dll": "hex_core.dll" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

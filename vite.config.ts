@@ -14,10 +14,22 @@ export default defineConfig(({ command, isPreview }) => {
     base: './',
     publicDir: false,
     build: { sourcemap: false, emptyOutDir: true },
-    server: { host: '127.0.0.1', port: 5173, strictPort: true },
+    server: {
+      host: '127.0.0.1', port: 5173, strictPort: true,
+      watch: { ignored: /[/\\](?:src-tauri[/\\]target(?:[/\\]|$)|hex_core[/\\]hex_core\.(?:dll|lib|h)$)/i },
+    },
     define: { __LOCAL__: JSON.stringify(local) },
     resolve: { alias: { '#local-tools': local ? entry : resolve('Src/Tools.ts') } },
-    plugins: [local && {
+    plugins: [command === 'serve' && !isPreview && {
+      name: 'hexplan-dev-ready',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (req.method !== 'GET' || req.url !== '/__hexplan/ready') return next();
+          res.writeHead(204, { 'x-hexplan-dev': '1' });
+          res.end();
+        });
+      },
+    }, local && {
       name: 'hexplan-local-defaults',
       configResolved(config) {
         if (!['127.0.0.1', 'localhost', '::1'].some(host => config.server.host === host)) {

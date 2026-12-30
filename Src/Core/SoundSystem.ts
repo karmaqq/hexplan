@@ -557,7 +557,8 @@ export class SoundSystem {
     const names = Object.keys(RECIPES) as SoundName[];
     for (const [i, name] of names.entries()) {
       for (let index = 0; index < RECIPES[name].count; index++) this.clip(name, index);
-      await report((i + 1) / names.length);
+      const count = i + 1;
+      if (count % 4 === 0 || count === names.length) await report(count / names.length);
     }
   }
 

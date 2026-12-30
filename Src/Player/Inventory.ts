@@ -98,7 +98,7 @@ export class ItemSystem {
   private taking: { model: THREE.Object3D; from: THREE.Vector3; turn: THREE.Quaternion; t: number; clicked: boolean } | null = null;
   private last = 0;
   private readonly headset: HeadsetWear;
-  private readonly icons = renderIcons(ALL, createItemModel);
+  private readonly icons: Map<ItemId, string>;
   private readonly bar = document.createElement('div');
   private readonly tags = [0, 1, 2, 3].map(() => document.createElement('div'));
   private readonly ray = new THREE.Raycaster();
@@ -111,7 +111,9 @@ export class ItemSystem {
     private readonly player: PlayerController,
     private readonly world: WorldState,
     private readonly roomBuilder: RoomBuilder,
+    private readonly showHud = true,
   ) {
+    this.icons = showHud ? renderIcons(ALL, createItemModel) : new Map();
     scene.add(camera);
     game.lampOut = false;
     for (const s of game.pickups) this.show(s);
@@ -672,6 +674,7 @@ export class ItemSystem {
   }
 
   private render(): void {
+    if (!this.showHud) return;
     const tools: HTMLElement[] = [];
     if (game.headsetTaken) tools.push(this.cell('headset', actionLabel('headset'), game.headsetOn));
     if (game.hasUv) tools.push(this.cell('uvLamp', actionLabel('lamp'), game.lampOut));
@@ -762,10 +765,12 @@ export class ItemSystem {
         if (s === 'stone') this.slots[i] = null;
       });
     }
-    const barKey = `${game.headsetTaken}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${actionLabel('lamp')}:${actionLabel('headset')}`;
-    if (this.bar.dataset.head !== barKey) {
-      this.bar.dataset.head = barKey;
-      this.render();
+    if (this.showHud) {
+      const barKey = `${game.headsetTaken}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${actionLabel('lamp')}:${actionLabel('headset')}`;
+      if (this.bar.dataset.head !== barKey) {
+        this.bar.dataset.head = barKey;
+        this.render();
+      }
     }
     for (const p of this.pickups) {
       const mounted = mountedFuse(p);

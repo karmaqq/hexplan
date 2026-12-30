@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import net from 'node:net';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -11,7 +11,7 @@ process.chdir(path.dirname(SELF));
 
 const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
-const DEV_URL = `http://localhost:${PORT}`;
+const DEV_URL = `http://localhost:${PORT}/?surface=editor`;
 
 const MARK = '\u0000';
 const TPL = '\u0001';
@@ -524,7 +524,8 @@ function zipla(args) {
   walk('.', (file) => {
     const rel = posix(path.relative('.', file));
     const ext = path.extname(rel).toLowerCase();
-    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('Src/') && ZIP_TEXT_EXT.has(ext));
+    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || (rel.startsWith('Src/') && ZIP_TEXT_EXT.has(ext))
+      || (rel.startsWith('hex_core/') && ext === '.blood');
     if (!wanted || /^Src\/[^/]+\.local\.ts$/.test(rel)) return;
     if (prefixes.length && !prefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return;
     if (fs.statSync(file).size > ZIP_MAX_BYTES) {
@@ -738,14 +739,12 @@ function openUrl(url, { app = false, browsers = ['brave'] } = {}) {
 
 function probe(port = PORT) {
   return new Promise((resolve) => {
-    const socket = net.createConnection({ host: '127.0.0.1', port });
-    const finish = (ready) => {
-      socket.destroy();
-      resolve(ready);
-    };
-    socket.setTimeout(800, () => finish(false));
-    socket.once('connect', () => finish(true));
-    socket.once('error', () => finish(false));
+    const request = http.get({ host: '127.0.0.1', port, path: '/__hexplan/ready' }, response => {
+      response.resume();
+      resolve(response.statusCode === 204 && response.headers['x-hexplan-dev'] === '1');
+    });
+    request.setTimeout(1000, () => request.destroy());
+    request.once('error', () => resolve(false));
   });
 }
 
@@ -766,6 +765,15 @@ async function sunucu() {
   });
   ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
   info('Durdurmak için Ctrl+C');
+}
+
+async function gelistir() {
+  const code = await new Promise(resolve => {
+    const child = spawn('npm run tauri:dev', { shell: true, stdio: 'inherit' });
+    child.once('error', () => resolve(1));
+    child.once('close', (code, signal) => resolve(code ?? (signal ? 130 : 1)));
+  });
+  process.exitCode = code;
 }
 
 async function hazirla() {
@@ -821,7 +829,7 @@ export default defineConfig({
 }
 
 
-async function panel() {
+async function panel(args = []) {
   const { runPanel } = await import('./panel.mjs');
   const countComments = (text, ext) => {
     const strip = ext === '.css' ? stripCss : ext === '.html' || ext === '.htm' ? stripHtml : stripJs;
@@ -835,15 +843,16 @@ async function panel() {
     stripComments,
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, zipName, reveal, title, info, countComments,
     codeExt: CODE_EXT,
-    devUrl: DEV_URL,
+    devUrl: DEV_URL, integrated: args.includes('--vscode'),
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'oyna', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
+    commands: ['sunucu', 'gelistir', 'oyna', 'exe', 'kurulum', 'yorum', 'duzelt', 'zip'],
   });
 }
 
 const COMMANDS = {
   sunucu: { group: 'Önizleme', info: 'VS Code önizlemesi için yerel sunucuyu başlat', run: sunucu },
+  gelistir: { group: 'Önizleme', info: 'Tauri geliştirme penceresini yerel Vite sunucusu ile aç', run: gelistir },
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },

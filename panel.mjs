@@ -109,6 +109,11 @@ async function runChecks(tools, records) {
     ? { state: 'ok', count: 0, first: '' }
     : { state: 'bad', count: errors.length || 1, first: (errors[0] || ts.out.trim().split('\n')[0] || 'tsc çalışmadı').trim() };
 
+  if (await tools.probe()) {
+    checks.signature = '';
+    checks.running = false;
+    return;
+  }
   const build = await shell(`npx --no-install vite build --outDir ${BUILD_DIR} --emptyOutDir --logLevel error`);
   checks.build = build.code === 0
     ? { state: 'ok', size: bundleSize(), first: '' }
@@ -484,10 +489,12 @@ function builtRooms(world, builder) {
 
 function gameInfo() {
   const world = read('Src/Core/World.ts');
+  const core = read('hex_core/data.blood');
   const builder = read('Src/Rooms/RoomBuilder.ts');
   const design = read('Level.md');
 
-  const labels = new Map([...world.matchAll(/\{\s*id:\s*(\d+),\s*label:\s*'([^']*)'/g)].map((m) => [Number(m[1]), m[2]]));
+  const roomDefs = /pub const ROOM_DEFS_JSON: str = """([\s\S]*?)"""/.exec(core)?.[1] ?? '[]';
+  const labels = new Map(JSON.parse(roomDefs).map(({ id, label }) => [id, label]));
 
   const built = builtRooms(world, builder);
 
@@ -513,7 +520,7 @@ function gameInfo() {
     .map(([name, at, need, use, code]) => ({ name, at, need, use, done: code === 'var' }));
 
   const codeDoors = new Set();
-  const doorTable = /const TABLE = `([^`]*)`/.exec(world)?.[1] || '';
+  const doorTable = /pub const DOORS_TABLE: str = """([\s\S]*?)"""/.exec(core)?.[1] ?? '';
   for (const m of doorTable.matchAll(/(\d+)-(\d+)[APLSTK]/g)) codeDoors.add([Number(m[1]), Number(m[2])].sort((a, b) => a - b).join('-'));
 
   const docDoors = new Set();
@@ -569,7 +576,8 @@ function zipTokens(file) {
 
 async function status(tools) {
   const records = sourceRecords(tools);
-  runChecks(tools, records).catch(() => (checks.running = false));
+  const preview = await tools.probe();
+  if (!preview) runChecks(tools, records).catch(() => (checks.running = false));
 
   const all = projectRecords(tools);
   const sum = (key) => all.reduce((total, r) => total + r[key], 0);
@@ -611,7 +619,7 @@ async function status(tools) {
     game: gameInfo(),
     roomFiles: roomFiles(),
     git: gitInfo(),
-    server: await tools.probe(),
+    server: preview,
     job: jobState(),
     serverUrl: tools.devUrl,
     exe: artifact(tools.findExe()),
@@ -728,6 +736,6 @@ export async function runPanel(tools) {
   web.listen(0, '127.0.0.1', () => {
     const panelUrl = `http://127.0.0.1:${web.address().port}/?t=${token}`;
     tools.title('Hexplan panel', 'pencereyi kapatınca durur');
-    if (!tools.openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) tools.info(panelUrl);
+    if (tools.integrated || !tools.openUrl(panelUrl, { app: true, browsers: ['brave', 'edge', 'chrome'] })) tools.info(panelUrl);
   });
 }

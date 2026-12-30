@@ -1,5 +1,6 @@
 import { matchesAction } from './Bindings';
 import { driftGateReady } from './World';
+import { coreData } from './CoreBridge';
 import { tools } from '../Tools';
 import * as THREE from 'three';
 import { type WorldState, BRIDGE_BAY, CONFIG, DOORS, type DoorType, type ItemId, game, quarantine } from './World';
@@ -273,25 +274,7 @@ type Door = {
   latch?: (t: number) => void;
 };
 
-const RULES: Record<string, Rule> = {
-  muhur3: { kind: "seal", item: "seal", keep: true },
-  muhur10: { kind: "seal", item: "seal", keep: true },
-  guc: { kind: "side", from: [10], manual: "Basınç panosundan güç ver" },
-  kasa: { kind: "side", from: [9, 23], needs: "guc", manual: "Karantina şalteri" },
-  bridge: { kind: "bridge", item: "bridge", from: [13] },
-  disli: { kind: "gear", item: "gear", from: [29] },
-  kol21: { kind: "side", from: [21] },
-  muhur12: { kind: "seal", item: "seal", keep: true },
-  kacis20: { kind: "hatch", from: [20] },
-  teras19: { kind: "side", from: [19] },
-  golge: { kind: "side", from: [26], manual: "Gölge plakaları" },
-  pres: { kind: "side", from: [25], manual: "Pres şalteri" },
-  ekip: { kind: "side", manual: "Serayı bul" },
-  kol28: { kind: "side", from: [28] },
-  parmaklik27: { kind: "side", from: [27] },
-  suited: { kind: "side", from: [31], manual: "Koruyucu bot gerekli" },
-  kol34: { kind: "side", from: [34], manual: "Yedek terminal" },
-};
+const RULES: Record<string, Rule> = JSON.parse(coreData('RULES_JSON'));
 
 const LIFT_TIME = 1.8;
 const keyOf = (flag: string) => (flag === 'ekip' ? 'exposed' : flag);

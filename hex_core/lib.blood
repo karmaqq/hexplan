@@ -1,0 +1,47 @@
+@derive(std.Json)
+struct Bootstrap {
+    layout: WorldLayout
+    initial: State
+    migrated: Option<State>
+}
+
+@export("hex_core_bootstrap")
+pub fn bootstrap(raw: [u8], mut out: [u8]) -> u64 {
+    try {
+        let migrated: Option<State> = if raw.len == 0 {
+            .None
+        } else {
+            try { .Some(load_state(raw)?) } catch { std.json.Bad { .. } => .None }
+        }
+        let boot = Bootstrap { layout: world_layout()?, initial: fresh()?, migrated: move migrated }
+        let bytes = std.text.into_bytes(std.json.encode(boot))
+        let data = bytes.view_of()
+        if data.len <= out.len {
+            let i: u64 = 0
+            while i < data.len {
+                out[i] = data[i]
+                i += 1
+            }
+        }
+        data.len
+    } catch {
+        std.json.Bad { .. } => 0
+    }
+}
+
+@export("hex_core_route")
+pub fn route(raw: [u8], room: u64, quarantine_active: u32, quarantine_armed: u32, bag_full: u32) -> i64 {
+    try {
+        let s = std.json.Cursor.new(raw).decode<State>()?
+        let q = Quarantine { active: quarantine_active != 0, armed: quarantine_armed != 0 }
+        match goal(s, q, room, bag_full != 0)? {
+            .Some(target) => match next_room(s, q, room, target) {
+                .Some(next) => next.to_i64()
+                .None => -1
+            }
+            .None => -1
+        }
+    } catch {
+        std.json.Bad { .. } => -2
+    }
+}

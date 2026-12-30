@@ -1,13 +1,15 @@
 {
   "workbench.browser.openLocalhostLinks": true,
+  "files.watcherExclude": {
+    "**/src-tauri/target/**": true,
+    "**/dist/**": true,
+    "**/hex_core/hex_core.{dll,lib,h}": true
+  },
   "files.exclude": {
     "**/node_modules": true,
     "**/dist": true,
     "package-lock.json": true,
-    "package.json": true,
-    "src-tauri": true,
-    "tsconfig.json": true,
-    "vite.config.ts": true
+    "src-tauri/target": true
   },
   "search.exclude": {
     "**/dist": true,

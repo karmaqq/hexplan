@@ -1,4 +1,5 @@
 import defaults from './Defaults.json';
+import { coreCall, coreData, hasCore } from './CoreBridge';
 
 export const CROUCH_RATIO = 0.73;
 export const BOOTS_SPEED = 1.5;
@@ -10,16 +11,7 @@ export const CHEST_SIZE = 4;
 
 export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 
-const TABLE = `
-0-1A 0-2A 0-3A 0-4A 0-5A 0-6S
-1-2A 1-6A 1-7A 1-8P 1-18A 2-3A 2-8P 2-10L
-3-4A 3-10A 3-11K:muhur3 3-12A 4-5A 4-13A 4-14A
-5-6A 5-14P 5-15A 5-16A 6-16A 6-17K:ekip 6-18A
-7-18L 19-7K:teras19 7-20T 8-21K:kol21
-9-10K:guc 9-22K:kasa 9-23A 10-11K:muhur10 11-12K:muhur12 11-26A 27-12T:parmaklik27
-13-14A 13-29K:bridge 15-16A 17-18K:ekip 17-35K:ekip 18-35A 18-36P 20-19T:kacis20 19-36A
-21-22A 22-23K:kasa 24-25K:pres 25-26K:golge 27-28K:kol28 28-29A 29-30K:disli
-30-31A 31-32K:suited 32-33A 33-34L 34-35K:kol34 35-36A`;
+const TABLE = coreData('DOORS_TABLE');
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
 
@@ -107,56 +99,11 @@ export type RoomDef = {
   note: string;
 };
 
-export const ROOM_DEFS: RoomDef[] = [
-  { id: 0, label: 'Merkez', role: 'hub', note: '6 kapılı nötr çıkış' },
-  { id: 1, label: 'Görünmeyen Kayıt', role: 'mechanic', note: 'UV fener ile yazı' },
-  { id: 2, label: 'Dinleyen Duvar', role: 'mechanic', note: 'Sese duyarlı tetik' },
-  { id: 3, label: 'Toz Arşivi', role: 'empty', note: 'Toz fırtınası, sessizlikte iz' },
-  { id: 4, label: 'Atölye', role: 'mechanic', note: '4 odun, 2 halat, 1 çivi / köprü' },
-  { id: 5, label: 'Kör Frekans', role: 'mechanic', note: 'Kulaklık zorunlu' },
-  { id: 6, label: 'Sapma Halkası', role: 'drift', note: 'İlk numara kayması' },
-  { id: 7, label: 'Tırmalama Boşluğu', role: 'empty', note: 'Sahte şüphe' },
-  { id: 8, label: 'Sandık A', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 9, label: 'Karantina', role: 'mechanic', note: '12 saniyelik gaz sayacı ve tahliye şalteri' },
-  { id: 10, label: 'Basınç Panosu', role: 'danger', note: 'Durulamayan oda' },
-  { id: 11, label: 'Mühür Kapısı', role: 'mechanic', note: 'Koşulla açılır' },
-  { id: 12, label: 'Sandık B', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 13, label: 'Balıklı Havuz', role: 'mechanic', note: 'Köprü ile geçiş' },
-  { id: 14, label: 'Sandık C', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 15, label: 'Sera', role: 'sanctuary', note: 'Botanik dinlenme alanı' },
-  { id: 16, label: 'Yankı Odası', role: 'empty', note: 'Yankı odası' },
-  { id: 17, label: 'Ekip Dolabı', role: 'mechanic', note: 'Zehirli sera için koruyucu botlar' },
-  { id: 18, label: 'Sandık D', role: 'chest', note: 'Paylaşımlı sandık ağı' },
-  { id: 19, label: 'Açık Tavan', role: 'sanctuary', note: 'Dış hava/ışık' },
-  { id: 20, label: 'Kör Bekçi', role: 'danger', note: 'Gecikmeli gölge parkuru' },
-  { id: 21, label: 'Terkedilmiş Hücre', role: 'empty', note: 'Zindan geçidi' },
-  { id: 22, label: 'Mühür Arşivi', role: 'mechanic', note: 'Kilitli kayıt' },
-  { id: 23, label: 'Vana Köprüsü', role: 'danger', note: 'Yüksek risk' },
-  { id: 24, label: 'Gürültü Odası', role: 'danger', note: 'Sessizce Ses Çekirdeğini al' },
-  { id: 25, label: 'Pres Hattı', role: 'danger', note: 'Hızlı çıkış' },
-  { id: 26, label: 'Gölge Odası', role: 'danger', note: 'Tek kapılı kapan' },
-  { id: 27, label: 'Ters Yüz Boşluk', role: 'empty', note: 'Psikolojik boşluk' },
-  { id: 28, label: 'Eşik Kolu', role: 'mechanic', note: 'Görev kilitli' },
-  { id: 29, label: 'Ana Mekanizma', role: 'mechanic', note: 'Çoklu sinerji' },
-  { id: 30, label: 'Gizli Katman', role: 'drift', note: 'Gizli katman' },
-  { id: 31, label: 'Solmuş Sera', role: 'sanctuary', note: 'Zehir altında ayna yönlendirme' },
-  { id: 32, label: 'Seyir Cebi', role: 'sanctuary', note: 'Çıkmak istememe' },
-  { id: 33, label: 'Dış Hücre', role: 'empty', note: 'Dış hücre' },
-  { id: 34, label: 'Yedek Terminal', role: 'mechanic', note: 'Kapsül çağrısı' },
-  { id: 35, label: 'Geri Çağırma Halkası', role: 'drift', note: 'Sıçrama eşiği' },
-  { id: 36, label: 'Son Boşluk', role: 'empty', note: 'Son boşluk' },
-];
+export const ROOM_DEFS: RoomDef[] = JSON.parse(coreData('ROOM_DEFS_JSON'));
 
 export type Axial = { q: number; r: number };
 
-export const DIRS: Axial[] = [
-  { q: 1, r: -1 },
-  { q: 1, r: 0 },
-  { q: 0, r: 1 },
-  { q: -1, r: 1 },
-  { q: -1, r: 0 },
-  { q: 0, r: -1 },
-];
+export const DIRS: Axial[] = JSON.parse(coreData('DIRS_JSON'));
 
 export function dirAngle(dir: Axial, radius: number): number {
   const p = axialToWorld(dir.q, dir.r, radius);
@@ -249,15 +196,26 @@ export type WorldState = {
   radius: number;
 };
 
+type WorldLayout = {
+  rooms: RoomDef[];
+  coords: Axial[];
+  neighbors: Array<Array<number | null>>;
+  edges: EdgeMode[][];
+};
+
+let layout: WorldLayout | undefined;
+
 export function buildWorldState(): WorldState {
-  const coords = buildClockwiseHexCoords();
+  const native = layout && structuredClone(layout);
+  const coords = native?.coords ?? buildClockwiseHexCoords();
+  const definitions = native?.rooms ?? ROOM_DEFS;
   const coordIndex = buildCoordIndex(coords);
   const radius = CONFIG.world.hexRadius;
 
-  const neighborMap = ROOM_DEFS.map((_, id) => getNeighbors(id, coords, coordIndex));
-  const allEdges = createAllEdges(neighborMap);
+  const neighborMap = native?.neighbors ?? definitions.map((_, id) => getNeighbors(id, coords, coordIndex));
+  const allEdges = native?.edges ?? createAllEdges(neighborMap);
 
-  const rooms: RoomState[] = ROOM_DEFS.map((def, id) => {
+  const rooms: RoomState[] = definitions.map((def, id) => {
     const axial = coords[id];
     const center = axialToWorld(axial.q, axial.r, radius);
     const neighbors = neighborMap[id];
@@ -301,27 +259,11 @@ export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'bridge'
 
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
-export const SPAWNS: readonly Spawn[] = [
-  { item: 'uvLamp', room: 0, x: 0, z: 0 },
-  { item: 'wood', room: 16, x: 0, z: 0 },
-  { item: 'wood', room: 15, x: 2, z: -2 },
-  { item: 'wood', room: 3, x: -2, z: 2 },
-  { item: 'wood', room: 14, x: 3, z: 1 },
-  { item: 'rope', room: 18, x: -3, z: 1 },
-  { item: 'nails', room: 10, x: 2.5, z: 2 },
-  { item: 'rope', room: 19, x: 0, z: 0 },
-  { item: 'fuse', room: 5, x: 0, z: -3, needs: 'headset' },
-  { item: 'gear', room: 25, x: 4.2, z: 2.4 },
-  { item: 'boots', room: 17, x: 0, z: 0.75 },
-  { item: 'valve', room: 27, x: 0, z: -1.5 },
-  { item: 'coreWater', room: 13, x: 0, z: 0, y: 1 },
-  { item: 'coreSound', room: 24, x: 0, z: 0 },
-  { item: 'coreLight', room: 32, x: 0, z: 0, y: 1.26 },
-];
+export const SPAWNS: readonly Spawn[] = JSON.parse(coreData('SPAWNS_JSON'));
 
 const SAVE_KEY = 'hexplan-save';
 const VERSION = 5;
-export const BRIDGE_COST = { wood: 4, nails: 1, rope: 2 } as const;
+export const BRIDGE_COST: Readonly<Record<'wood' | 'nails' | 'rope', number>> = JSON.parse(coreData('BRIDGE_COST_JSON'));
 
 const fresh = () => ({
   version: VERSION,
@@ -413,9 +355,18 @@ function restoreLost(state: GameState): void {
   }
 }
 
-function load(): GameState {
+function readSave(): (Partial<GameState> & { hasSeal?: boolean }) | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<GameState> | null;
+    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
+  } catch (error) {
+    console.warn('Kayıt okunamadı', error);
+    return null;
+  }
+}
+
+function loadBrowserSave(): GameState {
+  try {
+    const saved = readSave();
     if (saved && (saved.version === VERSION || saved.version === 4 || saved.version === 3)) {
       const state = { ...fresh(), ...saved, version: VERSION };
       if ('hasSeal' in state) {
@@ -457,7 +408,30 @@ function load(): GameState {
   return fresh();
 }
 
-export const game: GameState = load();
+let runTemplate: GameState | undefined;
+export const game: GameState = hasCore() ? fresh() : loadBrowserSave();
+
+export async function loadGame(): Promise<void> {
+  if (!hasCore()) return;
+  const saved = readSave();
+  const legacy = saved && (saved.version === VERSION || saved.version === 4 || saved.version === 3) ? saved : null;
+  const response = await coreCall<{ layout: WorldLayout; initial: GameState; migrated: GameState | null }>(
+    'core_bootstrap', { raw: legacy ? JSON.stringify(legacy) : '' },
+  );
+  const { initial, migrated } = response;
+  if (initial.version !== VERSION) throw new Error('Oyun çekirdeğinin kayıt sürümü uyumsuz.');
+  layout = response.layout;
+  runTemplate = initial;
+  if (legacy) {
+    if (migrated) {
+      const { hasSeal: _legacy, ...fields } = legacy;
+      Object.assign(game, { ...fields, ...migrated });
+      return;
+    }
+    console.warn('Kayıt okunamadı');
+  }
+  Object.assign(game, structuredClone(initial));
+}
 
 export function visit(room: number): void {
   if (!game.visited.includes(room)) game.visited.push(room);
@@ -479,7 +453,7 @@ export function saveGame(): void {
 }
 
 export function resetRun(): void {
-  const initial = fresh();
+  const initial = runTemplate ? structuredClone(runTemplate) : fresh();
   const { slots, chest, counts } = game;
   slots.splice(0, slots.length, ...initial.slots);
   chest.splice(0, chest.length, ...initial.chest);

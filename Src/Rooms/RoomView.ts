@@ -75,7 +75,11 @@ export class RoomView {
       this.live.add(15);
       this.live.add(31);
     }
-    for(const group of [...this.rooms.values(),...this.shells.values()]) group.visible=true;
+    for (const [key, group] of this.rooms) group.visible = !enclosed || this.live.has(key);
+    for (const [key, group] of this.shells) {
+      group.visible = !enclosed || this.live.has(key) || start.neighbors.includes(key)
+        || (!compact && rooms[key].neighbors.some(next => next !== null && this.live.has(next)));
+    }
     const distance=({id:key}:Lamp)=>{
       const c=rooms[key].center;
       return Math.hypot(c.x-start.center.x,c.z-start.center.z);

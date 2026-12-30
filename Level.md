@@ -1,6 +1,6 @@
 # PETEK: Oyun ve Seviye Belgesi
 
-Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki kapı satırları o tabloyla aynı olmalıdır.
+Tek tasarım belgesi. Kapı satırları `hex_core/data.blood` içindeki `DOORS_TABLE` ile aynı olmalıdır.
 
 ## Oyun
 37 altıgen odalı tesis. Oyuncu tüpten düşer, tesisin söndüğünü görür. Üç çekirdeği (Su, Ses, Işık) 29'daki mekanizmaya takar, 34’teki terminali çalıştırır ve 0’daki platforma döner.
@@ -8,6 +8,7 @@ Tek tasarım belgesi. Kapıların tek kaynağı `Src/Core/World.ts`; buradaki ka
 Bekçi, gözleri alınan eski ekip üyesidir. 7, 11, 15, 22 ve 33. odalardaki notlar isteğe bağlıdır.
 
 ## Temel kurallar
+- Oyun yükleme bittiğinde kayıtlı veya varsayılan karakterle otomatik başlar. Karakter adı ve renkleri ESC menüsünden düzenlenir. İlk oyun girdisi fareyi kamera için yakalar ve merkez nişangâhını gösterir. Menü ve sandıkta sistem imleci serbest kalır. Masaüstü uygulaması imleci pencerenin merkezinden bırakır. ESC menüyü açar ve kapatır, sandık açıksa önce sandığı kapatır.
 - Hareketli yeşil koniler alınabilir eşyaları, mavi koniler etkileşim noktalarını gösterir. Özel düzeneklerde renk ilgili ışığı veya şalteri izler.
 - E etkileşim, G eşya atma, Q kulaklık, Shift koşu, C eğilme.
 - Gürültü: 0 durma, 1 eğilme, 2 yürüme, 3 koşu, 4 darbe.
@@ -53,6 +54,8 @@ Tablo önerilen hedefleri gösterir. Aradaki bağlantı odaları oyuncunun bulun
 
 Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi köprüyü, sarı gücü, kırmızı mührü, mor sesi, mavi suyu, açık sarı ışığı ve beyaz terminal veya dönüş hedefini belirtir.
 
+Masaüstünde hedefi ve sıradaki kapıyı `hex_core/route.blood` hesaplar. Rota girdileri değişince çekirdek çağrılır. Yön oklarının çizimi `Src/Core/Route.ts` içindedir.
+
 ## Rota kararları ve geri dönüşler
 
 | Durum | Oyuncuya gösterilecek hedef |
@@ -75,6 +78,7 @@ Yol noktaları sıradaki kapıyı gösterir. Açık mavi öğrenmeyi, kahverengi
 - Tek yönlü geçitleri ters yönde kullanma. Kör Bekçi odasını kestirme yapma. Botsuz seraya yalnızca sera hedeflendiğinde gir.
 - Bir kapı kilitliyse açma yönünü kontrol et. Yol noktaları odalar arasındaki yönü gösterir. Oda içindeki işlemi nesne üzerindeki işaret anlatır.
 - Kayıt yüklenirken eksik çiviyi boş sandık yuvasına geri koy. Sandık doluysa 10’daki yedek konumu kullan. Mevcut bir çiviyi çoğaltma.
+- Masaüstü kaydının yüklenmesi ve v3/v4 dönüşümleri Blood çekirdeğinden geçer. `hexplan-save` anahtarı ve v5 JSON alan adları kullanılır.
 - Ölüm, yarım görev ve erken teslim senaryolarında hem hedefi hem de ilk kapıyı denetle. Fiziksel geçişleri, süreyi ve görünürlüğü oyun içinde ayrıca doğrula.
 
 ## Zemin ve oda kimliği

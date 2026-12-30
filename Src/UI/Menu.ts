@@ -2,7 +2,7 @@ import { tools } from '../Tools';
 import { CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { ACTION_KEYS, actionLabel, bindAction, getBindings, loadBindings, type Action } from '../Core/Bindings';
 import { applyDisplayMode, hasGameWindow, quitGame, type DisplayMode } from './Display';
-import { cursorExitAge, initCursor, setEscapePressed, setMenuOpen, cursorMode } from './Hud';
+import { initCursor, cursorJustReleased, setMenuOpen, cursorMode } from './Hud';
 import type { App } from '../Core/App';
 
 export const SETTINGS_STORAGE_KEY = 'hexplan-settings';
@@ -77,7 +77,7 @@ const VISOR_COLORS = [
   { value: '#ff9f43', label: 'Turuncu' },
   { value: '#ffffff', label: 'Beyaz' },
 ];
-export const CHARACTER_ITEMS: SettingGroup['items'] = [
+const CHARACTER_ITEMS: SettingGroup['items'] = [
   { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
   { type: 'swatch', path: 'player.bodyColor', label: 'Gövde', colors: BODY_COLORS },
   { type: 'swatch', path: 'player.accentColor', label: 'Vurgu / atkı', colors: ACCENT_COLORS },
@@ -259,7 +259,6 @@ export class NameBar {
 
 let current: PauseMenu | null = null;
 
-const ESC_ECHO = 40;
 const DEFAULT_NOTE = '';
 const ACTION_NAMES: Record<Action, string> = {
   interact: 'Etkileşim', lamp: 'UV feneri', headset: 'Kulaklık', drop: 'Eşyayı at',
@@ -267,10 +266,7 @@ const ACTION_NAMES: Record<Action, string> = {
 
 export function installPauseGate(): void {
   const blocked = new Set<string>();
-  window.addEventListener('keyup', e => {
-    blocked.delete(e.code);
-    if (e.code === 'Escape' || e.key === 'Escape') setEscapePressed(false);
-  }, true);
+  window.addEventListener('keyup', e => blocked.delete(e.code), true);
   window.addEventListener('blur', () => blocked.clear());
   window.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
@@ -286,10 +282,7 @@ export function installPauseGate(): void {
       if (e.isComposing) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.repeat) return;
-      const openedBySameEscape = menu.isOpen && cursorExitAge() < ESC_ECHO;
-      setEscapePressed(true);
-      if (openedBySameEscape) return;
+      if (e.repeat || (menu.isOpen && cursorJustReleased())) return;
       if (!menu.isOpen && cursorMode() === 'chest') {
         menu.dismissChest();
         return;
@@ -335,12 +328,12 @@ export class PauseMenu {
   private readonly dirty = new Set<SettingPath>();
   private readonly portrait = el('div', 'pv-char');
 
-  constructor(private readonly app: App) {
+  constructor(private readonly app: App, preview = false) {
     current = this;
     this.build();
     window.addEventListener('pagehide', () => this.flush());
     document.body.append(this.root);
-    initCursor(app.renderer.domElement, () => this.show());
+    if (!preview) initCursor(app.renderer.domElement, () => this.show());
   }
 
   get isOpen(): boolean {

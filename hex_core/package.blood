@@ -1,0 +1,7 @@
+Package {
+    name: "hex_core"
+    ffi: Ffi {
+        symbols: ["hex_core_*"]
+    }
+    deps: [Dep { name: "verify", source: .Blood }]
+}

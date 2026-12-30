@@ -107,7 +107,6 @@ export abstract class PlayerCamera {
   protected wasCrouched = false;
   protected wasSprinting = false;
   protected readonly keys: KeyState = {};
-  protected pointerLocked = false;
   protected collisionSegments: WallSegment[] = [];
   protected model!: CharacterModel;
   protected nameSprite!: THREE.Sprite;
@@ -158,11 +157,6 @@ export abstract class PlayerCamera {
     this.uvLight.penumbra = 0.6;
     this.uvLight.decay = 1.5;
     this.group.add(this.uvLight, this.uvLight.target);
-  }
-
-  recolor(): void {
-    const { bodyColor, accentColor, visorColor } = CONFIG.player;
-    this.model?.recolor({ body: bodyColor, accent: accentColor, visor: visorColor });
   }
 
   refreshAppearance(): void {

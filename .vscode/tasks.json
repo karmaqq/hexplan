@@ -4,10 +4,11 @@
     {
       "label": "$(dashboard) Panel",
       "type": "shell",
-      "command": "node araclar.mjs panel",
+      "command": "node araclar.mjs panel --vscode",
       "isBackground": true,
       "presentation": {
-        "reveal": "silent",
+        "reveal": "always",
+        "focus": false,
         "panel": "dedicated"
       },
       "problemMatcher": []
@@ -18,10 +19,21 @@
       "command": "node araclar.mjs sunucu",
       "isBackground": true,
       "presentation": {
-        "reveal": "always",
-        "focus": true,
+        "reveal": "silent",
         "panel": "dedicated"
       },
+      "problemMatcher": {
+        "owner": "hexplan-vite",
+        "fileLocation": "relative",
+        "pattern": { "regexp": "^(.+):(\\d+):(\\d+): (.+)$", "file": 1, "line": 2, "column": 3, "message": 4 },
+        "background": { "activeOnStart": true, "beginsPattern": "Sunucu başlıyor", "endsPattern": "Önizleme hazır" }
+      }
+    },
+    {
+      "label": "$(debug-alt) Tauri Geliştirme",
+      "type": "shell",
+      "command": "node araclar.mjs gelistir",
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
       "problemMatcher": []
     },
     {
