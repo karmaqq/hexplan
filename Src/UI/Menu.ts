@@ -56,7 +56,16 @@ const BODY_COLORS = [
   { value: '#c9a27e', label: 'Kum' },
   { value: '#d98c6a', label: 'Bakır' },
   { value: '#7aa7e0', label: 'Gök mavisi' },
+  { value: '#a8d8b9', label: 'Nane' },
+  { value: '#7d8c5c', label: 'Zeytin' },
+  { value: '#2f6f6a', label: 'Petrol' },
+  { value: '#34497a', label: 'Lacivert' },
+  { value: '#b7a6d9', label: 'Lavanta' },
+  { value: '#e9a9b8', label: 'Gül kurusu' },
+  { value: '#8e3b46', label: 'Bordo' },
+  { value: '#6b4a3a', label: 'Kahve' },
 ];
+
 const ACCENT_COLORS = [
   { value: '#4fc3ff', label: 'Mavi' },
   { value: '#ff6b6b', label: 'Kırmızı' },
@@ -66,7 +75,16 @@ const ACCENT_COLORS = [
   { value: '#c9a0ff', label: 'Mor' },
   { value: '#ff7ac6', label: 'Pembe' },
   { value: '#ffffff', label: 'Beyaz' },
+  { value: '#2ee6c5', label: 'Turkuaz' },
+  { value: '#b6f23a', label: 'Limon yeşili' },
+  { value: '#4a6cff', label: 'Kobalt' },
+  { value: '#8b5cf6', label: 'Menekşe' },
+  { value: '#e6399b', label: 'Fuşya' },
+  { value: '#ff8a75', label: 'Mercan' },
+  { value: '#d4a32c', label: 'Altın' },
+  { value: '#23262e', label: 'Siyah' },
 ];
+
 const VISOR_COLORS = [
   { value: '#7dffea', label: 'Turkuaz' },
   { value: '#ffd83d', label: 'Sarı' },
@@ -76,6 +94,14 @@ const VISOR_COLORS = [
   { value: '#c9a0ff', label: 'Mor' },
   { value: '#ff9f43', label: 'Turuncu' },
   { value: '#ffffff', label: 'Beyaz' },
+  { value: '#ff4fd8', label: 'Neon pembe' },
+  { value: '#c6ff00', label: 'Asit yeşili' },
+  { value: '#00e5ff', label: 'Camgöbeği' },
+  { value: '#5b7cff', label: 'Elektrik mavisi' },
+  { value: '#ff2d55', label: 'Lazer kırmızı' },
+  { value: '#ffb300', label: 'Kehribar' },
+  { value: '#bfe9ff', label: 'Buz mavisi' },
+  { value: '#ffc4dd', label: 'Toz pembe' },
 ];
 export const CHARACTER_ITEMS: SettingGroup['items'] = [
   { type: 'text', path: 'player.name', label: 'Karakter adı', max: 12, section: 'Karakter' },
@@ -106,7 +132,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
     id: 'ses',
     title: 'Ses',
     items: [
-      { type: 'toggle', path: 'audio.enabled', label: 'Ses açık (M)' },
+      { type: 'toggle', path: 'audio.enabled', label: "Tüm Sesler" },
       { type: 'choice', path: 'audio.output', label: 'Ses çıkışı', options: [
         { value: 'surround', label: '7.1 çevresel' },
         { value: 'headphones', label: '3B kulaklık' },

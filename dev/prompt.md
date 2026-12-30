@@ -98,8 +98,8 @@ Tezgâh görev listesi
 ### 9c4bf897dcb7 · SETTING_GROUPS · Src/UI/Menu.ts:107
 Ses
 
-### e6bd5e3f1d7a · SETTING_GROUPS · Src/UI/Menu.ts:109
-Ses açık (M)
+### 055660b479a3 · SETTING_GROUPS · Src/UI/Menu.ts:109
+Tüm Sesler
 
 ### 3a7a1f790e73 · SETTING_GROUPS · Src/UI/Menu.ts:110
 Ses çıkışı
