@@ -3,11 +3,10 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { PANEL_HTML } from './panel-ui.mjs';
+import * as tty from './terminal.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
 const COUNT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.htm', '.md', '.bat', '.cmd', '.ps1', '.sh', '.py', '.rs', '.glsl', '.vert', '.frag', '.wgsl', '.blood']);
-const WARN_LINES = 800;
-const MAX_LINES = 1000;
 const BUILD_DIR = 'node_modules/.hexplan-panel';
 
 const read = (p) => {
@@ -65,8 +64,7 @@ function sourceRecords(tools) {
   return records;
 }
 
-const job = { key: '', running: false, log: '', code: null, child: null, cwd: '' };
-let term = null;
+const job = { key: '', running: false, log: '', code: null, child: null };
 let server = null;
 let previewUp = false;
 
@@ -103,6 +101,7 @@ async function runChecks(tools, records) {
   if (job.running || checks.running || signature === checks.signature) return;
   checks.running = true;
   checks.signature = signature;
+  const began = Date.now();
 
   const ts = await shell('npx --no-install tsc --noEmit --pretty false');
   const errors = tools.stripAnsi(ts.out).split('\n').filter((l) => /error TS\d+/.test(l));
@@ -110,15 +109,13 @@ async function runChecks(tools, records) {
     ? { state: 'ok', count: 0, first: '' }
     : { state: 'bad', count: errors.length || 1, first: (errors[0] || ts.out.trim().split('\n')[0] || 'tsc çalışmadı').trim() };
 
-  if (await tools.probe()) {
-    checks.signature = '';
-    checks.running = false;
-    return;
-  }
   const build = await shell(`npx --no-install vite build --outDir ${BUILD_DIR} --emptyOutDir --logLevel error`);
   checks.build = build.code === 0
     ? { state: 'ok', size: bundleSize(), first: '' }
     : { state: 'bad', size: 0, first: tools.stripAnsi(build.out).trim().split('\n')[0] || 'build çalışmadı' };
+  for (const [name, result] of [['TypeScript denetimi', ts], ['Build denetimi', build]]) {
+    if (result.code) tty.report(name, result.code, tools.stripAnsi(result.out), Date.now() - began);
+  }
   checks.running = false;
 }
 
@@ -333,99 +330,38 @@ function startJob(tools, key, onReady) {
   if (job.running || busy) return 'Başka bir işlem sürüyor.';
   if (key === 'sunucu' && server) return 'Önizleme zaten açık.';
   const args = key === 'yorum-onay' ? ['yorum', '--evet'] : key === 'yorum' ? ['yorum', '--dry'] : [key];
-  const child = spawn(process.execPath, [tools.self, ...args], { windowsHide: true, detached: !tools.isWin });
-  Object.assign(job, { key, running: true, code: null, child });
-  append(`\n» ${args.join(' ')}\n`);
-  let out = '';
+  const child = spawn(process.execPath, [tools.self, ...args], { windowsHide: true, detached: !tools.isWin, env: { ...process.env, FORCE_COLOR: '1', CARGO_TERM_COLOR: 'always', HEXPLAN_PANEL: '1' } });
+  Object.assign(job, { key, running: true, code: null, child, log: '' });
+  tty.print('\n' + tty.paint('cyan', `▶ ${args.join(' ')}`) + '\n');
+  const started = Date.now();
+  const finish = (code) => {
+    if (server === child) server = null;
+    if (job.child !== child || !job.running) return;
+    job.running = false;
+    job.code = code;
+    tty.report(args.join(' '), code, job.log, Date.now() - started);
+  };
   const collect = (data) => {
-    if (job.child !== child) return;
-    const text = tools.stripAnsi(String(data));
-    out += text;
-    append(text);
-    if (key === 'sunucu' && job.running && out.includes('Önizleme hazır')) {
+    if (job.child !== child && server !== child) return;
+    tty.print(String(data));
+    job.log = (job.log + tools.stripAnsi(String(data))).slice(-30000);
+    if (key === 'sunucu' && job.running && job.log.includes('Önizleme hazır')) {
       server = child;
-      job.running = false;
-      job.code = 0;
+      finish(0);
       onReady?.();
     }
   };
-  const finish = (code) => {
-    if (server === child) server = null;
-    if (job.child !== child) return;
-    job.running = false;
-    job.code = code;
-  };
   child.stdout.on('data', collect);
   child.stderr.on('data', collect);
   child.on('error', (e) => {
-    collect(e);
+    collect(String(e));
     finish(1);
   });
-  child.on('close', finish);
+  child.on('close', (code) => finish(code ?? 1));
   return '';
 }
 
-const append = (text) => (job.log = (job.log + text).slice(-30000));
-
-function bashPath() {
-  if (process.platform !== 'win32') return 'bash';
-  const exec = gitRead(['--exec-path']);
-  const file = exec && path.resolve(exec, '../../../bin/bash.exe');
-  return file && fs.existsSync(file) ? file : 'bash.exe';
-}
-
-function openShell(tools) {
-  const child = spawn(bashPath(), ['--login'], {
-    windowsHide: true,
-    detached: !tools.isWin,
-    env: { ...process.env, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1', TERM: 'dumb', PAGER: 'cat', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' },
-  });
-  let pending = '';
-  const collect = (data) => {
-    if (term !== child) return;
-    pending += tools.stripAnsi(String(data));
-    const end = /__HXP__ (\d+) (.*)\n/.exec(pending);
-    if (end) {
-      append(pending.slice(0, end.index));
-      pending = '';
-      job.cwd = end[2];
-      if (job.child === child) Object.assign(job, { running: false, code: Number(end[1]) });
-      return;
-    }
-    const keep = pending.lastIndexOf('__HXP');
-    const safe = keep < 0 ? Math.max(0, pending.length - 6) : keep;
-    append(pending.slice(0, safe));
-    pending = pending.slice(safe);
-  };
-  const close = (code) => {
-    if (term !== child) return;
-    term = null;
-    append(pending);
-    if (job.child === child) Object.assign(job, { running: false, code });
-  };
-  child.stdout.on('data', collect);
-  child.stderr.on('data', collect);
-  child.stdin.on('error', () => {});
-  child.on('error', (e) => {
-    append(`bash açılamadı: ${e.message}\n`);
-    close(1);
-  });
-  child.on('close', close);
-  return child;
-}
-
-function runShell(tools, command) {
-  if (job.running || busy) return 'Başka bir işlem sürüyor.';
-  if (!command.trim()) return '';
-  term ||= openShell(tools);
-  Object.assign(job, { key: 'term', running: true, code: null, child: term });
-  append(`\nMINGW64 ${job.cwd || process.cwd()}\n$ ${command}\n`);
-  const encoded = Buffer.from(command, 'utf8').toString('base64');
-  term.stdin.write(`eval "$(echo ${encoded} | base64 -d)" </dev/null; printf '__HXP__ %s %s\\n' "$?" "$PWD"\n`);
-  return '';
-}
-
-const jobState = () => ({ key: job.key, running: job.running, log: job.log, code: job.code, server: Boolean(server) || previewUp, cwd: job.cwd || process.cwd() });
+const jobState = () => ({ key: job.key, running: job.running, log: job.log, code: job.code, server: Boolean(server) || previewUp });
 
 export async function gitAction(body) {
   if (job.running && body.a !== 'diff') return { ok: false, text: 'Bir araç çalışıyor, bitmesini bekle.' };
@@ -433,130 +369,16 @@ export async function gitAction(body) {
   if (busy) return { ok: false, text: 'Başka bir git işlemi sürüyor.' };
   busy = true;
   try {
-    return { ok: true, text: String(await actions[body.a](body)).slice(0, 60000) };
+    const text = String(await actions[body.a](body)).slice(0, 60000);
+    if (body.a !== 'diff') tty.print(`\n${tty.paint('green', '✓ git ' + body.a)}  ${text}\n`);
+    return { ok: true, text };
   } catch (error) {
+    tty.print(`\n${tty.paint('red', '✗ git ' + body.a)}\n${error.message}\n`);
     return { ok: false, text: error.message };
   } finally {
     busy = false;
     gitCache.at = 0;
   }
-}
-
-function hexCoords() {
-  const dirs = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
-  const cells = [[0, 0]];
-  for (let ring = 1; ring <= 3; ring++) {
-    let q = ring;
-    let r = -ring;
-    const around = [];
-    for (let side = 0; side < 6; side++) {
-      const [dq, dr] = dirs[(2 + side) % 6];
-      for (let step = 0; step < ring; step++) {
-        around.push([q, r]);
-        q += dq;
-        r += dr;
-      }
-    }
-    cells.push(...around.slice(ring), ...around.slice(0, ring));
-  }
-  return cells;
-}
-
-function builtRooms(world, builder) {
-  const dir = 'Src/Rooms';
-  const sources = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => read(`${dir}/${f}`)) : [];
-  const source = sources.join('\n');
-  const numbers = (text = '') => (text.match(/\d+/g) || []).map(Number);
-  const constant = (name) => new RegExp(`const ${name}\\b[^=\\n]*=\\s*(\\d+|\\[[^\\]]*\\])`).exec(world)?.[1];
-  const built = new Set();
-  const seen = new Set();
-  const visit = (name) => {
-    if (seen.has(name)) return;
-    seen.add(name);
-    const start = new RegExp(`^(?:export )?const ${name}\\b`, 'm').exec(source);
-    if (!start) return;
-    const rest = source.slice(start.index);
-    const end = rest.slice(1).search(/^(?:export|const|let|function|class|type|interface|import)\b/m);
-    const block = end < 0 ? rest : rest.slice(0, end + 1);
-    for (const m of block.matchAll(/(?:\bmake\(|\bid:)\s*(\d+|[A-Z_]{2,})\b/g)) {
-      for (const id of numbers(/^\d/.test(m[1]) ? m[1] : constant(m[1]))) built.add(id);
-    }
-    for (const m of block.matchAll(/\b([A-Z_]+)\.map\(/g)) for (const id of numbers(constant(m[1]))) built.add(id);
-    for (const m of block.slice(start[0].length).matchAll(/\broom\d+\b/g)) visit(m[0]);
-  };
-  const modules = /const MODULES[^=]*=\s*\[([^\]]*)\]/.exec(builder)?.[1] || '';
-  for (const m of modules.matchAll(/[A-Za-z_]\w*/g)) visit(m[0]);
-  return built;
-}
-
-function gameInfo() {
-  const world = read('Src/Core/World.ts');
-  const core = read('hex_core/data.blood');
-  const builder = read('Src/Rooms/RoomBuilder.ts');
-  const design = read('Level.md');
-
-  const roomDefs = /pub const ROOM_DEFS_JSON: str = """([\s\S]*?)"""/.exec(core)?.[1] ?? '[]';
-  const labels = new Map(JSON.parse(roomDefs).map(({ id, label }) => [id, label]));
-
-  const built = builtRooms(world, builder);
-
-  const info = {};
-  for (const block of design.split('\n### ').slice(1)) {
-    const head = /^(\d+)\.\s*(.+?)\s*\((Kurulu|Boş)\)/.exec(block);
-    if (!head) continue;
-    const fields = [...block.split('\n## ')[0].matchAll(/^- \*\*(.+?):\*\* (.*)$/gm)].map((m) => [m[1], m[2]]);
-    info[head[1]] = { name: head[2], state: head[3], fields };
-  }
-  const rooms = hexCoords().map(([q, r], id) => ({
-    id,
-    q,
-    r,
-    label: info[id]?.name || labels.get(id) || '',
-    built: info[id] ? info[id].state === 'Kurulu' : built.has(id),
-  }));
-
-  const items = (design.split('## Eşyalar')[1]?.split('\n## ')[0] || '')
-    .split('\n').filter((l) => l.startsWith('|')).slice(2)
-    .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()))
-    .filter((c) => c.length > 4)
-    .map(([name, at, need, use, code]) => ({ name, at, need, use, done: code === 'var' }));
-
-  const codeDoors = new Set();
-  const doorTable = /pub const DOORS_TABLE: str = """([\s\S]*?)"""/.exec(core)?.[1] ?? '';
-  for (const m of doorTable.matchAll(/(\d+)-(\d+)[APLSTK]/g)) codeDoors.add([Number(m[1]), Number(m[2])].sort((a, b) => a - b).join('-'));
-
-  const docDoors = new Set();
-  const issues = [];
-  for (const block of design.split('\n### ').slice(1)) {
-    const head = /^(\d+)\.[^\n]*\((Kurulu|Boş)\)/.exec(block);
-    if (!head) continue;
-    const id = Number(head[1]);
-    const doors = /\*\*Kapılar:\*\* ([^\n]*)/.exec(block)?.[1] || '';
-    for (const m of doors.matchAll(/(?:^|, )(\d+) \(/g)) docDoors.add([id, Number(m[1])].sort((a, b) => a - b).join('-'));
-    if ((head[2] === 'Kurulu') !== built.has(id)) issues.push(`Oda ${id}: Level.md "${head[2]}" diyor, kod farklı`);
-  }
-  if (design && codeDoors.size) {
-    for (const d of codeDoors) if (!docDoors.has(d)) issues.push(`Kapı ${d} kodda var, Level.md'de yok`);
-    for (const d of docDoors) if (!codeDoors.has(d)) issues.push(`Kapı ${d} Level.md'de var, kodda yok`);
-  }
-
-  return { rooms, info, items, issues, doors: codeDoors.size };
-}
-
-function roomFile(id) {
-  const dir = 'Src/Rooms';
-  if (!fs.existsSync(dir)) return null;
-  const name = fs.readdirSync(dir).find((f) => /^Room(\d+(?:_\d+)*)\.ts$/.exec(f)?.[1].split('_').map(Number).includes(id));
-  return name ? `${dir}/${name}` : null;
-}
-
-function roomFiles() {
-  const out = {};
-  for (let id = 0; id < 37; id++) {
-    const file = roomFile(id);
-    if (file) out[id] = { file, mtime: fileStat(file)?.mtime };
-  }
-  return out;
 }
 
 function zipTokens(file) {
@@ -580,7 +402,7 @@ async function status(tools) {
   const records = sourceRecords(tools);
   const preview = await tools.probe();
   previewUp = preview;
-  if (!preview) runChecks(tools, records).catch(() => (checks.running = false));
+  runChecks(tools, records).catch(() => (checks.running = false));
 
   const all = projectRecords(tools);
   const sum = (key) => all.reduce((total, r) => total + r[key], 0);
@@ -613,14 +435,11 @@ async function status(tools) {
     totalLines: sum('lines'),
     commentCount: records.reduce((sum, r) => sum + r.comments, 0),
     commentFiles: records.filter((r) => r.comments).map((r) => r.name),
-    largest: [...all].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines }) => ({ file, name, lines })),
+    largest: [...all].sort((a, b) => b.lines - a.lines).slice(0, 10).map(({ file, name, lines, size }) => ({ file, name, lines, size })),
     folders: [...folders].map(([name, lines]) => ({ name, lines })).sort((a, b) => b.lines - a.lines),
-    limits: { warn: WARN_LINES, max: MAX_LINES },
     ts: checks.ts,
     build: checks.build,
     checking: checks.running,
-    game: gameInfo(),
-    roomFiles: roomFiles(),
     git: gitInfo(),
     server: preview,
     job: jobState(),
@@ -647,7 +466,7 @@ export async function runPanel(tools) {
 
   process.on('exit', () => {
     killTree(server);
-    killTree(term);
+    tty.close();
     if (job.running) killTree(job.child);
   });
 
@@ -658,6 +477,9 @@ export async function runPanel(tools) {
       res.end(body);
     };
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(403, 'text/plain');
+    const assets = { '/term/xterm.js': '@xterm/xterm/lib/xterm.js', '/term/xterm.css': '@xterm/xterm/css/xterm.css', '/term/fit.js': '@xterm/addon-fit/lib/addon-fit.js' };
+    if (Object.hasOwn(assets, url.pathname)) return send(200, url.pathname.endsWith('css') ? 'text/css' : 'text/javascript', read('node_modules/' + assets[url.pathname]));
+    if (url.pathname === '/api/akis' && url.searchParams.get('t') === token) return tty.stream(res);
     if (url.pathname === '/') {
       if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
       touch();
@@ -689,13 +511,44 @@ export async function runPanel(tools) {
       return send(200, 'application/json', JSON.stringify({ text }));
     }
     if (url.pathname === '/api/is') return send(200, 'application/json', JSON.stringify(jobState()));
+    const readBody = async () => {
+      let raw = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) raw += chunk;
+      return raw;
+    };
+    if (url.pathname === '/api/denetle' && req.method === 'POST') {
+      checks.signature = '';
+      return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/girdi' && req.method === 'POST') {
+      tty.input(await readBody());
+      return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/boyut' && req.method === 'POST') {
+      tty.resize(Number(url.searchParams.get('c')), Number(url.searchParams.get('r')));
+      return send(204, 'text/plain');
+    }
+    if (url.pathname === '/api/metin') {
+      try {
+        const prompts = await import('./prompt.mjs');
+        if (req.method !== 'POST') return send(200, 'application/json', JSON.stringify(prompts.listPrompts()));
+        const { key, value } = JSON.parse(await readBody());
+        const result = prompts.editPrompt(process.cwd(), key, value);
+        tty.print(`\n${tty.paint('green', '✓ Metin güncellendi')} (${result.places} yer)\n${tty.md(result.files.map((f) => '- `' + f + '`').join('\n'))}`);
+        if (result.files.some((f) => f.endsWith('.blood'))) tty.print(tty.paint('yellow', '⚠ Blood metni değişti: Çekirdek düğmesiyle derle.') + '\n');
+        return send(200, 'application/json', JSON.stringify(result));
+      } catch (error) {
+        tty.print(`\n${tty.paint('red', '✗ Metin')}  ${error.message}\n`);
+        return send(400, 'text/plain', error.message);
+      }
+    }
     if (url.pathname === '/api/durdur' && req.method === 'POST') {
       if (job.running) {
         const child = job.child;
-        if (child === term) term = null;
         killTree(child);
         Object.assign(job, { running: false, code: 130, child: null });
-        append('^C\n');
+        tty.print(tty.paint('yellow', '^C durduruldu') + '\n');
       } else {
         killTree(server);
         server = null;
@@ -703,16 +556,6 @@ export async function runPanel(tools) {
         previewUp = false;
       }
       return send(204, 'text/plain');
-    }
-    if (url.pathname === '/api/temizle' && req.method === 'POST') {
-      job.log = '';
-      return send(204, 'text/plain');
-    }
-    if (url.pathname === '/api/komut' && req.method === 'POST') {
-      let raw = '';
-      req.setEncoding('utf8');
-      for await (const chunk of req) raw += chunk;
-      return send(200, 'application/json', JSON.stringify({ text: runShell(tools, raw) }));
     }
     if (url.pathname === '/api/goster' && req.method === 'POST') {
       const find = { exe: tools.findExe, setup: tools.findInstaller, zip: tools.zipName }[url.searchParams.get('k')];
@@ -722,9 +565,9 @@ export async function runPanel(tools) {
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/ac' && req.method === 'POST') {
-      const file = roomFile(Number(url.searchParams.get('oda')));
-      if (!file) return send(404, 'text/plain');
-      const result = await shell(`code -g "${file}"`);
+      const file = url.searchParams.get('dosya') || '';
+      if (!/^[\w./ -]+$/.test(file) || file.includes('..') || !fs.existsSync(file)) return send(404, 'text/plain');
+      const result = await shell(`code -g "${file}:${Number(url.searchParams.get('satir')) || 1}"`);
       return send(result.code === 0 ? 204 : 500, 'text/plain');
     }
     if (url.pathname === '/api/git' && req.method === 'POST') {

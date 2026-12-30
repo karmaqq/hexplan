@@ -25,7 +25,7 @@ const ZIP_MAX_BYTES = 400 * 1024;
 
 const TTY = Boolean(process.stdout.isTTY);
 const STYLES = { reset: '\x1b[0m', title: '\x1b[1;36m', dim: '\x1b[2m', red: '\x1b[31m', green: '\x1b[32m', cyan: '\x1b[36m' };
-const paint = (style, text) => (TTY ? STYLES[style] + text + STYLES.reset : text);
+const paint = (style, text) => (TTY || process.env.FORCE_COLOR === '1' ? STYLES[style] + text + STYLES.reset : text);
 const line = (text = '') => console.log(text ? '  ' + text : '');
 const title = (text, sub) => {
   line();
@@ -57,10 +57,14 @@ function detach(cmd, args, options = {}) {
 function step(label, cmd) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(cmd, { shell: true, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0', npm_config_loglevel: 'error' } });
+    const child = spawn(cmd, { shell: true, windowsHide: true, env: { ...process.env, FORCE_COLOR: process.env.HEXPLAN_PANEL ? '1' : '0', npm_config_loglevel: 'error' } });
     let log = '';
-    child.stdout.on('data', (d) => (log += d));
-    child.stderr.on('data', (d) => (log += d));
+    const take = (d) => {
+      log += d;
+      if (process.env.HEXPLAN_PANEL) process.stdout.write(d);
+    };
+    child.stdout.on('data', take);
+    child.stderr.on('data', take);
     const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
     let frame = 0;
     const clear = () => TTY && process.stdout.write('\r\x1b[2K');
@@ -79,7 +83,7 @@ function step(label, cmd) {
         return;
       }
       bad(label);
-      stripAnsi(log).trim().split('\n').slice(-40).forEach((l) => line(paint('dim', l)));
+      if (!process.env.HEXPLAN_PANEL) stripAnsi(log).trim().split('\n').slice(-40).forEach((l) => line(paint('dim', l)));
       process.exit(code || 1);
     };
     child.on('error', () => finish(1));
@@ -905,6 +909,7 @@ export default defineConfig({
   ensureGitignore();
   ok('Yapılandırma dosyaları hazır');
 
+  await step('Terminal paketleri kuruluyor', 'npm install -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0');
   await step('Oyun paketi kuruluyor', 'npm install three');
   await step('Geliştirme paketleri kuruluyor', 'npm install -D vite typescript @types/three @tauri-apps/cli lil-gui');
 
@@ -943,6 +948,7 @@ async function panel() {
 }
 
 const COMMANDS = {
+  md: { group: 'Kod', info: 'Markdown dosyasını terminalde tablo ve listeyle göster', run: async ([file = 'README.md']) => process.stdout.write((await import('./terminal.mjs')).md(fs.readFileSync(file, 'utf8'))) },
   sunucu: { group: 'Önizleme', info: 'Yerel sunucuyu başlat, linki yaz', run: sunucu },
   tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve tarayıcıda aç', run: tarayici },
   prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./prompt.mjs')).syncPrompts()) },

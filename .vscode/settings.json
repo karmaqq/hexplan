@@ -3,7 +3,8 @@
   "files.watcherExclude": {
     "**/src-tauri/target/**": true,
     "**/dist/**": true,
-    "**/hex_core/hex_core.{dll,lib,h}": true
+    "**/hex_core/hex_core.{dll,lib,h}": true,
+    "**/localization/**": true
   },
   "files.exclude": {
     "**/node_modules": true,
@@ -13,11 +14,17 @@
     "tsconfig.json": true,
     "vite.config.ts": true,
     "src-tauri": true,
-    ".vscode/extensions.json": true
+    ".vscode/extensions.json": true,
+    "hex_core/hex_core.{dll,h,lib}": true,
+    "hex_core/package.lock": true,
+    "localization": true
   },
   "search.exclude": {
     "**/dist": true,
     "**/src-tauri/target": true,
-    "package-lock.json": true
+    "package-lock.json": true,
+    "hex_core/hex_core.{dll,h,lib}": true,
+    "hex_core/package.lock": true,
+    "localization": true
   }
 }

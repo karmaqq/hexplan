@@ -146,22 +146,42 @@ body{min-width:0;padding:0}
 button:disabled{opacity:.35;pointer-events:none}
 [hidden]{display:none!important}
 #top .web .ico{color:#4aa8ff;background:#4aa8ff1f;fill:none}
+.a-term{grid-area:term!important;display:flex;flex-direction:column}.a-find{grid-area:find;display:flex;flex-direction:column;gap:6px}
+#work,#work.nogit,#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);grid-template-rows:minmax(0,1fr) 420px;grid-template-areas:"commit log term" "files find term"}
+#top{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#xterm{flex:1;min-height:0;background:#05070a;padding:6px;overflow:hidden}
+#hits{flex:1;min-height:0;overflow:auto}#hits .row{cursor:pointer}#hits .sel{background:var(--soft)}
+#edit textarea{width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:6px}
+.a-term{margin:0}#jobhead{height:auto;margin-bottom:10px}
+#work,#work.nogit,#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.45fr);grid-template-rows:minmax(0,1fr) 500px;grid-template-areas:"commit log top" "files find term"}
+#stage.narrow #work{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) 340px 420px;grid-template-areas:"commit top" "log top" "files find";grid-auto-rows:320px}
+#stage.narrow .a-term{grid-area:auto!important;grid-column:1/-1}
+#work.nogit{grid-template-areas:"top top top" "files find term"}
+#top{grid-area:top;display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(3,minmax(0,1fr));gap:10px;min-height:0}
+#top>*{min-height:0;overflow:hidden;position:relative;padding:10px 14px}
+#top>:nth-child(1){grid-area:1/1/3/3}#top>:nth-child(4){grid-column:3/5}#top>:nth-child(5){grid-area:3/1/4/3}#top>:nth-child(6){grid-area:3/3/4/5}
+.huge{font-size:44px;font-weight:800;line-height:1.1;color:var(--accent)}
+.stack{display:flex;height:10px;border-radius:99px;overflow:hidden;margin:4px 0 6px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--dim);margin-bottom:4px}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+#codecard .bar{margin:2px 0;grid-template-columns:90px 1fr 56px}
+.a-find{gap:12px;padding:18px 20px}#q,#cat{padding:10px 12px}
+#hits .row{padding:9px 8px;font-size:13px;gap:12px}#edit:empty{display:none}
+#edit{border-top:1px solid var(--line);padding-top:12px;line-height:2.4}#edit textarea{line-height:1.45;padding:10px}
 </style>
+<link rel="stylesheet" href="/term/xterm.css"><script src="/term/xterm.js"></script><script src="/term/fit.js"></script>
 </head>
 <body>
 <div id="stage">
-<div id="alerts"></div>
-<div class="grid g5" id="top"></div>
 <div id="work">
+<div id="top"></div>
 <div class="card gitcard a-commit"><div class="label" id="chlabel">Değişiklikler</div><div class="scroll" id="changes"></div>
 <input id="msg" placeholder="Commit mesajı (Enter: commit)" autocomplete="off">
 <div class="tools"><button class="mini main" data-a="commit">Commit</button><button class="mini" data-a="sync">⇅ Eşitle</button><button class="mini" data-a="amend" title="Son commite ekle (amend). Mesaj boşsa eskisi kalır.">＋ Üstüne ekle</button><button class="mini danger" data-a="discardAll">↶ Son commite dön</button></div></div>
 <div class="card gitcard a-log"><div class="label">Son 8 commit</div><div id="commits"></div>
 <div class="tools"><select id="branches" title="Dal değiştir"></select><a id="web" target="_blank" rel="noopener" title="Depoyu aç"><img src="https://github.com/favicon.ico" alt="GitHub" onerror="this.remove()"><span id="repo"></span></a><div id="stashes"></div></div></div>
-<div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal · MINGW64</div><button class="mini danger" id="stop" hidden></button></div><pre id="console"></pre>
-<div class="prompt"><span>$</span><input id="cmd" placeholder="komut yaz, Enter" autocomplete="off" spellcheck="false"></div></div>
-<div class="card a-hex"><div class="label" id="maplabel">Petek haritası</div><div id="map"></div><div id="room"></div><div id="roomfoot"></div></div>
-<div class="card a-files"><div class="label">En büyük dosyalar · satır</div><div id="files"></div><div id="folders"></div></div>
+<div class="card a-term"><div id="jobhead"><div class="label" id="joblabel">Terminal</div><button class="mini danger" id="stop" hidden></button></div><div id="xterm"></div></div>
+<div class="card a-find"><div class="label" id="findlabel">Prompt ara</div><input id="q" placeholder="metin, kategori, dosya…" autocomplete="off"><select id="cat"></select><div id="hits"></div><div id="edit"></div></div>
+<div class="card a-files"><div class="label">En büyük dosyalar · satır</div><div id="files"></div></div>
 </div>
 <div class="actions" id="actions"></div>
 </div>
@@ -170,7 +190,7 @@ button:disabled{opacity:.35;pointer-events:none}
 <dialog id="dlg"><form method="dialog"><button class="mini">Kapat</button></form><pre id="out"></pre></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Exe derle ve aç']]],['Derle',[['build','Build','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood test ve DLL'],['exe','Exe','Yalnız exe derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','Import','Import yollarını düzelt'],['zip','Zip','Claude paketi'],['prompt','Prompt','prompt.md metinlerini koda uygula']]]];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Exe derle ve aç']]],['Derle',[['build','Build','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood test ve DLL'],['exe','Exe','Yalnız exe derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','Import','Import yollarını düzelt'],['zip','Zip','Claude paketi']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -180,33 +200,7 @@ function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s
 function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';}
 var ICONS={build:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',cekirdek:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',gelistir:'M8 6l-6 6 6 6M16 6l6 6-6 6',klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
 function card(label,big,note,cls,ico,href){return (href?'<a class="card web go" style="text-decoration:none;color:inherit" href="'+esc(href)+'" target="_blank" rel="noopener">':'<div class="card">')+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div>'+(href?'</a>':'</div>');}
-function chip(cls,text){return '<div class="chip '+cls+'" title="'+esc(text)+'">'+esc(text)+'</div>';}
 function artifact(label,f,empty,ico,key,extra){if(!f)return card(label,'Yok',empty,'muted','klasor').replace('class="card"','class="card go"');return card(label,f.stale?'Eski':'Güncel',size(f.size)+(extra?' · '+extra:'')+' · '+ago(f.mtime),f.stale?'warn':'ok',ico).replace('class="card"','class="card go" data-show="'+key+'"');}
-function alerts(d){
-var a=[],g=d.git;
-if(d.server&&!d.checking)a.push(chip('','Arka plan denetimleri önizleme kapanınca sürer'));
-if(d.ts.state==='bad')a.push(chip('bad',d.ts.count+' TypeScript hatası: '+d.ts.first));
-if(d.build.state==='bad')a.push(chip('bad','Build başarısız: '+d.build.first));
-d.largest.forEach(function(f){if(f.lines>d.limits.max)a.push(chip('bad',f.name+' '+d.limits.max+' satırı geçti'));});
-d.game.issues.slice(0,4).forEach(function(t){a.push(chip('warn',t));});
-if(d.game.issues.length>4)a.push(chip('warn','+'+(d.game.issues.length-4)+' tutarsızlık daha'));
-if(g&&g.files.length)a.push(chip('warn','Commit bekliyor: '+g.files.slice(0,3).map(function(f){return f.path;}).join(', ')+(g.files.length>3?' …':'')));
-if(g&&g.unpushed)a.push(chip('warn',g.unpushed+' commit push edilmedi'));
-if(d.exe&&d.exe.stale)a.push(chip('warn','Exe son koddan eski'));
-if(d.setup&&d.setup.stale)a.push(chip('warn','Kurulum paketi son koddan eski'));
-if(d.commentCount)a.push(chip('warn',d.commentCount+' yorum satırı: '+d.commentFiles.join(', ')));
-if(!a.length)a.push(chip(d.ts.state==='wait'?'':'ok',d.ts.state==='wait'?'Kontrol ediliyor…':'Her şey yolunda'));
-return a.join('');
-}
-function hexMap(rooms){
-var R=24,out='';
-rooms.forEach(function(o){
-var x=R*Math.sqrt(3)*(o.q+o.r/2),y=R*1.5*o.r,pts=[];
-for(var i=0;i<6;i++){var a=Math.PI/6+i*Math.PI/3;pts.push((x+R*Math.cos(a)).toFixed(1)+','+(y+R*Math.sin(a)).toFixed(1));}
-out+='<g data-room="'+o.id+'" class="'+(o.built?'built':'')+(o.id===selected?' sel':'')+'"><title>'+o.id+'. '+esc(o.label)+(o.built?' · kurulu':' · boş')+'</title><polygon points="'+pts.join(' ')+'"/><text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'">'+o.id+'</text></g>';
-});
-return '<svg viewBox="-150 -134 300 268">'+out+'</svg>';
-}
 var ASK={amend:'Son commit zaten yüklenmiş. Üstüne eklersen sonraki Eşitle uzak depodaki commiti değiştirir. Devam?',discardAll:'Commit edilmemiş tüm değişiklikler kaldırılıp son commite dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',goto:'Proje bu commitin haline getirilecek. Geçmiş silinmez. Emin misin?'};
 var lastGit='';
 function btn(a,label,attr){return '<button class="mini" data-a="'+a+'" '+(attr||'')+'>'+label+'</button>';}
@@ -217,7 +211,7 @@ var key=JSON.stringify(g);if(key===lastGit)return;lastGit=key;
 $('chlabel').textContent='Son committen beri · '+g.files.length+' dosya'+(g.unpushed?' · ↑'+g.unpushed:'')+(g.behind?' · ↓'+g.behind:'');
 var names={A:'yeni',M:'değişti',D:'silindi',R:'taşındı',C:'çakışma'};
 $('changes').innerHTML=g.files.map(function(f){var p=esc(f.path);return '<div class="row '+f.kind+'"><b style="width:52px">'+names[f.kind]+'</b><span class="grow" data-a="diff" data-file="'+p+'" title="'+p+'">'+p+'</span>'+(f.add?'<span class="ok">+'+f.add+'</span><span class="bad">−'+f.del+'</span>':'')+btn('discardFile','↶','data-file="'+p+'" title="Geri al"')+'</div>';}).join('')||'<div class="muted">Değişiklik yok</div>';
-$('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted">'+ago(c.time)+'</span>'+btn('goto','Buraya dön',h)+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
+$('commits').innerHTML=g.commits.map(function(c,i){var h='data-hash="'+c.hash+'"';return '<div class="row"><code class="muted">'+c.hash.slice(0,7)+'</code><span class="grow" data-a="diff" '+h+' title="'+esc(c.message+' · '+c.author)+'">'+(c.pushed?'':'↑ ')+esc(c.message)+'</span><span class="muted" data-t="'+c.time+'">'+ago(c.time)+'</span>'+btn('goto','Buraya dön',h)+'</div>';}).join('')||'<div class="muted">Henüz commit yok</div>';
 $('stashes').innerHTML=g.stashes.length?'<select id="stashsel" title="Geri alınan değişikliklerin yedekleri">'+g.stashes.map(function(s){return '<option value="'+s.hash+'">'+esc(s.text.replace(/^.*Panel yedeği: /,''))+'</option>';}).join('')+'</select>'+btn('restore','Geri getir','data-hash="'+g.stashes[0].hash+'"'):'<span class="pill">Yedek yok</span>';
 $('branches').innerHTML=g.branches.map(function(b){return '<option'+(b===g.branch?' selected':'')+'>'+esc(b)+'</option>';}).join('');
 $('web').href=g.web;$('web').style.display=g.web?'':'none';$('repo').textContent=g.web.split('/').pop();
@@ -244,57 +238,27 @@ gitRun(b);
 });
 $('msg').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)gitRun({a:'commit',message:this.value});});
 $('branches').addEventListener('change',function(){lastGit='';gitRun({a:'switch',name:this.value});});
-var selected=0,game=null,files={},lastRoom='';
-function md(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');}
-function has(text){return (String(text).match(/\d+/g)||[]).indexOf(String(selected))>=0;}
-function renderRoom(){
-var f=files[selected];
-$('roomfoot').innerHTML=(f?'<button class="mini" data-open="'+selected+'" title="'+esc(f.file)+'">VS Code’da aç · '+esc(f.file.split('/').pop())+'</button><span title="'+new Date(f.mtime).toLocaleString('tr-TR')+'">Son değiştirme: '+ago(f.mtime)+'</span>':'<span>Bu odanın kod dosyası yok</span>');
-var r=game.info[selected],html='';
-if(!r)html='<div class="muted">Level.md içinde '+selected+'. oda yok</div>';
-else{
-html='<h2>'+selected+'. <span class="name">'+esc(r.name)+'</span><span class="tag'+(r.state==='Kurulu'?' on':'')+'">'+r.state+'</span></h2>';
-r.fields.forEach(function(x){
-html+='<h3>'+esc(x[0])+'</h3>';
-if(x[0]==='Kapılar')html+='<div class="doors">'+x[1].split(/, (?=\d+ \()/).map(function(t){var m=/^(\d+) \((.*)\)$/.exec(t);if(!m)return md(t);var n=game.info[m[1]];return '<span data-room="'+m[1]+'"><b>'+m[1]+'</b>'+esc(n?n.name:'')+'<small>'+esc(m[2])+'</small></span>';}).join('')+'</div>';
-else html+=x[0]==='Kural'?'<blockquote>'+md(x[1])+'</blockquote>':'<div>'+md(x[1])+'</div>';
-});
-var list=game.items.filter(function(i){return has(i.at)||has(i.use);});
-if(list.length)html+='<h3>Eşyalar</h3><ul>'+list.map(function(i){return '<li><b>'+esc(i.name)+'</b> · '+(has(i.at)?'burada bulunur (şart: '+esc(i.need)+')':'burada kullanılır')+(i.done?'':' <span class="tag">kodda yok</span>')+'</li>';}).join('')+'</ul>';
-}
-if(html!==lastRoom){lastRoom=html;$('room').innerHTML=html;$('room').scrollTop=0;}
-}
-document.addEventListener('click',function(e){
-var el=e.target.closest('[data-open]');if(!el)return;
-fetch('/api/ac?oda='+el.dataset.open,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){toast(r.ok?'VS Code’da açıldı':'Açılamadı: code komutu bulunamadı');}).catch(function(){toast('Açılamadı');});
-});
-document.addEventListener('click',function(e){
-var el=e.target.closest('[data-room]');if(!el||!game)return;
-selected=Number(el.getAttribute('data-room'));$('map').innerHTML=hexMap(game.rooms);renderRoom();
-});
+function check(label,v){return card(label,v[0],v[1]+' · tıkla: yeniden denetle',v[2]).replace('class="card"','class="card go" data-check="1"');}
+function code(d){var t=d.totalLines||1,parts=[['Kod',d.lineCount,'var(--accent)'],['Yorum',d.commentLines,'var(--warn)'],['Boş',d.blankLines,'var(--hover)']],max=d.folders.length?d.folders[0].lines:1;
+return '<div class="card" id="codecard"><div class="label">Kod satırı · '+d.fileCount+' dosya</div><div class="huge">'+num(d.lineCount)+'</div><div class="stack">'+parts.map(function(p){return '<i style="width:'+(p[1]/t*100)+'%;background:'+p[2]+'"></i>';}).join('')+'</div><div class="legend">'+parts.map(function(p){return '<span><i style="background:'+p[2]+'"></i>'+p[0]+' <b>'+num(p[1])+'</b></span>';}).join('')+'</div>'+d.folders.slice(0,4).map(function(f){return '<div class="bar"><div class="name">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/max*100)+'%"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('')+'</div>';}
+document.addEventListener('click',function(e){if(e.target.closest('[data-check]'))post('/api/denetle').then(function(){toast('Denetim başlatıldı');tick();});});
 function render(d){
 renderGit(d.git);
-$('alerts').innerHTML=alerts(d);
-var g=d.game,built=g.rooms.filter(function(r){return r.built;}).length,git=d.git;
+document.querySelectorAll('[data-t]').forEach(function(el){el.textContent=ago(Number(el.dataset.t));});
+
 var ts=d.ts.state==='ok'?['Temiz','0 hata','ok']:d.ts.state==='bad'?[d.ts.count+' hata',d.ts.first,'bad']:['…','kontrol ediliyor','muted'];
 var bd=d.build.state==='ok'?['Geçti','paket '+size(d.build.size),'ok']:d.build.state==='bad'?['Kaldı',d.build.first,'bad']:['…','kontrol ediliyor','muted'];
-$('top').innerHTML=card('Oyun ilerlemesi','%'+Math.round(built/g.rooms.length*100),built+' / '+g.rooms.length+' oda kurulu · '+g.doors+' kapı')+card('TypeScript',ts[0],ts[1],ts[2])+card('Build',bd[0],bd[1],bd[2])+(git?card('Git · '+git.branch,git.files.length?git.files.length+' değişiklik':git.unpushed?git.unpushed+' push bekliyor':'Temiz',git.lastMessage+' · '+ago(git.lastTime),git.files.length||git.unpushed?'warn':'ok'):card('Git','Yok','depo bulunamadı','muted'));
-$('maplabel').textContent='Petek haritası · '+built+' / '+g.rooms.length;
-game=g;files=d.roomFiles;$('map').innerHTML=hexMap(g.rooms);renderRoom();
-$('files').innerHTML=d.largest.map(function(f){var c=f.lines>d.limits.max?'var(--bad)':f.lines>d.limits.warn?'var(--warn)':'var(--accent)';return '<div class="bar"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+Math.min(100,f.lines/d.limits.max*100)+'%;background:'+c+'"></div></div><div class="num">'+num(f.lines)+'</div></div>';}).join('');
-$('folders').innerHTML=d.folders.map(function(f){return '<span>'+esc(f.name)+' <b>'+num(f.lines)+'</b></span>';}).join('');
-$('top').innerHTML+=card('Kod',num(d.lineCount)+' satır',num(d.commentLines)+' yorum · '+num(d.blankLines)+' boş · '+d.fileCount+' dosya',d.commentCount?'warn':'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Claude zip',d.zip,'henüz üretilmedi','klasor','zip',d.zipTokens?'~'+(d.zipTokens/1000).toFixed(1)+'k token':'')+card('Önizleme sunucusu',d.server?'Oyunu aç':'Kapalı',d.serverUrl,d.server?'ok':'muted','tarayici',d.server?d.serverUrl:'')+card('Uyum',g.issues.length?g.issues.length+' fark':'Uyumlu','Level.md ↔ kapılar ve odalar',g.issues.length?'warn':'ok','belge');
+$('files').innerHTML=d.largest.map(function(f){return '<div class="bar" style="grid-template-columns:130px 1fr 110px"><div class="name" title="'+esc(f.file)+'">'+esc(f.name)+'</div><div class="track"><div class="fill" style="width:'+(f.lines/Math.max(1,d.largest[0].lines)*100)+'%"></div></div><div class="num">'+num(f.lines)+' · '+size(f.size)+'</div></div>';}).join('');
+$('top').innerHTML=code(d)+check('TypeScript',ts)+check('Build',bd)+card('Önizleme sunucusu',d.server?'Oyunu aç ↗':'Kapalı',d.server?d.serverUrl:'Başlatmak için Önizle düğmesi',d.server?'ok':'muted','tarayici',d.server?d.serverUrl:'')+artifact('Exe',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum paketi',d.setup,'henüz üretilmedi','klasor','setup');
 showJob(d.job);
 }
 function toast(t){var el=$('toast');el.textContent=t;el.className='show';setTimeout(function(){el.className='';},1800);}
 var job={running:false},gitBusy=false,polling=false,asked=true;
-function lock(){var off=job.running||gitBusy;document.querySelectorAll('.actions button,[data-a],#branches,#msg,#cmd,#stashsel').forEach(function(el){el.disabled=off&&el.dataset.a!=='diff';if(el.dataset.k==='sunucu'&&job.server)el.disabled=true;});}
+function lock(){var off=job.running||gitBusy;document.querySelectorAll('.actions button,[data-a],#branches,#msg,#stashsel').forEach(function(el){el.disabled=off&&el.dataset.a!=='diff';if(el.dataset.k==='sunucu'&&job.server)el.disabled=true;});}
 function showJob(j){
 var was=job.running;job=j;
-var names={term:'Terminal · MINGW64','yorum-onay':'Yorum'};ACTIONS.forEach(function(a){names[a[0]]=a[1];});
-$('joblabel').textContent=(names[j.key]||names.term)+(j.running?' · çalışıyor…':j.code?' · hata '+j.code:'');
-var c=$('console'),end=c.scrollTop+c.clientHeight>=c.scrollHeight-20;if(c.textContent!==j.log){c.textContent=j.log||'';if(end)c.scrollTop=c.scrollHeight;}
-$('cmd').title=j.cwd||'';
+var names={'yorum-onay':'Yorum'};ACTIONS.forEach(function(a){names[a[0]]=a[1];});
+$('joblabel').textContent=(names[j.key]||'Terminal')+(j.running?' · çalışıyor…':j.code?' · hata '+j.code:'');
 $('stop').hidden=!j.server&&!j.running;$('stop').textContent=j.running?'Durdur (Ctrl+C)':'Önizlemeyi durdur';lock();
 if(was&&!j.running&&j.key==='yorum'&&j.code===0&&!asked){var part=j.log.slice(j.log.lastIndexOf('» yorum'));if(part.indexOf('yorum silinecek')>=0){asked=true;confirmBox('Çıktıda listelenen dosyalar temizlensin mi?',function(){run('yorum-onay');});}}
 if(j.running&&!polling){polling=true;setTimeout(poll,document.hidden?3000:400);}
@@ -304,18 +268,6 @@ function confirmBox(text,yes){var d=$('ask');$('asktext').textContent=text;d.ret
 function run(k){if(job.running||gitBusy)return;asked=k!=='yorum';job={running:true,key:k};lock();
 fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Başlatılamadı');});}
 function fit(){var narrow=innerWidth/innerHeight<1.3,w=narrow?1040:1660,h=narrow?1280:990,s=Math.min(innerWidth/w,innerHeight/h),st=$('stage');st.className=narrow?'narrow':'';st.style.width=innerWidth/s+'px';st.style.height=innerHeight/s+'px';st.style.transform='scale('+s+')';}
-var history_=[],at=0;
-$('cmd').addEventListener('keydown',function(e){
-var el=this;
-if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();at=Math.max(0,Math.min(history_.length,at+(e.key==='ArrowUp'?-1:1)));el.value=history_[at]||'';return;}
-if(e.key!=='Enter'||e.isComposing||job.running||gitBusy)return;
-var text=el.value.trim();if(!text)return;
-history_.push(text);at=history_.length;el.value='';
-if(text==='clear'){$('console').textContent='';fetch('/api/temizle',{method:'POST',headers:{'x-token':TOKEN}}).then(poll);return;}
-job={running:true};lock();
-fetch('/api/komut',{method:'POST',headers:{'x-token':TOKEN},body:text}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Komut gönderilemedi');});
-});
-document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.key==='c'&&job.running&&!String(getSelection()))$('stop').click();});
 document.addEventListener('change',function(e){if(e.target.id==='stashsel')e.target.nextElementSibling.dataset.hash=e.target.value;});
 addEventListener('resize',fit);fit();
 $('stop').addEventListener('click',function(){fetch('/api/durdur',{method:'POST',headers:{'x-token':TOKEN}}).then(tick);});
@@ -333,10 +285,35 @@ async function tick(){
     render(await response.json());
   }catch(error){
     console.error('Panel durumu:',error);
-    $('alerts').innerHTML=chip('bad',response?'Panel durumu okunamadı':'Panel bağlantısı koptu');
+    toast(response?'Panel durumu okunamadı':'Panel bağlantısı koptu');
   }finally{checkingStatus=false;}
 }
 setInterval(tick,2500);tick();
+function post(url,body){return fetch(url,{method:'POST',headers:{'x-token':TOKEN},body:body});}
+if(window.Terminal){
+var xt=new Terminal({fontFamily:'Cascadia Mono,Consolas,monospace',fontSize:12,scrollback:5000,theme:{background:'#05070a'}}),fa=new FitAddon.FitAddon(),queue=Promise.resolve();
+xt.loadAddon(fa);xt.open($('xterm'));
+xt.onData(function(s){queue=queue.then(function(){return post('/api/girdi',s);}).catch(function(){});});
+xt.onResize(function(s){post('/api/boyut?c='+s.cols+'&r='+s.rows);});
+new ResizeObserver(function(){fa.fit();}).observe($('xterm'));
+new EventSource('/api/akis?t='+TOKEN).onmessage=function(e){xt.write(JSON.parse(e.data));};
+}else $('xterm').textContent='xterm kurulu değil: npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0';
+var prompts=[],picked='';
+function loadPrompts(){return fetch('/api/metin',{headers:{'x-token':TOKEN}}).then(function(r){if(!r.ok)return r.text().then(function(t){throw Error(t);});return r.json();}).then(function(list){prompts=list;var v=$('cat').value;
+$('cat').innerHTML='<option value="">Tüm kategoriler</option>'+Array.from(new Set(list.map(function(p){return p.category;}))).map(function(c){return '<option>'+esc(c)+'</option>';}).join('');$('cat').value=v;search();}).catch(function(e){toast(e.message);});}
+function low(s){return s.toLocaleLowerCase('tr-TR');}
+function search(){var q=low($('q').value),c=$('cat').value;
+var list=prompts.filter(function(p){return(!c||p.category===c)&&low(p.text+' '+p.context+' '+p.locations.map(function(l){return l.file;}).join(' ')).indexOf(q)>=0;});
+$('findlabel').textContent='Prompt ara · '+list.length+' / '+prompts.length;
+$('hits').innerHTML=list.map(function(p){return '<div class="row'+(p.key===picked?' sel':'')+'" data-key="'+p.key+'"><span class="pill" style="padding:0 6px">'+esc(p.category)+'</span><span class="grow" title="'+esc(p.text)+'">'+esc(p.text)+'</span></div>';}).join('');}
+function edit(key){picked=key;var p=prompts.find(function(x){return x.key===key;});search();if(!p){$('edit').innerHTML='';return;}
+$('edit').innerHTML='<div class="muted">'+esc(p.category+' · '+p.context)+'</div><textarea id="val" rows="2">'+esc(p.text)+'</textarea><button class="mini main" id="save">Uygula (Enter)</button> '+p.locations.map(function(l){return '<button class="mini" data-line="'+l.line+'" data-path="'+esc(l.file)+'">'+esc(l.file.split('/').pop())+':'+l.line+'</button>';}).join(' ');}
+function save(){var v=$('val').value;post('/api/metin',JSON.stringify({key:picked,value:v})).then(function(r){return r.ok?r.json():r.text().then(function(t){throw Error(t);});}).then(function(r){picked=r.key;toast('Uygulandı');return loadPrompts().then(function(){edit(picked);});}).catch(function(e){toast(e.message);});}
+$('q').addEventListener('input',search);$('q').addEventListener('focus',loadPrompts);$('cat').addEventListener('change',search);
+$('hits').addEventListener('click',function(e){var el=e.target.closest('[data-key]');if(el)edit(el.dataset.key);});
+$('edit').addEventListener('click',function(e){if(e.target.id==='save')save();var l=e.target.dataset;if(l.path)post('/api/ac?dosya='+encodeURIComponent(l.path)+'&satir='+l.line).then(function(r){toast(r.ok?'VS Code’da açıldı':'Açılamadı');});});
+$('edit').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='val'){e.preventDefault();save();}});
+loadPrompts();
 document.addEventListener('visibilitychange',function(){if(!document.hidden)tick();});
 window.addEventListener('pageshow',tick);
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});

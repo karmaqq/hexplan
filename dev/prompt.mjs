@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parseSync } from 'vite';
 
 const SKIP = new Set(['node_modules', 'dist', 'target', '.git', 'localization', 'gen', 'icons']);
@@ -133,4 +133,42 @@ export function syncPrompts(root = process.cwd()) {
   writeFileSync(doc, '# Oyun metinleri\n\nYalnız başlığın altındaki satırı değiştir, sonra paneldeki Prompt düğmesine bas.\n\n'
     + Object.entries(groups).map(([name, list]) => `## ${name}\n\n${list.join('\n')}`).join('\n'));
   return `${entries.size} metin, ${changes.size} değişiklik, ${written} yerde güncellendi`;
+}
+
+const sourcePaths = root => ['Src', 'hex_core'].flatMap(dir => files(join(root, dir))).concat(join(root, 'index.html'));
+
+export function listPrompts(root = process.cwd()) {
+  const entries = new Map();
+  for (const path of sourcePaths(root)) {
+    const source = readFileSync(path, 'utf8');
+    for (const u of units(path, source)) {
+      const entry = entries.get(u.text) ?? { key: keyOf(u.text), text: u.text, category: category(u.context), context: u.context[0] ?? 'metin', locations: [] };
+      entry.locations.push({ file: relative(root, path).split('\\').join('/'), line: source.slice(0, u.start).split('\n').length });
+      entries.set(u.text, entry);
+    }
+  }
+  return [...entries.values()];
+}
+
+export function editPrompt(root, key, input) {
+  const value = String(input ?? '').trim();
+  if (!value || /[\r\n\\]|\$\{/.test(value)) throw new Error('Metin boş olamaz; satır sonu, \\ ve ${ kullanılamaz.');
+  syncPrompts(root);
+  const entry = listPrompts(root).find(e => e.key === key);
+  if (!entry) throw new Error('Metin bulunamadı, listeyi yenile.');
+  const writes = [];
+  for (const file of new Set(entry.locations.map(l => l.file))) {
+    const path = join(root, file);
+    let source = readFileSync(path, 'utf8');
+    for (const u of units(path, source).filter(u => u.text === entry.text).sort((a, b) => b.start - a.start)) {
+      const html = path.endsWith('.html');
+      if ((html && (/[<>"]/.test(value) || (u.quote === "'" && value.includes("'")))) || (path.endsWith('.blood') && value.includes('"'))) throw new Error(`Bu karakter ${file} içinde kullanılamaz.`);
+      source = source.slice(0, u.start) + (html ? value : escape(value, u.quote)) + source.slice(u.end);
+    }
+    if (!units(path, source).some(u => u.text === value)) throw new Error('Yeni metin aramada tanınmayacak (büyük harfle başlat). Dosyaya yazılmadı.');
+    writes.push([path, source]);
+  }
+  for (const [path, source] of writes) writeFileSync(path, source);
+  syncPrompts(root);
+  return { key: keyOf(value), files: writes.map(([path]) => relative(root, path)), places: entry.locations.length };
 }
