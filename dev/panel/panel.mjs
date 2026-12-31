@@ -46,16 +46,9 @@ function inspectFile(tools, file) {
   const filled = (s) => s.split('\n').filter((l) => l.trim()).length;
   const lines = text.split('\n').length;
   const blank = lines - filled(text);
-  let comments = 0;
-  let code = lines - blank;
-  if (tools.codeExt.has(ext)) {
-    try {
-      comments = tools.countComments(text, ext);
-      code = filled(tools.stripComments(text, ext).replace(/[\u0000\u0001]/g, ''));
-    } catch {}
-  }
+  const code = lines - blank;
   const functions = isScript(ext) ? countMainFunctions(text) : isBlood(ext) ? countBloodFunctions(text) : 0;
-  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, comment: lines - blank - code, comments, functions };
+  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, functions };
   fileCache.set(file, rec);
   return rec;
 }
@@ -435,24 +428,6 @@ export async function openInEditor(file, line, column) {
 }
 
 
-async function previewPatch(item) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexplan-diff-'));
-  const before = path.join(dir, 'before.txt'), after = path.join(dir, 'after.txt');
-  try {
-    fs.writeFileSync(before, item.before, 'utf8');
-    fs.writeFileSync(after, item.after, 'utf8');
-    const result = await git('diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', '--', before, after);
-    if (result.code !== 0 && result.code !== 1) throw new Error(result.out);
-    const diff = result.raw.split('\n');
-
-    const hunk = diff.findIndex((line) => line.startsWith('@@'));
-    return '--- a/' + item.file + '\n+++ b/' + item.file + '\n' + (hunk >= 0 ? diff.slice(hunk).join('\n') : 'Gösterilecek metin farkı yok.');
-  } finally {
-    for (const name of [before, after]) { try { fs.unlinkSync(name); } catch {} }
-    try { fs.rmdirSync(dir); } catch {}
-  }
-}
-
 const actions = {
   async commit({ message }) {
     const files = changes();
@@ -628,10 +603,7 @@ async function status(tools) {
     fileCount: all.length,
     lineCount: sum('code'),
     blankLines: sum('blank'),
-    commentLines: sum('comment'),
     totalLines: sum('lines'),
-    commentCount: records.reduce((sum, r) => sum + r.comments, 0),
-    commentFiles: records.filter((r) => r.comments).map((r) => r.name),
     functions: {
       total: all.reduce((sum, r) => sum + (r.functions || 0), 0),
       src: all.filter((r) => r.file.startsWith('Src/')).reduce((sum, r) => sum + (r.functions || 0), 0),
@@ -935,7 +907,6 @@ export async function runPanel(tools) {
   let seen = false;
   let lastSeen = Date.now();
   let closing = null;
-  const toolPlans = new Map();
   const touch = () => {
     seen = true;
     lastSeen = Date.now();
@@ -1004,7 +975,7 @@ export async function runPanel(tools) {
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {
       const key = url.searchParams.get('k');
-      if (!tools.commands.includes(key) || ['yorum', 'duzelt'].includes(key)) return send(400, 'application/json', JSON.stringify({ text: 'Bu araç için önizleme kullan.' }));
+      if (!tools.commands.includes(key)) return send(400, 'application/json', JSON.stringify({ text: 'Geçersiz araç.' }));
       let text;
       if (key !== 'tarayici') text = startJob(tools, key);
       else if (await tools.probe()) {
@@ -1085,53 +1056,6 @@ export async function runPanel(tools) {
       if (result === 'focused') return send(204, 'text/plain');
       if (result === 'background') return send(409, 'text/plain', 'Dosya VS Code’a gönderildi. Pencere öne getirilemedi.');
       return send(503, 'text/plain', 'VS Code bulunamadı veya açılamadı.');
-    }
-    if (url.pathname === '/api/arac-plan' && req.method === 'POST') {
-      try {
-        const body = JSON.parse(await readBody());
-        const reply = (value) => send(200, 'application/json', JSON.stringify(value));
-        if (body.action === 'preview') {
-          if (!['yorum','duzelt'].includes(body.kind)) throw Error('Geçersiz araç');
-          const allowed = ['Src', 'index.html', 'dev'];
-          const targets = Array.isArray(body.targets) ? allowed.filter((x) => body.targets.includes(x) && (body.kind === 'yorum' || x !== 'index.html')) : [];
-          if (!targets.length) throw Error('En az bir tarama alanı seç.');
-          const plan = body.kind === 'yorum'
-            ? tools.planComments({ targets, all: body.all === true, compact: body.compact === true })
-            : await tools.planImports({ targets, aliases: body.aliases !== false, normalize: body.normalize === true });
-          const id = crypto.randomBytes(12).toString('hex');
-          toolPlans.set(id, { ...plan, kind: body.kind, at: Date.now() });
-          while (toolPlans.size > 4) toolPlans.delete(toolPlans.keys().next().value);
-          return reply({ id, scanned: plan.scanned, warnings: plan.warnings, items: plan.items.map(({ file, count, details }) => ({ file, count, details })) });
-        }
-        const plan = toolPlans.get(body.id);
-        if (!plan || Date.now() - plan.at > 15 * 60 * 1000) throw Error('Önizleme eski. Tekrar tara.');
-        if (body.action === 'diff') {
-          const item = plan.items.find((x) => x.file === body.file);
-          if (!item) throw Error('Dosya planda bulunamadı.');
-          return reply({ text: (await previewPatch(item)).slice(0, 1_000_000) });
-        }
-        if (body.action === 'apply') {
-          if (job.running || busy || checks.running) throw Error('Bir işlem veya denetim sürüyor. Biraz bekle.');
-          const wanted = new Set(Array.isArray(body.files) ? body.files : []);
-          const items = plan.items.filter((x) => wanted.has(x.file));
-          if (!items.length || items.length !== wanted.size) throw Error('Önizlemeden en az bir geçerli dosya seç.');
-
-          const validated = items.map((item) => {
-            const full = projectFile(item.file);
-            if (!full || fs.readFileSync(full, 'utf8') !== item.before) throw Error(item.file + ' değişmiş. Yeniden tara.');
-            return { full, after: item.after };
-          });
-          for (const item of validated) fs.writeFileSync(item.full, item.after, 'utf8');
-          toolPlans.delete(body.id);
-          gitCache.at = 0;
-          tty.print('\n' + tty.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'İçe aktarma yolları')) + ': ' + items.length + ' dosya uygulandı\n');
-          for (const item of items) tty.print('  ' + item.file + ' · ' + item.count + ' değişiklik\n');
-          return reply({ count: items.length });
-        }
-        throw Error('Geçersiz plan işlemi');
-      } catch (error) {
-        return send(400, 'text/plain; charset=utf-8', error.message);
-      }
     }
     if (url.pathname === '/api/git' && req.method === 'POST') {
       let raw = '';
