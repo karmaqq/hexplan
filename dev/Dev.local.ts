@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, worldCoords } from '../../Src/Core/World';
+import { ROOM_DEFS, type WorldState, CONFIG, resetGame, DOORS, type DoorType, worldCoords } from '../Src/Core/World';
 import GUI from 'lil-gui';
-import type { App } from '../../Src/Core/App';
-import { cursorMode } from '../../Src/UI/UI';
-import { getRoomModule, type RoomBuildContext, type RoomPlayerState } from '../../Src/Rooms/RoomCore';
-import { SETTINGS_STORAGE_KEY } from '../../Src/UI/UI';
-import { install } from '../../Src/Tools';
-import { ModelViewer, VIEWER_OPEN_KEY } from './ModelViewer.local';
-import { isStoryPlayback, StoryViewer } from './StoryViewer.local';
+import type { App } from '../Src/Core/App';
+import { cursorMode } from '../Src/UI/UI';
+import { getRoomModule, type RoomBuildContext, type RoomPlayerState } from '../Src/Rooms/RoomCore';
+import { SETTINGS_STORAGE_KEY } from '../Src/UI/UI';
+import { install } from '../Src/Tools';
 const debug = {
   god: false, showFps: true, showRoomInfo: true, showAxes: false, showGridHelper: false,
   teleport: true, boardDistance: 0.82, boardHeightOffset: 0.18, opacity: 0.96,
@@ -263,8 +261,6 @@ export class GuiPanel {
   private readonly gui: GUI;
   private readonly app: App;
   private readonly changes = new Map<string, unknown>();
-  private viewer?: ModelViewer;
-  private storyViewer?: StoryViewer;
 
   constructor(app: App) {
     this.app = app;
@@ -514,8 +510,6 @@ export class GuiPanel {
 
   private addDebug(): void {
     const f = this.gui.addFolder('Debug').close();
-    f.add({ models: () => this.showModels() }, 'models').name('Model izleyici');
-    f.add({ story: () => (this.storyViewer ??= new StoryViewer(this.app)).show() }, 'story').name('Story Viewer');
     f.add(debug, 'god').name('Tanrı Modu');
     f.add(debug, 'showFps').name('FPS göster');
     f.add(debug, 'showRoomInfo').name('Oda bilgisi');
@@ -535,11 +529,6 @@ export class GuiPanel {
     f.add(debug, 'showGridHelper').name('Grid göster').onChange((v: boolean) => {
       this.toggleHelper('grid-helper', v, () => new THREE.GridHelper(100, 40, 0x444444, 0x222222));
     });
-  }
-
-  showModels(): void {
-    this.viewer ??= new ModelViewer(this.app, (id) => this.app.player.teleportToRoom(id, landing(id)));
-    this.viewer.show();
   }
 
   private toggleHelper(name: string, visible: boolean, create: () => THREE.Object3D): void {
@@ -670,10 +659,8 @@ const side = new THREE.Vector3();
 
 install({
   get ghostActive() { return debug.god; },
-  storyPlayback: isStoryPlayback,
   prepare(instance) { app = instance; },
   mount() {
-    if (isStoryPlayback) return;
     const style = document.createElement('style');
     style.textContent = `
       #dev-info {
@@ -688,6 +675,17 @@ install({
         user-select: none;
       }
       body:is(.shot,.cinematic) #dev-info { visibility:hidden }
+      body .lil-gui {
+        --background-color:#181a1d; --text-color:#d4d7dc; --title-background-color:#181a1d; --title-text-color:#d4d7dc;
+        --widget-color:#131518; --hover-color:#24272b; --focus-color:#2b3330; --number-color:#98b8dc; --string-color:#8ebd9a;
+        --font-family:"Segoe UI",system-ui,sans-serif; --font-size:12px; --input-font-size:12px;
+        --widget-border-radius:5px; --folder-indent:8px;
+      }
+      body .lil-gui.root { border:1px solid #303337; border-radius:5px; scrollbar-width:thin; scrollbar-color:#45494f transparent }
+      body .lil-gui .lil-title { font-weight:600; border-bottom:1px solid #303337 }
+      body .lil-gui .lil-gui .lil-title { color:#a6b7ac }
+      body .lil-gui button { border:1px solid #303337 }
+      body .lil-gui button:hover { border-color:#41454b }
       body:not(.menu-open) [data-controls] { display:none !important }
       body.menu-open [data-controls] { z-index:1001; right:8px; --width:300px; --widget-height:23px }
       @media (max-width: 760px) {
@@ -701,20 +699,12 @@ install({
       </div>`);
     hud = new Hud();
     panel = new GuiPanel(app);
-    let reopen = false;
-    try { reopen = sessionStorage.getItem(VIEWER_OPEN_KEY) === '1'; }
-    catch { console.warn('İzleyici durumu okunamadı.'); }
-    if (reopen) setTimeout(() => {
-      if (!app.pause.isOpen) app.pause.toggle();
-      panel.showModels();
-    });
   },
-  hub(ctx) { return isStoryPlayback ? { update() {}, dispose() {} } : hub(ctx); },
-  reset() { if (!isStoryPlayback) panel.reset(); },
-  sync() { if (!isStoryPlayback) panel.syncDisplay(); },
-  open() { if (!isStoryPlayback) panel.open(); },
+  hub,
+  reset() { panel.reset(); },
+  sync() { panel.syncDisplay(); },
+  open() { panel.open(); },
   frame() {
-    if (isStoryPlayback) return;
     hud.update(app.player.currentRoomId, app.world);
     frames++;
     const now = performance.now();

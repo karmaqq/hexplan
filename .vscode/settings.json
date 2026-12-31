@@ -1,4 +1,5 @@
 {
+  "tasks.statusbar.limit": 4,
   "workbench.browser.openLocalhostLinks": true,
   "files.watcherExclude": {
     "**/src-tauri/target/**": true,

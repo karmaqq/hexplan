@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import type { App } from '../../Src/Core/App';
-import { CONFIG, type ItemId } from '../../Src/Core/World';
+import { CONFIG, buildWorldState, loadGame, type ItemId, type WorldState } from '../../Src/Core/World';
 import { CharacterModel, type CharacterMotion, type Gesture } from '../../Src/Player/Character';
 import { createItemModel, NAMES } from '../../Src/Player/Inventory';
 import { createKeeper, type KeeperPose } from '../../Src/Player/Keeper';
-import { createRoomKit } from '../../Src/Rooms/RoomCore';
+import { createRoomKit, RoomBuilder } from '../../Src/Rooms/RoomCore';
+import { linkClone, originsOf, trackOrigins, type Origin } from './ViewerSource.local';
+import './viewer.css';
+import { Editor } from './ViewerEditor.local';
 
 type ModelKind = 'room' | 'object' | 'item' | 'actor';
 type Built = { root: THREE.Group; update?: (dt: number) => void; dispose?: () => void; controls?: HTMLElement };
@@ -20,7 +22,8 @@ type Prefs = {
   ceiling: boolean; grid: boolean; scale: boolean; hidden: boolean; box: boolean; spin: boolean;
 };
 
-export const VIEWER_OPEN_KEY = 'hexplan-viewer-open';
+const PICK_KEY = 'hexplan-viewer-pick';
+const CAMERA_KEY = 'hexplan-viewer-camera';
 const PREF_KEY = 'hexplan-model-viewer';
 const KINDS: Record<ModelKind, string> = { room: 'Oda', object: 'Grup', item: 'Eşya', actor: 'Karakter' };
 const VIEWS: Record<ViewName, string> = { iso: 'Serbest', top: 'Üst', front: 'Ön', side: 'Yan' };
@@ -31,17 +34,6 @@ const GESTURES: Record<Gesture, string> = {
   push: 'İt', take: 'Al', don: 'Tak', doff: 'Çıkar', lever: 'Kol', lower: 'İndir', valve: 'Vana', pull: 'Çek',
   insert: 'Yerleştir', placeTop: 'Üste koy', dig: 'Kaz', hang: 'As',
 };
-const sources = import.meta.glob<string>('../../Src/{Core,Player,Rooms,Story}/*.ts', { query: '?raw', import: 'default' });
-
-function roomFile(id: number): string {
-  const shared: Array<[string, number[]]> = [
-    ['RoomsFoundation', [0, 1, 2, 3, 4, 5, 6, 7]],
-    ['RoomsChests', [8, 12, 14, 18]], ['RoomsHazards', [9, 10, 11, 13, 19, 20, 21, 22, 23]], ['RoomsMechanisms', [24, 25, 27, 29]],
-    ['RoomsFinale', [15, 16, 17, 26, 28, 30, 31, 32, 33, 34, 35, 36]],
-  ];
-  return `Rooms/${shared.find(([, ids]) => ids.includes(id))?.[0] ?? 'Room' + String(id).padStart(2, '0')}.ts`;
-}
-
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -57,13 +49,30 @@ function button(text: string, run: () => void, title = ''): HTMLButtonElement {
   return node;
 }
 
-function choice<T extends string>(labels: Record<T, string>, label: string, run: (value: T) => void): HTMLSelectElement {
-  const node = element('select');
-  node.setAttribute('aria-label', label);
-  node.title = label;
-  for (const [value, name] of Object.entries(labels) as Array<[T, string]>) node.add(new Option(name, value));
-  node.onchange = () => run(node.value as T);
+function segment<T extends string>(labels: Record<T, string>, current: string, run: (value: T) => void, pref = ''): HTMLDivElement {
+  const node = element('div', '', 'mv-seg');
+  if (pref) node.dataset.pref = pref;
+  for (const [value, name] of Object.entries(labels) as Array<[T, string]>) {
+    const item = button(name, () => {
+      mark(node, value);
+      run(value);
+    });
+    item.dataset.value = value;
+    node.append(item);
+  }
+  mark(node, current);
   return node;
+}
+
+function mark(node: Element, value: string): void {
+  node.querySelectorAll<HTMLElement>('button').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.value === value)));
+}
+
+function icon(path: string): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.innerHTML = `<path d="${path}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return svg;
 }
 
 function slider(name: string, min: number, max: number, step: number, value: number, run: (value: number) => void): HTMLLabelElement {
@@ -123,20 +132,21 @@ function bounds(root: THREE.Object3D): THREE.Box3 {
   return box;
 }
 
-function measureModel(roots: THREE.Object3D[]) {
+function measureModel(roots: THREE.Object3D[], originals?: Map<THREE.Mesh, THREE.Material | THREE.Material[]>) {
   const geometries = new Set<string>();
   const materials = new Map<string, THREE.Material>();
   let triangles = 0, meshes = 0, draws = 0, lights = 0;
   for (const root of roots) {
     root.traverse(node => {
       if (node instanceof THREE.Light) lights++;
-      if (!isMesh(node) || node.userData.skyDome || node.userData.localOnly) return;
+      if (!isMesh(node) || node.userData.skyDome || node.userData.localOnly || (originals && !shown(node, root))) return;
+      const used = [originals?.get(node) ?? node.material].flat();
       const count = node.geometry.index?.count ?? node.geometry.getAttribute('position')?.count ?? 0;
       triangles += (count / 3) * (node instanceof THREE.InstancedMesh ? node.count : 1);
       meshes++;
-      draws += [node.material].flat().length;
+      draws += used.length;
       geometries.add(node.geometry.uuid);
-      for (const material of [node.material].flat()) materials.set(material.uuid, material);
+      for (const material of used) materials.set(material.uuid, material);
     });
   }
   const looks = new Set<string>();
@@ -152,18 +162,26 @@ function measureModel(roots: THREE.Object3D[]) {
   return { triangles: Math.round(triangles), meshes, draws, lights, geometries: geometries.size, materials: materials.size, twins, clear };
 }
 
-export class ModelViewer {
-  private readonly dialog = element('dialog', '', 'model-viewer');
+class ModelViewer {
+  private readonly dialog = element('main', '', 'model-viewer');
   private readonly search = element('input');
-  private readonly category = choice({ '': 'Tüm modeller', ...KINDS }, 'Model türü', () => this.showList());
-  private readonly sorting = choice({ name: 'Sıra: oda', triangles: 'Sıra: üçgen', draws: 'Sıra: çizim' }, 'Sıralama', v => this.setPref('sort', v));
+  private category = '';
   private readonly list = element('div', '', 'mv-list');
   private readonly heading = element('h2');
   private readonly viewport = element('div', '', 'mv-viewport');
   private readonly status = element('div', '', 'mv-status');
   private readonly stats = element('div', '', 'mv-block');
   private readonly partInfo = element('pre');
-  private readonly sourceInfo = element('pre');
+  private readonly sourceInfo = element('div', '', 'mv-source');
+  private origins: Origin[] = [];
+  private readonly clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9);
+  private box = new THREE.Box3();
+  private glow?: THREE.Mesh;
+  private glowBox?: THREE.Box3Helper;
+  private pointer?: PointerEvent;
+  private dirty = true;
+  private editor!: Editor;
+  private readonly costs = new Map<string, ReturnType<typeof measureModel>>();
   private readonly note = element('textarea');
   private readonly animation = element('div', '', 'mv-block');
   private readonly cut = element('input');
@@ -176,7 +194,7 @@ export class ModelViewer {
   private readonly perspective = new THREE.PerspectiveCamera(42, 1, 0.02, 2000);
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 2000);
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective;
-  private readonly renderer = new THREE.WebGLRenderer({ antialias: true });
+  private readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   private readonly orbit = new OrbitControls<THREE.PerspectiveCamera | THREE.OrthographicCamera>(this.perspective, this.renderer.domElement);
   private readonly caster = new THREE.Raycaster();
   private readonly clock = new THREE.Clock();
@@ -199,95 +217,107 @@ export class ModelViewer {
   private points: THREE.Vector3[] = [];
   private speed = 1;
   private paused = false;
-  private frame = 0;
 
-  constructor(private readonly app: App, private readonly goTo: (room: number) => void) {
+  constructor(private readonly world: WorldState, private readonly builder: RoomBuilder, private readonly source: THREE.Scene) {
     try { Object.assign(this.prefs, JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}')); }
     catch { console.warn('Model izleyici tercihleri okunamadı.'); }
     this.layout();
     this.scene.add(this.content, this.marks, this.guides, this.lamps);
-    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.localClippingEnabled = true;
     this.orbit.enableDamping = true;
     this.orbit.autoRotateSpeed = 2;
     this.bind();
-  }
-
-  show(): void {
-    if (this.dialog.open) return;
-    this.dialog.showModal();
-    try { sessionStorage.setItem(VIEWER_OPEN_KEY, '1'); }
-    catch { console.warn('İzleyici durumu saklanamadı.'); }
-    this.refresh();
-    this.resize();
-    this.clock.getDelta();
+    this.index = this.models();
+    this.active = this.index.find(model => model.id === this.prefs.id) ?? this.index[0];
+    this.showList();
+    this.load();
+    this.restoreCamera();
+    this.restorePick();
     this.draw();
   }
 
   private layout(): void {
-    this.dialog.setAttribute('aria-label', 'Model izleyici');
-    this.dialog.dataset.localOnly = '';
-    const left = element('aside', '', 'mv-left');
+    const left = element('aside', '', 'mv-pane mv-left');
+    const title = element('h1', 'hexplan ');
+    title.append(element('small', '/ modeller'));
     this.search.type = 'search';
     this.search.placeholder = 'Model veya oda ara';
     this.search.setAttribute('aria-label', this.search.placeholder);
-    this.sorting.value = this.prefs.sort;
-    left.append(element('h1', 'Model izleyici'), this.search, this.category, this.sorting, this.list);
+    left.append(title, this.search,
+      segment({ '': 'Tümü', ...KINDS }, '', value => { this.category = value; this.showList(); }),
+      segment({ name: 'Oda', triangles: 'Üçgen', draws: 'Çizim' }, this.prefs.sort, value => this.setPref('sort', value)),
+      this.list);
 
     const main = element('section');
     const head = element('header');
     head.append(this.heading,
-      button('Oyunda git', () => this.visit(), 'Bu odaya ışınlan ve izleyiciyi kapat'),
-      button('Yenile', () => this.refresh()),
-      button('Kapat', () => this.dialog.close()));
-    const tools = element('div', '', 'mv-tools');
-    const view = choice(VIEWS, 'Görünüm (1-4)', v => this.setView(v));
-    const paint = choice(PAINTS, 'Boyama (T)', v => this.setPref('paint', v));
-    const light = choice(LIGHTS, 'Işık', v => this.setPref('light', v));
-    view.value = this.prefs.view;
-    view.dataset.pref = 'view';
-    paint.value = this.prefs.paint;
-    paint.dataset.pref = 'paint';
-    light.value = this.prefs.light;
-    tools.append(view, paint, light);
-    for (const [key, name, hint] of [
-      ['ceiling', 'Tavan', 'C'], ['grid', 'Izgara 1 m', 'G'], ['scale', 'Boy ölçeği', 'B'],
-      ['box', 'Sınır kutusu', 'K'], ['hidden', 'Gizliler', 'Oyunun sakladığı parçaları da göster'], ['spin', 'Döndür', 'R'],
-    ] as const) {
-      const node = button(name, () => this.setPref(key, !this.prefs[key]), hint);
+      segment(PAINTS, this.prefs.paint, value => this.setPref('paint', value), 'paint'),
+      segment(LIGHTS, this.prefs.light, value => this.setPref('light', value), 'light'));
+    this.editor = new Editor({ scene: this.scene, dom: this.renderer.domElement, camera: () => this.camera, orbit: this.orbit, invalidate: () => { this.dirty = true; this.follow(); } });
+    main.append(head, this.viewport, this.status, this.editor.panel);
+
+    const bar = element('footer', '', 'mv-bar');
+    const group = (name: string, tone: string, ...nodes: Node[]) => {
+      const box = element('div', '', 'mv-group ' + tone);
+      const row = element('div');
+      row.append(...nodes);
+      box.append(element('b', name), row);
+      bar.append(box);
+    };
+    const tool = (name: string, path: string, run: () => void, hint: string) => {
+      const node = button(name, run, hint);
+      node.prepend(icon(path));
+      return node;
+    };
+    const toggle = (key: 'ceiling' | 'grid' | 'scale' | 'box' | 'hidden' | 'spin', name: string, path: string, hint: string) => {
+      const node = tool(name, path, () => this.setPref(key, !this.prefs[key]), hint);
       this.toggles.set(key, node);
-      tools.append(node);
-    }
-    const measure = button('Ölç', () => this.toggleMeasure(), 'M: iki noktaya tıkla');
+      return node;
+    };
+    const measure = tool('Ölç', 'M3 17L17 3l4 4L7 21zM8 12l2 2M12 8l2 2', () => this.toggleMeasure(), 'M: iki noktaya tıkla');
     this.toggles.set('measure', measure);
     Object.assign(this.cut, { type: 'range', min: '0', max: '1000', title: 'Yatay kesit' });
     this.cut.value = '1000';
     this.cut.setAttribute('aria-label', 'Yatay kesit');
-    tools.append(measure, element('span', 'Kesit'), this.cut,
-      button('PNG', () => this.savePng(), 'Bu görünümü indir'),
-      button('4 görünüm', () => this.saveSheet(), 'Serbest, üst, ön ve yan tek görselde'),
-      button('Görseli kopyala', () => this.copyImage()));
-    main.append(head, tools, this.viewport, this.status);
+    group('Görünüm', '', segment(VIEWS, this.prefs.view, value => this.setView(value), 'view'),
+      toggle('spin', 'Döndür', 'M20 12a8 8 0 1 1-3-6M17 2v5h5', 'R'));
+    group('İnceleme', 'g1',
+      toggle('ceiling', 'Tavan', 'M3 8l9-5 9 5', 'C'), toggle('grid', 'Izgara', 'M3 9h18M3 15h18M9 3v18M15 3v18', 'G'),
+      toggle('scale', 'Boy', 'M12 3v2M12 8v7M8 11h8M9 21l3-6 3 6', 'B'), toggle('box', 'Kutu', 'M4 4h16v16H4z', 'K'),
+      toggle('hidden', 'Gizliler', 'M3 12q9-10 18 0q-9 10-18 0M12 12h.01', 'Oyunun sakladığı parçalar'),
+      measure, element('span', 'Kesit'), this.cut);
+    group('Düzenle', '', this.editor.tools);
+    group('Dışa aktar', 'g2',
+      tool('PNG', 'M12 3v12M7 11l5 5 5-5M4 20h16', () => void this.save(this.snapshot(), this.prefs.view), 'dev/model/shots içine kaydet'),
+      tool('4 görünüm', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', () => void this.save(this.sheet(), '4-gorunum'), 'Tek görselde'),
+      tool('Kopyala', 'M9 9h11v11H9zM5 15H4V4h11v1', () => this.copyImage(), 'Görseli panoya al'),
+      tool('Yenile', 'M20 12a8 8 0 1 1-3-6M17 2v5h5', () => location.reload(), 'Koddan yeniden kur'));
 
-    const right = element('aside', '', 'mv-right');
+    const right = element('aside', '', 'mv-pane mv-right');
     const part = element('div', '', 'mv-block');
     const actions = element('div', '', 'mv-row');
     actions.append(
-      button('Üst grup', () => this.pickParent(), '↑'),
-      button('Yalnız bu', () => this.isolate(), 'I'),
-      button('Gizle', () => this.hidePicked(), 'H'),
-      button('Hepsi', () => this.load(), 'A'));
+      button('Üst grup', () => this.pickParent(), '↑'), button('Yalnız bu', () => this.isolate(), 'I'),
+      button('Gizle', () => this.hidePicked(), 'H'), button('Hepsini göster', () => this.load(), 'A'));
     this.note.placeholder = 'Ne yanlış, ne istiyorsun? (rapora eklenir)';
     this.note.rows = 3;
     this.note.setAttribute('aria-label', 'Rapor notu');
-    part.append(element('h3', 'Seçili parça'), this.partInfo, actions,
-      element('h3', 'Koddaki aday satırlar'), this.sourceInfo, this.note,
-      button('Raporu kopyala', () => this.copyReport(), 'Yapay zekâya yapıştırılacak metin'));
-    right.append(part, this.animation, this.stats);
-    this.dialog.append(left, main, right);
+    const report = button('Raporu kopyala', () => this.copyReport(), 'Yapay zekâya yapıştırılacak metin');
+    report.className = 'main';
+    part.append(this.partInfo, actions, element('h3', 'Kodda oluşturulduğu yer'), this.sourceInfo, this.note, report);
+    const panes: Record<string, HTMLElement> = { part, animation: this.animation, stats: this.stats };
+    const body = element('div', '', 'mv-body');
+    const open = (name: string) => Object.entries(panes).forEach(([key, node]) => { node.hidden = key !== name; });
+    body.append(...Object.values(panes));
+    open('part');
+    right.append(segment({ part: 'Parça', animation: 'Hareket', stats: 'Bütçe' }, 'part', open), body);
+
+    this.dialog.append(left, main, right, bar);
     this.viewport.append(this.renderer.domElement);
     this.renderer.domElement.tabIndex = 0;
-    document.body.append(this.dialog, this.styles());
+    document.body.replaceChildren(this.dialog);
   }
 
   private bind(): void {
@@ -298,23 +328,38 @@ export class ModelViewer {
       canvas.focus();
     });
     canvas.addEventListener('pointerup', e => {
-      if (e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) this.click(e);
+      if (e.button === 0 && this.orbit.enabled && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) this.click(e);
     });
-    canvas.addEventListener('pointermove', e => this.hover(e));
+    canvas.addEventListener('pointermove', e => { this.pointer = e; });
     this.search.oninput = () => this.showList();
     this.cut.oninput = () => this.applyCut();
-    this.dialog.addEventListener('close', () => {
-      cancelAnimationFrame(this.frame);
-      try { sessionStorage.removeItem(VIEWER_OPEN_KEY); }
-      catch { console.warn('İzleyici durumu silinemedi.'); }
-    });
-    this.dialog.addEventListener('keydown', e => this.key(e));
+    window.addEventListener('keydown', e => this.key(e));
+    const keep = () => sessionStorage.setItem(CAMERA_KEY, JSON.stringify({
+      id: this.active?.id, at: this.camera.position, to: this.orbit.target, zoom: this.camera.zoom,
+    }));
+    window.addEventListener('pagehide', keep);
     new ResizeObserver(() => this.resize()).observe(this.viewport);
   }
 
+  private restoreCamera(): void {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(CAMERA_KEY) ?? 'null');
+      if (!saved || saved.id !== this.active?.id) return;
+      this.resize();
+      this.frameModel();
+      this.camera.position.copy(saved.at);
+      this.orbit.target.copy(saved.to);
+      this.camera.zoom = saved.zoom;
+      this.camera.updateProjectionMatrix();
+    } catch { console.warn('Kamera geri yüklenemedi.'); }
+  }
+
   private key(e: KeyboardEvent): void {
-    e.stopPropagation();
+    const field = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+    if (!field && e.ctrlKey && e.code === 'KeyZ') this.editor.undo();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const modes = { KeyQ: '', KeyW: 'translate', KeyE: 'rotate', KeyY: 'scale' } as const;
+    if (!field && e.code in modes) return this.editor.mode(modes[e.code as keyof typeof modes]);
     if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
     if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
     const toggle = { KeyC: 'ceiling', KeyG: 'grid', KeyB: 'scale', KeyK: 'box', KeyR: 'spin' } as const;
@@ -332,6 +377,7 @@ export class ModelViewer {
     else if (e.code === 'KeyI') this.isolate();
     else if (e.code === 'KeyA') this.load();
     else if (e.code === 'ArrowUp') this.pickParent();
+    else if (e.code === 'Escape') this.select(undefined);
     else return;
     e.preventDefault();
   }
@@ -341,40 +387,36 @@ export class ModelViewer {
     const taken = new Set<THREE.Object3D>();
     const usable = (node: THREE.Object3D) => !node.userData.localOnly && !!node.getObjectByProperty('isMesh', true);
     const human = (text: string) => text.replace(/[-_]+/g, ' ').trim();
-    for (const room of this.app.world.rooms) {
-      const nodes = this.app.roomBuilder.roomRoots(room.id);
+    for (const room of this.world.rooms) {
+      const nodes = this.builder.roomRoots(room.id);
       nodes.forEach(node => taken.add(node));
-      const shell = ['Rooms/RoomCore.ts', 'Rooms/RoomGeometry.ts'];
-      const own = [roomFile(room.id), 'Rooms/RoomGeometry.ts', 'Rooms/RoomCore.ts'];
       models.push({
         id: 'room:' + room.id, kind: 'room', title: room.label, room: room.id, live: nodes,
-        build: () => this.copy(nodes, room.id, [shell, own]),
+        build: () => this.copy(nodes, room.id),
       });
       nodes.slice(1).flatMap(node => node.children).filter(node => node instanceof THREE.Group && usable(node)).forEach((group, i) => {
         models.push({
           id: `object:${room.id}:${i}`, kind: 'object', title: human(group.name) || `Grup ${i + 1}`, room: room.id, live: [group],
-          build: () => this.copy([group], room.id, [own]),
+          build: () => this.copy([group], room.id),
         });
       });
     }
-    this.app.scene.children.forEach((node, i) => {
-      if (!(node instanceof THREE.Group) || !node.name || node === this.app.player.group || taken.has(node) || !usable(node)) return;
+    this.source.children.forEach((node, i) => {
+      if (!(node instanceof THREE.Group) || !node.name || taken.has(node) || !usable(node)) return;
       models.push({
         id: 'scene:' + i, kind: 'object', title: human(node.name), live: [node],
-        build: () => this.copy([node], undefined, [['Core/Rules.ts', 'Core/Route.ts']]),
+        build: () => this.copy([node]),
       });
     });
-    models.push({ id: 'player', kind: 'actor', title: 'Oyuncu robotu', live: [this.app.player.body], build: () => this.robot() });
+    models.push({ id: 'player', kind: 'actor', title: 'Oyuncu robotu', live: [this.robot().root], build: () => this.robot() });
     const sample = this.keeper();
     models.push({ id: 'keeper', kind: 'actor', title: 'Kör bekçi', room: 20, live: [sample.root], build: () => this.keeper() });
-    sample.dispose?.();
     for (const id of Object.keys(NAMES) as ItemId[]) {
       models.push({
         id: 'item:' + id, kind: 'item', title: NAMES[id], live: [createItemModel(id)],
         build: () => {
           const root = new THREE.Group();
           const item = createItemModel(id);
-          item.userData.sources = ['Player/Inventory.ts'];
           root.add(item);
           return { root };
         },
@@ -383,13 +425,15 @@ export class ModelViewer {
     return models;
   }
 
-  private copy(nodes: THREE.Object3D[], room: number | undefined, files: string[][]): Built {
+  private copy(nodes: THREE.Object3D[], room?: number): Built {
+    if (room !== undefined) this.builder.endPreview(room);
     const root = new THREE.Group();
-    const origin = room === undefined ? undefined : this.app.world.rooms[room].center;
+    const origin = room === undefined ? undefined : this.world.rooms[room].center;
     const shift = new THREE.Matrix4().makeTranslation(-(origin?.x ?? 0), 0, -(origin?.z ?? 0));
-    nodes.forEach((node, i) => {
+    nodes.forEach(node => {
       node.updateWorldMatrix(true, true);
       const copy = clone(node);
+      linkClone(node, copy);
       const dropped: THREE.Object3D[] = [];
       copy.traverse(child => {
         const foreignLight = child instanceof THREE.Light && !(child instanceof THREE.PointLight);
@@ -400,7 +444,6 @@ export class ModelViewer {
       copy.visible = true;
       copy.matrixAutoUpdate = false;
       copy.matrix.multiplyMatrices(shift, node.matrixWorld);
-      copy.userData.sources = files[i];
       root.add(copy);
     });
     return { root };
@@ -427,7 +470,7 @@ export class ModelViewer {
       check('Koşu', on => { motion.sprinting = on; }),
       check('Merdiven', on => { ladder = on; }),
       check('Bot', on => model.setBoots(on)));
-    const hold = choice({ '': 'Eller boş', lamp: 'Fener', carry: 'Kucakta', small: 'Küçük eşya' }, 'Elde tutuş', value => {
+    const hold = segment({ '': 'Boş', lamp: 'Fener', carry: 'Kucakta', small: 'Küçük' }, '', value => {
       motion.hold = value || null;
     });
     const gestures = element('div', '', 'mv-gestures');
@@ -436,7 +479,6 @@ export class ModelViewer {
     }
     panel.append(hold, gestures);
     const root = new THREE.Group();
-    model.root.userData.sources = ['Player/Character.ts'];
     root.add(model.root);
     model.update(0, motion);
     return {
@@ -453,10 +495,9 @@ export class ModelViewer {
   }
 
   private keeper(): Built {
-    const kit = createRoomKit(this.app.world.rooms[20], this.app.world.radius, 'viewer-keeper');
+    const kit = createRoomKit(this.world.rooms[20], this.world.radius, 'viewer-keeper');
     const keeper = createKeeper(kit.keep);
     const root = new THREE.Group();
-    keeper.root.userData.sources = ['Player/Keeper.ts', 'Rooms/RoomCore.ts'];
     root.add(keeper.root);
     const pose: KeeperPose = { speed: 0, alert: 0, sniff: 0, maul: 0 };
     const panel = element('div');
@@ -467,22 +508,18 @@ export class ModelViewer {
     return { root, controls: panel, update: dt => keeper.update(dt, pose), dispose: () => kit.dispose() };
   }
 
-  private refresh(): void {
-    this.index = this.models();
-    const wanted = this.prefs.id || 'room:' + this.app.player.currentRoomId;
-    this.active = this.index.find(model => model.id === wanted) ?? this.index[0];
-    this.showList();
-    this.load();
-  }
-
   private showList(): void {
     const query = this.search.value.toLocaleLowerCase('tr');
-    const category = this.category.value;
+    const category = this.category;
     const sort = this.prefs.sort;
     const rows = this.index.filter(model => {
-      const line = `${model.title} ${model.room ?? ''} ${this.app.world.rooms[model.room ?? -1]?.label ?? ''}`;
+      const line = `${model.title} ${model.room ?? ''} ${this.world.rooms[model.room ?? -1]?.label ?? ''}`;
       return line.toLocaleLowerCase('tr').includes(query) && (!category || category === model.kind);
-    }).map(model => ({ model, cost: measureModel(model.live) }));
+    }).map(model => {
+      const cost = this.costs.get(model.id) ?? measureModel(model.live);
+      this.costs.set(model.id, cost);
+      return { model, cost };
+    });
     if (sort !== 'name') rows.sort((a, b) => b.cost[sort] - a.cost[sort]);
     this.list.replaceChildren(...rows.map(({ model, cost }) => {
       const row = button('', () => {
@@ -514,7 +551,8 @@ export class ModelViewer {
     this.select(undefined);
     if (!this.built) return;
     this.content.add(this.built.root);
-    if (this.built.controls) this.animation.append(element('h3', 'Hareket'), this.timeControls(), this.built.controls);
+    if (this.built.controls) this.animation.append(this.timeControls(), this.built.controls);
+    else this.animation.append(element('span', 'Bu modelde hareket yok.'));
     this.cut.value = '1000';
     this.apply();
     this.frameModel();
@@ -531,6 +569,8 @@ export class ModelViewer {
       this.paused = true;
       pause.textContent = 'Sürdür';
       this.built?.update?.(1 / 30);
+      this.follow();
+      this.dirty = true;
     }));
     panel.append(row, slider('Zaman', 0.05, 2, 0.05, this.speed, value => { this.speed = value; }));
     return panel;
@@ -542,8 +582,8 @@ export class ModelViewer {
     catch { console.warn('Model izleyici tercihleri yazılamadı.'); }
     if (key === 'id') return;
     if (key === 'sort') this.showList();
-    const select = this.dialog.querySelector<HTMLSelectElement>(`select[data-pref="${key}"]`);
-    if (select) select.value = String(value);
+    const group = this.dialog.querySelector(`[data-pref="${key}"]`);
+    if (group) mark(group, String(value));
     this.apply();
   }
 
@@ -556,6 +596,7 @@ export class ModelViewer {
     this.applyVisibility();
     this.applyPaint();
     this.applyLight();
+    this.box = this.built ? bounds(this.built.root) : new THREE.Box3();
     this.applyGuides();
     this.applyCut();
     this.orbit.autoRotate = this.prefs.spin;
@@ -581,6 +622,7 @@ export class ModelViewer {
       const original = this.originals.get(node) ?? node.material;
       this.originals.set(node, original);
       node.material = this.prefs.paint === 'normal' ? original : this.paints[this.prefs.paint];
+      for (const material of [node.material].flat()) material.clippingPlanes = [this.clip];
     });
   }
 
@@ -591,7 +633,7 @@ export class ModelViewer {
     this.renderer.toneMappingExposure = mode === 'game' ? CONFIG.render.exposure : 1;
     this.scene.background = new THREE.Color(mode === 'studio' ? '#101820' : mode === 'game' ? world.background : '#04060a');
     this.built?.root.traverse(node => {
-      if (node instanceof THREE.PointLight) node.visible = mode !== 'studio';
+      if (node instanceof THREE.PointLight) node.visible &&= mode !== 'studio';
     });
     const sun = (color: string, intensity: number, x: number, y: number, z: number) => {
       const light = new THREE.DirectionalLight(color, intensity);
@@ -617,7 +659,7 @@ export class ModelViewer {
     }
     this.guides.clear();
     if (!this.built) return;
-    const box = bounds(this.built.root);
+    const box = this.box;
     if (box.isEmpty()) return;
     const inRoom = this.active?.room !== undefined && this.active.kind !== 'actor';
     const floor = inRoom || this.active?.kind === 'actor' ? 0 : box.min.y;
@@ -646,13 +688,13 @@ export class ModelViewer {
 
   private cutHeight(): number {
     if (Number(this.cut.value) >= 1000 || !this.built) return Infinity;
-    const box = bounds(this.built.root);
-    return THREE.MathUtils.lerp(box.min.y, box.max.y, Number(this.cut.value) / 1000);
+    return THREE.MathUtils.lerp(this.box.min.y, this.box.max.y, Number(this.cut.value) / 1000);
   }
 
   private applyCut(): void {
     const height = this.cutHeight();
-    this.renderer.clippingPlanes = Number.isFinite(height) ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), height)] : [];
+    this.clip.constant = Number.isFinite(height) ? height : 1e9;
+    this.dirty = true;
   }
 
   private frameModel(): void {
@@ -681,6 +723,7 @@ export class ModelViewer {
       this.flat.updateProjectionMatrix();
     }
     this.orbit.object = this.camera;
+    this.editor?.camera();
     this.orbit.enableRotate = view === 'iso';
     this.orbit.target.copy(target);
     this.orbit.update();
@@ -733,6 +776,8 @@ export class ModelViewer {
   }
 
   private drawMarks(): void {
+    this.dirty = true;
+    this.glow = this.glowBox = undefined;
     for (const node of this.marks.children) {
       if (node instanceof THREE.Box3Helper) node.dispose();
       if (node instanceof THREE.Line) {
@@ -767,18 +812,62 @@ export class ModelViewer {
       mesh.getMatrixAt(pick.instance, local);
       glow.matrix.multiply(local);
     }
-    this.marks.add(glow, new THREE.Box3Helper(meshBox(mesh, pick.instance), '#ff5fa2'));
+    this.glow = glow;
+    this.glowBox = new THREE.Box3Helper(meshBox(mesh, pick.instance), '#ff5fa2');
+    this.marks.add(glow, this.glowBox);
+  }
+
+  private follow(): void {
+    const mesh = this.picked?.object;
+    if (!mesh || !isMesh(mesh) || !this.glow || !this.glowBox) return;
+    mesh.updateWorldMatrix(true, false);
+    this.glow.matrix.copy(mesh.matrixWorld);
+    if (mesh instanceof THREE.InstancedMesh && this.picked!.instance !== undefined) {
+      const local = new THREE.Matrix4();
+      mesh.getMatrixAt(this.picked!.instance, local);
+      this.glow.matrix.multiply(local);
+    }
+    this.glowBox.box.copy(meshBox(mesh, this.picked!.instance));
   }
 
   private select(pick: Pick | undefined): void {
     this.picked = pick;
+    this.editor.select();
+    if (pick) sessionStorage.setItem(PICK_KEY, JSON.stringify({ id: this.active?.id, path: this.trail(pick.object), instance: pick.instance }));
     this.drawMarks();
     this.partInfo.textContent = pick ? this.describe(pick) : 'Model üzerinde bir parçaya tıkla.';
+    this.origins = [];
     this.sourceInfo.textContent = pick ? 'Aranıyor…' : '';
     if (!pick) return;
-    void this.locate(pick).then(lines => {
-      if (this.picked === pick) this.sourceInfo.textContent = lines.join('\n') || 'Eşleşen satır bulunamadı.';
+    void originsOf(pick.object, pick.instance).then(origins => {
+      if (this.picked !== pick) return;
+      this.origins = origins;
+      this.editor.select(pick.object, pick.instance, origins, isMesh(pick.object) ? this.material(pick.object) : undefined);
+      this.sourceInfo.textContent = origins.length ? '' : 'Bu parça için kayıt yok.';
+      this.sourceInfo.append(...origins.map(o => {
+        const row = button('', () => this.openInEditor(`${o.file}:${o.line}:${o.column}`), 'VS Code’da aç');
+        row.append(element('strong', `${o.file}:${o.line}`), element('code', o.text));
+        return row;
+      }));
     });
+  }
+
+  private trail(node: THREE.Object3D): number[] {
+    const path: number[] = [];
+    for (let at = node; at !== this.built?.root && at.parent; at = at.parent) path.unshift(at.parent.children.indexOf(at));
+    return path;
+  }
+
+  private restorePick(): void {
+    const saved = JSON.parse(sessionStorage.getItem(PICK_KEY) ?? 'null');
+    if (!saved || saved.id !== this.active?.id) return;
+    let node: THREE.Object3D | undefined = this.built?.root;
+    for (const i of saved.path) node = node?.children[i];
+    if (node) this.select({ object: node, instance: saved.instance });
+  }
+
+  private openInEditor(file: string): void {
+    void fetch('/__open-in-editor?file=' + encodeURIComponent(file));
   }
 
   private pickParent(): void {
@@ -803,11 +892,6 @@ export class ModelViewer {
     }
     this.apply();
     this.frameModel();
-  }
-
-  private files(object: THREE.Object3D): string[] {
-    for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at.userData.sources) return at.userData.sources as string[];
-    return [];
   }
 
   private path(object: THREE.Object3D): string {
@@ -845,39 +929,10 @@ export class ModelViewer {
     return lines.join('\n');
   }
 
-  private async locate({ object }: Pick): Promise<string[]> {
-    if (!isMesh(object)) return this.files(object).map(file => 'Src/' + file);
-    const { color: tint } = this.material(object);
-    const color = tint ? `#${tint.getHexString()}` : '';
-    const numbers = new Set([...Object.values(paramsOf(object)), ...object.position.toArray()]
-      .filter((v): v is number => typeof v === 'number' && ![0, 1, 2].includes(Math.abs(v)) && Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6)
-      .map(v => String(Math.abs(Number(v.toFixed(3))))));
-    const patterns = [...numbers].map(n => new RegExp(`(?<![\\w.])${n.replace(/^0\./, '0?\\.').replace(/(?<!\?\\)\./, '\\.')}(?![\\w.])`));
-    const found: Array<{ score: number; text: string }> = [];
-    for (const [order, file] of this.files(object).entries()) {
-      const load = sources['../../Src/' + file];
-      if (!load) continue;
-      const lines = (await load()).split('\n');
-      const declared: RegExp[] = [];
-      for (const line of lines) {
-        const name = color && line.toLowerCase().includes(color) ? line.match(/(?:const|let)\s+(\w+)\s*=/)?.[1] : undefined;
-        if (name) declared.push(new RegExp(`\\b${name}\\b`));
-      }
-      lines.forEach((line, i) => {
-        const literal = !!color && line.toLowerCase().includes(color);
-        const hits = patterns.filter(p => p.test(line)).length;
-        const used = declared.some(p => p.test(line));
-        const score = hits * 3 + (used ? 3 : 0) + (literal ? 4 : 0);
-        if (score >= 4) found.push({ score: score - order, text: `${file}:${i + 1}  ${line.trim().slice(0, 90)}` });
-      });
-    }
-    return found.sort((a, b) => b.score - a.score).slice(0, 5).map(entry => entry.text);
-  }
-
   private showStats(): void {
     if (!this.built) return;
     const root = this.built.root;
-    const cost = measureModel([root]);
+    const cost = measureModel([root], this.originals);
     const size = bounds(root).getSize(new THREE.Vector3()).toArray().map(v => num(v)).join(' × ');
     const table = element('dl');
     for (const [name, value] of [
@@ -886,7 +941,7 @@ export class ModelViewer {
     ] as const) table.append(element('dt', name), element('dd', String(value)));
     const warnings = element('ul');
     if (this.active?.kind === 'room') {
-      const reach = this.app.world.radius + CONFIG.world.wallThickness;
+      const reach = this.world.radius + CONFIG.world.wallThickness;
       const middle = new THREE.Vector3();
       let outside = 0, sunk = 0;
       root.children[1]?.traverse(node => {
@@ -910,14 +965,23 @@ export class ModelViewer {
       `Model: ${this.heading.textContent} (${model ? KINDS[model.kind] : ''})`,
       `Koordinat: ${this.space()}, y yukarı, metre`,
       this.picked ? this.describe(this.picked) : 'Parça seçilmedi.',
-      this.picked && this.sourceInfo.textContent ? `Aday satırlar (tahmin, doğrula):\n${this.sourceInfo.textContent}` : '',
+      this.origins.length ? `Oluşturulduğu yer:\n${this.origins.map(o => `${o.file}:${o.line}  ${o.text}`).join('\n')}` : '',
       this.points.length ? `İşaretlenen noktalar: ${this.points.map(triple).join(' | ')}` : '',
       this.note.value.trim() ? `İstek: ${this.note.value.trim()}` : '',
     ].filter(Boolean).join('\n');
   }
 
   private copyReport(): void {
-    navigator.clipboard.writeText(this.report()).then(
+    const text = this.report();
+    void navigator.clipboard.writeText(text).catch(() => {
+      const area = element('textarea');
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      if (!ok) throw new Error('copy');
+    }).then(
       () => { this.status.textContent = 'Rapor panoya kopyalandı.'; },
       () => { this.status.textContent = 'Panoya yazılamadı.'; },
     );
@@ -973,19 +1037,12 @@ export class ModelViewer {
     return canvas;
   }
 
-  private download(canvas: HTMLCanvasElement, suffix: string): void {
-    const link = element('a');
-    link.download = `${(this.heading.textContent ?? 'model').replace(/[^\p{L}\p{N}]+/gu, '-')}${suffix}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  }
-
-  private savePng(): void {
-    this.download(this.snapshot(), '-' + this.prefs.view);
-  }
-
-  private saveSheet(): void {
-    this.download(this.sheet(), '-4-gorunum');
+  private async save(canvas: HTMLCanvasElement, suffix: string): Promise<void> {
+    const name = `${(this.heading.textContent ?? 'model').replace(/[^\p{L}\p{N}]+/gu, '-')}-${suffix}.png`;
+    const body = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
+    const response = await fetch('/__hexplan/shot?ad=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-hexplan-dev': '1' }, body });
+    this.status.textContent = response.ok ? `Kaydedildi: dev/model/shots/${name}` : 'Görsel kaydedilemedi.';
+    if (response.ok) this.openInEditor('dev/model/shots/' + name);
   }
 
   private copyImage(): void {
@@ -995,77 +1052,53 @@ export class ModelViewer {
       .then(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]))
       .then(
         () => { this.status.textContent = 'Görsel panoya kopyalandı.'; },
-        () => { this.status.textContent = 'Görsel kopyalanamadı; PNG ile indir.'; },
+        () => this.save(canvas, this.prefs.view),
       );
-  }
-
-  private visit(): void {
-    const room = this.active?.room;
-    if (room === undefined) {
-      this.status.textContent = 'Bu modelin bağlı olduğu bir oda yok.';
-      return;
-    }
-    this.dialog.close();
-    this.goTo(room);
   }
 
   private resize(): void {
     const { clientWidth: w, clientHeight: h } = this.viewport;
-    if (!w || !h || !this.dialog.open) return;
+    if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.perspective.aspect = w / h;
     this.perspective.updateProjectionMatrix();
-    this.frameModel();
+    this.flat.left = -this.flat.top * w / h;
+    this.flat.right = this.flat.top * w / h;
+    this.flat.updateProjectionMatrix();
+    this.dirty = true;
   }
 
   private draw = (): void => {
+    requestAnimationFrame(this.draw);
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.pointer) {
+      this.hover(this.pointer);
+      this.pointer = undefined;
+    }
     if (!this.paused && this.built?.update) {
       this.built.update(dt * this.speed);
-      if (this.picked) this.drawMarks();
+      this.follow();
+      this.dirty = true;
     }
-    this.orbit.update();
+    if (!this.orbit.update() && !this.dirty) return;
+    this.dirty = false;
     this.renderer.render(this.scene, this.camera);
-    this.frame = requestAnimationFrame(this.draw);
   };
-
-  private styles(): HTMLStyleElement {
-    const css = element('style');
-    css.textContent = `
-      .model-viewer{width:98vw;height:95vh;max-width:98vw;max-height:95vh;padding:0;border:1px solid #425568;border-radius:12px;background:#13202b;color:#e8f1f7;font:13px system-ui;overflow:hidden}
-      .model-viewer[open]{display:grid;grid-template-columns:minmax(180px,250px) minmax(0,1fr) minmax(220px,320px);grid-template-rows:100%}
-      .model-viewer::backdrop{background:#070c13dd}
-      .model-viewer h1,.model-viewer h2{font-size:16px;margin:0}
-      .model-viewer h3{font-size:12px;margin:6px 0;color:#8fe3ea;text-transform:uppercase}
-      .model-viewer button,.model-viewer input[type=search],.model-viewer select,.model-viewer textarea{font:inherit;color:inherit;background:#192b3a;border:1px solid #405669;border-radius:6px;padding:5px 8px}
-      .model-viewer button:hover,.model-viewer button[aria-pressed=true]{background:#1d5263;border-color:#65c4cf}
-      .mv-left{min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-right:1px solid #354759}
-      .mv-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow:auto}
-      .mv-list button{flex:none;text-align:left;display:grid;gap:2px}
-      .mv-list small{color:#abc1ce;font-size:11px}
-      .model-viewer section{min-width:0;min-height:0;display:flex;flex-direction:column}
-      .model-viewer header,.mv-tools,.mv-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-      .model-viewer header{padding:10px 12px}
-      .model-viewer header h2{margin-right:auto}
-      .mv-tools{padding:0 12px 10px}
-      .mv-tools input[type=range]{width:110px}
-      .mv-viewport{flex:1;min-height:0;position:relative;overflow:hidden}
-      .mv-viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:default}
-      .mv-status{padding:6px 12px;min-height:18px;font:12px ui-monospace,Consolas,monospace;color:#cfe8f2}
-      .mv-right{min-height:0;overflow:auto;padding:8px 12px;border-left:1px solid #354759}
-      .mv-block{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-      .mv-block:empty{display:none}
-      .mv-block pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,Consolas,monospace;user-select:text}
-      .mv-block textarea{resize:vertical}
-      .mv-slider{display:grid;grid-template-columns:74px 1fr 34px;align-items:center;gap:6px;margin:3px 0}
-      .mv-slider input{width:100%;min-width:0}
-      .mv-check{display:inline-flex;gap:4px;margin:3px 10px 3px 0}
-      .mv-gestures{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
-      .model-viewer dl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:0}
-      .model-viewer dd{margin:0;text-align:right}
-      .model-viewer ul{margin:0;padding-left:18px;color:#ffcf83}
-      @media (max-width:860px){.model-viewer[open]{grid-template-columns:1fr;grid-template-rows:30% 70% auto;overflow:auto}}
-    `;
-    return css;
-  }
 }
+
+trackOrigins();
+loadGame().then(() => {
+  const world = buildWorldState();
+  const scene = new THREE.Scene();
+  const builder = new RoomBuilder(scene, world);
+  builder.build();
+  const viewer = new ModelViewer(world, builder, scene);
+  if (!viewer) throw new Error('İzleyici açılamadı.');
+}).catch(error => {
+  console.error(error);
+  document.body.textContent = 'Model izleyici açılamadı: ' + error.message + ' ';
+  const reset = document.createElement('button');
+  reset.textContent = 'Taslağı geri al';
+  reset.onclick = () => void fetch('/__hexplan/code', { method: 'POST', headers: { 'x-hexplan-dev': '1' }, body: JSON.stringify({ action: 'discard', file: 'Src/Rooms/RoomCore.ts' }) }).then(() => location.reload());
+  document.body.append(reset);
+});

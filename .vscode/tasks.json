@@ -19,13 +19,103 @@
       }
     },
     {
-      "label": "$(globe) Önizle",
+      "label": "$(globe) Önizleme",
       "problemMatcher": [],
       "dependsOn": [
         "onizle-sunucu",
         "onizle-ac"
       ],
       "dependsOrder": "sequence"
+    },
+    {
+      "label": "$(symbol-class) Model",
+      "problemMatcher": [],
+      "dependsOn": [
+        "izleyici-sunucu",
+        "model-ac"
+      ],
+      "dependsOrder": "sequence"
+    },
+    {
+      "label": "$(book) Story",
+      "problemMatcher": [],
+      "dependsOn": [
+        "izleyici-sunucu",
+        "story-ac"
+      ],
+      "dependsOrder": "sequence"
+    },
+    {
+      "label": "izleyici-sunucu",
+      "problemMatcher": [],
+      "type": "process",
+      "command": "node",
+      "args": [
+        "dev/araclar.mjs",
+        "arka",
+        "--izleyici"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "focus": false,
+        "panel": "shared",
+        "close": true,
+        "echo": false
+      },
+      "hide": true,
+      "options": {
+        "statusbar": {
+          "hide": true
+        }
+      }
+    },
+    {
+      "label": "model-ac",
+      "type": "process",
+      "command": "node",
+      "args": [
+        "-e",
+        "0",
+        "${input:model}"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "silent",
+        "focus": false,
+        "panel": "shared",
+        "close": true,
+        "echo": false
+      },
+      "hide": true,
+      "options": {
+        "statusbar": {
+          "hide": true
+        }
+      }
+    },
+    {
+      "label": "story-ac",
+      "type": "process",
+      "command": "node",
+      "args": [
+        "-e",
+        "0",
+        "${input:story}"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "silent",
+        "focus": false,
+        "panel": "shared",
+        "close": true,
+        "echo": false
+      },
+      "hide": true,
+      "options": {
+        "statusbar": {
+          "hide": true
+        }
+      }
     },
     {
       "label": "onizle-sunucu",
@@ -76,6 +166,18 @@
     }
   ],
   "inputs": [
+    {
+      "id": "model",
+      "type": "command",
+      "command": "simpleBrowser.show",
+      "args": "http://127.0.0.1:5174/dev/model/viewer.html"
+    },
+    {
+      "id": "story",
+      "type": "command",
+      "command": "simpleBrowser.show",
+      "args": "http://127.0.0.1:5174/dev/story/index.html"
+    },
     {
       "id": "oyun",
       "type": "command",

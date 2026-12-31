@@ -5,9 +5,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { isBuiltin } from 'node:module';
 import { PANEL_HTML } from './panel-ui.mjs';
-import { catalog, gitFiles, search, writeZip } from './zip.mjs';
-import { describe, dictionary, gameTexts, rank, recipe, related, snippet } from './sozluk.mjs';
-import { countBloodFunctions, countMainFunctions, isBlood, isScript, sourceMap, terminal as tty } from './araclar.mjs';
+import { countBloodFunctions, countMainFunctions, isBlood, isScript, sourceMap, terminal as tty } from '../araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
 const LANGUAGES = new Map(Object.entries({
@@ -601,34 +599,6 @@ export async function gitAction(body) {
   }
 }
 
-function zipTokens(file) {
-  try {
-    const data = fs.readFileSync(file);
-    const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-    let at = data.readUInt32LE(end + 16);
-    let total = 0;
-    for (let i = data.readUInt16LE(end + 10); i > 0; i--) {
-      const length = data.readUInt16LE(at + 28);
-      total += data.readUInt32LE(at + 24);
-      at += 46 + length + data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32);
-    }
-    return Math.round(total / 3.5);
-  } catch {
-    return 0;
-  }
-}
-
-let total = { at: 0, tokens: 0 };
-
-function projectTokens() {
-  if (Date.now() - total.at > 10000) {
-    try {
-      total = { at: Date.now(), tokens: catalog().files.reduce((sum, item) => sum + (item.standard ? item.tokens : 0), 0) };
-    } catch {}
-  }
-  return total.tokens;
-}
-
 async function status(tools) {
   const records = sourceRecords(tools);
   const preview = await tools.probe();
@@ -680,9 +650,6 @@ async function status(tools) {
     serverUrl: tools.devUrl,
     exe: artifact(tools.findExe()),
     setup: artifact(tools.findInstaller()),
-    zip: artifact(fs.existsSync(tools.zipName()) ? tools.zipName() : null),
-    zipTokens: zipTokens(tools.zipName()),
-    projectTokens: projectTokens(),
   };
 }
 
@@ -811,7 +778,10 @@ function fileGroup(file) {
   if (top === 'Src') return child ? folder : 'Oyun girişi';
   if (top === 'hex_core') return 'Blood';
   if (top === 'src-tauri') return 'Tauri';
-  if (top === 'dev') return child && folder === 'game' ? 'Oyun araçları' : 'Panel araçları';
+  if (top === 'dev') {
+    const tools = { model: 'Model araçları', story: 'Sahne araçları', panel: 'Panel araçları' };
+    return file === 'dev/Dev.local.ts' ? 'Oyun araçları' : tools[folder] ?? 'Geliştirme araçları';
+  }
   if (top === 'localization') return 'Metin verileri';
   return 'Proje girişi';
 }
@@ -833,7 +803,7 @@ export async function dependencyTree(files, root = process.cwd()) {
     if (facts) known.set(file, facts);
   }
   const allowed = new Set(known.keys());
-  const entries = ['index.html', 'dev/araclar.mjs', 'src-tauri/src/main.rs'].filter(file => allowed.has(file));
+  const entries = ['index.html', 'dev/araclar.mjs', 'dev/model/viewer.html', 'dev/story/index.html', 'dev/story/playback.html', 'src-tauri/src/main.rs'].filter(file => allowed.has(file));
   const byCommand = new Map();
   const bySymbol = new Map();
   const byAbi = new Map();
@@ -893,7 +863,7 @@ export async function dependencyTree(files, root = process.cwd()) {
         if (!files.length) unresolved.add(ref.value);
       } else if (ref.value === '#local-tools') {
         connect(file, 'Src/Tools.ts', 'Yayın takma adı');
-        connect(file, 'dev/game/Dev.local.ts', 'Geliştirme takma adı');
+        connect(file, 'dev/Dev.local.ts', 'Geliştirme takma adı');
       } else if (/^[./]/.test(ref.value)) {
         const target = resolveReference(file, ref.value) ?? (ref.alternative && resolveReference(file, ref.alternative));
         if (target) connect(file, target, ref.kind);
@@ -1032,36 +1002,6 @@ export async function runPanel(tools) {
         return send(500, 'text/plain', 'Bağımlılık ağacı oluşturulamadı: ' + error.message);
       }
     }
-    if (url.pathname === '/api/zip' && req.method === 'POST') {
-      try {
-        let raw = '';
-        req.setEncoding('utf8');
-        for await (const chunk of req) raw += chunk;
-        const body = JSON.parse(raw);
-        const { files, skipped } = catalog();
-        const query = String(body.query ?? '').trim().slice(0, 500);
-        const graph = await dependencyTree(gitFiles());
-        const dict = await dictionary(files);
-        const texts = gameTexts(files);
-        const core = query ? rank(query, dict, texts) : [];
-        const hits = query ? search(query, { files, graph, core, map: sourceMap() }) : null;
-        if (body.action === 'build') {
-          const wanted = new Set(Array.isArray(body.files) ? body.files : []);
-          const picked = files.filter((item) => wanted.has(item.file) || item.always);
-          if (!picked.length || picked.filter((item) => wanted.has(item.file)).length !== wanted.size) throw Error('Seçim boş ya da dosyalar değişmiş. Listeyi yenile.');
-          const result = writeZip(tools.zipName(), picked, await recipe({ picked, query, hits, graph }));
-          gitCache.at = 0;
-          tty.print('\n' + tty.paint('green', '✓ Zip') + `: ${tools.zipName()} · ${result.count} dosya · ~${result.tokens.toLocaleString('tr-TR')} token\n`);
-          return send(200, 'application/json', JSON.stringify(result));
-        }
-        const list = files.map(({ file, tokens, standard, always }) => ({ file, tokens, standard, always, ...hits?.get(file), star: core[0]?.item.file === file,
-          symbols: !hits?.has(file) ? [] : related(file, { files, query, core, dict, graph, hits }).map((entry) => ({ name: entry.item.name, line: entry.item.line,
-            info: core.includes(entry) ? describe(entry, dict, texts).slice(0, 2) : [`Neden: ${[...entry.why][0]}.`], code: snippet(entry, dict) })) }));
-        return send(200, 'application/json', JSON.stringify({ files: list, skipped }));
-      } catch (error) {
-        return send(400, 'text/plain; charset=utf-8', error.message);
-      }
-    }
     if (url.pathname === '/api/calis' && req.method === 'POST') {
       const key = url.searchParams.get('k');
       if (!tools.commands.includes(key) || ['yorum', 'duzelt'].includes(key)) return send(400, 'application/json', JSON.stringify({ text: 'Bu araç için önizleme kullan.' }));
@@ -1132,7 +1072,7 @@ export async function runPanel(tools) {
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/goster' && req.method === 'POST') {
-      const find = { exe: tools.findExe, setup: tools.findInstaller, zip: tools.zipName }[url.searchParams.get('k')];
+      const find = { exe: tools.findExe, setup: tools.findInstaller }[url.searchParams.get('k')];
       const file = find?.();
       if (!file || !fs.existsSync(file)) return send(404, 'text/plain');
       tools.reveal(file);
