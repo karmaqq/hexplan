@@ -267,7 +267,6 @@ type Door = {
   swing?: number;
   drive?: ReturnType<typeof clockwork>;
   lift?: number;
-  latch?: (t: number) => void;
 };
 
 const LIFT_TIME = 1.8;
@@ -291,33 +290,12 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         throw new Error("Kapı kuralı eksik: " + d.flag);
       const flip = !!rule.from && !rule.from.includes(d.a);
       const style: DoorStyle | undefined =
-        d.flag === "teras19" ? "terrace" : (d.flag === "kacis20" || d.flag === "parmaklik27") ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
+        d.flag === "teras19" || d.flag === "parmaklik27" || d.flag === "kol21" ? "shortcut"
+          : d.flag === "kacis20" ? "exit" : d.a === 7 && d.b === 20 ? "entry" : undefined;
       const dungeon = style ? createDungeonDoor(style) : undefined;
       const group = dungeon?.group ?? createBarrier(rule.kind);
       const drive = rule.kind === 'gear' ? clockwork(group) : undefined;
       ctx.scene.add(group);
-      if (d.flag === 'kol21') {
-        const plate = new THREE.Mesh(
-          new THREE.BoxGeometry(CONFIG.world.doorWidth + 0.02, CONFIG.world.doorHeight, 0.09),
-          new THREE.MeshStandardMaterial({ color: '#4a3128', metalness: 0.6, roughness: 0.75 }),
-        );
-        plate.position.set(0, CONFIG.world.doorHeight / 2, 0.12);
-        group.add(plate);
-        const iron = new THREE.MeshStandardMaterial({color:'#282932',metalness:0.7});
-        const brass = new THREE.MeshStandardMaterial({color:'#b07b44',metalness:0.6});
-        const w = CONFIG.world.doorWidth - 0.18, h = CONFIG.world.doorHeight-0.12;
-        const piece=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number)=>{
-          const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);group.add(m);return m;
-        };
-        for (const [side,z] of [[-1,-0.09],[1,0.18]]) {
-          for(const y of [0.1,0.47,h-0.48,h-0.1]){
-            piece(new THREE.BoxGeometry(w,0.115,0.045),iron,0,y,z);
-            for(let i=-3;i<=3;i++) piece(new THREE.SphereGeometry(0.029,6,4),brass,i*w/8,y,z+side*0.025);
-          }
-          for(const sign of [-1,1]) piece(new THREE.BoxGeometry(0.078,h,0.06),iron,sign*(w/2-0.05),h/2,z);
-          piece(new THREE.TorusGeometry(0.103,0.021,7,20),brass,0,1.49,z+side*0.025);
-        }
-      }
       return {
         a: flip ? d.b : d.a,
         b: flip ? d.a : d.b,
@@ -326,7 +304,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         rule,
         group,
         drive,
-        latch: d.flag === 'kol21' ? installLatch(group, false) : undefined,
         dungeon,
         style,
         open: !!d.flag && game.openLocks.includes(keyOf(d.flag)),
@@ -367,7 +344,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     );
   }
 
-  function hinged(): [Door, "shut" | "open" | "locked" | "wrong"] | undefined {
+  function hinged(): [Door, "shut" | "open" | "wrong"] | undefined {
     const p = ctx.player.group.position;
     const room = ctx.player.currentRoomId;
     const d = doors.find(
@@ -375,7 +352,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         Math.hypot(p.x - o.group.position.x, p.z - o.group.position.z) < 2.2,
     );
     if (!d) return;
-    if (room !== d.a && !((d.style === "terrace" || d.flag === "parmaklik27") && d.open)) {
+    if (room !== d.a && !(d.style === "shortcut" && d.open)) {
       return (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
     }
     return [d, d.pulled ? "open" : "shut"];
@@ -388,7 +365,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       return [{ label: "Diğer taraftan açılır", met: false }];
     }
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
-    if (item) {
+    if (rule.kind === "seal") {
+      const ready = ctx.items.has('seal');
+      list.push({ label: ready ? "Mühürü Kır" : "Mühür", met: ready });
+    } else if (item) {
       const have = ctx.items.has(item) ? 1 : 0;
       list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
     }
@@ -410,6 +390,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         d.from = ctx.player.currentRoomId;
         if (d.flag === "kacis20") ctx.clank?.("unlatch", d.group.position.x, d.group.position.z);
         ctx.player.act("push");
+      } else if (state === "open" && d.style === "shortcut") {
+        d.pulled = false;
       }
       return;
     }
@@ -436,12 +418,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const start = player.carryAnchor.getWorldPosition(new THREE.Vector3());
       door.drive.begin(door.group.worldToLocal(start));
     }
-    if(door.flag==='kol21') {
-      ctx.player.act('push');
-    }else if(door.flag!=='disli'){
+    if(door.flag!=='disli'){
       for(const d of doors) if(d.flag===door.flag) d.open=true;
     }
-    if(!door.drive && door.flag!=='kol21') ctx.cue("solve");
+    if(!door.drive) ctx.cue("solve");
   }
 
   return {
@@ -449,30 +429,21 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const near = hinged();
       if (near) {
         const [d, state] = near;
-        if (state === "open") return null;
+        if (state === "open" && d.style !== "shortcut") return null;
         const { x, z } = d.group.position;
         const at = new THREE.Vector3(x, 1.7, z);
         if (state === "wrong") {
           const label = d.flag === "kacis20" ? "Buradan giremezsin" : d.style === "entry" ? "Buradan dönemezsin" : "Diğer taraftan açılır";
           return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
         }
-        const title = state === "shut" && d.flag === 'parmaklik27' && d.open ? 'Arşiv kestirmesini aç'
-          : state === "shut" ? "Aç" : "Kilitli";
-        return { title, at, ready: state === "shut" };
+        return { title: d.style === "shortcut" ? "Kapı" : "Aç", at, ready: true };
       }
       const door = lockedNearby();
-      if (!door) {
-        const { currentRoomId, group: { position } } = ctx.player;
-        const shortcut = doors.find(d => d.open && !d.dungeon && d.flag === 'kol21'
-          && (d.a === currentRoomId || d.b === currentRoomId)
-          && Math.hypot(d.group.position.x - position.x, d.group.position.z - position.z) < 2.6);
-        return shortcut ? { title: 'Sandık kestirmesi', at: new THREE.Vector3(shortcut.group.position.x, 1.7, shortcut.group.position.z), ready: false, labelOnly: true } : null;
-      }
+      if (!door) return null;
       const needs = requirements(door);
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mührü bastır"
-          : door.flag === 'kol21' ? 'Sandık kestirmesini aç' : 'Kapı',
+        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mühürlü Kapı" : "Kapı",
         at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
         ready: needs.every((r) => r.met),
         needs,
@@ -511,8 +482,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           d.lift = Math.min(1, d.lift! + dt / LIFT_TIME);
         }
         const lift = d.lift ?? 0;
-        d.latch?.(THREE.MathUtils.smoothstep(lift, 0, 0.23));
-        d.group.position.set(x, THREE.MathUtils.smoothstep(lift, d.latch ? 0.23 : 0, 1) * CONFIG.world.doorHeight, z);
+        d.group.position.set(x, THREE.MathUtils.smoothstep(lift, 0, 1) * CONFIG.world.doorHeight, z);
         if (d.rule.kind === 'seal') {
           d.group.position.y = 0;
           const leaves = d.group.userData.leaves as THREE.Group[];
@@ -540,7 +510,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.pulled) {
             const passed = room !== d.from && Math.abs(side) > 2.2;
             const left = Math.hypot(px - x, pz - z) > 4.5 || (room !== d.a && room !== d.b);
-            if (passed || left) d.pulled = false;
+            if (d.style !== "shortcut" && (passed || left)) d.pulled = false;
           }
           const before = d.swing ?? 0;
           d.swing = d.dungeon.update(dt, !!d.pulled, d.from === d.b ? 1 : -1);
@@ -585,7 +555,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       for (const d of doors) {
         ctx.scene.remove(d.group);
         d.moat?.removeFromParent();
-        if (d.latch || d.rule.kind === 'seal') {
+        if (d.dungeon || d.rule.kind === 'seal') {
           const owned = new Set<THREE.Material | THREE.BufferGeometry>();
           d.group.traverse(node => {
             if (!(node instanceof THREE.Mesh)) return;
@@ -599,29 +569,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   };
 }
 
-function installLatch(group: THREE.Group, slide: boolean) {
-  const steel = new THREE.MeshStandardMaterial({color: '#465262', metalness: 0.7, roughness: 0.4});
-  const brass = new THREE.MeshStandardMaterial({color: '#edab52', metalness: 0.52, roughness: 0.32, emissive: '#804210'});
-  const part = (w: number, h: number, d: number, x: number, y: number, z: number, parent = group, material = steel) => {
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-    piece.position.set(x, y, z);
-    parent.add(piece);
-  };
-  const pivot = new THREE.Group();
-  group.add(pivot);
-  pivot.position.set(0, 1.14, -0.18);
-  part(1.63, 0.17, 0.1, 0, 1.14, -0.04);
-  if (slide) {
-    for (const x of [-0.52, 0.32, 0.74]) part(0.13, 0.28, 0.23, x, 1.14, -0.16);
-    part(1.08, 0.105, 0.1, 0.32, 0, 0, pivot, brass);
-    part(0.09, 0.26, 0.1, 0.1, -0.1, -0.07, pivot, brass);
-    return (t: number) => { pivot.position.x = -0.39 * t; };
-  }
-  part(0.36, 0.92, 0.11, 0, 1.14, -0.11);
-  part(0.075, 0.48, 0.08, 0, 0.21, 0, pivot, brass);
-  part(0.39, 0.105, 0.13, 0, 0.43, -0.04, pivot, brass);
-  return (t: number) => { pivot.rotation.x = -2.65 * (1 - t); };
-}
 
 function createBarrier(kind: Kind): THREE.Group {
   const group = new THREE.Group();
@@ -779,13 +726,13 @@ function createMoat(scene: THREE.Scene): {
   return { moat, bridge, marker, edge };
 }
 
-export type DoorStyle = 'entry' | 'exit' | 'terrace';
+export type DoorStyle = 'entry' | 'exit' | 'shortcut';
 
 export function createDungeonDoor(style: DoorStyle) {
   const width = CONFIG.world.doorWidth - 0.04;
   const height = CONFIG.world.doorHeight;
-  const wood = new THREE.MeshStandardMaterial({ color: style === 'terrace' ? '#9a6b42' : '#4a3226', roughness: 0.95 });
-  const dark = new THREE.MeshStandardMaterial({ color: style === 'terrace' ? '#83592f' : '#35251d', roughness: 0.95 });
+  const wood = new THREE.MeshStandardMaterial({ color: style === 'shortcut' ? '#775238' : '#4a3226', roughness: 0.95 });
+  const dark = new THREE.MeshStandardMaterial({ color: style === 'shortcut' ? '#65432e' : '#35251d', roughness: 0.95 });
   const iron = new THREE.MeshStandardMaterial({ color: '#3b3e45', roughness: 0.5, metalness: 0.75 });
   const group = new THREE.Group();
   const hinge = new THREE.Group();
@@ -831,35 +778,31 @@ export function createDungeonDoor(style: DoorStyle) {
     box(0.06, 0.22, 0.06, width - 0.45, 0.98, -0.2, iron, bolt);
     box(0.08, 0.2, 0.1, width - 0.3, 1.05, -0.13, iron, hinge);
     box(0.08, 0.2, 0.1, width / 2 + 0.12, 1.05, -0.13, iron, group);
-  } else if (style === 'terrace') {
+  } else if (style === 'shortcut') {
     const brass = new THREE.MeshStandardMaterial({ color: '#d2a95c', roughness: 0.3, metalness: 0.85 });
-    const glass = new THREE.MeshBasicMaterial({ color: '#ffcf85' });
     for (const z of [-0.08, 0.08]) {
-      for (const [r, t, x, y, m] of [[0.09, 0.018, width - 0.25, 1.05, brass], [0.25, 0.04, width / 2, 1.65, brass]] as const) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 24), m);
-        ring.position.set(x, y, z);
-        hinge.add(ring);
-      }
-      const pane = new THREE.Mesh(new THREE.CircleGeometry(0.23, 24), glass);
-      pane.position.set(width / 2, 1.65, z);
-      if (z < 0) pane.rotation.y = Math.PI;
-      hinge.add(pane);
+      box(0.18, 0.34, 0.034, width - 0.25, 1.48, z, iron, hinge);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.019, 8, 24), brass);
+      ring.position.set(width - 0.25, 1.46, z * 1.4);
+      hinge.add(ring);
     }
   }
 
   let slid = 0;
   let swing = 0;
   let way = -1;
+  const openingSpeed = style === 'shortcut' ? 0.9 : style === 'exit' ? 2.6 : 1.3;
+  const closingSpeed = style === 'shortcut' ? 0.9 : 4;
   return {
     group,
     update(dt: number, open: boolean, dir: number): number {
       if (swing === 0) way = dir;
       if (open && way === dir) {
         slid = style === 'entry' ? Math.min(1, slid + dt * 2.2) : 1;
-        if (slid >= 1) swing = Math.min(1, swing + dt * (style === 'exit' ? 2.6 : 1.3));
+        if (slid >= 1) swing = Math.min(1, swing + dt * openingSpeed);
       } else {
-        swing = Math.max(0, swing - dt * (style === 'terrace' ? 0.8 : 4));
-        if (swing <= 0) slid = Math.max(0, slid - dt * (style === 'terrace' ? 1.6 : 5));
+        swing = Math.max(0, swing - dt * closingSpeed);
+        if (swing <= 0) slid = Math.max(0, slid - dt * 5);
       }
       hinge.rotation.y = way * swing * swing * (3 - 2 * swing) * 1.75;
       bolt.position.x = -slid * 0.3;
@@ -869,7 +812,7 @@ export function createDungeonDoor(style: DoorStyle) {
 }
 
 const DEATHS = {
-  imha: '{oyuncu}, gaz hattını zamanında kapatamadın. 23’te şalteri indir, 22’de mührü yuvaya bastır.',
+  imha: '{oyuncu}, gaz senden daha hızlı davrandı.',
   zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
   asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
   basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
@@ -884,6 +827,7 @@ const DEATHS = {
   golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
   gurultu: 'Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.',
   pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
+  alev: 'Mazgal ısınırken üzerinde bekledin. Artık sen de ısındın.',
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;
@@ -1237,10 +1181,12 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const notice = document.createElement('div');
   let noticeTime = 0;
   let revealTime = 0;
+  let shadowAttempts = 0;
 
   veil.style.cssText =
     'position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 50px #ff2d2d';
-  notice.style.cssText = 'position:absolute;top:4%;left:50%;transform:translateX(-50%);width:min(660px,86%);padding:16px 22px;background:#000;color:#fff;font:700 19px/1.5 monospace;border-radius:0;pointer-events:none;z-index:30;display:none';
+  notice.className = 'death-notice';
+  notice.hidden = true;
   const lost = document.createElement('div');
   lost.style.cssText = 'position:absolute;bottom:22%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#000d;color:white;font:600 17px system-ui;pointer-events:none;display:none;z-index:30';
   let message = '';
@@ -1258,6 +1204,25 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const finish = (cause: DeathCause): void => {
     cleanAttack();
     const death = ctx.player.currentRoomId;
+    if (cause === 'golge' && death === 26) {
+      shadowAttempts += 1;
+      if (shadowAttempts < 3) {
+        const room = ctx.world.rooms[26];
+        const angle = room.edgeAngles[room.neighbors.indexOf(11)];
+        const inset = ctx.world.radius * Math.sqrt(3) / 2 - 2.1;
+        ctx.player.respawn(26, { x: Math.cos(angle) * inset, z: Math.sin(angle) * inset });
+        ctx.player.faceTowards(room.center.x, room.center.z);
+        danger(0);
+        message = shadowAttempts === 1 ? 'Eşik seni geri çağırdı. İki yankı daha duyuluyor.'
+          : 'Eşik hâlâ açık. İçeriden son bir yankı geliyor.';
+        notice.textContent = '';
+        lost.style.display = 'none';
+        notice.hidden = false;
+        noticeTime = NOTICE_TIME;
+        return;
+      }
+      shadowAttempts = 0;
+    }
     const options = recoveryRooms(death);
     const target = options[Math.floor(Math.random() * options.length)] ?? 0;
     const moved = ctx.items.scatter(target);
@@ -1270,7 +1235,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     number.textContent = String(target);
     lost.replaceChildren('Eşyalarını ', number, '. odada bulabilirsin');
     lost.style.display = moved ? 'block' : 'none';
-    notice.style.display = 'block';
+    notice.hidden = false;
     noticeTime = NOTICE_TIME;
     ctx.cue('fail', 0.35);
   };
@@ -1282,14 +1247,15 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
 
   function die(cause: DeathCause = 'genel'): void {
     if (doom || (__LOCAL__ && tools.ghostActive)) return;
-    if (cause !== 'isin' && cause !== 'sera' && cause !== 'seraBot' && cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana') return finish(cause);
+    if (cause !== 'isin' && cause !== 'sera' && cause !== 'seraBot' && cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana' && cause !== 'golge') return finish(cause);
     cleanAttack();
     doom = { cause, t: 0, chunks: [] };
     ctx.player.mauled = true;
     ctx.player.body.visible = true;
     if(cause==='isin'){
       noticeTime=0;
-      notice.style.display=lost.style.display='none';
+      notice.hidden = true;
+      lost.style.display = 'none';
       dust=scatterAsh(ctx);
       return;
     }
@@ -1365,7 +1331,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     }
     at.y += cause === 'pres' ? 0.15 : 1.65;
     if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
-    if(cause==='vana') return;
+    if(cause==='vana' || cause==='golge') return;
     for (let i = 0; i < 45; i++) {
       const mesh = new THREE.Mesh(chunkGeo, gore);
       mesh.position.copy(at);
@@ -1517,7 +1483,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
           notice.textContent = message.slice(0, count);
         }
       }
-      if (noticeTime <= 0) notice.style.display = 'none';
+      if (noticeTime <= 0) notice.hidden = true;
       return [];
     },
     dispose(): void {

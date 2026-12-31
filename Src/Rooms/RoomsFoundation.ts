@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BENCH, BRIDGE_COST, CONFIG, LAMP_STAND, ROOM_DEFS, driftPlate, echoLesson, frequencyLinkReady, game, lampStandOffset, reachable, saveGame, type RoomState } from '../Core/World';
+import { BENCH, BRIDGE_COST, CHEST_ROOMS, CONFIG, LAMP_STAND, ROOM_DEFS, driftPlate, echoLesson, frequencyLinkReady, game, lampStandOffset, saveGame, sessionVisited, type RoomState } from '../Core/World';
 import { matchesAction } from '../Player/Controller';
 import { createItemModel } from '../Player/Inventory';
 import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from '../Story/Director';
@@ -9,6 +9,7 @@ import { cursorMode, isCursorLocked } from '../UI/UI';
 import { addRing, batchDecor, beacon, createIsolatedGroup, createLadder, createRoomKit, createUse, doorOpening, drawClaws, drawDoorPlate, finalizeTheme, orientedTouches, PLATE_H, PLATE_LIFT, PLATE_W, setZone, ZONE, type Box, type RoomBuildContext, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomCore';
 import { buildDecor, coil, createBreaker, createConsole, createHatch, createKitTracker, createNiche, createValve, ECHO_COLORS, ECHO_RIPPLES, echoFloor, onWall, PIT } from './RoomModels';
 import { CORES, noteStand } from './RoomGeometry';
+import { riftSurface } from './RoomsFinale';
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
@@ -44,19 +45,17 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     }
   });
   const approach = capsuleExitOffset();
-  const launch = createUse(room, approach.x, approach.z, player => {
-    const x = player.position.x - room.center.x;
-    const z = player.position.z - room.center.z;
-    if (!canLaunch() || cursorMode() !== 'play' || player.previewTime !== undefined || player.mauled
-        || player.usingStation() || x * approach.x + z * approach.z < 1.5) return null;
+  const launch = createUse(room, approach.x * 0.5, approach.z * 0.5, player => {
+    if (!canLaunch() || cursorMode() !== 'play' || player.previewTime !== undefined || player.mauled) return null;
     return {
-      title: 'Kapsüle bin',
-      run: () => player.station(
-        room.center.x, room.center.z, room.center.x + approach.x, room.center.z + approach.z,
-        0.08, () => playFinale(player),
-      ),
+      title: 'Kapsül',
+      run: () => {
+        if (player.usingStation()) return;
+        player.station(room.center.x, room.center.z, room.center.x + approach.x, room.center.z + approach.z,
+          0.22, () => playFinale(player), true);
+      },
     };
-  }, approach.x * 0.56, approach.z * 0.56, 1.66);
+  }, approach.x * 0.56, approach.z * 0.56, 2.2);
 
   const extension = __LOCAL__ ? tools.hub(ctx) : undefined;
   const theme = finalizeTheme(ctx);
@@ -1120,7 +1119,7 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
       for (const m of nails) m.visible = fasteners > 0 && logs > 0;
       const ready = logs >= BRIDGE_COST.wood && ropes >= BRIDGE_COST.rope && fasteners >= BRIDGE_COST.nails;
       const carrying = game.slots.some(item => item && item in BRIDGE_COST);
-      signal(dt, !built && (!game.benchSeen || carrying || ready));
+      signal(dt, !built && (game.benchSeen ? carrying || ready : game.lessons.includes('bridgeSeen')));
       if (built && !wasBuilt) work = 2.4;
       wasBuilt = built;
 
@@ -1600,22 +1599,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   const height = clear - sill;
   const portalGeo = new THREE.PlaneGeometry(width, height);
   const veinGeo = new THREE.BoxGeometry(1, 0.012, 0.08);
-  const portalMat = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float time; varying vec2 vUv;
-      void main(){
-        vec2 p = (vUv - 0.5) * vec2(2.0, 2.3);
-        float r = length(p);
-        float arm = 0.5 + 0.5 * sin(atan(p.y, p.x) * 5.0 + r * 11.0 - time * 4.0);
-        vec3 c = mix(vec3(0.08, 0.01, 0.2), vec3(0.62, 0.3, 1.0), pow(arm, 3.0));
-        c += vec3(0.85, 0.7, 1.0) * exp(-r * r * 9.0) * 0.6;
-        float edge = smoothstep(0.0, 0.08, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
-        gl_FragColor = vec4(c, 0.93 * edge);
-      }`,
-  });
+  const portalMat = riftSurface(null, true);
   const veinMats: THREE.MeshBasicMaterial[] = [];
 
   const links = dials.flatMap((dial) => dial.doors.map((edge) => {
@@ -1647,10 +1631,6 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   group.traverse((o) => { o.raycast = () => {}; });
 
   const stable = (dial: Dial, _edge: number) => dial.solved;
-  const wrong = [...reachable(room.id, [])].filter(
-    (id) => ![room.id, 0, 13, 23, ...room.neighbors].includes(id),
-  );
-
   return {
     group,
     update: (time: number, shot: boolean) => {
@@ -1672,8 +1652,11 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
         const along = x * Math.cos(link.angle) + z * Math.sin(link.angle);
         const side = Math.abs(z * Math.cos(link.angle) - x * Math.sin(link.angle));
         const edge = apothem - 0.4;
-        if (!stable(link.dial, link.edge) && side < width / 2 && link.before < edge && along >= edge) {
-          target = wrong[Math.floor(Math.random() * wrong.length)] ?? null;
+        if (inside && !stable(link.dial, link.edge) && side < width / 2 && link.before < edge && along >= edge) {
+          const roll = Math.random();
+          const candidates = roll < 0.4 ? [0] : roll < 0.7 ? CHEST_ROOMS.filter(id => game.visited.includes(id))
+            : Array.from(sessionVisited).filter(id => id !== 0 && id !== room.id && !CHEST_ROOMS.includes(id));
+          target = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
         }
         link.before = inside ? along : Infinity;
       }
@@ -2021,11 +2004,7 @@ function build(room: RoomState, radius: number, wallHeight: number): RoomRuntime
       const inside = state.roomId === room.id;
       state.anomaly(stage, inside ? 1 : Math.max(0, 0.5 - (Math.hypot(x, z) - fx.apothem) / 8));
       const target = doors.crossed(x, z, inside);
-      if (target !== null) {
-        state.device('spark', 1);
-        state.teleport(target);
-        return;
-      }
+      if (target !== null && state.previewTime === undefined) state.rift?.(target, true);
     },
     dispose: () => {
       window.removeEventListener('keydown', onKey);

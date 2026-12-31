@@ -1,7 +1,7 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
 import { cursorLockAge, cursorMode, cursorUnclaimed } from '../UI/UI';
-import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, DEFAULT_CONFIG, POOL_DEPTH, basinExtent, game, poolAt, type WorldState } from '../Core/World';
+import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, DEFAULT_CONFIG, POOL_DEPTH, basinExtent, game, noiseBasinHeight, poolAt, type WorldState } from '../Core/World';
 import { LADDER_PART, findLadder, ladderPath, ladderTime, orientedPush, orientedTouches, type Box, type Ladder, type NoiseLevel, type Point, type RestSpot } from '../Rooms/RoomCore';
 import type { WallSegment } from '../Rooms/RoomCore';
 import type { SoundSystem, Surface } from '../Core/Audio';
@@ -90,6 +90,17 @@ abstract class PlayerCamera {
   yaw = Math.atan2(Math.cos(Math.PI / 6), Math.sin(Math.PI / 6));
   pitch = -0.22;
   mode: "third" | "first" = "third";
+  protected viewBeforePassage: "third" | "first" | null = null;
+
+  passageView(active: boolean): void {
+    if (active) {
+      this.viewBeforePassage ??= this.mode;
+      this.mode = "first";
+    } else if (this.viewBeforePassage !== null) {
+      this.mode = this.viewBeforePassage;
+      this.viewBeforePassage = null;
+    }
+  }
   uvEnabled = false;
   protected moveHeading: number | null = null;
   protected focusHeading = 0;
@@ -117,7 +128,7 @@ abstract class PlayerCamera {
   get headAnchor(): THREE.Group {
     return this.model.headAnchor;
   }
-  protected station: { x: number; z: number; faceX: number; faceZ: number; time: number; walk: number; arrive?: () => void } | null = null;
+  protected station: { x: number; z: number; faceX: number; faceZ: number; time: number; walk: number; floorOnly: boolean; arrive?: () => void } | null = null;
   stunned = false;
   cine = false;
   sit = 0;
@@ -776,8 +787,9 @@ abstract class PlayerMovement extends PlayerCamera {
     return this.station !== null;
   }
 
-  useStation(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void {
-    this.station = { x, z, faceX, faceZ, time, walk: 0, arrive };
+  useStation(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void, floorOnly = false): void {
+    this.station = { x, z, faceX, faceZ, time, walk: 0, floorOnly, arrive };
+    if (floorOnly) this.intent.consume();
   }
 
   protected updateStation(dt: number): void {
@@ -791,6 +803,7 @@ abstract class PlayerMovement extends PlayerCamera {
       this.station = null;
       return;
     }
+    if (s.floorOnly && !this.grounded) return;
     if (gap > 0.04 && s.walk < 1.4) {
       const step = Math.min(gap, STATION_WALK * dt);
       pos.x += (dx / gap) * step;
@@ -802,10 +815,13 @@ abstract class PlayerMovement extends PlayerCamera {
     }
     s.walk = 1.4;
     this.faceTowards(s.faceX, s.faceZ);
-    s.arrive?.();
-    s.arrive = undefined;
     s.time -= dt;
-    if (s.time <= 0) this.station = null;
+    if (!s.floorOnly || s.time <= 0) {
+      const arrive = s.arrive;
+      s.arrive = undefined;
+      if (s.time <= 0) this.station = null;
+      arrive?.();
+    }
   }
 
   push(x: number, z: number): void {
@@ -1233,6 +1249,12 @@ abstract class PlayerMovement extends PlayerCamera {
     }
     const groundPit = this.pitAt(pos, before);
     let ground = groundPit?.pit ? -groundPit.pit : pool ? -POOL_DEPTH : 0;
+    if (this.currentRoomId === 24) {
+      const center = this.world.rooms[24].center;
+      ground = noiseBasinHeight(pos.x - center.x, pos.z - center.z, this.world.radius);
+      const previous = noiseBasinHeight(this.prevPos.x - center.x, this.prevPos.z - center.z, this.world.radius);
+      if (this.grounded && Math.abs(before - previous) < 0.07) pos.y = ground;
+    }
     for (const b of this.obstacles) {
       if (b.shape) {
         const surface = b.shape.heights(pos.x, pos.z);
@@ -1590,7 +1612,7 @@ export class PlayerController extends PlayerMovement {
       if (e.code === "Space") e.preventDefault();
       if (e.code === "Space" && !e.repeat) this.jump();
       if (e.code === "KeyH" && !e.repeat && this.grounded) this.collapse();
-      if (e.code === "KeyV" && !e.repeat && !this.locked) {
+      if (e.code === "KeyV" && !e.repeat && !this.locked && this.viewBeforePassage === null) {
         this.mode = this.mode === "third" ? "first" : "third";
         this.sound?.cameraToggle(this.mode === "first");
       }
@@ -1636,7 +1658,7 @@ export class PlayerController extends PlayerMovement {
     this.poseCamera();
   }
 
-  respawn():void {
+  respawn(room = 0, offset?: { x: number; z: number }): void {
     this.seals.reset();
     this.releaseKeys();
     this.station=null;
@@ -1646,7 +1668,8 @@ export class PlayerController extends PlayerMovement {
     this.boosting=false;
     this.trail.reset();
     this.melt(0);
-    this.teleportToRoom(0);
+    this.passageView(false);
+    this.teleportToRoom(room, offset);
     this.prevPos.copy(this.group.position);
   }
 
@@ -1659,6 +1682,7 @@ export class PlayerController extends PlayerMovement {
     const x = targetRoom.center.x + (offset?.x ?? 0);
     const z = targetRoom.center.z + (offset?.z ?? 0);
     this.group.position.set(x, 0, z);
+    if (roomId === 24) this.group.position.y = noiseBasinHeight(x - targetRoom.center.x, z - targetRoom.center.z, this.world.radius);
     this.velocity.set(0, 0, 0);
     this.velocityY = 0;
     this.grounded = true;

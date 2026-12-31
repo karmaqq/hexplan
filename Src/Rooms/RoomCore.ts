@@ -44,6 +44,7 @@ export type RoomPlayerState = {
   crouched?: boolean;
   running?: boolean;
   impact: boolean;
+  airborne?: boolean;
   position: THREE.Vector3;
   yaw: number;
   die: (cause: DeathCause) => void;
@@ -57,7 +58,7 @@ export type RoomPlayerState = {
   act: (name: Gesture) => void;
   device: (name: DeviceSound, gain: number, at?: number | SoundOrigin) => void;
   usingStation: () => boolean;
-  station(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void): void;
+  station(x: number, z: number, faceX: number, faceZ: number, time: number, arrive?: () => void, floorOnly?: boolean): void;
   melt(amount: number): void;
   aim: () => THREE.Ray;
   rest: (spot: RestSpot | null) => void;
@@ -66,6 +67,8 @@ export type RoomPlayerState = {
   breeze: (level: number) => void;
   face?: (x: number, z: number) => void;
   teleport: (roomId: number, offset?: { x: number; z: number }) => void;
+  rift?: (roomId: number, drop: boolean) => boolean;
+  passageView?: (active: boolean) => void;
   anomaly: (stage: number, level: number) => void;
   mechanical: (name: 'doorOpen' | 'doorClose' | 'standDown') => void;
 };
@@ -1054,11 +1057,11 @@ export class RoomBuilder {
     this.indexNamed();
   }
 
-  update(dt: number, uv: RoomUvState, player: RoomPlayerState): void {
+  update(dt: number, uv: RoomUvState, player: RoomPlayerState, overview = false): void {
     const old=this.activeRoomId;
     const changed = player.roomId !== old;
     this.activeRoomId = player.roomId;
-    this.view?.updateVisibility(player.roomId,changed,player.position);
+    this.view?.updateVisibility(player.roomId,changed,player.position,overview);
     for(const entry of this.roomUpdaters){
       if(entry.always || this.view?.live.has(entry.roomId) || (changed && old===entry.roomId)){
         entry.run(dt,uv,player);
@@ -1336,7 +1339,7 @@ export class RoomBuilder {
   private addFloor(group: THREE.Group, room: RoomState): void {
     const thickness = CONFIG.world.floorThickness;
     const isSpawn = room.id === CONFIG.player.spawnRoom;
-    if (room.id === 13) return;
+    if (room.id === 13 || room.id === 24) return;
     const ground = isSpawn ? this.mats.spawn : room.id % 3 === 0 ? this.mats.floorAlt : this.mats.floor;
     const finish = createRoomFloor(room, ground);
     if (finish) {

@@ -1,9 +1,10 @@
 import { toward } from './RoomModels';
 import * as THREE from 'three';
+import { capsuleExitOffset } from '../Story/Director';
 import { Quaternion, Ray, Vector3 } from 'three';
 import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, POISON_ROOM, RETURN_RIFT_USED, game } from '../Core/World';
 import { tools } from '../Tools';
-import { batchDecor, beacon, createUse, garden, setZone, ZONE, type RoomModule } from './RoomCore';
+import { batchDecor, beacon, createLadder, createUse, garden, setZone, ZONE, type RoomModule } from './RoomCore';
 import { CORES, has, make, note, set, type Parts } from './RoomGeometry';
 
 const SETTINGS=6;
@@ -292,7 +293,17 @@ function mirrorGlass(p:Parts,tone:string){
   return {material,strength,strike};
 }
 
+function markMirrorSeen(p: Parts, at: THREE.Vector2, height: number): void {
+  const point = new THREE.Vector3(p.room.center.x + at.x, height, p.room.center.z + at.y);
+  p.tick((_dt, player, inside) => {
+    if (!inside || player.mauled || player.previewTime !== undefined || has('lightCoreSeen')) return;
+    const aim = player.aim();
+    if (aim.origin.distanceToSquared(point) < 36 && aim.distanceSqToPoint(point) < .72) set('lightCoreSeen');
+  });
+}
+
 function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start: number, title: string, locked: () => boolean, fed: () => boolean) {
+  markMirrorSeen(p, at, BEAM_Y);
   const glow = pedestal(p, at, tone);
   const glass=mirrorGlass(p,tone);
   const stem = new THREE.Group();
@@ -313,7 +324,7 @@ function mirror(p: Parts, at: THREE.Vector2, tone: string, count: number, start:
   p.tick((dt, _player, inside) => signal(dt, inside && !locked() && fed()));
   const state = { index: locked() ? -1 : start };
   p.watch(createUse(p.room, at.x, at.y, (player) => locked() ? null : ({
-    title: fed() ? `${title} · ${(state.index * 180) / count}° · Döndür` : `${title} · ışık gelmiyor`,
+    title: `${title} · ${(state.index * 180) / count}°`,
     run: fed() ? () => {
       state.index = (state.index + 1) % count;
       player.device('key', 0.45);
@@ -420,7 +431,7 @@ function greenhouse(p: OpticalRoom) {
   const center = new THREE.Vector2();
   const answer = solution(into, out, 6);
   const locked = () => has('ray1');
-  const turner = mirror(p, center, CYAN, 6, (answer + 5) % 6, 'Sera aynası', locked, lit30);
+  const turner = mirror(p, center, CYAN, 6, (answer + 5) % 6, 'Sera aynası 1', locked, lit30);
   const incoming = beam(p, CYAN);
   const outgoing = beam(p, CYAN);
 
@@ -642,15 +653,17 @@ function secondLine(p: OpticalRoom) {
       return {panel,glass,glow:null};
     }
     const glow=pedestal(p,at,AMBER);
+    markMirrorSeen(p, at, center.y);
     p.theme.hex(0.055,center.y-1.22,brass,at.x,(center.y+1.22)/2,at.y);
-    p.watch(createUse(p.room,at.x,at.y,player=>
-      locked() || nearest(player.position.x-p.room.center.x,player.position.z-p.room.center.z)!==i ? null:{
-      title:'Ayna '+(i+1)+' · '+(settings[i]+1)+' / '+SETTINGS+' · Döndür',
-      run:()=>{
+    p.watch(createUse(p.room,at.x,at.y,player => {
+      if (locked() || nearest(player.position.x-p.room.center.x,player.position.z-p.room.center.z)!==i) return null;
+      const normal = mirrors[i].angles[settings[i]].normal;
+      const angle = Math.round(THREE.MathUtils.euclideanModulo(THREE.MathUtils.radToDeg(Math.atan2(normal.x, normal.z)), 180));
+      return { title: `Ayna ${i + 1} · ${angle % 180}°`, run: () => {
         settings[i]=(settings[i]+1)%SETTINGS;
         dirty=true;
         player.device('key',0.45);
-      },
+      } };
     }));
     const mark=beacon(p.kit.group,at.x,center.y+0.95,at.y);
     p.tick((dt,_player,inside)=>mark(dt,inside && !locked()));
@@ -723,13 +736,12 @@ export const lightRooms: RoomModule[] = [
 
 const RIFT_Z = -1;
 const RIFT_HALF = 0.85;
-export const RIFT_ENTRY = { x: 0, z: 4.15 };
+export const riftEntry = () => capsuleExitOffset(2.45);
 
 export const riftPreview = {
   target: null as THREE.WebGLRenderTarget | null,
   open: false,
 };
-const BEND_TIME = 650;
 
 function shadowRoom(p: Parts): void {
   const plates = [-2.6, 2.6].map(x => ({
@@ -737,60 +749,63 @@ function shadowRoom(p: Parts): void {
     mark: beacon(p.kit.group, x, 1.12, 1.5, '#deb3ff'),
     border: p.theme.ring(0.83, p.theme.flat('#8bffdc', 1), x, 0.064, 1.5),
   }));
-  const direction = Math.random() < 0.5 ? 1 : -1;
   const stages = [
-    { x: 0, z: -2.9, color: '#86f1ff' },
-    { x: -3.75 * direction, z: -4.8, color: '#a6f5c1' },
-    { x: 3.3 * direction, z: -3.4, color: '#ffc985' },
+    { x: 0, z: -2.1, y: 0, color: '#86f1ff' },
+    { x: 1.3, z: -5.4, y: 0, color: '#a6f5c1' },
+    { x: 3.95, z: -5.4, y: 1.64, color: '#ffc985' },
+    { x: 6.15, z: -5.4, y: 1.48, color: '#a3ffe2' },
   ].map((point, i) => ({
     ...point,
-    ring: p.theme.ring(0.98, p.theme.flat(point.color, 1.1), point.x, 0.072, point.z, undefined, 0.065),
-    jumpRing: i === 2 ? p.theme.ring(0.72, p.theme.flat(point.color, 0.85), point.x, 0.74, point.z) : null,
-    shadowMark: beacon(p.kit.group, point.x, 1.55, point.z, '#c58cff'),
-    mark: beacon(p.kit.group, point.x, 1.82, point.z, point.color),
+    ring: p.theme.ring(i < 2 ? 0.66 : 0.56, p.theme.flat(point.color, 1.1), point.x, point.y + 0.072, point.z, undefined, 0.065),
+    shadowMark: beacon(p.kit.group, point.x, point.y + 0.88, point.z, '#c58cff'),
+    mark: beacon(p.kit.group, point.x, point.y + 1.08, point.z, point.color),
   }));
-  const beam = p.kit.add(new THREE.BoxGeometry(2.05, 0.22, 0.72), p.theme.steel, stages[1].x, 1.56, stages[1].z);
-  p.kit.solid(stages[1].x, stages[1].z, 2.05, 0.72, 1.48);
-  const barrier = p.kit.obstacles[p.kit.obstacles.length - 1];
-  barrier.y0 = 1.45;
   const rail = p.theme.flat('#8872b3', 0.32);
-  for (const point of stages) {
-    for (const side of [-1, 1]) {
-      const x = point.x + 1.12 * side;
-      const height = point === stages[1] ? 1.67 : 0.65;
-      p.kit.add(new THREE.BoxGeometry(0.19, height, 0.69), p.theme.steel, x, height / 2, point.z);
-      p.kit.solid(x, point.z, 0.19, 0.69, height);
-      p.kit.add(new THREE.BoxGeometry(0.2, 0.045, 0.7), rail, x, height + 0.023, point.z);
+  const box = (x: number, z: number, w: number, d: number, bottom: number, top: number, material = p.theme.steel) => {
+    p.kit.add(new THREE.BoxGeometry(w, top - bottom, d), material, x, (top + bottom) / 2, z);
+    p.kit.obstacles.push({ x: p.room.center.x + x, z: p.room.center.z + z, w, d, y0: bottom, y1: top });
+  };
+  const clearance = CONFIG.player.height * 0.84;
+  box(0.2, -4.6, 4.7, 3.9, clearance, clearance + 0.18, p.theme.dark);
+  for (const [x, z, w, d] of [
+    [-2.15, -4.6, .18, 3.9], [2.55, -3.7, .18, 2.1],
+    [-1.25, -4.3, .18, 1.7], [-0.30, -3.32, .18, 1.25],
+    [-0.7, -5, 1.2, .18], [-1, -2.65, 2.3, .18], [1.9, -2.65, 1.15, .18],
+    [0.2, -6.52, 4.7, .18],
+  ]) {
+    box(x, z, w, d, 0, clearance);
+    p.kit.add(new THREE.BoxGeometry(w + .015, 0.028, d + .015), rail, x, clearance * .48, z);
+  }
+  for (const point of stages.slice(2)) {
+    box(point.x, point.z, 1.44, 1.52, 0, point.y, p.theme.dark);
+    p.kit.add(new THREE.BoxGeometry(1.4, 0.035, 1.48), rail, point.x, point.y, point.z);
+  }
+  const climbPoint = stages[2];
+  const ladderX = climbPoint.x - 0.72;
+  const { mesh, ladder } = createLadder({
+    x: p.room.center.x + ladderX, z: p.room.center.z + climbPoint.z, rot: Math.PI, height: climbPoint.y,
+  }, p.theme.steel, rail);
+  mesh.position.set(ladderX, 0, climbPoint.z);
+  mesh.rotation.y = Math.PI;
+  p.kit.group.add(mesh);
+  p.ladders.push(ladder);
+  const crimson = p.theme.flat('#ff493e', 1.18);
+  const hazards = [[-0.75, -3.92, 0.29, 0.8], [1.99, -4.35, 0.26, 0.55], [5.05, -5.4, .57, 1.48]];
+  hazards.forEach(([x, z, w, d]) => {
+    p.kit.add(new THREE.BoxGeometry(w, .1, d), crimson, x, .06, z);
+    const spikes = Math.max(2, Math.round(d * 6));
+    for (let i = 0; i < spikes; i++) {
+      p.kit.add(new THREE.ConeGeometry(w * .42, .25, 4), crimson, x, .2, z + (i + .5 - spikes / 2) * d / spikes);
     }
-  }
-  for (const x of [-1.8, 0, 1.8]) {
-    p.kit.add(new THREE.BoxGeometry(1.72, 0.32, 0.46), p.theme.dark, x, 0.16, -0.8);
-    p.kit.add(new THREE.BoxGeometry(1.68, 0.016, 0.08), rail, x, 0.329, -0.8);
-    p.kit.solid(x, -0.8, 1.72, 0.46, 0.336);
-  }
+  });
   let stage = 0;
   let paired = false;
   let echoReady = 0;
+  let mazeStep = 0;
+  const mazePath = [[.75, -3.18], [1.15, -4.42]];
   const near = (x: number, z: number, point: typeof stages[number]) => Math.hypot(x - point.x, z - point.z) < 1;
   const delay = 4;
-  const entry = p.room.edgeAngles[p.room.neighbors.indexOf(11)];
-  const trial = new THREE.Vector2(Math.cos(entry), Math.sin(entry)).multiplyScalar(p.kit.apothem * 0.72);
-  const training = p.disc(trial.x, trial.y, 0.9, '#383350');
-  const first = p.theme.ring(0.91, p.theme.flat('#8dabc7', 0.5), trial.x, 0.067, trial.y);
-  const signals = Array.from({ length: 4 }, (_, i) => {
-    const a = (i * Math.PI) / 2;
-    return p.disc(trial.x + 0.63 * Math.cos(a), trial.y + 0.63 * Math.sin(a), 0.09, '#c58cff', 0.08);
-  });
-  let practice = 0;
-  let trialPulse = 0;
   let contact = 0;
-  let explain = false;
-  p.prompt(() => explain ? {
-    title: 'Deneme plakası · yansıma gecikmeli',
-    at: new THREE.Vector3(p.room.center.x + trial.x, 0.52, p.room.center.z + trial.y),
-    ready: false,
-    labelOnly: true,
-  } : null);
   const warning = p.theme.ring(0.62, p.theme.flat('#f78b87', 0.85), 0, 0.073, 0);
   warning.visible = false;
   const ghost = new THREE.Group();
@@ -806,22 +821,20 @@ function shadowRoom(p: Parts): void {
     ghost.visible = false;
     const complete = has('golge');
     const playing = inside && !complete && !player.mauled && player.previewTime === undefined;
+    const passage = playing && px > -2.24 && px < 2.64 && pz < -2.65 && pz > -6.6;
+    if (player.previewTime === undefined) player.passageView?.(passage);
+    ladder.active = inside;
     if (!playing) {
       paired = false;
-      stage = echoReady = 0;
-      practice = trialPulse = contact = 0;
+      stage = echoReady = mazeStep = 0;
+      contact = 0;
     }
     const active = playing && paired;
-    const trialDistance = (trial.x - px) ** 2 + (trial.y - pz) ** 2;
-    const practising = playing && !paired && trialDistance < 0.8 ** 2 && player.position.y < 0.18;
-    explain = playing && !paired && trialDistance < 2.2 ** 2;
-    practice = practising ? Math.min(delay, practice + dt) : 0;
-    training.visible = inside && !complete;
-    first.visible = training.visible && !paired;
-    first.scale.set(1 + trialPulse * 0.14, 1, 1 + trialPulse * 0.14);
-    trialPulse = Math.max(0, trialPulse - dt * 2.5);
+    if (active && stage === 1 && passage && player.crouched) {
+      const marker = mazePath[mazeStep];
+      if (marker && Math.hypot(px - marker[0], pz - marker[1]) < .63) mazeStep += 1;
+    }
     warning.visible = false;
-    signals.forEach((signal, i) => { signal.visible = practising && practice / delay > i / signals.length; });
     plates.forEach(plate => {
       plate.mark(dt, playing && (!paired || stage === 0));
       plate.border.visible = false;
@@ -830,16 +843,17 @@ function shadowRoom(p: Parts): void {
       const current = active && i === stage;
       const source = active && i === stage - 1;
       point.ring.visible = current || source;
-      if (point.jumpRing) point.jumpRing.visible = current;
       point.mark(dt, current);
       point.shadowMark(dt, source);
     });
-    beam.visible = !complete;
-    barrier.y0 = complete ? -3 : 1.45;
-    barrier.y1 = complete ? -2 : 1.67;
     const order = stages[stage];
     if (!playing) {
       trail.length = time = 0;
+      return;
+    }
+    if (player.position.y < .26 && hazards.some(([x, z, w, d]) => Math.abs(px - x) < w / 2 + .13 && Math.abs(pz - z) < d / 2 + .13)) {
+      player.device('crunch', .8);
+      player.die('golge');
       return;
     }
     const body = player.body();
@@ -886,21 +900,17 @@ function shadowRoom(p: Parts): void {
       node.scale.fromArray(past.pose, k + 7);
       node.visible = !!past.pose[k + 10];
     });
-    if (!paired && Math.hypot(past.x - trial.x, past.z - trial.y) < 0.8 && past.y < 0.18) {
-      if (trialPulse === 0 && practice < delay) player.device('reveal', 0.4);
-      trialPulse = 1;
-    }
     const [a, b] = plates;
     if (!paired && ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x)))) {
       paired = true;
       player.cue('solve', 0.9);
     } else if (active && order) {
-      const shadowInPlace = stage === 0 ? there(a.x) || there(b.x)
-        : stage === 1 ? near(past.x, past.z, stages[0]) && past.y < 0.2
-        : near(past.x, past.z, stages[1]) && past.crouched;
-      echoReady = shadowInPlace ? 0.4 : Math.max(0, echoReady - dt);
+      const previous = stages[stage - 1];
+      const shadowInPlace = !previous ? there(a.x) || there(b.x)
+        : near(past.x, past.z, previous) && Math.abs(past.y - previous.y) < .35 && (stage !== 2 || past.crouched);
+      echoReady = shadowInPlace ? 1.35 : Math.max(0, echoReady - dt);
       const rightMove = stage === 0 ? player.position.y < 0.2
-        : stage === 1 ? player.crouched : player.position.y > 0.28;
+        : stage === 1 ? player.crouched && passage && mazeStep === mazePath.length : Math.abs(player.position.y - order.y) < .35;
       if (echoReady > 0 && rightMove && near(px, pz, order)) {
         stage++;
         echoReady = 0;
@@ -913,7 +923,7 @@ function shadowRoom(p: Parts): void {
       }
     }
     const gap = Math.hypot(px - past.x, pz - past.z);
-    const close = active && trialDistance > 1.1 ** 2 && gap < 1.06 && Math.abs(player.position.y - past.y) < 0.65
+    const close = (active || passage) && gap < 1.06 && Math.abs(player.position.y - past.y) < 0.65
       && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1);
     warning.visible = close;
     if (close) warning.position.set(past.x, 0.073, past.z);
@@ -965,12 +975,12 @@ function terminal(p: Parts): void {
     if (!ctx || shown === state) return;
     shown = state;
     if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL İNDİ', 'MERKEZ • 00'], '#5dff9a');
-    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['DÖNÜŞ HATTI HAZIR', 'KAPSÜLÜ ÇAĞIR'], '#7ce3ff');
+    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL HATTI HAZIR', 'KAPSÜLÜ ÇAĞIR'], '#7ce3ff');
     else drawScreen(ctx, canvas.width, canvas.height, ['ÇEKİRDEK EKSİK', `${placed} / ${CORES.length} TAKILI`], '#ff7a70');
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: 'Kapsülü çağır',
+    title: 'Terminal',
     needs: ready() ? undefined : CORES.map(core => ({ label: `${core.name} çekirdeği`, met: has(core.flag) })),
     run: ready() ? () => {
       set('kol34');
@@ -980,26 +990,12 @@ function terminal(p: Parts): void {
   }), 0, -0.5, 2.3));
 }
 
-function bend(): void {
-  const veil = document.createElement('div');
-  veil.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,#b36bff22,#3b0d6ecc);backdrop-filter:blur(7px) hue-rotate(70deg)';
-  document.getElementById('app')?.append(veil);
-  veil.animate([
-    { opacity: 1, transform: 'scale(1.35) rotate(5deg)' },
-    { opacity: 0.7, transform: 'scale(1.12) rotate(-3deg)', offset: 0.45 },
-    { opacity: 0, transform: 'scale(1) rotate(0deg)' },
-  ], { duration: BEND_TIME, easing: 'ease-out' }).onfinish = () => veil.remove();
-}
-
-function riftRoom(p: Parts): void {
-  const { kit, theme } = p;
-  const edge = theme.flat('#c07bff', 1.6);
-  const target = kit.keep(new THREE.WebGLRenderTarget(192, 192));
-  riftPreview.target = target;
-  riftPreview.open = false;
-  const fill = kit.keep(new THREE.ShaderMaterial({
+export function riftSurface(destination: THREE.Texture | null, rectangular = false) {
+  return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { destination: { value: target.texture }, time: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    uniforms: { destination: { value: destination }, time: { value: 0 }, rectangle: { value: rectangular }, windowView: { value: !!destination } },
     vertexShader: `
       varying vec2 surface;
       void main() {
@@ -1010,20 +1006,37 @@ function riftRoom(p: Parts): void {
     fragmentShader: `
       uniform sampler2D destination;
       uniform float time;
+      uniform bool rectangle;
+      uniform bool windowView;
       varying vec2 surface;
       void main() {
         vec2 uv = surface;
-        float radius = length(uv * 2. - 1.);
+        vec2 p = uv * 2. - 1.;
+        float radius = rectangle ? max(abs(p.x),abs(p.y)) : length(p);
+        float boundary = radius + sin(p.y * 27. + time*7.) * 0.025 + cos(p.x * 21. - time*5.) * 0.025;
         uv.x += sin(uv.y * 27. - time * 3.) * (0.008 + radius * 0.012);
         uv.y += cos(uv.x * 20. + time * 2.) * 0.007;
-        vec3 view = texture2D(destination, clamp(uv, 0.01, 0.99)).rgb;
-        float edge = smoothstep(0.77, 1., radius);
-        gl_FragColor = vec4(mix(view, vec3(0.48, 0.12, 0.89), edge), 1.);
+        float stream = pow(.5 + .5 * sin(5. * atan(p.y, p.x) + 12. * length(p) - time * 4.), 5.);
+        vec2 cell = fract(uv * 14. + vec2(time * .17,-time * .24)) - .5;
+        float sparks = smoothstep(.12,.026,length(cell)) * stream;
+        vec3 view = windowView ? texture2D(destination, clamp(uv, 0.01, 0.99)).rgb : vec3(.035,.007,.096);
+        view += stream * vec3(.16,.035,.38) + sparks * vec3(.55,.34,.95);
+        float edge = exp(-abs(boundary-.94) * 24.);
+        gl_FragColor = vec4(view + vec3(.64,.23,1.) * edge, 1. - smoothstep(.94,1.015,boundary));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `,
-  }));
+  });
+}
+
+function riftRoom(p: Parts): void {
+  const { kit, theme } = p;
+  const edge = theme.flat('#c07bff', 1.6);
+  const target = kit.keep(new THREE.WebGLRenderTarget(192, 192));
+  riftPreview.target = target;
+  riftPreview.open = false;
+  const fill = kit.keep(riftSurface(target.texture));
   const rift = new THREE.Group();
   rift.position.set(0, 1.35, RIFT_Z);
   kit.group.add(rift);
@@ -1041,8 +1054,8 @@ function riftRoom(p: Parts): void {
   let last: number | null = null;
   const signal = beacon(kit.group, 0, 2.24, 1.6);
   p.tick((dt, _player, inside) => signal(dt, inside && open < 0 && enabled()));
-  p.watch(createUse(p.room, 0, 1.6, (player) => (open >= 0 || !enabled() ? null : {
-    title: 'Yarığı aç',
+  p.watch(createUse(p.room, 0, 1.6, (player) => (player.previewTime !== undefined || open >= 0 || !enabled() ? null : {
+    title: 'Portal',
     run: () => {
       open = 0;
       player.act('press');
@@ -1075,24 +1088,23 @@ function riftRoom(p: Parts): void {
   });
   p.tick((dt, player, inside, x, z) => {
     time += dt;
-    if (!inside) open = -1;
-    if (open >= 0) open = Math.min(1, open + dt * 1.4);
+    const live = player.previewTime === undefined;
+    if (live && !inside) open = -1;
+    if (live && open >= 0) open = Math.min(1, open + dt * 1.4);
     rift.visible = open >= 0;
-    riftPreview.open = rift.visible && inside && player.previewTime === undefined;
+    riftPreview.open = rift.visible && inside && live;
     fill.uniforms.time.value = time;
     rift.scale.set(Math.max(0.02, open), Math.min(1, Math.max(0, open) * 2), 1);
     core.scale.set(RIFT_HALF * 0.95, 1.25 + Math.sin(time * 5) * 0.04, 1);
     swirls.forEach((s, i) => (s.rotation.z = time * (i % 2 ? -2.4 : 1.8) + i));
+    if (!live) return;
     const side = inside ? z - RIFT_Z : null;
     const crossed = open >= 1 && side !== null && last !== null && side * last <= 0 && side !== last && Math.abs(x) < RIFT_HALF;
     last = side;
-    if (!crossed) return;
+    if (!crossed || !player.rift?.(0, false)) return;
     last = null;
     open = -1;
-    bend();
-    player.device('powerUp', 0.6);
     set(RETURN_RIFT_USED);
-    player.teleport(0, RIFT_ENTRY);
   });
 }
 
@@ -1101,6 +1113,13 @@ export const storyRooms: RoomModule[] = [
     garden(p.kit, false);
     const timber = p.kit.mat('#ad6940', 0.68);
     const enamel = p.kit.mat('#234f48', 0.42, 0.35);
+    const towardDoor = toward(p, 16);
+    const yaw = Math.atan2(towardDoor.x, towardDoor.y);
+    const benchAt = towardDoor.clone().multiplyScalar(-4.4);
+    const bench = new THREE.Group();
+    p.kit.group.add(bench);
+    bench.position.set(benchAt.x, 0, benchAt.y);
+    bench.rotation.y = yaw;
     const slat = new THREE.BoxGeometry(2.42, 0.072, 0.154);
     const frame = new THREE.Group();
     for (let i = 0; i < 4; i++) p.kit.add(slat, timber, 0, 0.52, -3.56 + i * 0.17, frame);
@@ -1114,14 +1133,23 @@ export const storyRooms: RoomModule[] = [
       p.kit.add(rail, enamel, x, 0.445, -3.3, frame);
       p.kit.add(leg, enamel, x, 0.78, -3.71, frame).scale.y = 1.54;
     }
-    p.kit.keep(batchDecor(p.kit.group, frame, new Set([timber])));
-    p.kit.solid(0, -3.3, 2.42, 0.68, 0.556);
-    p.kit.solid(0, -3.7, 2.42, 0.17, 1.15);
+    frame.position.z = 3.3;
+    bench.add(frame);
     const { x: cx, z: cz } = p.room.center;
-    p.watch(createUse(p.room, 0, -3.3, player => ({
-      title: player.resting() ? 'Kalk' : 'Otur',
-      run: () => player.rest(player.resting() ? null : { sit: true, x: cx, y: 0, z: cz - 3.3, yaw: 0, exitX: cx, exitZ: cz - 2.5 }),
-    })));
+    for (const [depth, width, height] of [[0, 0.68, 0.556], [-0.4, 0.17, 1.15]]) {
+      p.kit.obstacles.push({ x: cx + benchAt.x + towardDoor.x * depth, z: cz + benchAt.y + towardDoor.y * depth,
+        w: 2.42, d: width, y0: 0, y1: height, rot: yaw });
+    }
+    p.watch(createUse(p.room, benchAt.x, benchAt.y, player => {
+      if (Math.hypot(player.position.x - cx - benchAt.x, player.position.z - cz - benchAt.y) > 1.75) return null;
+      return {
+        title: player.resting() ? 'Kalk' : 'Otur',
+        run: () => player.rest(player.resting() ? null : {
+          sit: true, x: cx + benchAt.x, y: 0, z: cz + benchAt.y, yaw,
+          exitX: cx + benchAt.x + towardDoor.x * 0.8, exitZ: cz + benchAt.y + towardDoor.y * 0.8,
+        }),
+      };
+    }, benchAt.x, benchAt.y, 1.25));
     const edges = [16, 5].map(id => p.room.edgeAngles[p.room.neighbors.indexOf(id)]);
     const corner = Math.atan2(edges.reduce((z, a) => z + Math.sin(a), 0), edges.reduce((x, a) => x + Math.cos(a), 0));
     note(p, 0, 0, 'Doğayı özledim, temiz havayı… Bir dakika, benim burnum yok ki.', Math.PI / 2 - corner);

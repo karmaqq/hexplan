@@ -25,6 +25,7 @@ export type Parts = {
   kit: Kit;
   theme: ReturnType<typeof createTheme>;
   room: RoomState;
+  ladders: NonNullable<RoomRuntime['ladders']>;
   watch: (use: RoomUse) => void;
   disc: (x: number, z: number, r: number, color: string, h?: number) => THREE.Mesh;
   tick: (fn: Tick) => void;
@@ -43,11 +44,12 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
       const ticks: Tick[] = [];
       const prompts: Array<NonNullable<RoomRuntime['prompt']>> = [];
       const cleanup: Array<() => void> = [];
+      const ladders: NonNullable<RoomRuntime['ladders']> = [];
       if (!bare) {
         decorate(id, color, kit, theme, radius);
       }
       setup({
-        kit, theme, room,
+        kit, theme, room, ladders,
         watch: (use) => uses.push(use),
         disc: (x, z, r, c, h = 0.05) => theme.hex(r, h, theme.flat(c, 0.5), x, h / 2 + 0.01, z),
         tick: (fn) => ticks.push(fn),
@@ -70,6 +72,7 @@ export function make(id: number, color: string, setup: (p: Parts) => void, bare 
       return {
         group: kit.group,
         obstacles: kit.obstacles,
+        ladders,
         prompt: () => [...prompts, ...uses.map((u) => u.prompt)].reduce<ReturnType<NonNullable<RoomRuntime['prompt']>>>((found, next) => found ?? next(), null),
         update: (dt, uv, player) => {
           uses.forEach((u) => u.follow(player, dt));
@@ -563,13 +566,11 @@ function canopy(id: number, draw: Pen) {
       break;
     case 5:
       break;
-    case 2: case 16: case 24:
+    case 2: case 16:
       for(let i=0;i<6;i++){
         const r=1.63+i*1.46;
-        if (id===24) rim(r,12,0.62,0.12+(i%2)*0.13,i%2?1:2,i*0.19,4);
-        else rim(r,id===2?12:24,i%2?0.22:0.058,0.08+i*0.024,i%2?1:3,i*0.06,id===16?6:0);
+        rim(r,id===2?12:24,i%2?0.22:0.058,0.08+i*0.024,i%2?1:3,i*0.06,id===16?6:0);
       }
-      if (id===24) rack(4,3.25,0.05,0.29,3,true);
       break;
     case 3: case 4: case 8: case 12: case 14: case 18: case 17:
       rack(id===4?9:7,2.08,id===3?0.58:0.34,0.17,1);
@@ -580,7 +581,7 @@ function canopy(id: number, draw: Pen) {
             draw(-2.16,i*4.4+s*0.32,2.16,i*4.4+s*0.32,0.16,0.34,3);
           }
         } else if(id===17) {
-          draw(s*2.5,-8,s*2.5,8,0.21,0.33,3);
+          continue;
         } else if(id===3) {
           for(let i=-3;i<=3;i++) draw(s*4.77,i*1.78,s*5.61,i*1.78,0.14,0.12,2);
         } else {
@@ -829,17 +830,19 @@ export class RoomView {
   }
 
   private compact = false;
+  private overview = false;
 
-  updateVisibility(id:number, changed:boolean, position:THREE.Vector3) {
+  updateVisibility(id:number, changed:boolean, position:THREE.Vector3, overview = false) {
     const center = this.world.rooms[id].center;
     const radius = this.world.radius;
     const compact = !(__LOCAL__ && tools.ghostActive) && id !== 19 && CONFIG.world.showCeiling &&
       Math.hypot(position.x-center.x,position.z-center.z) < radius*(this.compact ? 0.48 : 0.42);
-    if (changed || compact !== this.compact) this.select(id,false,compact);
+    if (changed || overview !== this.overview || compact !== this.compact) this.select(id,overview,compact);
   }
 
   select(id:number,all=false,compact=false){
     this.compact = compact;
+    this.overview = all;
     const rooms=this.world.rooms;
     const start=rooms[id];
     if(!start) return;

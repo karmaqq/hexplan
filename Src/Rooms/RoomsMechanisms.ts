@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, MAINTENANCE, carrier, game } from '../Core/World';
+import { CONFIG, MAINTENANCE, basinExtent, carrier, game, noiseBasinHeight } from '../Core/World';
 import { ropeTension } from '../Player/Character';
 import { createItemModel } from '../Player/Inventory';
 import { ALIGNMENT_BEATS } from '../Story/Records';
@@ -28,7 +28,18 @@ function noiseRoom(p:Parts):void {
   const felt=kit.mat('#162635',0.95);
   const metal=kit.mat('#886d52',0.43,0.52);
   const {uniforms, floorGeo, material} = echoFloor(CONFIG.world.hexRadius);
-  kit.add(floorGeo, kit.keep(material), 0, 0.02, 0).castShadow = false;
+  floorGeo.dispose();
+  const basin = kit.keep(new THREE.RingGeometry(0, 1, 72, 24).rotateX(-Math.PI / 2));
+  const vertices = basin.getAttribute('position');
+  for (let i = 0; i < vertices.count; i++) {
+    let x = vertices.getX(i), z = vertices.getZ(i);
+    const scale = kit.apothem * Math.hypot(x, z) / (basinExtent(x, z) || 1);
+    x *= scale;
+    z *= scale;
+    vertices.setXYZ(i, x, noiseBasinHeight(x, z), z);
+  }
+  basin.computeVertexNormals();
+  kit.add(basin, kit.keep(material), 0, 0.011, 0).castShadow = false;
   const colors = uniforms.pal.value;
   const speakers: THREE.Group[] = [];
   const cone = kit.mat('#172334',0.82);
@@ -37,14 +48,9 @@ function noiseRoom(p:Parts):void {
   const face=kit.face;
   const entry = p.room.edgeAngles[p.room.neighbors.indexOf(25)];
   const entryNormal = new THREE.Vector2(Math.cos(entry), Math.sin(entry));
-  const safeDepth = Math.min(3.2, face * 0.35);
-  const safeWidth = Math.max(3.4, CONFIG.world.doorWidth + 1.6);
-  const safeFloor = theme.at(entry, face - safeDepth / 2);
-  const safePaint = theme.flat('#32786e', 0.4);
-  for (const x of [-safeWidth / 2, safeWidth / 2]) {
-    kit.add(new THREE.BoxGeometry(0.055, 0.012, safeDepth), safePaint, x, 0.042, 0, safeFloor).castShadow = false;
-  }
-  kit.add(new THREE.BoxGeometry(safeWidth, 0.012, 0.08), safePaint, 0, 0.043, safeDepth / 2, safeFloor).castShadow = false;
+  const across = new THREE.Vector2(-entryNormal.y, entryNormal.x);
+  const mines = [[-3.2, 4.4], [2.1, 6.1], [3.6, 2.6], [-2.4, 0.7], [2.3, -1.5], [-3.5, -2.2], [-1.5, -4.6], [3.3, -4.8]]
+    .map(([side, along]) => entryNormal.clone().multiplyScalar(along).addScaledVector(across, side));
   const ribs=new THREE.Group();
   const panel=kit.keep(new THREE.BoxGeometry(1,1,1));
   const add=(parent:THREE.Group,mat:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>{
@@ -54,20 +60,29 @@ function noiseRoom(p:Parts):void {
     parent.add(mesh);
     return mesh;
   };
-  for(const a of theme.freeWalls){
+  for (const a of p.room.edgeAngles) {
     const wall=new THREE.Group();
     wall.position.set(Math.cos(a)*face,0,Math.sin(a)*face);
     wall.rotation.y=Math.atan2(-Math.cos(a),-Math.sin(a));
     ribs.add(wall);
-    add(wall,felt,0,2.46,0.05,10.6,4.84,0.11);
-    for(let n=-14;n<=14;n++){
-      const x=n*0.35,h=0.25+Math.abs(Math.cos(n*0.83)*Math.cos(n*0.17))*2.4;
-      add(wall,metal,x,2.42,0.2,0.084,4.52,0.18);
-      add(wall,glow,x+0.12,2.42,0.18,0.036,h,0.064);
+    const half = kit.face / Math.sqrt(3) - 0.12;
+    const throat = theme.freeWalls.includes(a) ? 0 : CONFIG.world.doorWidth / 2 + 0.2;
+    const spans = throat ? [[-half, -throat], [throat, half]] : [[-half, half]];
+    for (const [left, right] of spans) {
+      const center = (left + right) / 2;
+      add(wall, felt, center, 2.46, 0.055, right - left, 4.84, .1);
+      for (let x = left + .2; x < right - .1; x += .36) {
+        const h = 0.25 + Math.abs(Math.cos(x * 2.1) * Math.cos(x * .7)) * 2.4;
+        add(wall, metal, x, 2.42, 0.2, 0.084, 4.52, 0.18);
+        add(wall, glow, x + .07, 2.42, 0.18, 0.036, h, 0.064);
+      }
+      for (const y of [.72, 1.12]) {
+        add(wall, metal, center, y, .24, .65, .075, .11);
+        for (const x of [center - .28, center + .28]) add(wall, metal, x, y, .15, .065, .075, .22);
+      }
     }
-    kit.obstacles.push({x:p.room.center.x+Math.cos(a)*(face-0.15),z:p.room.center.z+Math.sin(a)*(face-0.15),w:10.6,d:0.3,y0:0,y1:4.9,rot:wall.rotation.y});
   }
-  for(const a of theme.corners){
+  for(const a of [0, 1, 3, 4].map(i => theme.corners[i])){
     const x=8.4*Math.cos(a),z=8.4*Math.sin(a);
     const tower=new THREE.Group();
     tower.position.set(x,0,z);
@@ -76,12 +91,16 @@ function noiseRoom(p:Parts):void {
     speakers.push(tower);
     add(tower,felt,0,2.25,0,2.28,4.5,1.35);
     for (const y of [1.14,3.34]) {
-      kit.add(new THREE.TorusGeometry(0.97,0.093,10,40),surround,0,y,0.72,tower);
-      kit.add(new THREE.TorusGeometry(1.06,0.018,6,40),glow,0,y,0.74,tower);
-      const membrane = kit.add(new THREE.CylinderGeometry(0.93,0.32,0.32,40,1,true),cone,0,y,0.63,tower);
+      const driver = new THREE.Group();
+      driver.position.set(0, y, .73);
+      driver.rotation.x = Math.atan2(y + 1.3, Math.hypot(x, z));
+      tower.add(driver);
+      kit.add(new THREE.TorusGeometry(0.97,0.093,10,40),surround,0,0,0,driver);
+      kit.add(new THREE.TorusGeometry(1.06,0.018,6,40),glow,0,0,.02,driver);
+      const membrane = kit.add(new THREE.CylinderGeometry(0.93,0.32,0.32,40,1,true),cone,0,0,-.09,driver);
       membrane.rotation.x = Math.PI/2;
       cone.side = THREE.DoubleSide;
-      kit.add(new THREE.SphereGeometry(0.34,24,14),metal,0,y,0.61,tower);
+      kit.add(new THREE.SphereGeometry(0.34,24,14),metal,0,0,-.12,driver);
     }
     kit.obstacles.push({x:p.room.center.x+x,z:p.room.center.z+z,w:2.28,d:1.9,y0:0,y1:4.5,rot:tower.rotation.y});
   }
@@ -94,45 +113,35 @@ function noiseRoom(p:Parts):void {
   });
   let slot = 0, pulseAge = 1, priorNoise = 0;
   const gauge=p.overlay('sound-gauge');
-  gauge.style.cssText='display:none;position:absolute;bottom:13%;left:50%;transform:translateX(-50%);padding:8px 16px;background:#071522dc;border:1px solid currentColor;border-radius:18px;align-items:center;gap:4px;pointer-events:none;font:600 13px system-ui;letter-spacing:1px';
   const ticks=Array.from({length:15},(_,i)=>{
     const tick=document.createElement('i');
     tick.style.cssText='width:4px;border-radius:3px;background:currentColor;height:'+(6+i)+'px';
     gauge.append(tick);
     return tick;
   });
-  const hint=document.createElement('span');
-  hint.style.marginLeft='10px';
-  gauge.append(hint);
+  gauge.setAttribute('aria-label', 'Ses seviyesi');
   const shade=new THREE.Color('#1b3b48');
   let level = 0, phase = 0;
-  let wasHere = false;
-  let grace = 0;
   let warned = false;
   p.tick((dt,player,inside,px,pz)=>{
     uniforms.time.value += dt;
     const here=inside && !player.mauled && player.previewTime===undefined;
-    const safe = px * entryNormal.x + pz * entryNormal.y >= face - safeDepth
-      && Math.abs(-px * entryNormal.y + pz * entryNormal.x) <= safeWidth / 2;
+    const headset = here && game.headsetOn;
+    const mine = here && mines.some(point => Math.hypot(px - point.x, pz - point.y) < 0.62);
     const noise = here ? player.running && player.noise > 0 ? 3 : player.noise : 0;
-    if (here && !wasHere) grace = 1;
-    const beforeGrace = grace;
-    grace = here ? Math.max(0, grace - dt) : 0;
-    wasHere = here;
-    const exposed = here && !safe && grace === 0;
-    if (!exposed) level = 0;
-    else if (noise >= 2) level = Math.min(1, level + (dt - beforeGrace) / (noise >= 3 ? 1 : 1.5));
+    const fatal = (mine && noise > 0) || (here && player.impact && !player.airborne);
+    if (!here) level = 0;
+    else if (fatal) level = 1;
+    else if (noise >= 2) level = Math.min(1, level + dt / 1.5);
     else level = Math.max(0, level - dt * 2.5);
     if (level >= 0.35 && !warned) player.device('alarm', 0.42);
     warned = level >= 0.35;
     phase = (phase + dt * (0.43 + level * 1.6)) % 1;
     pulseAge += dt;
-    if (here && (noise !== priorNoise || pulseAge >= (noise ? 0.46 : 1.1))) {
+    if (!headset) uniforms.rip.value.forEach(ripple => { ripple.z = -9; });
+    if (headset && (noise !== priorNoise || pulseAge >= (noise ? 0.46 : 1.1))) {
       pulseAge = 0;
-      for (const tower of speakers) {
-        const {x,z} = tower.position;
-        uniforms.rip.value[slot++ % uniforms.rip.value.length].set(x*0.89,z*0.89,uniforms.time.value,noise);
-      }
+      for (const point of mines) uniforms.rip.value[slot++ % uniforms.rip.value.length].set(point.x,point.y,uniforms.time.value,1);
       if (noise && level < 1) player.device('hiss', 0.12 + level * 0.32);
     }
     for (const tower of speakers) tower.scale.z = 1 + Math.exp(-pulseAge*9)*0.19;
@@ -149,16 +158,12 @@ function noiseRoom(p:Parts):void {
     });
     gauge.style.display=here?'flex':'none';
     if(!here) return;
-    gauge.style.color = !exposed ? '#8be4c6' : level >= 0.68 ? '#ff816f' : '#'+glow.color.getHexString();
-    hint.textContent = safe ? 'GÜVENLİ EŞİK · C İLE EĞİL'
-      : level >= 0.35 ? 'GÜRÜLTÜ YÜKSELİYOR · EĞİL'
-      : player.crouched ? 'SESSİZ' : 'C · EĞİL';
-    const meter = safe ? Math.min(1, noise / 3) : level;
-    ticks.forEach((tick,i)=>tick.style.opacity=meter*15>i?'1':'0.18');
+    gauge.style.color = level >= 0.68 ? '#ff816f' : '#'+glow.color.getHexString();
+    ticks.forEach((tick,i)=>tick.style.opacity=level*15>i?'1':'0.18');
     if(level>=1){
       level=0;
       gauge.style.display='none';
-      player.device('tinnitus',1);
+      for (const tower of speakers) player.device('tinnitus', .45, { x: p.room.center.x + tower.position.x, y: 2.3, z: p.room.center.z + tower.position.z });
       player.die('gurultu');
     }
   });
@@ -173,10 +178,10 @@ function covered(x: number, z: number): boolean {
 
 function pressRoom(p: Parts): void {
   const { theme, room } = p;
-  const paths = [new THREE.Vector2(LX,LZ), new THREE.Vector2(4.2,2.4)];
+  const entrances = [new THREE.Vector2(LX,LZ)];
   for (const id of [24,26]) {
     const a=room.edgeAngles[room.neighbors.indexOf(id)];
-    paths.push(new THREE.Vector2(Math.cos(a),Math.sin(a)).multiplyScalar(p.kit.apothem));
+    entrances.push(new THREE.Vector2(Math.cos(a),Math.sin(a)).multiplyScalar(p.kit.apothem - 1.5));
   }
   const layout: THREE.Vector2[] = [];
   const candidates: THREE.Vector2[] = [];
@@ -184,35 +189,33 @@ function pressRoom(p: Parts): void {
   for(let i=0;i<2600;i++){
     const point=new THREE.Vector2(Math.random()-0.5,Math.random()-0.5).multiplyScalar(2*p.kit.face*1.16);
     if(normals.some(n=>point.dot(n)>p.kit.face-1.05)) continue;
-    if(paths.some(v=>point.distanceToSquared(v.clone().multiplyScalar(THREE.MathUtils.clamp(point.dot(v)/v.lengthSq(),0,1)))<1.48**2)) continue;
-    if(point.distanceTo(paths[0])<2.12) continue;
+    if(entrances.some(v => point.distanceToSquared(v) < 2.25 ** 2)) continue;
     candidates.push(point);
   }
-  const spacing=candidates.map(()=>Infinity);
-  let next=0;
-  while(layout.length<43 && candidates[next]){
-    const chosen=candidates[next];
+  const maceLength = CONFIG.world.wallHeight - 1.33;
+  const maceSweep = Math.sin(.46) * maceLength + .59;
+  const footprints = [1.4, 1.4, 1.4, maceSweep, maceSweep, .62, .62, .62,
+    ...Array.from({ length: 27 }, () => .78)];
+  for (const halfWidth of footprints) {
+    let chosen: THREE.Vector2 | undefined;
+    let best = 0;
+    for (const point of candidates) {
+      if (normals.some(normal => point.dot(normal) > p.kit.face - halfWidth - .12)) continue;
+      if (entrances.some(at => point.distanceToSquared(at) < (1.62 + halfWidth) ** 2)) continue;
+      const gap = layout.reduce((nearest, at, i) => Math.min(nearest, point.distanceTo(at) - footprints[i] - halfWidth), 4);
+      if (gap <= best) continue;
+      chosen = point;
+      best = gap;
+    }
+    if (!chosen) break;
     layout.push(chosen);
-    next=-1;
-    let best=1.53**2;
-    candidates.forEach((point,i)=>{
-      spacing[i]=Math.min(spacing[i],point.distanceToSquared(chosen));
-      if(spacing[i]>best){best=spacing[i];next=i;}
-    });
-  }
-  const bays = [paths[2].clone().setLength(p.kit.apothem - 2.2), paths[3].clone().setLength(p.kit.apothem - 2.2), paths[0]];
-  const bayTrim = theme.flat('#76b9b1', 0.55);
-  for (const bay of bays) {
-    const base = p.disc(bay.x, bay.y, 0.66, '#304f55', 0.025);
-    base.castShadow = false;
-    theme.ring(0.62, bayTrim, bay.x, 0.053, bay.y);
   }
   const contactRadius = PRESS_CONTACT / Math.cos(Math.PI / 6);
   const footprint=p.kit.keep(new THREE.CircleGeometry(contactRadius,6,Math.PI/6).rotateX(-Math.PI/2));
   const rim = p.kit.keep(new THREE.RingGeometry(contactRadius - 0.053, contactRadius, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2));
   const lamps=['#00ff3c','#ffd000','#ff2323','#70989d'].map((color,i)=>p.kit.light(color,[0.16,0.40,0.65,0.14][i]));
   const caution = p.kit.light('#ffd47a', 0.92);
-  const presses = layout.map(({x,y:z}) => {
+  const presses = layout.slice(8).map(({x,y:z}, i) => {
     const mark=p.kit.add(footprint,lamps[0],x,0.046,z);
     const edge = p.kit.add(rim, caution, x, 0.05, z);
     mark.castShadow = edge.castShadow = edge.visible = false;
@@ -220,12 +223,59 @@ function pressRoom(p: Parts): void {
     const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
     const glow = theme.flat('#00ff3c', 1);
     theme.hex(SIZE + 0.04, 0.14, glow, 0, -HEAD + 0.12, 0, head);
-    for (let n = 0; n < 7; n++) {
+    for (let n = 0; n < (i % 3 === 0 ? 4 : 7); n++) {
       const spread = n ? 0.38 : 0;
-      const tooth = p.kit.add(new THREE.ConeGeometry(0.09, 0.2, 6), theme.pale, Math.cos(n) * spread, -HEAD - 0.09, Math.sin(n) * spread, head);
+      const tooth = p.kit.add(new THREE.ConeGeometry(i % 3 === 0 ? .16 : .09, 0.2, 6), theme.pale, Math.cos(n*2.4) * spread, -HEAD - 0.09, Math.sin(n*2.4) * spread, head);
       tooth.rotation.x = Math.PI;
     }
     return { x, z, head, rod, glow, mark, edge, last: 0 };
+  });
+  const blades = layout.slice(0, 3).map(({ x, y: z }, i) => {
+    const mount = new THREE.Group();
+    mount.position.set(x, 0, z);
+    mount.rotation.y = i * Math.PI / 3;
+    p.kit.group.add(mount);
+    const blade = new THREE.Group();
+    mount.add(blade);
+    p.kit.add(new THREE.BoxGeometry(2.48, .54, .23), theme.steel, 0, 0, 0, blade);
+    p.kit.add(new THREE.BoxGeometry(2.52, .14, .115), theme.pale, 0, -.31, 0, blade).rotation.z = .06;
+    p.kit.add(new THREE.BoxGeometry(2.52, .026, .09), caution, 0, .036, 0, mount).castShadow = false;
+    for (const side of [-1, 1]) {
+      p.kit.add(new THREE.BoxGeometry(.09, CONFIG.world.wallHeight - 1.7, .12), theme.dark, side * 1.32, (CONFIG.world.wallHeight + 1.7) / 2, 0, mount);
+    }
+    return { mount, blade };
+  });
+  const maces = layout.slice(3, 5).map(({ x, y: z }, i) => {
+    const socket = new THREE.Group();
+    socket.position.set(x, CONFIG.world.wallHeight - .33, z);
+    socket.rotation.y = i ? Math.PI / 2 : 0;
+    p.kit.group.add(socket);
+    const hinge = new THREE.Group();
+    socket.add(hinge);
+    const length = maceLength;
+    p.kit.add(new THREE.CylinderGeometry(.055, .07, length, 8), theme.dark, 0, -length / 2, 0, hinge);
+    const head = p.kit.add(new THREE.IcosahedronGeometry(.43, 1), theme.steel, 0, -length, 0, hinge);
+    for (let n = 0; n < 8; n++) {
+      const a = n * Math.PI / 4;
+      p.kit.add(new THREE.ConeGeometry(.11, .31, 5), theme.pale, Math.sin(a) * .43, -length, Math.cos(a) * .43, hinge)
+        .quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)));
+    }
+    return { hinge, head };
+  });
+  const vents = layout.slice(5, 8).map(({ x, y: z }) => {
+    const grate = theme.flat('#66332a', .12);
+    theme.hex(.57, .1, theme.dark, x, .05, z);
+    for (let j = -2; j <= 2; j++) p.kit.add(new THREE.BoxGeometry(.06, .038, .65), grate, x + j * .17, .116, z);
+    const fire = new THREE.Group();
+    fire.position.set(x, .11, z);
+    p.kit.group.add(fire);
+    const gases = ['#ff4b12', '#ffa524', '#ffe69b'].map((color, i) => {
+      const mesh = p.kit.add(new THREE.ConeGeometry(.44 - .11 * i, 1, 12, 1, true).translate(0, .5, 0),
+        theme.flat(color, 1.3), 0, 0, 0, fire);
+      mesh.castShadow = false;
+      return mesh;
+    });
+    return { x, z, grate, fire, gases };
   });
   const height = (t: number) => {
     if (t < WARN) return HIGH;
@@ -238,7 +288,13 @@ function pressRoom(p: Parts): void {
   p.tick((dt, player, inside, px, pz) => {
     time += dt;
     const moving = !has('pres');
-    let struck = false;
+    const live = moving && inside && !player.mauled && player.previewTime === undefined;
+    let struck = !live;
+    const hit = (cause: 'pres' | 'alev') => {
+      if (struck) return;
+      struck = true;
+      player.die(cause);
+    };
     presses.forEach((s, i) => {
       const t = (time + (i * CYCLE) / presses.length) % CYCLE;
       const phase = !moving ? 3 : t >= DROP - 0.15 && t < LIFT ? 2 : t >= WARN - 0.8 && t < LIFT ? 1 : 0;
@@ -262,12 +318,44 @@ function pressRoom(p: Parts): void {
         if (crossed(WARN)) player.device('hiss', gain * 0.6, at);
         if (crossed(HIT)) player.device('slam', gain, at);
         if (inside && !struck && !player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
-          struck = true;
           player.device('crush', 1, at);
-          player.die('pres');
+          hit('pres');
         }
       }
       s.last = t;
+    });
+    blades.forEach(({ mount, blade }, i) => {
+      const t = (time + i * 1.07) % CYCLE;
+      blade.position.y = moving ? height(t) : HIGH;
+      if (!live) return;
+      const at = mount.worldToLocal(player.position.clone());
+      const body = player.crouched ? CONFIG.player.height * .73 : CONFIG.player.height;
+      if (Math.abs(at.x) < 1.38 && Math.abs(at.z) < .31
+        && at.y <= blade.position.y + .3 && at.y + body >= blade.position.y - .39) hit('pres');
+    });
+    maces.forEach(({ hinge, head }, i) => {
+      hinge.rotation.z = moving ? Math.sin(time * 2.25 + i * 1.65) * .46 : 0;
+      if (!live) return;
+      const at = head.getWorldPosition(new THREE.Vector3());
+      if (Math.hypot(at.x - player.position.x, at.z - player.position.z) < .69
+        && at.y < player.position.y + (player.crouched ? 1.55 : 2.12)) hit('pres');
+    });
+    vents.forEach(({ x, z, grate, fire, gases }, i) => {
+      const t = (time + i * 1.77) % 5.8;
+      fire.visible = moving && t >= 1 && t < 3;
+      const red = moving && t < 3 ? Math.min(1, t) : 0;
+      grate.emissive.setRGB(red, .055 * red, .008);
+      grate.emissiveIntensity = .15 + red * 1.4;
+      const rise = THREE.MathUtils.smoothstep(t, 1, 1.1) * (1 - THREE.MathUtils.smoothstep(t, 2.9, 3));
+      gases.forEach((gas, n) => {
+        const height = Math.max(.001, Math.min(3.25, CONFIG.world.wallHeight - .55) * rise);
+        gas.scale.set(1 + .13 * Math.sin(time * 31 + n), height * (1 - n * .23), 1);
+        gas.rotation.y = time * (i + 1) * 2;
+      });
+      if (live && t - dt < 1 && t >= 1) {
+        player.device('roar', .54, { x: room.center.x + x, y: .22, z: room.center.z + z });
+      }
+      if (live && fire.visible && rise > .2 && Math.hypot(px - x, pz - z) < .7) hit('alev');
     });
   });
 
@@ -311,13 +399,9 @@ const soundRooms = [{ ...make(24, '#283846', noiseRoom,true), always: true }, ma
 
 const DROP_X = 0;
 const DROP_Z = -1.5;
-const TOP = 4.6;
 const REST = 0.7;
 const PULL_TIME = 2.12;
-const FALL_START = 2.9;
-const IMPACT_TIME = 3.34;
-const SETTLED_TIME = 3.84;
-const IMPACT_Z = DROP_Z + 0.6;
+const FALL_START = PULL_TIME + 0.28;
 const DROP_RADIUS = 0.72;
 
 function invertedRoom(p: Parts): void {
@@ -345,6 +429,9 @@ function invertedRoom(p: Parts): void {
   }
 
   const top = CONFIG.world.wallHeight;
+  const stowedHeight = top - 0.4;
+  const fallDuration = Math.sqrt(2 * (stowedHeight - REST) / 9.81);
+  const impactTime = FALL_START + fallDuration;
   box(1.4, 0.16, 1.4, DROP_X, top - 0.08, DROP_Z, wood);
   for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) box(0.1, 0.6, 0.1, DROP_X + x, top - 0.46, DROP_Z + z, wood);
   const flaps=[-1,1].map(side=>{
@@ -373,7 +460,7 @@ function invertedRoom(p: Parts): void {
   const hazardRadius = DROP_RADIUS + CONFIG.player.radius;
   const hazard = kit.keep(new THREE.MeshBasicMaterial({ color: '#ecae56', transparent: true, depthWrite: false }));
   const warning = kit.add(new THREE.RingGeometry(hazardRadius - 0.08, hazardRadius, 48).rotateX(-Math.PI / 2),
-    hazard, DROP_X, 0.032, IMPACT_Z);
+    hazard, DROP_X, 0.032, DROP_Z);
   warning.castShadow = false;
   warning.visible = false;
   const retreat = p.overlay('quarantine-order');
@@ -453,9 +540,9 @@ function invertedRoom(p: Parts): void {
       });
   };
 
-  let opening = has('bolme') ? SETTLED_TIME : -1;
+  let opening = has('bolme') ? impactTime : -1;
   let sound = false;
-  carrier.y = opening < 0 ? TOP : REST;
+  carrier.y = opening < 0 ? stowedHeight : REST;
   p.tick((dt, player, inside, px, pz, uv) => {
     if (pull) {
       pull = false;
@@ -466,8 +553,7 @@ function invertedRoom(p: Parts): void {
       player.device('creak', 1);
     }
     const before = opening;
-    if (opening >= 0) opening = Math.min(SETTLED_TIME, opening + dt);
-    if (inside && before < SETTLED_TIME && opening >= SETTLED_TIME) player.device('slam', 0.8);
+    if (opening >= 0) opening = Math.min(impactTime, opening + dt);
     const live = inside && !player.mauled;
     const release = THREE.MathUtils.smoothstep(opening, PULL_TIME, PULL_TIME + 0.28);
     for (const { pivot, side } of flaps) pivot.rotation.z = side * release * 1.87;
@@ -485,9 +571,9 @@ function invertedRoom(p: Parts): void {
       player.body().position.y = 0;
       player.device('unlatch', 0.9);
     }
-    const marked = found === seals.length && !has('bolme') && opening < IMPACT_TIME;
-    const falling = opening >= PULL_TIME && opening < IMPACT_TIME;
-    const inZone = Math.hypot(px - DROP_X, pz - IMPACT_Z) < hazardRadius;
+    const marked = found === seals.length && !has('bolme') && opening < impactTime;
+    const falling = opening >= FALL_START && opening < impactTime;
+    const inZone = Math.hypot(px - DROP_X, pz - DROP_Z) < hazardRadius;
     warning.visible = marked;
     hazard.color.set(falling ? '#ff5c42' : '#ecae56');
     hazard.opacity = falling ? 0.48 + 0.46 * Math.sin(opening * 16) ** 2 : 0.42;
@@ -530,11 +616,9 @@ function invertedRoom(p: Parts): void {
       }
     }
     standing = on;
-    const fall=THREE.MathUtils.clamp((opening-FALL_START)/(IMPACT_TIME-FALL_START),0,1);
-    const bounce=THREE.MathUtils.clamp((opening-IMPACT_TIME)/(SETTLED_TIME-IMPACT_TIME),0,1);
-    carrier.y=opening<IMPACT_TIME ? THREE.MathUtils.lerp(TOP,1.83,fall*fall) :
-      THREE.MathUtils.lerp(1.83,REST,bounce)+Math.sin(bounce*Math.PI)*0.46;
-    if (before >= 0 && before < IMPACT_TIME && opening >= IMPACT_TIME && !has('bolme')) {
+    const fall = THREE.MathUtils.clamp((opening - FALL_START) / fallDuration, 0, 1);
+    carrier.y = THREE.MathUtils.lerp(stowedHeight, REST, fall * fall);
+    if (before >= 0 && before < impactTime && opening >= impactTime && !has('bolme')) {
       set('bolme');
       if (inside) {
         player.device('clank', 1);
@@ -542,9 +626,9 @@ function invertedRoom(p: Parts): void {
         if (live && inZone) player.die('vana');
       }
     }
-    prop.visible=opening>=0 && carrier.y>0.75 && game.pickups.some(s=>s.item==='valve' && s.room===p.room.id);
-    prop.position.set(DROP_X,carrier.y,DROP_Z+0.6*fall*(1-bounce));
-    prop.rotation.set(1.3*fall+bounce*4,opening*2,0.38*bounce);
+    prop.visible = release > 0.02 && opening < impactTime
+      && game.pickups.some(s => s.item === 'valve' && s.room === p.room.id);
+    prop.position.set(DROP_X,carrier.y,DROP_Z);
   });
 }
 
@@ -734,6 +818,7 @@ function maintenanceLocker(p: Parts): void {
   const side = room.edgeAngles.find((_, index) => room.neighbors[index] === null || room.edges[index] === 'closed');
   if (side === undefined) return;
   const anchor = theme.at(side, Math.min(kit.apothem - 1.2, 7.2));
+  anchor.name = 'maintenance-locker';
   const { x, z } = anchor.position;
   const metal = kit.mat('#465b5b', 0.62, 0.45);
   const glow = theme.flat('#dda162', 0.55);
@@ -742,6 +827,7 @@ function maintenanceLocker(p: Parts): void {
   const shutter = kit.add(new THREE.BoxGeometry(1.02, 0.72, 0.09), metal, 0, 0.93, 0.24, anchor);
   kit.add(new THREE.BoxGeometry(0.32, 0.051, 0.06), glow, 0, -0.18, 0.05, shutter);
   const sig = new THREE.Group();
+  sig.name = 'maintenance-key';
   sig.position.set(0, 0.71, 0.33);
   anchor.add(sig);
   const brass = kit.mat('#c49a59', 0.35, 0.65);
@@ -752,10 +838,12 @@ function maintenanceLocker(p: Parts): void {
   const ready = () => CORES.some(core => has(core.flag));
   const spark = beacon(sig, 0, 0.32, 0, '#efca81');
   let open = ready() ? 1 : 0;
-  p.tick((dt, _player, inside) => {
-    open = THREE.MathUtils.damp(open, ready() ? 1 : 0, 7, dt);
-    shutter.position.y = 0.93 + 0.68 * open;
-    sig.visible = open > 0.75 && !has(MAINTENANCE.key);
+  p.tick((dt, player, inside) => {
+    if (player.previewTime === undefined) open = THREE.MathUtils.damp(open, ready() ? 1 : 0, 7, dt);
+    const shown = player.previewTime === undefined ? open
+      : Math.max(open, THREE.MathUtils.smootherstep(player.previewTime, 1.55, 2.35));
+    shutter.position.y = 0.93 + 0.68 * shown;
+    sig.visible = shown > 0.75 && !has(MAINTENANCE.key);
     spark(dt, inside && sig.visible);
   });
   p.watch(createUse(room, x, z, player => sig.visible && player.previewTime === undefined && !player.usingStation() ? {

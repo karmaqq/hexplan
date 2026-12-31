@@ -14,7 +14,7 @@ test "yeni durum beklenen varsayılan değerlerle başlar" {
 
 test "sandık odaları ve mühür anahtarları sıralarını korur" {
     let chests: Vec<u64> = [8, 12, 14, 18]
-    let seals: Vec<str> = ["muhur3", "muhur10", "muhur12"]
+    let seals: Vec<str> = ["muhur3", "muhur10", "muhur12", "muhur21"]
     assert chest_rooms() == chests
     assert seal_keys() == seals
 }
@@ -226,10 +226,15 @@ test "son mühür bayrağı tek mühür tüketir ve tekrar uygulanmaz" {
     let req = inventory_request("seal", [.Some("seal"), .Some("seal")])
     req.state.open_locks = ["muhur3", "muhur10"]
     req.key = .Some("muhur12")
+    let third = run_inventory_test(req)?
+    assert third.status == "applied" && !third.state.open_locks.contains("muhur")
+    assert third.state.slots[0] == .Some("seal")
+    req.state = move third.state
+    req.key = .Some("muhur21")
     let opened = run_inventory_test(req)?
     assert opened.status == "applied"
     assert opened.state.open_locks.contains("muhur")
-    assert opened.state.open_locks.contains("muhur12")
+    assert opened.state.open_locks.contains("muhur21")
     assert opened.state.slots[0] == .None
     assert opened.state.slots[1] == .Some("seal")
     req.state = move opened.state
@@ -407,8 +412,11 @@ test "rota kapıları eşya, yön ve karantina koşullarını korur" {
     assert !passable(s, q, .Some("bridge"), 12)
     assert !passable(s, q, .Some("muhur3"), 3)
     s.slots[0] = .Some("seal")
-    assert passable(s, q, .Some("muhur3"), 3)
-    assert passable(s, q, .Some("muhur10"), 11)
+    assert !passable(s, q, .Some("muhur3"), 3)
+    assert !passable(s, q, .Some("muhur10"), 11)
+    assert !passable(s, q, .Some("muhur21"), 22)
+    s.open_locks.push("muhur21")
+    assert passable(s, q, .Some("muhur21"), 21)
     s.slots[0] = .Some("gear")
     assert passable(s, q, .Some("disli"), 29)
     assert !passable(s, q, .Some("disli"), 30)
@@ -436,10 +444,34 @@ test "rota ara koridor yerine sandığı hedef seçer" {
     assert next_room(s, q, 0, 8) == .Some(1)
 }
 
-test "eldeki tek eşya 12 numaralı odadaki sandığa rota için yeter" {
-    let raw = std.text.into_bytes("{\"version\":5,\"hasUv\":true,\"headsetTaken\":true,\"visited\":[0,1],\"slots\":[\"wood\",null],\"openLocks\":[\"bridge\",\"guc\",\"kol11\",\"muhur\"]}")
+test "köprü rotası onarımı görmeden atölyeyi hedeflemez" {
+    let s = fresh()?
+    let q = fresh_quarantine()
+    s.has_uv = true
+    s.headset_taken = true
+    s.visited.push(1)
+    assert goal(s, q, 4, false)? == .Some(13)
+    s.lessons.push("bridgeSeen")
+    assert goal(s, q, 13, false)? == .Some(4)
+}
+
+test "ters yüz sandık kapısı önce sandıktan açılır" {
+    let req = inventory_request("unlock", [.None, .None])
+    req.key = .Some("parmaklik27")
+    req.room = .Some(27)
+    assert run_inventory_test(req)?.status == "ignored"
+    req.room = .Some(12)
+    let opened = run_inventory_test(req)?
+    assert opened.status == "applied" && opened.state.open_locks.contains("parmaklik27")
+    let s = fresh()?
+    s.open_locks.push("parmaklik27")
+    assert passable(s, fresh_quarantine(), .Some("parmaklik27"), 27)
+}
+
+test "gölge rotası tek eşya yüzünden mühürlü sandığa dönmez" {
+    let raw = std.text.into_bytes("{\"version\":5,\"hasUv\":true,\"headsetTaken\":true,\"visited\":[0,1],\"slots\":[\"wood\",null],\"openLocks\":[\"bridge\",\"guc\",\"kasa\"]}")
     let s = overlay(fresh()?, raw.view_of())?
-    assert goal(s, fresh_quarantine(), 11, false)? == .Some(12)
+    assert goal(s, fresh_quarantine(), 11, false)? == .Some(26)
 }
 
 test "tek depo kurtarma tüm örnek yerleşimlerde eşyaları korur" {

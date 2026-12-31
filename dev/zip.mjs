@@ -59,7 +59,8 @@ export function search(query, { files, graph, map = [], core = [], root = proces
   const read = file => { try { return fs.readFileSync(path.join(root, file), 'utf8'); } catch { return ''; } };
   for (const entry of core) add(entry.item.file, (entry === core[0] ? '★ Ana kod: ' : 'Hedef: ') + entry.item.name);
   const rooms = roomNumbers(query);
-  const index = read('YAPI_RAPORU.md');
+  const guide = read('AGENTS.md');
+  const index = guide.split(/^## Oda indeksi[ \t]*\r?$/m)[1]?.split(/^## /m)[0] ?? read('YAPI_RAPORU.md');
   for (const room of rooms) {
     const file = new RegExp('\\|\\s*' + room + '\\s*\\|\\s*`([^`]+)`').exec(index)?.[1];
     if (!file) continue;
@@ -67,7 +68,7 @@ export function search(query, { files, graph, map = [], core = [], root = proces
     add('hex_core/data.blood', `Oda ${room} verisi`, false);
   }
   const wanted = terms(query);
-  const rows = (read('AGENTS.md').split(/^## Yönlendirme.*$/m)[1]?.split(/^## /m)[0] ?? '').split('\n').filter(row => row.startsWith('|')).slice(2);
+  const rows = (guide.split(/^## Yönlendirme.*$/m)[1]?.split(/^## /m)[0] ?? '').split('\n').filter(row => row.startsWith('|')).slice(2);
   for (const row of rows) {
     const [, task = '', targets = '', symbols = ''] = row.split('|');
     if (task.includes('Belirli bir oda')) continue;

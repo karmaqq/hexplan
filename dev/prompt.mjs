@@ -143,7 +143,7 @@ function bloodUnits(source, add) {
 }
 
 const calls = {
-  showNotice: [NOTICE, 0], refuse: [NOTICE, 0], showNote: [NOTE, 1, 2],
+  showNotice: [NOTICE, 0], refuse: [NOTICE, 0], showNote: [NOTE, 1, 2], characterLine: [STORY, 0],
   fillText: [ROOM, 0], strokeText: [ROOM, 0], drawDoorPlate: [ROOM, 1, 2],
   drawScreen: [ROOM, 3], createTextNode: [null, 0],
 };

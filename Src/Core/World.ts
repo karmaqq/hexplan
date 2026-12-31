@@ -180,6 +180,10 @@ export function buildWorldState(): WorldState {
 }
 
 export const POOL_ROOMS = [13, 23];
+export function noiseBasinHeight(x: number, z: number, radius = CONFIG.world.hexRadius): number {
+  const t = Math.min(1, Math.hypot(x, z) / (radius * 0.77));
+  return -1.3 * (1 - t * t) ** 2;
+}
 export const QUARANTINE_TIME = 12;
 export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
@@ -306,7 +310,10 @@ export async function loadGame(): Promise<void> {
   }
 }
 
+export const sessionVisited = new Set([0]);
+
 export function visit(room: number): void {
+  sessionVisited.add(room);
   if (!game.visited.includes(room)) game.visited.push(room);
 }
 
@@ -338,6 +345,8 @@ export function resetRun(): void {
   chest.splice(0, chest.length, ...initial.chest);
   Object.assign(counts, initial.counts);
   Object.assign(game, initial, { slots, chest, counts, introDone: true, journalRecovery: [], journalFinds: [], journalChest: false, previousWatch });
+  sessionVisited.clear();
+  sessionVisited.add(0);
   quarantine.left = 0;
   quarantine.armed = false;
   quarantine.catching = false;

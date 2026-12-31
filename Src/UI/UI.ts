@@ -2,7 +2,7 @@ import { invoke, isTauri as hasGameWindow } from '@tauri-apps/api/core';
 import * as THREE from 'three';
 import { actionLabel, ACTION_KEYS, bindAction, getBindings, loadBindings, type Action } from '../Player/Controller';
 import { coreCall, hasCore } from '../Core/CoreBridge';
-import { type ItemId, CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
+import { type ItemId, CONFIG, DEFAULT_CONFIG, resetGame, restoreDefaultConfig, type AppConfig } from '../Core/World';
 import { tools } from '../Tools';
 import type { App } from '../Core/App';
 
@@ -279,14 +279,23 @@ let timer = 0;
 export function showNotice(text: string): void {
   if (!box) {
     box = document.createElement('div');
-    box.className = 'hud-card';
-    box.style.cssText = 'position:absolute;bottom:200px;left:50%;transform:translateX(-50%);padding:8px 16px;pointer-events:none';
+    box.className = 'hud-card journal-sheet notice-sheet';
+    box.setAttribute('role', 'status');
     document.getElementById('app')?.append(box);
   }
   box.textContent = text;
-  box.style.display = 'block';
+  box.classList.add('on');
   clearTimeout(timer);
-  timer = window.setTimeout(() => { box!.style.display = 'none'; }, 1800);
+  timer = window.setTimeout(() => box?.classList.remove('on'), 1800);
+}
+
+export function characterLine(text: string): void {
+  const line = document.createElement('p');
+  line.className = 'character-line';
+  line.setAttribute('role', 'status');
+  line.textContent = `${CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name}: ${text}`;
+  document.getElementById('app')?.append(line);
+  window.setTimeout(() => line.remove(), 2450);
 }
 
 let noteOwner: symbol | undefined;
@@ -352,54 +361,46 @@ export class PromptView {
   }
 
   update(candidates: ReadonlyArray<Prompt | null>, from: THREE.Vector3): void {
-    let best: Prompt | null = null;
-    let bestGap = Number.POSITIVE_INFINITY;
-    let kept: Prompt | null = null;
-    let keptGap = Number.POSITIVE_INFINITY;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    type Positioned = { prompt: Prompt; x: number; y: number; gap: number };
+    let best: Positioned | undefined;
+    let kept: Positioned | undefined;
+    if (candidates.some(Boolean)) this.camera.updateMatrixWorld();
     for (const p of candidates) {
       if (!p) continue;
+      this.point.copy(p.at).project(this.camera);
+      if (this.point.z <= -1 || this.point.z >= 1 || Math.abs(this.point.x) > 0.98 || Math.abs(this.point.y) > 0.98) continue;
       const gap = Math.hypot(p.at.x - from.x, p.at.z - from.z);
-      if (gap < bestGap) {
-        best = p;
-        bestGap = gap;
-      }
-      if (p.title === this.title && gap < keptGap) {
-        kept = p;
-        keptGap = gap;
-      }
+      const position = {
+        prompt: p,
+        gap,
+        x: (this.point.x + 1) * 0.5 * viewportWidth,
+        y: (1 - this.point.y) * 0.5 * viewportHeight,
+      };
+      if (!best || gap < best.gap) best = position;
+      if (p.title === this.title && (!kept || gap < kept.gap)) kept = position;
     }
-    if (kept && keptGap - bestGap < SWITCH_MARGIN) best = kept;
-    let onScreen = false;
-    let x = 0;
-    let y = 0;
-    if (best) {
-      this.camera.updateMatrixWorld();
-      this.point.copy(best.at).project(this.camera);
-      x = (this.point.x + 1) * 0.5 * window.innerWidth;
-      y = (1 - this.point.y) * 0.5 * window.innerHeight;
-      onScreen = this.point.z > -1 && this.point.z < 1
-        && x >= window.innerWidth * 0.02 && x <= window.innerWidth * 0.98
-        && y >= window.innerHeight * 0.02 && y <= window.innerHeight * 0.98;
-    }
-    if (!onScreen || !best) {
+    if (!best) {
       this.title = '';
       this.contentKey = '';
       this.root.classList.remove('on');
       return;
     }
-    this.title = best.title;
+    const { prompt, x, y } = kept && kept.gap - best.gap < SWITCH_MARGIN ? kept : best;
+    this.title = prompt.title;
     const contentKey = [
-      best.title, best.ready, best.go, best.labelOnly, actionLabel('interact'),
-      ...(best.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`),
+      prompt.title, prompt.ready, prompt.go, prompt.labelOnly, actionLabel('interact'),
+      ...(prompt.needs ?? []).map((r) => `${r.label}|${r.have ?? ''}|${r.need ?? ''}|${r.met ? 1 : 0}`),
     ].join(';');
     if (contentKey !== this.contentKey) {
       this.contentKey = contentKey;
-      this.render(best);
+      this.render(prompt);
     }
     const width = this.root.offsetWidth;
     const height = this.root.offsetHeight;
-    const left = THREE.MathUtils.clamp(x - width / 2, 8, Math.max(8, window.innerWidth - width - 8));
-    const top = THREE.MathUtils.clamp(y - height - 6, 8, Math.max(8, window.innerHeight - height - 12));
+    const left = THREE.MathUtils.clamp(x - width / 2, 8, Math.max(8, viewportWidth - width - 8));
+    const top = THREE.MathUtils.clamp(y - height - 6, 8, Math.max(8, viewportHeight - height - 12));
     this.root.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
     this.root.classList.add('on');
   }

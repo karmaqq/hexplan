@@ -175,6 +175,9 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     if !s.headset_taken {
         return Option.Some(2)
     }
+    if !s.crafted && !s.bench_seen && !has_flag(s, "bridge") {
+        return Option.Some(if s.lessons.contains("bridgeSeen") { 4 } else { 13 })
+    }
     let full = s.slots.len() > 0 && !s.slots.contains(.None)
     let can_stash = s.chest.contains(.None)
     if full && can_stash && bag_full {
@@ -299,23 +302,8 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
         }
         return Option.Some(need_room(s, q, "fuse", 5, from))
     }
-    if !has_flag(s, "muhur") {
-        if has_item(s, "seal") {
-            if !has_flag(s, "kol21") && !has_flag(s, "muhur3") && !has_flag(s, "muhur10") {
-                return Option.Some(21)
-            }
-            if !has_flag(s, "muhur3") {
-                return Option.Some(if from == 3 { 11 } else { 3 })
-            }
-            if !has_flag(s, "muhur10") {
-                return Option.Some(if from == 11 { 10 } else { 11 })
-            }
-            return Option.Some(if from == 11 { 12 } else { 11 })
-        }
-        if has_flag(s, "kasa") {
-            return Option.Some(need_room(s, q, "seal", 22, from))
-        }
-        return .Some(9)
+    if !has_flag(s, "kasa") {
+        return Option.Some(9)
     }
     let carrying_core = (has_item(s, "coreWater") && !has_flag(s, "core0"))
         || (has_item(s, "coreSound") && !has_flag(s, "core1"))
@@ -330,13 +318,6 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
         return Option.Some(29)
     }
     if !has_flag(s, "core1") && !has_item(s, "coreSound") {
-        if !has_flag(s, "golge") && from == 11 && !has_flag(s, "muhur12") {
-            for v in s.slots {
-                if v is .Some(_) {
-                    return Option.Some(12)
-                }
-            }
-        }
         if full {
             return Option.Some(if has_item(s, "gear") { 29 } else { chest_near(s, q, from) })
         }

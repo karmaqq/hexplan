@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { coreInventory } from '../Core/CoreBridge';
-import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, MAINTENANCE, carrier, bagFull, lampStandOffset, quarantine, recoveryPickups, saveGame, sealCharges } from '../Core/World';
+import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset, noiseBasinHeight, quarantine, recoveryPickups, saveGame } from '../Core/World';
 import { beacon, type RoomBuilder } from '../Rooms/RoomCore';
 import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/UI';
 
@@ -344,7 +344,7 @@ export class ItemSystem {
       this.openChest(chest.id, chest.at);
       return;
     }
-    if (this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
+    if (game.benchSeen && this.near(this.at(BENCH.room, BENCH.x, 0, BENCH.z), 2.4)) this.useBench();
   }
 
   private nearestPickup(): Pickup | undefined {
@@ -387,7 +387,7 @@ export class ItemSystem {
   }
 
   private benchPrompt(): Prompt | null {
-    if (game.crafted) return null;
+    if (game.crafted || !game.benchSeen) return null;
     const at = this.at(BENCH.room, BENCH.x, 1.62, BENCH.z);
     if (!this.near(at, 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
@@ -584,6 +584,7 @@ export class ItemSystem {
     this.player.setChestView(true);
     setChestOpen(true);
     this.player.sfx('chestOpen');
+    showNotice('Ortak sandık');
     this.render();
   }
 
@@ -635,7 +636,7 @@ export class ItemSystem {
       const id = this.chest[i];
       tag.style.display = id && this.view >= 1 ? 'block' : 'none';
       if (!id) return;
-      const at = chest.localToWorld(new THREE.Vector3(i % 2 ? 0.34 : -0.34, 0.78, i < 2 ? -0.23 : 0.23)).project(this.camera);
+      const at = chest.localToWorld(new THREE.Vector3(i % 2 ? 0.34 : -0.34, 0.89, i < 2 ? -0.23 : 0.23)).project(this.camera);
       tag.textContent = NAMES[id];
       tag.style.left = `${((at.x + 1) / 2) * window.innerWidth}px`;
       tag.style.top = `${((1 - at.y) / 2) * window.innerHeight}px`;
@@ -669,17 +670,17 @@ export class ItemSystem {
     }
   }
 
-  private cell(id: ItemId | null, label: string, active: boolean, slot?: Slot, toolName?: string): HTMLElement {
+  private cell(id: ItemId | null, label: string, active: boolean, slot?: Slot): HTMLElement {
     const cell = document.createElement(slot && this.chestAt ? 'button' : 'div');
     cell.className = 'inventory-slot';
-    cell.classList.toggle('is-selected', active);
-    cell.classList.toggle('is-empty', !id && !toolName);
+    cell.classList.toggle(slot ? 'is-selected' : 'is-active', !!id && active);
+    cell.classList.toggle('is-empty', !id);
     const key = document.createElement('kbd');
     key.textContent = label;
     cell.append(key);
     const name = document.createElement('span');
     name.className = 'inventory-name';
-    name.textContent = id ? NAMES[id] : toolName ?? 'Boş';
+    name.textContent = id ? NAMES[id] : 'Boş';
     if (slot) {
       cell.dataset.slot = `${slot.zone}:${slot.i}`;
       if (cell instanceof HTMLButtonElement) {
@@ -695,26 +696,9 @@ export class ItemSystem {
       img.alt = '';
       img.draggable = false;
       cell.append(img);
-    } else if (toolName) {
-      const sign = document.createElement('i');
-      sign.className = 'inventory-key';
-      sign.setAttribute('aria-hidden', 'true');
-      cell.append(sign);
     }
     cell.append(name);
     return cell;
-  }
-
-  private tray(label: string, items: HTMLElement[]): HTMLElement {
-    const tray = document.createElement('section');
-    tray.className = 'inventory-tray';
-    const title = document.createElement('b');
-    title.textContent = label;
-    const row = document.createElement('div');
-    row.className = 'inventory-slots';
-    row.append(...items);
-    tray.append(title, row);
-    return tray;
   }
 
   private render(): void {
@@ -724,23 +708,11 @@ export class ItemSystem {
     if (game.headsetTaken) tools.push(this.cell('headset', actionLabel('headset'), game.headsetOn));
     if (game.hasUv) tools.push(this.cell('uvLamp', actionLabel('lamp'), game.lampOut));
     if (game.hasBoots) tools.push(this.cell('boots', 'SHIFT', this.player.boosting));
-    if (game.openLocks.includes(MAINTENANCE.key)) tools.push(this.cell(null, '', false, undefined, 'Bakım anahtarı'));
     const bag = this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, { zone: 'bag', i }));
-    const trays = [this.tray(`Çanta · ${this.slots.filter(Boolean).length}/${this.slots.length}`, bag)];
-    if (this.chestAt) {
-      const cells = this.chest.map((id, i) => this.cell(id, String(i + 1), false, { zone: 'chest', i }));
-      trays.push(this.tray(`Ortak sandık · ${this.chest.filter(Boolean).length}/${this.chest.length}`, cells));
-    }
-    if (tools.length) trays.push(this.tray('Aletler', tools));
     this.bar.classList.toggle('has-chest', !!this.chestAt);
-    this.bar.replaceChildren(...trays);
-    if (this.chestAt) {
-      const hint = document.createElement('small');
-      hint.className = 'inventory-help';
-      hint.textContent = 'Tıkla veya Enter · Boş göze aktar     Sürükle · Gözü seç';
-      this.bar.append(hint);
-    }
-    if (focus) this.bar.querySelector<HTMLElement>(`[data-slot="${focus}"]`)?.focus({ preventScroll: true });
+    if (tools[0]) tools[0].classList.add('tool-start');
+    this.bar.replaceChildren(...bag, ...tools);
+    if (focus) this.bar.querySelector<HTMLElement>(`[data-slot="${focus}"]:not(.is-empty)`)?.focus({ preventScroll: true });
   }
 
   private animateTake(dt: number): void {
@@ -822,7 +794,7 @@ export class ItemSystem {
       });
     }
     if (this.showHud) {
-      const barKey = `${game.headsetTaken}:${game.hasUv}:${game.lampOut}:${game.hasBoots}:${game.openLocks.includes(MAINTENANCE.key)}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${this.chestAt ? this.chest.join() : '-'}:${actionLabel('lamp')}:${actionLabel('headset')}`;
+      const barKey = `${game.headsetTaken}:${game.hasUv}:${game.lampOut}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${actionLabel('lamp')}:${actionLabel('headset')}`;
       if (this.bar.dataset.head !== barKey) {
         this.bar.dataset.head = barKey;
         this.render();
@@ -833,7 +805,8 @@ export class ItemSystem {
       const inLens = p.item === 'coreLight' && p.room === 32 && p.x === 0 && p.z === 0 && p.y === 1.26;
       const onStand = p.item === 'uvLamp';
       const lowered = p.item === 'valve' && p.room === 27;
-      const y = (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
+      const slope = p.room === 24 ? noiseBasinHeight(p.x, p.z, this.world.radius) : 0;
+      const y = slope + (onStand ? LAMP_FLOAT_Y : lowered ? carrier.y : (p.y ?? 0.7)) + Math.sin(time * 2) * (lowered ? 0 : 0.06);
       const spot = onStand ? lampStandOffset(this.world.radius) : p;
       p.model.position.copy(this.at(p.room, spot.x, y, spot.z));
       if (inLens) {
@@ -853,7 +826,7 @@ export class ItemSystem {
       p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
       const sealed = (p.item === 'seal' && this.player.seals.active)
         || (mounted && !game.hatchOpen)
-        || (p.item === 'valve' && (!game.openLocks.includes('bolme') || (p.room === 27 && carrier.y > 0.75)))
+        || (p.item === 'valve' && !game.openLocks.includes('bolme'))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
       p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
@@ -1414,7 +1387,6 @@ export class SealSequence {
     if (game.openLocks.includes('muhur')) this.seal.scale.multiplyScalar(1 - smooth(t, 0.84, 1.45));
     if (t >= 1.68) {
       if (game.openLocks.includes('muhur')) showNotice('Mühür tükendi');
-      else showNotice('Mühür · ' + sealCharges() + ' yük kaldı');
       this.finish();
     }
   }

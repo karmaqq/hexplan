@@ -11,7 +11,7 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
 4. Kaynağa yorum ekleme. Değişikliği tek giriş noktasında yap, çağrısız taslağı sil.
 5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
-6. Seviye sözleşmesi `Level.md`, oyun metinleri `dev/prompt.md`, oda indeksi ve modülerlik planı `YAPI_RAPORU.md`; bunları yalnızca ilgili satır için `rg -n` ile sorgula. Fazların güncel yol haritası `sentez.md` dosyasındadır.
+6. Bu çalışma ağacında güncel yol haritası `plan.md`, oda yönlendirmesi aşağıdaki **Oda indeksi** bölümündedir. Arşivde varsa `Level.md`, `dev/prompt.md` ve `YAPI_RAPORU.md` dosyalarını ilgili satır için `rg -n` ile sorgula.
 
 ## Yönlendirme
 
@@ -35,7 +35,9 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 | Bekçi | `Src/Player/Keeper.ts` | `createKeeper`, `KeeperPose` |
 | Oda kaydı, kurulum, etkileşim | `Src/Rooms/RoomCore.ts` | `getRoomModule`, `RoomModule`, `RoomRuntime`, `createUse` |
 | Oda geometrisi, çarpışma, görünürlük, modeller | `Src/Rooms/RoomGeometry.ts`, `Src/Rooms/RoomModels.ts` | `RoomView`, `ConvexCollider`, `createFrequencyDoor` |
-| Belirli bir oda (0–36) | `YAPI_RAPORU.md` → **Oda indeksi** | oda numarasından dosyaya tek satır |
+| Belirli bir oda (0–36) | Aşağıdaki **Oda indeksi** | oda numarasından dosya ve sembole tek satır |
+| Kapsül modeli, başlangıç, yörünge ve dönüş | `Src/Story/Director.ts`, `Src/Story/Scenes.ts`, `Src/Rooms/RoomsFoundation.ts`, `Src/Rooms/RoomsHazards.ts` | `buildCapsule`, `CAPSULE_HATCH_YAW`, `Intro`, `playFinale`, `buildHubRoom`, `earthCenter` |
+| Anomali ve portal geçişi | `Src/Rooms/RoomsFoundation.ts`, `Src/Rooms/RoomsFinale.ts`, `Src/Core/App.ts`, `Src/Core/World.ts` | `createDoorLinks`, `riftSurface`, `riftRoom`, `riftEntry`, `crossRift`, `sessionVisited` |
 | İmleç, ESC, menü, HUD | `Src/UI/UI.ts`, `Src/UI/Game.css` | `cursorMode`, `PromptView`, `PauseMenu` |
 | Saha defteri, keşfedilen hedefler ve eşya kayıtları | `Src/UI/Journal.ts` | `JournalView`, `entries` |
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
@@ -46,6 +48,48 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 | Sembol sözlüğü, `tarif.md`, kod önizlemesi | `dev/sozluk.mjs` | `dictionary`, `matchSymbols`, `symbolDetail`, `recipe` |
 | Metin kataloğu ve araç testleri | `dev/prompt.mjs`, `dev/testler.test.mjs` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
 | Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
+
+## Oda indeksi
+
+| Oda | Dosya | Sembol |
+|---|---|---|
+| 0 | `Src/Rooms/RoomsFoundation.ts` | `buildHubRoom` |
+| 1 | `Src/Rooms/RoomsFoundation.ts` | `buildRoom01Uv` |
+| 2 | `Src/Rooms/RoomsFoundation.ts` | `buildRoom02` |
+| 3 | `Src/Rooms/RoomsFoundation.ts` | `buildRoom03Dust` |
+| 4 | `Src/Rooms/RoomsFoundation.ts` | `buildRoom04Workshop` |
+| 5 | `Src/Rooms/RoomsFoundation.ts` | `room05` |
+| 6 | `Src/Rooms/RoomsFoundation.ts` | `createDoorLinks` |
+| 7 | `Src/Rooms/RoomsFoundation.ts` | `buildRoom07` |
+| 8 | `Src/Rooms/RoomsChests.ts` | `buildChestRoom` |
+| 9 | `Src/Rooms/RoomsHazards.ts` | `buildQuarantineRoom` |
+| 10 | `Src/Rooms/RoomsHazards.ts` | `buildPressureRoom` |
+| 11 | `Src/Rooms/RoomsHazards.ts` | `room11` |
+| 12 | `Src/Rooms/RoomsChests.ts` | `buildChestRoom` |
+| 13 | `Src/Rooms/RoomsHazards.ts` | `buildPiranhaPool` |
+| 14 | `Src/Rooms/RoomsChests.ts` | `buildChestRoom` |
+| 15 | `Src/Rooms/RoomsFinale.ts` | `make(15` |
+| 16 | `Src/Rooms/RoomsFinale.ts` | `make(16` |
+| 17 | `Src/Rooms/RoomsFinale.ts` | `make(17` |
+| 18 | `Src/Rooms/RoomsChests.ts` | `buildChestRoom` |
+| 19 | `Src/Rooms/RoomsHazards.ts` | `buildRoom19` |
+| 20 | `Src/Rooms/RoomsHazards.ts` | `buildRoom20` |
+| 21 | `Src/Rooms/RoomsHazards.ts` | `room21` |
+| 22 | `Src/Rooms/RoomsHazards.ts` | `buildSealArchive` |
+| 23 | `Src/Rooms/RoomsHazards.ts` | `buildValveBridge` |
+| 24 | `Src/Rooms/RoomsMechanisms.ts` | `noiseRoom` |
+| 25 | `Src/Rooms/RoomsMechanisms.ts` | `pressRoom` |
+| 26 | `Src/Rooms/RoomsFinale.ts` | `shadowRoom` |
+| 27 | `Src/Rooms/RoomsMechanisms.ts` | `invertedRoom` |
+| 28 | `Src/Rooms/RoomsFinale.ts` | `make(28` |
+| 29 | `Src/Rooms/RoomsMechanisms.ts` | `maintenanceLocker` |
+| 30 | `Src/Rooms/RoomsFinale.ts` | `firstLine` |
+| 31 | `Src/Rooms/RoomsFinale.ts` | `room31` |
+| 32 | `Src/Rooms/RoomsFinale.ts` | `lightPocket` |
+| 33 | `Src/Rooms/RoomsFinale.ts` | `secondLine` |
+| 34 | `Src/Rooms/RoomsFinale.ts` | `terminal` |
+| 35 | `Src/Rooms/RoomsFinale.ts` | `riftRoom` |
+| 36 | `Src/Rooms/RoomsFinale.ts` | `make(36` |
 
 ## Doğrulama
 

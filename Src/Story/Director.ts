@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Ladder } from '../Rooms/RoomCore';
 import { type Lesson, LESSONS } from './Scenes';
-import { LAMP_STAND, CONFIG, game, quarantine, saveGame, BENCH } from '../Core/World';
-import { cursorMode } from '../UI/UI';
+import { CONFIG, game, quarantine, saveGame, BENCH, BRIDGE_BAY } from '../Core/World';
+import { characterLine, cursorMode } from '../UI/UI';
 
 export type StoryContext = {
   room: number;
@@ -14,6 +14,7 @@ export type StoryContext = {
   mode: string;
   boosting: boolean;
   ladders: readonly Ladder[];
+  bridgeLanding?: { x: number; z: number };
 };
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
@@ -39,6 +40,7 @@ class LessonView {
   show(lesson: Lesson): void {
     this.title.textContent = lesson.title;
     this.text.textContent = lesson.text;
+    this.text.hidden = !lesson.text;
     this.caps = lesson.keys.map((k) => make('kbd', '', k.label));
     this.row.classList.toggle('movement-keys', lesson.id === 'move');
     this.row.replaceChildren(...this.caps);
@@ -65,7 +67,8 @@ class LessonView {
   }
 }
 
-export const CAPSULE_HATCH_YAW = Math.PI - LAMP_STAND.angle;
+export const CAPSULE_HATCH_YAW = -2 * Math.PI / 3;
+export const CAPSULE_WINDOW = { height: 1.56, depth: 0.966 };
 const CAPSULE_STEP_OUT = 1.72;
 
 export function capsuleExitOffset(distance = CAPSULE_STEP_OUT) {
@@ -73,8 +76,8 @@ export function capsuleExitOffset(distance = CAPSULE_STEP_OUT) {
 }
 
 export function buildCapsule(root: THREE.Group) {
-  const pad = new THREE.Group(), hatch = new THREE.Group();
-  root.add(pad, hatch);
+  const pad = new THREE.Group();
+  root.add(pad);
   const alloy = (color: string, metalness = 0.55) => new THREE.MeshStandardMaterial({
     color, metalness, roughness: 0.36, side: THREE.DoubleSide, fog: false,
     emissive: color, emissiveIntensity: 0.15,
@@ -102,14 +105,16 @@ export function buildCapsule(root: THREE.Group) {
     add(root,new THREE.BoxGeometry(0.105,h,0.1),shell,sign*0.81,h/2,-0.32);
     add(root,new THREE.BoxGeometry(0.026,h-0.28,0.03),blue,sign*0.81,h/2,-0.26);
   }
-  const radius=0.927, eye=1.56, port=0.425;
+  const radius = 0.927, eye = CAPSULE_WINDOW.height, port = 0.425;
+  const leaves = [-1, 1].map(sign => {
+  const hatch = new THREE.Group();
+  root.add(hatch);
   const skin=new THREE.BufferGeometry();
   const xyz:number[]=[], indices:number[]=[];
   const edge=Math.asin(port/radius);
-  for(let i=0;i<=64;i++){
-    const angle=i<16 ? -Math.PI/2+(Math.PI/2-edge)*i/16
-      : i>48 ? edge+(Math.PI/2-edge)*(i-48)/16
-      : Math.asin(port*Math.sin((i-32)*Math.PI/32)/radius);
+  for(let i=0;i<=32;i++){
+    const angle=sign*(i>16 ? edge+(Math.PI/2-edge)*(i-16)/16
+      : Math.asin(port*Math.sin(i*Math.PI/32)/radius));
     const x=radius*Math.sin(angle), z=radius*Math.cos(angle);
     const aperture=Math.sqrt(Math.max(0,port*port-x*x));
     for(const y of [0,eye-aperture,eye+aperture,h]) xyz.push(x,y,z);
@@ -119,19 +124,32 @@ export function buildCapsule(root: THREE.Group) {
   skin.setIndex(indices);
   skin.computeVertexNormals();
   add(hatch,skin,shell,0,0,0);
-  add(hatch,new THREE.CylinderGeometry(0.945,0.945,1.02,32,1,true,-Math.PI/2,Math.PI),frame,0,0.51,0);
-  for(const y of [0.14,0.99]) add(hatch,new THREE.CylinderGeometry(0.95,0.95,0.04,32,1,true,-Math.PI/2,Math.PI),gold,0,y,0);
-  add(hatch,new THREE.CylinderGeometry(0.456,0.456,0.15,48,1,true).rotateX(Math.PI/2),frame,0,eye,0.89);
-  add(hatch,new THREE.CircleGeometry(0.425,48),glass,0,eye,0.966);
+  const side = sign < 0 ? -Math.PI/2 : 0;
+  add(hatch,new THREE.CylinderGeometry(0.945,0.945,1.02,16,1,true,side,Math.PI/2),frame,0,0.51,0);
+  for(const y of [0.14,0.99]) add(hatch,new THREE.CylinderGeometry(0.95,0.95,0.04,16,1,true,side,Math.PI/2),gold,0,y,0);
+  const arc = sign < 0 ? Math.PI/2 : -Math.PI/2;
+  add(hatch,new THREE.CircleGeometry(port,24,arc,Math.PI),glass,0,eye,CAPSULE_WINDOW.depth);
   for(const [size,width,mat] of [[0.457,0.055,frame],[0.413,0.012,blue],[0.49,0.01,gold]] as const)
-    add(hatch,new THREE.TorusGeometry(size,width,8,48),mat,0,eye,0.97);
+    add(hatch,new THREE.TorusGeometry(size,width,8,24,Math.PI),mat,0,eye,0.97).rotation.z=arc;
+  for(let i=0;i<6;i++) {
+    const a=arc+(i+0.5)*Math.PI/6;
+    add(hatch,new THREE.CylinderGeometry(0.018,0.018,0.025,6).rotateX(Math.PI/2),shell,0.46*Math.cos(a),eye+0.46*Math.sin(a),1.02);
+    add(hatch,new THREE.BoxGeometry(0.18,0.029,0.028),i===0?blue:gold,sign*0.103,0.36+i*0.068,0.953);
+  }
+  return { hatch, sign };
+  });
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
-    add(hatch,new THREE.CylinderGeometry(0.018,0.018,0.025,6).rotateX(Math.PI/2),shell,0.46*Math.cos(a),eye+0.46*Math.sin(a),1.02);
     add(root,new THREE.BoxGeometry(0.096,0.09,0.1),i%3?frame:gold,0.86*Math.sin(a),h+0.14,0.86*Math.cos(a)).rotation.y=a;
-    if(i<6) add(hatch,new THREE.BoxGeometry(0.39,0.029,0.028),i===0?blue:gold,0,0.36+i*0.068,0.953);
   }
-  const open=(amount:number) => { hatch.rotation.y=amount*Math.PI; };
+  const open = (amount: number) => {
+    const lift = THREE.MathUtils.smoothstep(amount, 0, 0.29);
+    const split = THREE.MathUtils.smootherstep(amount, 0.29, 1);
+    for (const { hatch, sign } of leaves) {
+      hatch.position.set(sign * split * 0.15, lift * 0.13, lift * 0.065);
+      hatch.rotation.y = sign * split * Math.PI / 2;
+    }
+  };
   return {pad,open};
 }
 
@@ -147,8 +165,6 @@ type Active = { lesson: Lesson; held: number[]; away: number; x: number; z: numb
 export class Director {
   private readonly card = new LessonView();
   private readonly drift = document.createElement('div');
-  private driftTime = 0;
-  private inDriftRoom = false;
   private readonly down = new Set<string>();
   private readonly tapped = new Set<string>();
   private quiet = 2;
@@ -176,8 +192,6 @@ export class Director {
     this.tapped.clear();
     this.praise = 0;
     this.quiet = 2;
-    this.driftTime = 0;
-    this.inDriftRoom = false;
     this.drift.classList.remove('on');
     this.waiting = { id: '', time: 0 };
   }
@@ -185,16 +199,21 @@ export class Director {
   update(dt: number, c: StoryContext): void {
     const paused = cursorMode() === 'menu';
     const inDriftRoom = c.room === 6 && !game.driftSolved && !c.intro;
-    if (inDriftRoom && !this.inDriftRoom) this.driftTime = 6;
-    if (!paused && inDriftRoom) this.driftTime = Math.max(0, this.driftTime - dt);
-    this.inDriftRoom = inDriftRoom;
-    this.drift.classList.toggle('on', inDriftRoom && this.driftTime > 0 && !paused);
+    this.drift.classList.toggle('on', inDriftRoom && !paused);
     if (c.intro === 'fly') {
       this.drop();
       this.tapped.clear();
       return;
     }
-    if (!game.benchSeen && c.room === BENCH.room && Math.hypot(c.local.x - BENCH.x, c.local.z - BENCH.z) < BENCH_REACH) {
+    const bridge = c.bridgeLanding;
+    if (!paused && c.room === 13 && bridge && !game.crafted && !game.lessons.includes('bridgeSeen')
+      && c.position.y > -0.2 && Math.hypot(c.position.x - bridge.x, c.position.z - bridge.z) < BRIDGE_BAY.length + 1.4) {
+      game.lessons.push('bridgeSeen');
+      saveGame();
+      characterLine('Sanırım bunu tamir edebilirim.');
+    }
+    if (!game.benchSeen && game.lessons.includes('bridgeSeen') && c.room === BENCH.room
+      && Math.hypot(c.local.x - BENCH.x, c.local.z - BENCH.z) < BENCH_REACH) {
       game.benchSeen = true;
       saveGame();
     }

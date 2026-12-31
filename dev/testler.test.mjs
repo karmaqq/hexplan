@@ -26,10 +26,10 @@ test('oyun kataloğunda kategori, konum ve dinamik metin', () => {
     'Kapı': 'Etkileşimler',
     Odun: 'Eşyalar ve envanter',
     'İlk adımlar': 'Görevler ve öğretici',
-    'Mühür · [] yük kaldı': 'Oyun içi bildirimler',
+    'Mühür tükendi': 'Oyun içi bildirimler',
     Merkez: 'Odalar ve cihazlar',
     'Gölgenin hafızası': 'Notlar ve kitaplar',
-    '[]: Burası tanıdık geldi.': 'Hikâye ve sinematikler',
+    'Burası tanıdık geldi.': 'Hikâye ve sinematikler',
     'Eşyalarını []. odada bulabilirsin': 'Ölüm ve yeniden doğma',
     'Oyun yükleniyor…': 'Açılış ve yükleme',
   };

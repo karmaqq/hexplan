@@ -7,12 +7,12 @@ import * as THREE from 'three';
 import { startCursor, PromptView, PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting, restoreDisplayMode, type DisplayMode } from '../UI/UI';
 import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
 import { RoomBuilder, type Box, type RoomPlayerState } from '../Rooms/RoomCore';
-import { RIFT_ENTRY, riftPreview } from '../Rooms/RoomsFinale';
+import { riftEntry, riftPreview, riftSurface } from '../Rooms/RoomsFinale';
 import { PlayerController } from '../Player/Controller';
 import { ItemSystem } from '../Player/Inventory';
 import { createDeathSystem, createElectricShock, createLockSystem, type Mechanic } from './Rules';
 import { SoundSystem } from './Audio';
-import { Director } from '../Story/Director';
+import { CAPSULE_HATCH_YAW, Director, capsuleExitOffset } from '../Story/Director';
 import { dust } from '../Rooms/RoomsFoundation';
 
 import '#local-tools';
@@ -40,6 +40,12 @@ export class App {
   private readonly outcome = new OutcomeCamera();
   private readonly space = createDome(125);
   private portalDue = 0;
+  private readonly riftVeil = document.createElement('div');
+  private readonly riftMessage = document.createElement('div');
+  private readonly arrivalRift = new THREE.Mesh(new THREE.CircleGeometry(1, 40), riftSurface(null));
+  private riftTrip: { room: number; drop: boolean; elapsed: number; arrived: boolean; floor: number } | null = null;
+  private riftMessages = 0;
+  private riftMessageTimer = 0;
   private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
   private readonly items: ItemSystem;
   private readonly journal: JournalView;
@@ -67,6 +73,12 @@ export class App {
     if (!container) {
       throw new Error("app container bulunamadı");
     }
+    this.riftVeil.className = 'rift-veil';
+    this.riftMessage.className = 'death-notice rift-notice';
+    this.riftMessage.hidden = true;
+    this.riftMessage.setAttribute('role', 'status');
+    this.arrivalRift.visible = false;
+    container.append(this.riftVeil, this.riftMessage);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -150,7 +162,10 @@ export class App {
       act: (name) => this.player.act(name),
       device: (name, gain, at) => this.sound.device(name, gain, at),
       usingStation: () => this.player.usingStation,
-      station: (x, z, faceX, faceZ, time, arrive) => this.player.useStation(x, z, faceX, faceZ, time, arrive),
+      station: (x, z, faceX, faceZ, time, arrive, floorOnly) => {
+        if (floorOnly) this.player.releaseKeys();
+        this.player.useStation(x, z, faceX, faceZ, time, arrive, floorOnly);
+      },
       melt: (amount) => this.player.melt(amount),
       aim: () => this.player.aimRay(),
       rest: (spot) => this.player.rest(spot),
@@ -163,6 +178,8 @@ export class App {
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
       teleport: (roomId, offset) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.teleportToRoom(roomId, offset); },
+      rift: (roomId, drop) => this.crossRift(roomId, drop),
+      passageView: active => this.player.passageView(active),
       anomaly: (stage, level) => this.sound.anomaly(stage, level),
       push: (x, z) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.push(x, z); },
       electrocute: (time, origin) => shock.start(time, origin),
@@ -250,6 +267,9 @@ export class App {
 
   private restartRun(camera: THREE.PerspectiveCamera): void {
     resetRun();
+    window.clearTimeout(this.riftMessageTimer);
+    this.riftMessage.hidden = true;
+    this.riftMessages = 0;
     this.mechanics[0].dispose?.();
     this.roomBuilder.build();
     this.mechanics[0] = this.createLocks();
@@ -513,11 +533,12 @@ export class App {
     this.prompts.update([],this.player.group.position);
     this.roomBuilder.preview(id,dt,{
       active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
-    },{...this.roomState,previewTime,die:()=>{},maul:()=>{},electrocute:()=>{},push:()=>{},station:()=>{},teleport:()=>{}});
+    },{...this.roomState,previewTime,die:()=>{},maul:()=>{},electrocute:()=>{},push:()=>{},station:()=>{},teleport:()=>{},rift:undefined});
     this.mechanics[0].update?.(dt);
   }
 
   private step(dt: number): void {
+    if (this.updateRift(dt)) return;
     const list = this.obstacles;
     list.length = 0;
     for (const b of this.roomBuilder.roomObstacles) list.push(b);
@@ -533,6 +554,7 @@ export class App {
     room.mauled = this.player.mauled;
     room.noise = this.player.noise.level;
     room.impact = this.player.noise.impact;
+    room.airborne = this.player.noise.air;
     room.yaw = this.player.yaw;
     room.crouched = this.player.crouched;
     room.running = this.player.running;
@@ -545,6 +567,7 @@ export class App {
         direction: this.player.uvDirection,
       },
       room,
+      !!this.intro?.phase,
     );
     this.gameTime+=dt;
     this.items.update(this.gameTime);
@@ -569,6 +592,78 @@ export class App {
       this.saveTimer = 0;
       this.save();
     }
+  }
+
+  private crossRift(room: number, drop: boolean): boolean {
+    if (this.riftTrip || this.player.mauled || (__LOCAL__ && tools.ghostActive)) return false;
+    this.riftTrip = { room, drop, elapsed: 0, arrived: false, floor: 0 };
+    this.player.cine = true;
+    this.player.releaseKeys();
+    window.clearTimeout(this.riftMessageTimer);
+    this.riftMessage.hidden = true;
+    this.riftVeil.classList.add('on');
+    this.sound.device('spark', 0.85);
+    return true;
+  }
+
+  private updateRift(dt: number): boolean {
+    const trip = this.riftTrip;
+    if (!trip) return false;
+    trip.elapsed += dt;
+    const time = trip.elapsed;
+    if (!trip.arrived && time >= 0.58) {
+      trip.arrived = true;
+      this.player.teleportToRoom(trip.room, trip.drop ? undefined : riftEntry());
+      trip.floor = this.player.group.position.y;
+      const at = this.player.group.position;
+      this.arrivalRift.position.copy(at).add(trip.drop ? new THREE.Vector3(0, 2.35, 0) :
+        new THREE.Vector3(capsuleExitOffset(0.95).x, 1.3, capsuleExitOffset(0.95).z));
+      this.arrivalRift.rotation.set(trip.drop ? -Math.PI / 2 : 0, trip.drop ? 0 : CAPSULE_HATCH_YAW, 0);
+      this.scene.add(this.arrivalRift);
+      this.arrivalRift.visible = true;
+      if (!trip.drop) {
+        this.player.faceTowards(this.world.rooms[0].center.x, this.world.rooms[0].center.z);
+        this.player.cine = false;
+      }
+      this.roomBuilder.endPreview(trip.room);
+    }
+    if (trip.arrived) {
+      const closing = THREE.MathUtils.smootherstep(time, 1.58, 2.08);
+      this.arrivalRift.material.uniforms.time.value = time;
+      this.arrivalRift.scale.set(1.2 * (1 - closing), 1.3 * (1 - closing), 1);
+      if (time >= 1.58 && time - dt < 1.58) this.sound.device('spark', 0.45);
+      if (trip.drop) {
+        const fall = THREE.MathUtils.clamp((time - .58) / .56, 0, 1);
+        this.player.group.position.y = trip.floor + 2.15 * (1 - fall ** 2);
+        this.player.body.rotation.x = (1 - THREE.MathUtils.smootherstep(time, 1.14, 1.82)) * Math.PI / 2;
+        if (time >= 1.14 && time - dt < 1.14) this.sound.land(4, 'floor', true);
+        this.player.poseCamera();
+      }
+    }
+    const pulse = Math.sin(Math.PI * Math.min(1, time / 2.1));
+    this.riftVeil.style.opacity = String(Math.max(0, pulse));
+    this.riftVeil.style.transform = `scale(1.06) rotate(${Math.sin(time * 27) * pulse * 1.2}deg)`;
+    this.riftVeil.style.setProperty('--rift-bubble-scale', String(0.92 + 0.18 * Math.min(1, time / 2.1)));
+    if (time >= 2.1) {
+      this.riftTrip = null;
+      this.riftVeil.classList.remove('on');
+      this.scene.remove(this.arrivalRift);
+      if (trip.drop) {
+        this.player.cine = false;
+        this.player.releaseKeys();
+        const name = CONFIG.player.name.trim() || 'Atlas';
+        const messages = [
+          'Anomali seni buraya attı. Kapıları ne zaman düzeltecekler…',
+          'Buradan hiç geçtin mi? Ben sanki geçmiş gibiyim.',
+          `Bunu bilerek mi yaptın, ${name}?`,
+          'Sanırım gitmek istediğin yerde değilsin. Anomaliye dön.',
+        ];
+        this.riftMessage.textContent = messages[this.riftMessages++ % messages.length];
+        this.riftMessage.hidden = false;
+        this.riftMessageTimer = window.setTimeout(() => { this.riftMessage.hidden = true; }, 4000);
+      }
+    }
+    return trip.drop || !trip.arrived;
   }
 
   private veilDust(): void {
@@ -615,7 +710,8 @@ export class App {
   private drawPortal(target: THREE.WebGLRenderTarget): void {
     const home = this.world.rooms[0].center;
     const camera = this.portalCamera;
-    camera.position.set(home.x + RIFT_ENTRY.x, CONFIG.player.cameraHeight, home.z + RIFT_ENTRY.z);
+    const entry = riftEntry();
+    camera.position.set(home.x + entry.x, CONFIG.player.cameraHeight, home.z + entry.z);
     camera.lookAt(home.x, 0.66, home.z);
     const roots = this.roomBuilder.roomRoots(0);
     const visible = new Set(roots);
@@ -651,7 +747,9 @@ export class App {
     } else {
       this.fpsSpan = this.fpsFrames = 0;
     }
-    if (renderDeparture(this.paused ? 0 : Math.min(delta, 0.1), this.renderer)) {
+    const flightDt = this.paused ? 0 : Math.min(delta, 0.1);
+    if (departing() && this.riftTrip?.arrived && !this.riftTrip.drop) this.updateRift(flightDt);
+    if (renderDeparture(flightDt, this.renderer)) {
       this.outcome.cancel(this);
       this.player.cine = departing() || !!this.intro?.phase;
       return;
@@ -674,6 +772,7 @@ export class App {
     const here = this.player.currentRoomId;
     const { position } = this.player.group;
     const { center } = this.world.rooms[here];
+    const dock = this.world.rooms[29].center;
     this.story.update(Math.min(delta, 0.05), {
       room: here,
       position,
@@ -684,6 +783,7 @@ export class App {
       mode: this.player.mode,
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
+      bridgeLanding: here === 13 ? { x: (center.x + dock.x) / 2, z: (center.z + dock.z) / 2 } : undefined,
     });
     this.space.mesh.visible = (__LOCAL__ && tools.ghostActive) || [5,15,31,32].includes(here);
     this.space.mesh.position.copy(this.camera.position);

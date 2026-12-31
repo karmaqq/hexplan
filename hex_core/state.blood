@@ -338,7 +338,7 @@ pub fn restore_lost(move s: State) -> State fails { std.json.Bad } {
         s.open_locks.push("muhur")
     }
     if has_flag(s, "muhur") {
-        if !has_flag(s, "muhur12") {
+        if !has_flag(s, "muhur12") || !has_flag(s, "muhur21") {
             let next: Vec<str> = []
             for k in s.open_locks {
                 if k != "muhur" {

@@ -1,21 +1,20 @@
-import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset, type StoryContext } from './Director';
+import { buildCapsule, CAPSULE_HATCH_YAW, CAPSULE_WINDOW, capsuleExitOffset, type StoryContext } from './Director';
 import * as THREE from 'three';
-import { CONFIG, DEFAULT_CONFIG, game, LAMP_STAND, lampStandOffset, saveGame, buildWorldState, echoLesson, bagFull, BENCH, DOORS, frequencyLinkReady, quarantine } from '../Core/World';
-import { setChestOpen, CHARACTER_ITEMS, persistSetting, cursorMode } from '../UI/UI';
-import { cacheSpot, createDome } from '../Rooms/RoomsHazards';
+import { CONFIG, game, LAMP_STAND, lampStandOffset, saveGame, buildWorldState, echoLesson, bagFull, BENCH, DOORS, frequencyLinkReady, quarantine } from '../Core/World';
+import { characterLine, setChestOpen, CHARACTER_ITEMS, persistSetting, cursorMode } from '../UI/UI';
+import { cacheSpot, createDome, earthCenter } from '../Rooms/RoomsHazards';
 import { type PlayerController, actionCode, actionLabel, type Action } from '../Player/Controller';
 import type { SoundSystem } from '../Core/Audio';
 import { ribbonMaterial } from '../Rooms/RoomsFinale';
-import { suspendRoomAir, type RoomPlayerState } from '../Rooms/RoomCore';
+import { DUCT_RADIUS, suspendRoomAir, type RoomPlayerState } from '../Rooms/RoomCore';
 import { CORES, has } from '../Rooms/RoomGeometry';
 import type { App } from '../Core/App';
 import { ALIGNMENT_BEATS } from './Records';
 
 const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
-const FALL_TIME = 5.2;
-const SETTLE_TIME = 4.8;
-const CAMERA_SHIFT = 0.2;
+const FALL_TIME = 4.2;
+const SETTLE_TIME = 3.8;
 const BRAKE_AT = 0.81;
 
 type Phase = 'select' | 'seal' | 'fall' | 'settle';
@@ -25,15 +24,21 @@ export class Intro {
   private t = 0;
   private done = false;
   private readonly tube = new THREE.Group();
+  private readonly exterior = new THREE.Group();
+  private readonly exteriorAssets: Array<{ dispose: () => void }> = [];
   private readonly openShell: (amount: number) => void;
   private readonly sky = createDome(120);
+  private readonly orbitalEarth = this.sky.uniforms.earthPosition.value.clone();
+  private readonly previewEarth = new THREE.Vector3();
+  private readonly capsuleHeight: number;
+  private readonly capsuleCenterY: number;
   private readonly travelLights: THREE.LineSegments;
   private readonly travelMat: THREE.LineBasicMaterial;
   private spin = 0;
   private readonly returning: boolean;
-  private readonly line = document.createElement("div");
 
   private readonly screen = document.createElement('div');
+  private readonly preview = document.createElement('div');
   private readonly center = new THREE.Vector3();
   private readonly from = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
@@ -58,7 +63,15 @@ export class Intro {
     this.openShell = buildCapsule(this.tube).open;
     this.tube.rotation.y = CAPSULE_HATCH_YAW;
     this.openShell(1);
+    const silhouette = new THREE.Box3().setFromObject(this.tube);
+    this.capsuleHeight = silhouette.max.y - silhouette.min.y;
+    this.capsuleCenterY = (silhouette.max.y + silhouette.min.y) * 0.5;
+    this.previewEarth.copy(this.orbitalEarth);
     this.tube.position.copy(this.center).setY(DROP_HEIGHT);
+    buildExterior(this.exterior, 2, asset => {
+      this.exteriorAssets.push(asset);
+      return asset;
+    });
     this.sky.mesh.position.copy(this.center);
     this.sky.mesh.visible = true;
     const lines: number[] = [];
@@ -73,7 +86,7 @@ export class Intro {
     const lineGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
     this.travelMat = new THREE.LineBasicMaterial({ color: '#a0e4ff', transparent: true, opacity: 0, depthWrite: false, fog: false });
     this.travelLights = new THREE.LineSegments(lineGeo, this.travelMat);
-    scene.add(this.tube, this.sky.mesh, this.travelLights);
+    scene.add(this.tube, this.sky.mesh, this.travelLights, this.exterior);
     player.cine = true;
     this.returning = !!arrival;
     if (arrival) {
@@ -95,15 +108,20 @@ export class Intro {
 
   private buildScreen(): void {
     this.screen.className = 'start-screen';
+    this.preview.className = 'start-preview';
     const panel = document.createElement('div');
     panel.className = 'start-panel';
     panel.innerHTML = '<h1>HEXPLAN</h1>';
     for (const item of CHARACTER_ITEMS) {
-      const label = document.createElement('label');
+      const label = document.createElement(item.type === 'text' ? 'label' : 'span');
+      label.id = `start-label-${item.path.replace('.', '-')}`;
+      label.className = 'start-label';
       label.textContent = item.label;
       const row = document.createElement('div');
       if (item.type === 'text') {
         const input = document.createElement('input');
+        input.id = 'start-player-name';
+        label.setAttribute('for', input.id);
         input.maxLength = item.max;
         input.value = CONFIG.player.name;
         input.oninput = () => {
@@ -113,18 +131,26 @@ export class Intro {
         };
         row.append(input);
       } else if (item.type === 'swatch') {
+        row.className = 'start-colors';
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-labelledby', label.id);
         const key = item.path.split('.')[1] as 'bodyColor' | 'accentColor' | 'visorColor';
         for (const color of item.colors) {
           const swatch = document.createElement('button');
           swatch.className = 'start-swatch';
           swatch.style.background = color.value;
           swatch.title = color.label;
+          swatch.setAttribute('aria-label', color.label);
+          swatch.setAttribute('aria-pressed', String(CONFIG.player[key] === color.value));
           swatch.classList.toggle('on', CONFIG.player[key] === color.value);
           swatch.onclick = () => {
             CONFIG.player[key] = color.value;
             persistSetting(item.path);
             this.player.recolor();
-            row.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === swatch));
+            row.querySelectorAll('button').forEach(button => {
+              button.classList.toggle('on', button === swatch);
+              button.setAttribute('aria-pressed', String(button === swatch));
+            });
           };
           row.append(swatch);
         }
@@ -136,13 +162,14 @@ export class Intro {
     start.textContent = 'BAŞLA';
     start.onclick = () => this.begin();
     panel.append(start);
-    this.screen.append(panel);
+    this.screen.append(this.preview, panel);
     let drag = false;
     this.screen.onpointerdown = (e) => {
-      drag = e.target === this.screen;
+      drag = e.target === this.screen || e.target === this.preview;
       if (drag) this.screen.setPointerCapture(e.pointerId);
     };
     this.screen.onpointerup = () => (drag = false);
+    this.screen.onlostpointercapture = () => (drag = false);
     this.screen.onpointermove = (e) => {
       if (drag) this.spin += e.movementX * 0.012;
     };
@@ -152,10 +179,10 @@ export class Intro {
   private begin(): void {
     if (this.phaseName !== 'select') return;
     this.screen.classList.add('leaving');
-    window.setTimeout(() => this.screen.remove(), SEAL_TIME * 1000);
     setChestOpen(false);
     this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     this.sound.device('lever', 0.55);
+    this.player.releaseKeys();
     this.next('seal');
   }
 
@@ -171,23 +198,31 @@ export class Intro {
     if (this.phaseName === 'settle') return this.settle(dt);
     const ease = (k: number) => THREE.MathUtils.smootherstep(k, 0, 1);
     const mix = THREE.MathUtils.lerp;
-    let shift = CAMERA_SHIFT;
-    let az = 0;
-    let dist = 4.04;
-    let lift = 2.25;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const bounds = this.preview.isConnected ? this.preview.getBoundingClientRect() : null;
+    const focal = h * 0.5 / Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV()) * 0.5);
+    const previewDistance = bounds ? 1.1 + focal * Math.max(
+      2.2 / Math.max(1, bounds.width * 0.94),
+      this.capsuleHeight / Math.max(1, bounds.height * 0.95),
+    ) : 4.04;
+    let shift = 1;
+    let dist = previewDistance;
+    let lift = this.capsuleCenterY;
     let height = DROP_HEIGHT;
-    let lookHeight = 0.95;
+    let lookHeight = this.capsuleCenterY;
 
     if (this.phaseName === 'seal') {
       const k = ease(this.t / SEAL_TIME);
       this.openShell(1 - k);
-      shift *= 1 - k;
+      shift = 1 - k;
       this.spin *= Math.exp(-dt * 7);
-      az = 0.44 * k;
-      dist = mix(4.04, 4.04, k);
-      lift = mix(2.25, 2.25, k);
+      dist = mix(previewDistance, 0.27, k);
+      lift = mix(this.capsuleCenterY, CAPSULE_WINDOW.height, k);
+      lookHeight = mix(this.capsuleCenterY, CAPSULE_WINDOW.height - 0.15, k);
       if (this.t >= SEAL_TIME) {
         const extra = this.t - SEAL_TIME;
+        this.screen.remove();
         this.sound.device('hiss', 0.55);
         this.next('fall');
         this.t = extra;
@@ -198,13 +233,9 @@ export class Intro {
       const drop = k < BRAKE_AT ? k * k / BRAKE_AT : 1 - (1 - k) ** 2 / (1 - BRAKE_AT);
       const speed = Math.min(k / BRAKE_AT, (1 - k) / (1 - BRAKE_AT));
       height = DROP_HEIGHT * (1 - drop);
-      az = mix(0.44, 0, ease(Math.max(0, (k - 0.58) / 0.42)));
-      dist = mix(4.04, 3.32, ease(k)) + speed * 0.14;
-      lift = mix(2.25, 1.72, ease(k));
-      const through = 1 - THREE.MathUtils.smoothstep(Math.abs(height + lift - CONFIG.world.wallHeight - 0.25), 0.65, 3.4);
-      dist = mix(dist, 1.15, through);
-      lookHeight += through * 0.42;
-      lookHeight -= speed * 0.32;
+      dist = 0.27;
+      lift = CAPSULE_WINDOW.height;
+      lookHeight = CAPSULE_WINDOW.height - 0.15;
       shift = 0;
       this.travelMat.opacity = speed * 0.16;
       this.player.body.rotation.x = -0.11 * speed;
@@ -214,17 +245,38 @@ export class Intro {
     this.tube.position.y = height;
     this.sky.mesh.position.y = height;
     this.player.group.rotation.y = CAPSULE_HATCH_YAW + this.spin;
+    this.player.cinematicStride(dt, 0);
     this.player.yaw = CAPSULE_HATCH_YAW;
     this.player.pitch = 0;
 
-    const a = CAPSULE_HATCH_YAW + az;
+    const a = CAPSULE_HATCH_YAW;
+    const forward = this.phaseName === 'fall';
+    const gaze = forward ? 1.6 : 0;
     this.camera.position.set(this.center.x + Math.sin(a) * dist, height + lift, this.center.z + Math.cos(a) * dist);
     this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(this.center.x, height + lookHeight, this.center.z);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (shift > 0.001 && w > h) this.camera.setViewOffset(w, h, w * shift, 0, w, h);
-    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    this.camera.lookAt(this.center.x + Math.sin(a) * gaze, height + lookHeight, this.center.z + Math.cos(a) * gaze);
+    if (this.phaseName === 'seal') {
+      this.turn.copy(this.camera.quaternion);
+      const turnTarget = mix(1.6, 6, shift);
+      this.camera.lookAt(this.center.x + Math.sin(a) * turnTarget, height + lookHeight, this.center.z + Math.cos(a) * turnTarget);
+      this.camera.quaternion.slerp(this.turn, shift);
+    }
+    if (bounds && shift > 0.001) {
+      const x = w * 0.5 - bounds.left - bounds.width * 0.5;
+      const y = h * 0.5 - bounds.top - bounds.height * 0.5;
+      this.camera.setViewOffset(w, h, x * shift, y * shift, w, h);
+    } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+
+    if (bounds && this.phaseName === 'select') {
+      const radius = Math.max(1, Math.min(h * 0.28, bounds.width * 0.38));
+      const x = bounds.right + radius * 0.42;
+      const y = bounds.top + bounds.height * 0.34;
+      this.camera.updateMatrixWorld();
+      this.previewEarth.set(2 * x / w - 1, 1 - 2 * y / h, 0.5)
+        .unproject(this.camera).sub(this.camera.position).normalize()
+        .multiplyScalar(230 * focal / radius).add(this.camera.position);
+    }
+    this.sky.uniforms.earthPosition.value.lerpVectors(this.orbitalEarth, this.previewEarth, shift);
 
     if (this.phaseName === 'fall' && this.t >= FALL_TIME) {
       this.sound.breeze(0);
@@ -240,8 +292,9 @@ export class Intro {
     const ease = THREE.MathUtils.smootherstep;
     const passing = ease(this.t, 0.75, 2.02);
     const hatch = this.returning ? 1 : ease(this.t, 0.04, 0.68);
-    this.openShell(hatch);
-    this.tube.position.y = (CONFIG.world.wallHeight + 6) * ease(this.t, 2.65, 4.24);
+    if (!this.returning && this.t - dt < 2.38 && this.t >= 2.38) this.sound.device('hiss', 0.55);
+    this.openShell(hatch * (1 - ease(this.t, 2.05, 2.62)));
+    this.tube.position.y = (CONFIG.world.wallHeight + 6) * ease(this.t, 2.64, 3.5);
     const position = this.player.group.position;
     position.set(this.center.x + this.exit.x * passing, 0, this.center.z + this.exit.z * passing);
 
@@ -254,15 +307,10 @@ export class Intro {
     const step = (this.t - 0.75) / (2.02 - 0.75);
     this.player.cinematicStride(dt, step > 0 && step < 1 ? 2 * Math.sin(step * Math.PI) : 0);
 
-    if (this.t > 2.94 && !this.line.isConnected) {
-      this.line.textContent = (CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name) + ': Burası tanıdık geldi.';
-      this.line.style.cssText = 'position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:#081425df;border-radius:10px;padding:10px 20px;font:600 clamp(16px,2vw,24px) system-ui;color:white;text-align:center;pointer-events:none;z-index:40;width:max-content;max-width:85%';
-      this.line.setAttribute('role', 'status');
-      document.getElementById('app')?.append(this.line);
-    }
+    if (this.t >= 2.62 && this.t - dt < 2.62) characterLine('Burası tanıdık geldi.');
 
     this.player.poseCamera();
-    const handoff = ease(this.t, this.returning ? 2.3 : 0.86, 4.4);
+    const handoff = ease(this.t, this.returning ? 1.45 : 0.54, 3.45);
     this.camera.position.lerp(this.from, 1 - handoff);
     this.camera.quaternion.slerp(this.turn, 1 - handoff);
     if (handoff < 0.77) this.player.body.visible = true;
@@ -270,14 +318,14 @@ export class Intro {
   }
 
   private finish(): void {
-    this.line.remove();
     this.done = true;
     this.player.cine = false;
     this.player.releaseKeys();
     game.introDone = true;
     saveGame();
     document.body.classList.remove('cinematic');
-    this.scene.remove(this.tube, this.sky.mesh, this.travelLights);
+    this.scene.remove(this.tube, this.sky.mesh, this.travelLights, this.exterior);
+    this.exteriorAssets.forEach(asset => asset.dispose());
     this.travelLights.geometry.dispose();
     this.travelMat.dispose();
     this.tube.traverse((o) => {
@@ -289,9 +337,89 @@ export class Intro {
   }
 }
 
+type KeepExterior = <T extends { dispose: () => void }>(asset: T) => T;
+
+function buildExterior(group: THREE.Group, rings: number, keep: KeepExterior) {
+  const planet = 425;
+  const surface = (x: number, z: number) => {
+    const r = Math.hypot(x,z) || 1;
+    const angle = Math.max(0,r-65)/planet;
+    const reach = Math.min(r,65)+planet*Math.sin(angle);
+    const normal = new THREE.Vector3(x/r*Math.sin(angle),Math.cos(angle),z/r*Math.sin(angle));
+    const center = new THREE.Vector3(x/r*reach,CONFIG.world.wallHeight+planet*(Math.cos(angle)-1),z/r*reach);
+    return { normal, center, scale: reach/r };
+  };
+  const radius=CONFIG.world.hexRadius;
+  const cell=(q:number,r:number) => [radius*Math.sqrt(3)*(q+r/2),radius*1.5*r] as const;
+  const centers: Array<{ x: number; z: number; ring: number }> = [];
+  for (let q = -rings; q <= rings; q++) {
+    for (let r = -rings; r <= rings; r++) {
+      const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+      if(ring>0 && ring<=rings){
+        const [x,z]=cell(4*q-3*r,3*q+7*r);
+        centers.push({x,z,ring});
+      }
+    }
+  }
+  centers.sort((a, b) => a.ring - b.ring);
+  const rooms: Array<readonly [number, number]> = [];
+  for (let q = -3; q <= 3; q++) {
+    for (let r = -3; r <= 3; r++) {
+      if (Math.abs(q + r) <= 3) rooms.push(cell(q,r));
+    }
+  }
+  const tile = keep(new THREE.CylinderGeometry(radius,radius,6,6));
+  const edge = keep(new THREE.TorusGeometry(radius-0.19, 0.15, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6));
+  const dim = keep(new THREE.MeshBasicMaterial({ color: '#1d2a4c' }));
+  const seam = keep(new THREE.MeshBasicMaterial({ color: '#8f7ae8' }));
+  const cells = new THREE.InstancedMesh(tile, dim, centers.length * rooms.length);
+  const seams = new THREE.InstancedMesh(edge, seam, cells.count);
+  const outline = new THREE.Shape();
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 6 + i * Math.PI / 3;
+    const x = Math.cos(a) * radius, z = Math.sin(a) * radius;
+    if (i === 0) outline.moveTo(x, z);
+    else outline.lineTo(x, z);
+  }
+  outline.closePath();
+  const shaft = new THREE.Path();
+  shaft.absarc(0, 0, DUCT_RADIUS, 0, 2 * Math.PI, true);
+  outline.holes.push(shaft);
+  const roof = keep(new THREE.ExtrudeGeometry(outline, { depth: 6, bevelEnabled: false, curveSegments: 18 }).rotateX(-Math.PI / 2).translate(0, -3, 0));
+  const hubs = new THREE.InstancedMesh(roof, dim, centers.length);
+  const collars = new THREE.InstancedMesh(
+    keep(new THREE.TorusGeometry(DUCT_RADIUS + .045, .055, 6, 36).rotateX(-Math.PI / 2)), seam, centers.length,
+  );
+  keep(cells);
+  keep(seams);
+  keep(hubs);
+  keep(collars);
+  const matrix = new THREE.Matrix4();
+  let n = 0;
+  let seamIndex = 0;
+  centers.forEach((c, hub) => rooms.forEach(([x, z]) => {
+    const { center, normal, scale } = surface(c.x+x,c.z+z);
+    const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
+    const axis = Math.atan2(c.x+x,c.z+z);
+    const squash = new THREE.Matrix4().makeRotationY(axis)
+      .scale(new THREE.Vector3(scale,1,1)).multiply(new THREE.Matrix4().makeRotationY(-axis));
+    matrix.makeRotationFromQuaternion(tilt).multiply(squash);
+    matrix.setPosition(center.clone().addScaledVector(normal,-3));
+    if (x === 0 && z === 0) {
+      hubs.setMatrixAt(hub, matrix);
+      collars.setMatrixAt(hub, matrix.setPosition(center.clone().addScaledVector(normal,.08)));
+    } else cells.setMatrixAt(n++, matrix);
+    seams.setMatrixAt(seamIndex++, matrix.setPosition(center.addScaledVector(normal,.12)));
+  }));
+  cells.frustumCulled = seams.frustumCulled = hubs.frustumCulled = collars.frustumCulled = false;
+  cells.count = n;
+  group.add(cells, seams, hubs, collars);
+
+  return { centers, surface };
+}
+
 const LANDING_TIME = 28.2;
 const IMPACT = 16.3;
-const EARTH = new THREE.Vector3(-0.94, 0.31, -0.72).normalize();
 const FOG = 0.00045;
 
 export const stage = {
@@ -417,7 +545,7 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   extra.add(dome.mesh);
 
   const optical = buildWorldState().rooms[32].center;
-  const emitter = new THREE.Vector3(optical.x, 0, optical.z);
+  const emitter = new THREE.Vector3(optical.x, CONFIG.world.wallHeight, optical.z);
   const orbit = new THREE.Vector3(optical.x, 305, optical.z);
   const mirror = new THREE.Group();
   mirror.position.copy(orbit);
@@ -452,7 +580,8 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   const vertical = new THREE.Vector3(0, 1, 0);
   const axis = new THREE.Vector3();
   const end = new THREE.Vector3();
-  const earthHit = new THREE.Vector3();
+  const earth = earthCenter();
+  const earthHit = earth.clone().addScaledVector(orbit.clone().sub(earth).normalize(), 230);
   const normal = new THREE.Vector3();
   const xAxis = new THREE.Vector3(1, 0, 0);
   const poseRay = (mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, t: number) => {
@@ -467,64 +596,12 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   line.setAttribute('role', 'status');
   document.getElementById('app')?.append(line);
 
-  const WORLD_RINGS = 8;
-  const planet = 425;
-  const surface = (x: number, z: number) => {
-    const r = Math.hypot(x,z);
-    const angle = Math.max(0,r-65)/planet;
-    const reach = Math.min(r,65)+planet*Math.sin(angle);
-    const normal = new THREE.Vector3(x/r*Math.sin(angle),Math.cos(angle),z/r*Math.sin(angle));
-    const center = new THREE.Vector3(x/r*reach,CONFIG.world.wallHeight+planet*(Math.cos(angle)-1),z/r*reach);
-    return { normal, center, scale: reach/r };
-  };
-  const radius=CONFIG.world.hexRadius;
-  const cell=(q:number,r:number) => [radius*Math.sqrt(3)*(q+r/2),radius*1.5*r] as const;
-  const centers: Array<{ x: number; z: number; ring: number }> = [];
-  for (let q = -WORLD_RINGS; q <= WORLD_RINGS; q++) {
-    for (let r = -WORLD_RINGS; r <= WORLD_RINGS; r++) {
-      const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
-      if(ring>0 && ring<=WORLD_RINGS){
-        const [x,z]=cell(4*q-3*r,3*q+7*r);
-        centers.push({x,z,ring});
-      }
-    }
-  }
-  centers.sort((a, b) => a.ring - b.ring);
-  const rooms: Array<readonly [number, number]> = [];
-  for (let q = -3; q <= 3; q++) {
-    for (let r = -3; r <= 3; r++) {
-      if (Math.abs(q + r) <= 3) rooms.push(cell(q,r));
-    }
-  }
-  const tile = keep(new THREE.CylinderGeometry(radius,radius,6,6));
-  const edge = keep(new THREE.TorusGeometry(radius-0.19, 0.15, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6));
-  const dim = keep(new THREE.MeshBasicMaterial({ color: '#1d2a4c' }));
-  const seam = keep(new THREE.MeshBasicMaterial({ color: '#8f7ae8' }));
-  const cells = new THREE.InstancedMesh(tile, dim, centers.length * rooms.length);
-  const seams = new THREE.InstancedMesh(edge, seam, cells.count);
-  keep(cells);
-  keep(seams);
-  const matrix = new THREE.Matrix4();
-  let n = 0;
-  centers.forEach(c => rooms.forEach(([x, z]) => {
-    const { center, normal, scale } = surface(c.x+x,c.z+z);
-    const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
-    const axis = Math.atan2(c.x+x,c.z+z);
-    const squash = new THREE.Matrix4().makeRotationY(axis)
-      .scale(new THREE.Vector3(scale,1,1)).multiply(new THREE.Matrix4().makeRotationY(-axis));
-    matrix.makeRotationFromQuaternion(tilt).multiply(squash);
-    cells.setMatrixAt(n, matrix.setPosition(center.addScaledVector(normal,-3)));
-    seams.setMatrixAt(n++, matrix.setPosition(center.addScaledVector(normal,3.12)));
-  }));
-  cells.frustumCulled = seams.frustumCulled = false;
-  cells.count = seams.count = n;
-  extra.add(cells, seams);
+  const { centers, surface } = buildExterior(extra, 8, keep);
 
   const travellers = Array.from({ length: 16 }, (_, i) => {
     const home = centers[(i * 5 + 1) % 18];
     const twin = capsule();
     twin.pod.add(rider());
-    twin.pod.scale.setScalar(4);
     twin.pod.visible = false;
     return { ...twin, ...surface(home.x,home.z), delay: 3 + (i % 7) * 1.4, speed: 0.09 + (i % 4) * 0.03, down: i % 2 === 1 };
   });
@@ -559,33 +636,28 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   }
 
   flight = (dt, renderer) => {
-    time = Math.min(LANDING_TIME + 0.65, time + dt);
+    const step = dt * (time < 10 || time >= 21.5 ? 1.65 : 1.12);
+    time = Math.min(LANDING_TIME + 0.65, time + step);
     dome.uniforms.time.value += dt;
     for (const twin of travellers) {
       const u = ((time - twin.delay) * twin.speed) % 1;
       twin.pod.visible = u > 0 && u < 1;
       const k = twin.down ? 1 - u : u;
-      twin.pod.position.copy(twin.center).addScaledVector(twin.normal, 1+250*k*k);
+      twin.pod.position.copy(twin.center).addScaledVector(twin.normal, -2.6+250*k*k);
       twin.pod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),twin.normal);
-      twin.pod.rotateY(time*0.6);
+      twin.pod.rotateY(CAPSULE_HATCH_YAW);
     }
     own.door(1 - ease(time, 0, 0.75) + ease(time, LANDING_TIME, LANDING_TIME + 0.5));
-    if (time >= 0.52 && time - dt < 0.52) player.device('hiss', 0.9);
-    if (time >= IMPACT && time - dt < IMPACT) player.device('breaker', 1);
-    if (time >= 13 && time - dt < 13) player.device('powerUp', 0.9);
-    if (time >= LANDING_TIME && time - dt < LANDING_TIME) player.device('hiss', 0.75);
+    if (time >= 0.72 && time - step < 0.72) player.device('hiss', 0.9);
+    if (time >= IMPACT && time - step < IMPACT) player.device('breaker', 1);
+    if (time >= 13 && time - step < 13) player.device('powerUp', 0.9);
+    if (time >= LANDING_TIME && time - step < LANDING_TIME) player.device('hiss', 0.75);
     for (const beat of ALIGNMENT_BEATS) {
       const at = 12.1 + beat;
-      if (time >= at && time - dt < at) player.device('panel', 0.72);
+      if (time >= at && time - step < at) player.device('panel', 0.72);
     }
     const podY = track(time, [[0.8, 0], [4, 15], [9, 130], [16, 342], [24, 74], [26.8, 12], [LANDING_TIME, 0]]);
     own.pod.position.y = podY;
-    avatar.visible = time < 3 || time > 24;
-    if (avatar.visible) {
-      avatar.position.set(0, podY, 0);
-      avatar.rotation.y = CAPSULE_HATCH_YAW;
-      player.body().visible = true;
-    }
     own.flame.visible = podY > 1.8;
     own.flame.scale.y = 1 + Math.sin(time * 33) * 0.1;
     const height = podY + track(time, [[0, 2.65], [7, 9], [12, 36], [19, 28], [LANDING_TIME, 2.65]]);
@@ -596,7 +668,6 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
       [21, CAPSULE_HATCH_YAW + 2.55], [26.8, CAPSULE_HATCH_YAW], [LANDING_TIME, CAPSULE_HATCH_YAW]]);
     camera.position.set(Math.sin(turn) * back, height, Math.cos(turn) * back);
     const reveal = ease(time, 10, 13.8) * (1 - ease(time, 17.7, 21.5));
-    earthHit.copy(camera.position).addScaledVector(EARTH, 1150);
     normal.subVectors(earthHit, orbit).normalize().sub(vertical).normalize();
     mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
     mirrorGlass.color.set('#9edaff').lerp(new THREE.Color('#fff4c9'), ease(time, 14.2, 15.4) * (1 - ease(time, 16.9, 18.2)));
@@ -715,6 +786,10 @@ export const LESSONS: Lesson[] = [
     when: () => performance.now() - bagFull.at < 5000, done: () => game.slots.includes(null),
   },
   {
+    id: 'taskList', title: 'Görevlere bakmak için', text: '', keys: [key('TAB', 'Tab')], urgent: true,
+    when: (c) => c.room === BENCH.room && game.benchSeen && !game.crafted && near(c, BENCH.x, BENCH.z, 2.4),
+  },
+  {
     id: 'chest', title: 'Ortak sandık', text: 'Tıkla ya da sürükleyip bırak.', keys: [], urgent: true,
     when: () => cursorMode() === 'chest', done: () => false,
   },
@@ -788,7 +863,8 @@ export class OutcomeCamera {
     const fresh=(key:string)=>next.has(key)&&!previous.has(key);
     const p=app.player;
     const id=p.currentRoomId;
-    const arrivedAtStands = this.lastRoom === 13 && id === 29 && next.has('bridge') && !next.has('kaideGoruldu');
+    const arrived = this.lastRoom !== id;
+    const arrivedAtStands = arrived && id === 29 && next.has('bridge') && !next.has('kaideGoruldu');
     this.lastRoom = id;
     if(blocked || p.stunned || p.mauled || p.cine){
       this.cancel(app);
@@ -799,8 +875,11 @@ export class OutcomeCamera {
       this.turn={x:hub.x,z:hub.z,time:0,from:p.yaw,pitch:p.pitch,id};
     }
     for(const key of [...doorFlags, ...events.map(([name])=>name), ...cores]) if(fresh(key)) this.queue.push(key);
+    if (arrived && id === 13 && next.has('drain') && !next.has('waterCoreSeen') && !this.queue.includes('drain')) {
+      this.queue.push('drain');
+    }
     if(arrivedAtStands) this.queue.unshift('kaideGoruldu');
-    if(this.active || !this.queue.length || quarantine.left>0 || p.usingStation || document.querySelector('.journal-sheet.on')) return;
+    if(this.active || !this.queue.length || quarantine.left>0 || p.usingStation || document.querySelector('.journal-sheet.on:not(.notice-sheet)')) return;
     const key=this.queue.shift()!;
     this.door=undefined;
     let target=events.find(([name])=>name===key)?.[1] ?? -1;
@@ -877,9 +956,14 @@ export class OutcomeCamera {
     if(this.target<0) return false;
     const p=app.player;
     const id=this.target;
-    const duration=id===17?LOCKER_TIME:id===0?3.6:id===13?5.8:this.door?2.7:2.1;
+    const duration=id===17?LOCKER_TIME:id===0?3.6:id===13?5.8:id===29?3.6:this.door?2.7:2.1;
     this.elapsed+=dt;
     if(this.elapsed>=duration || p.currentRoomId!==this.source || p.cine || p.mauled || p.stunned || quarantine.left>0){
+      const discovery = id === 13 && has('drain') ? 'waterCoreSeen' : id === 32 && has('isik') ? 'lightCoreSeen' : undefined;
+      if (this.elapsed >= duration && discovery && !has(discovery)) {
+        game.openLocks.push(discovery);
+        app.save();
+      }
       this.cancel(app);
       return false;
     }
@@ -901,7 +985,17 @@ export class OutcomeCamera {
       cam.lookAt(bench.lerp(position.clone().add(new THREE.Vector3(0,1.25,0)),0.45));
     }else if(id===29){
       cam.position.set(x+2.15-0.65*t,3.3-0.24*t,z+5.35-0.35*t);
-      cam.lookAt(x,0.62,z);
+      const locker = app.roomBuilder.roomRoots(29).map(root => root.getObjectByName('maintenance-locker')).find(Boolean);
+      const focus = new THREE.Vector3(x, 0.62, z);
+      if (locker) {
+        const key = locker.getObjectByName('maintenance-key') ?? locker;
+        const lock = key.getWorldPosition(new THREE.Vector3());
+        const pan = THREE.MathUtils.smootherstep(this.elapsed, 1.55, 2.95);
+        const beside = new THREE.Vector3(0.6, 1.75, 2.3).applyQuaternion(locker.quaternion).add(lock).setY(1.75);
+        cam.position.lerp(beside, pan);
+        focus.lerp(lock, pan);
+      }
+      cam.lookAt(focus);
     }else if(id===17){
       room=this.walkToLocker(app,cam);
     }else if(id===13){

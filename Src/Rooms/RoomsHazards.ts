@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRIDGE_BAY, CONFIG, MAINTENANCE, POOL_DEPTH, POOL_ROOMS, QUARANTINE_TIME, SEAL_SITE as SEAL, basinExtent, edgeAllowsPass, game, maintenanceOpening, poolRadius, quarantine, saveGame, type RoomState } from '../Core/World';
+import { BRIDGE_BAY, CONFIG, MAINTENANCE, POOL_DEPTH, POOL_ROOMS, QUARANTINE_TIME, SEAL_SITE as SEAL, basinExtent, buildWorldState, edgeAllowsPass, game, maintenanceOpening, poolRadius, quarantine, saveGame, type RoomState } from '../Core/World';
 import { matchesAction } from '../Player/Controller';
 import { createItemModel } from '../Player/Inventory';
 import { createKeeper, type KeeperPose } from '../Player/Keeper';
@@ -134,7 +134,10 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const order = document.createElement('div');
   order.className = 'quarantine-order';
   order.setAttribute('role', 'status');
-  document.getElementById('app')?.append(bar, order);
+  const count = document.createElement('div');
+  count.className = 'quarantine-count';
+  count.setAttribute('aria-live', 'polite');
+  document.getElementById('app')?.append(bar, order, count);
   const veil = document.createElement('div');
   veil.className = 'danger-veil';
   document.getElementById('app')?.append(veil);
@@ -163,13 +166,13 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       run: powered ? () => {
         const x = bx - cos * 0.68 + sin * 0.16;
         const z = bz - sin * 0.68 - cos * 0.16;
-        player.station(x, z, x + cos, z + sin, 0.44, () => {
+        player.station(x, z, x + cos, z + sin, 3, () => {
           press = 0;
           player.act('tap');
         });
       } : undefined,
     };
-  }, cos * (kit.face - 1.2), sin * (kit.face - 1.2), 1.84);
+  }, cos * (kit.face - 1.2), sin * (kit.face - 1.2), 1.47);
 
   return {
     group: kit.group,
@@ -182,8 +185,8 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         if (player.mauled || player.roomId !== room.id) press = -1;
         else {
           press += dt;
-          if (press >= 0.44) {
-            elapsed = press - 0.44;
+          if (press >= 3) {
+            elapsed = press - 3;
             press = -1;
             quarantine.left = QUARANTINE_TIME;
             beat = QUARANTINE_TIME;
@@ -231,16 +234,19 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       const done = game.openLocks.includes('kasa');
       const held = quarantine.hold > 0;
       const visible = running || held;
-      const preparing = player.roomId === room.id && !player.mauled && !visible && !done && press < 0
-        && game.openLocks.includes('guc') && Math.hypot(player.position.x - use.at.x, player.position.z - use.at.z) < 2.4;
-      bar.classList.toggle('on', visible);
-      order.classList.toggle('on', visible || preparing);
-      exitLead.visible = preparing || (running && !quarantine.armed);
-      exitMaterial.emissiveIntensity = running ? 1 + 0.65 * Math.sin(time * 8) ** 2 : 0.65;
-      if (preparing) {
-        order.style.color = '#ffe4ac';
-        order.textContent = `${QUARANTINE_TIME} sn · 23’teki şalter · 22’deki mühür`;
+      const digit = press >= 0 ? String(3 - Math.floor(press)) : '';
+      if (digit !== count.textContent) {
+        count.textContent = digit;
+        if (digit) {
+          count.animate([{ transform: 'translateX(-50%) scale(1.55)', opacity: 1 },
+            { transform: 'translateX(-50%) scale(.78)', opacity: .7 }], { duration: 980, easing: 'ease-out' });
+          player.device('alarm', 0.36);
+        }
       }
+      bar.classList.toggle('on', visible);
+      order.classList.toggle('on', visible);
+      exitLead.visible = running && !quarantine.armed;
+      exitMaterial.emissiveIntensity = running ? 1 + 0.65 * Math.sin(time * 8) ** 2 : 0.65;
       const ratio = quarantine.left / QUARANTINE_TIME;
       const urgency = running ? 1 - ratio : 0;
       const stress = running ? 0.35 + urgency * 0.65 : 0;
@@ -248,16 +254,15 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         const seconds = held ? quarantine.result : quarantine.left;
         const tick = Math.ceil(seconds * 100 - 1e-7);
         if (lastTick !== tick) {
-          value.textContent = '⚠ KARANTİNA · ' + formatTime(seconds);
+          value.textContent = formatTime(seconds);
           lastTick = tick;
         }
         const tone = held ? '#75ffab' : ratio > 0.55 ? '#ffe4ac' : ratio > 0.25 ? '#ffc53d' : '#ff4a3d';
         line.style.transform = 'scaleX(' + (held ? 1 : ratio) + ')';
         line.style.background = value.style.color = tone;
         order.style.color = held ? '#75ffab' : '#ff5353';
-        const text = held ? `GAZ KESİLDİ · ${formatTime(QUARANTINE_TIME - seconds)} sn` : (quarantine.armed
-          ? player.roomId === 22 ? quarantine.catching ? 'HAT KAPANIYOR' : 'MÜHRE KOŞ' : '22. ODAYA KOŞ'
-          : player.roomId === 23 ? 'ŞALTERİ İNDİR' : '23. ODAYA KOŞ');
+        const text = held ? 'GAZ KESİLDİ' : quarantine.catching ? 'GAZI KES'
+          : quarantine.armed ? 'MÜHRÜ KAPAT' : 'ŞALTERİ İNDİR';
         if (order.textContent !== text) order.textContent = text;
         if ((heart -= dt) <= 0) {
           heart = held ? 0.75 : 1.05 - urgency * 0.49;
@@ -291,7 +296,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
 
       if (running) draw(String(Math.ceil(quarantine.left)), '#ff5a4f');
       else if (done) draw('KASA AÇIK', '#35d07f');
-      else draw(game.openLocks.includes('guc') ? `GAZ · ${QUARANTINE_TIME} sn` : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
+      else draw(game.openLocks.includes('guc') ? 'HAZIR' : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
       buttonMat.emissiveIntensity = !done && game.openLocks.includes('guc') ? 0.7 + Math.sin(time * 4) * 0.4 : 0.1;
       const pushed = running ? 1 : THREE.MathUtils.smoothstep(press, 0.21, 0.32);
       button.position.y = THREE.MathUtils.damp(button.position.y, 1.19 - pushed * 0.065, 38, dt);
@@ -302,6 +307,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       veil.remove();
       bar.remove();
       order.remove();
+      count.remove();
       kit.dispose();
     },
   };
@@ -1535,7 +1541,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   };
   const switchPost = post(SWITCH_ANGLE, pool + 2);
   const moveBreaker = breakerHandle(kit, theme, switchPost);
-  const switchMark = beacon(switchPost, 0, 2.1, 0.12, 'alert');
+  const switchMark = beacon(switchPost, 0, 2.7, 0.12, 'alert', 1.8);
   for (const r of [2.45, 4.75]) {
     const at = polar(r, 120);
     kit.add(new THREE.BoxGeometry(0.12, 0.045, 1.4), amber, at.x, 0.044, at.y).rotation.y = -SWITCH_ANGLE;
@@ -1776,6 +1782,7 @@ uniform float reveal;
 uniform float known;
 uniform float rupture;
 uniform vec3 traces;
+uniform vec3 earthPosition;
 varying vec3 vDir;
 
 float hash(vec3 p) {
@@ -1863,9 +1870,10 @@ void main() {
     sky += vec3(1.0, 0.72, 0.32) * home * (line * 0.9 + 0.13) * max(wave, known * 0.55) * fade;
   }
 
-  vec3 earth = normalize(vec3(-0.94, 0.31, -0.72));
+  vec3 toEarth = earthPosition - cameraPosition;
+  vec3 earth = normalize(toEarth);
   float axis = dot(d, earth);
-  vec3 offset = (d - axis * earth) / 0.38;
+  vec3 offset = (d - axis * earth) * length(toEarth) / 230.0;
   float r = length(offset);
   float size = 1.0 - smoothstep(0.08, 0.82, rupture);
   if (axis > 0.0 && size > 0.001) {
@@ -1891,8 +1899,13 @@ void main() {
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
+export function earthCenter() {
+  const { x, z } = buildWorldState().rooms[32].center;
+  return new THREE.Vector3(x + 1190, CONFIG.world.wallHeight + 370, z + 330);
+}
+
 export function createDome(size: number) {
-  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 }, rupture: { value: 0 }, traces: { value: new THREE.Vector3() } };
+  const uniforms = { time: { value: 0 }, reveal: { value: 0 }, known: { value: 0 }, rupture: { value: 0 }, traces: { value: new THREE.Vector3() }, earthPosition: { value: earthCenter() } };
   const geo = new THREE.SphereGeometry(size, 48, 32);
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false,
@@ -3495,6 +3508,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
   const dais = new THREE.Group();
   dais.position.set(SEAL.x, 0, SEAL.z);
   kit.group.add(dais);
+  const sealMark = beacon(dais, 0, 2.95, 0, 'alert', 1.8);
   hex(1.5, 0.1, theme.dark, 0, 0.05, 0, dais);
   hex(1.1, 0.12, theme.steel, 0, 0.16, 0, dais);
   ring(1.45, gold, 0, 0.11, 0, dais, 0.04);
@@ -3540,6 +3554,7 @@ function buildSealArchive(room: RoomState, radius: number): RoomRuntime {
       page.follow(player, dt);
       time += dt;
       const taken = game.openLocks.includes('kasa');
+      sealMark(dt, !taken && quarantine.left > 0 && quarantine.armed);
       const lower = taken || quarantine.catching;
       calm = THREE.MathUtils.damp(calm, lower ? 1 : 0, 8, dt);
       plinth.scale.y = 1 - calm * 0.995;
