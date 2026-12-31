@@ -142,7 +142,23 @@ export function buildCapsule(root: THREE.Group) {
     const a=i*Math.PI/6;
     add(root,new THREE.BoxGeometry(0.096,0.09,0.1),i%3?frame:gold,0.86*Math.sin(a),h+0.14,0.86*Math.cos(a)).rotation.y=a;
   }
+  const vacuum = new THREE.Group();
+  vacuum.position.set(0, eye - 0.12, 1.06);
+  root.add(vacuum);
+  const suction = new THREE.MeshBasicMaterial({color:'#aaf6ff',transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+  [0.17,0.31,0.46].forEach((size,i)=>add(vacuum,new THREE.TorusGeometry(size,0.009-i*0.0015,4,40),suction,0,0,i*0.025));
+  const streak = new THREE.BoxGeometry(0.19,0.012,0.012);
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    const reach=0.5+(i%3)*0.045;
+    add(vacuum,streak,suction,Math.cos(a)*reach,Math.sin(a)*reach,0.03).rotation.z=a;
+  }
   const open = (amount: number) => {
+    const pull = THREE.MathUtils.clamp(amount / 0.45, 0, 1);
+    vacuum.visible = pull > 0.01 && pull < 1;
+    vacuum.scale.setScalar(0.3 + pull * 1.05);
+    vacuum.rotation.z = amount * 8;
+    suction.opacity = Math.sin(pull * Math.PI) * 0.85;
     const lift = THREE.MathUtils.smoothstep(amount, 0, 0.29);
     const split = THREE.MathUtils.smootherstep(amount, 0.29, 1);
     for (const { hatch, sign } of leaves) {

@@ -729,3 +729,19 @@ body:has(.journal-sheet.on:not(.notice-sheet), .character-line) .notice-sheet { 
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
 .pause:focus:not(:focus-visible) { outline: none; }
+
+body::before,body::after{content:'';position:fixed;left:0;right:0;height:8vh;background:#02040a;z-index:24;pointer-events:none;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+body::before{top:0;transform:translateY(-101%)}
+body::after{bottom:0;transform:translateY(101%)}
+body.letterbox::before,body.letterbox::after{transform:none}
+.finale-flash{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:23;background:radial-gradient(circle,#fff7d6 0%,#ffd98a 35%,transparent 80%)}
+.finale-caption:not(:empty){animation:finale-caption-in .5s ease-out both}
+@keyframes finale-caption-in{from{opacity:0;transform:translate(-50%,12px)}}
+
+.quest-enter b{background:linear-gradient(#7ce3ff,#7ce3ff) left bottom/0 2px no-repeat;animation:quest-underline .9s .3s ease-out both;justify-self:start}
+@keyframes quest-underline{0%{background-size:0 2px}55%{background-size:100% 2px}100%{background-size:100% 0}}
+.quest-body.open .quest-content::before{transform-origin:left;animation:quest-divider .4s ease-out both}
+@keyframes quest-divider{from{transform:scaleX(0)}}
+.quest-discoveries li span.quest-discovery-enter{animation:quest-discovery-in .22s ease-out both,quest-status .8s ease-out both}
+@keyframes quest-status{35%{text-shadow:0 0 9px currentColor}}
+@media (prefers-reduced-motion:reduce){.quest-enter b,.quest-content::before,.quest-discoveries span{animation:none!important}}

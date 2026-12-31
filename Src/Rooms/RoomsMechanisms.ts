@@ -102,6 +102,18 @@ function noiseRoom(p:Parts):void {
       cone.side = THREE.DoubleSide;
       kit.add(new THREE.SphereGeometry(0.34,24,14),metal,0,0,-.12,driver);
     }
+    for (const side of [-1, 1]) {
+      add(tower,metal,side*1.445,1.725,-.2,.11,3.41,.11).rotation.z=side*Math.atan2(.61,3.35);
+      add(tower,surround,side*1.75,.045,-.2,.5,.09,.5);
+      add(tower,metal,side*1.75,.11,-.2,.17,.07,.17);
+      for (const y of [.55,2.25,3.95]) {
+        add(tower,surround,side*1.17,y,.3,.08,.56,.3);
+        add(tower,metal,side*1.34,y,.3,.075,.5,.075);
+        for (const end of [-1,1]) add(tower,metal,side*1.26,y+end*.22,.3,.22,.07,.07);
+      }
+      add(tower,metal,side*.8,4.36,-1.02,.12,.12,.74);
+      add(tower,surround,side*.8,4.36,-1.4,.34,.34,.08);
+    }
     kit.obstacles.push({x:p.room.center.x+x,z:p.room.center.z+z,w:2.28,d:1.9,y0:0,y1:4.5,rot:tower.rotation.y});
   }
   kit.keep(batchDecor(kit.group,ribs,new Set([felt])));
@@ -223,12 +235,32 @@ function pressRoom(p: Parts): void {
     const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
     const glow = theme.flat('#00ff3c', 1);
     theme.hex(SIZE + 0.04, 0.14, glow, 0, -HEAD + 0.12, 0, head);
+    theme.hex(.36, .16, theme.dark, x, CONFIG.world.wallHeight - .08, z);
+    if (i % 3 === 0) {
+      theme.hex(SIZE * .7, .24, theme.dark, 0, HEAD + .12, 0, head);
+      theme.hex(SIZE * .46, .2, theme.steel, 0, HEAD + .34, 0, head);
+    } else {
+      theme.hex(.31, .2, theme.dark, 0, HEAD + .1, 0, head);
+      for (let n = 0; n < 6; n++) {
+        const a = n * Math.PI / 3;
+        const tall = i % 3 === 1;
+        p.kit.add(new THREE.BoxGeometry(.11, tall ? .66 : .13, .11), tall ? theme.pale : caution,
+          Math.cos(a) * SIZE * .93, tall ? 0 : HEAD + .06, Math.sin(a) * SIZE * .93, head);
+      }
+    }
     for (let n = 0; n < (i % 3 === 0 ? 4 : 7); n++) {
       const spread = n ? 0.38 : 0;
       const tooth = p.kit.add(new THREE.ConeGeometry(i % 3 === 0 ? .16 : .09, 0.2, 6), theme.pale, Math.cos(n*2.4) * spread, -HEAD - 0.09, Math.sin(n*2.4) * spread, head);
       tooth.rotation.x = Math.PI;
     }
-    return { x, z, head, rod, glow, mark, edge, last: 0 };
+    return { x, z, head, rod, glow, mark, edge, last: 0, offset: Math.random() * CYCLE, period: CYCLE + Math.random() * 1.3 };
+  });
+  presses.forEach((press, i) => {
+    const near = presses.slice(0, i).find(other => Math.hypot(other.x - press.x, other.z - press.z) < 2.6);
+    if (near && Math.random() < 0.4) {
+      press.offset = near.offset;
+      press.period = near.period;
+    }
   });
   const blades = layout.slice(0, 3).map(({ x, y: z }, i) => {
     const mount = new THREE.Group();
@@ -296,7 +328,7 @@ function pressRoom(p: Parts): void {
       player.die(cause);
     };
     presses.forEach((s, i) => {
-      const t = (time + (i * CYCLE) / presses.length) % CYCLE;
+      const t = Math.min(CYCLE - 0.001, (time + s.offset) % s.period);
       const phase = !moving ? 3 : t >= DROP - 0.15 && t < LIFT ? 2 : t >= WARN - 0.8 && t < LIFT ? 1 : 0;
       s.mark.material=lamps[phase];
       s.edge.visible = phase === 1;

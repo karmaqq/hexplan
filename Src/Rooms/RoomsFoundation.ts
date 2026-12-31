@@ -1601,6 +1601,27 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
   const veinGeo = new THREE.BoxGeometry(1, 0.012, 0.08);
   const portalMat = riftSurface(null, true);
   const veinMats: THREE.MeshBasicMaterial[] = [];
+  const shardGeo = new THREE.OctahedronGeometry(1);
+  const shardMat = new THREE.MeshBasicMaterial({ color: '#8f55d9' });
+  const tipMat = new THREE.MeshBasicMaterial({ color: '#e5c4ff' });
+  const rimShards = (mat: THREE.Material, phase: number) => {
+    const across = 7, up = 11;
+    const spots: [number, number, number][] = [];
+    for (let i = 0; i < across; i++) spots.push([((i + .5) / across - .5) * width, height / 2, Math.PI / 2]);
+    for (let i = 0; i < up; i++) for (const side of [-1, 1]) spots.push([side * width / 2, ((i + .5) / up - .5) * height, 0]);
+    const chosen = spots.filter((_, i) => (i % 3 === 0) === !!phase);
+    const mesh = new THREE.InstancedMesh(shardGeo, mat, chosen.length);
+    const dummy = new THREE.Object3D();
+    chosen.forEach(([x, y, turn], i) => {
+      const jut = Math.abs(Math.sin(i * 5.3 + phase * 2));
+      dummy.position.set(x, y, 0);
+      dummy.rotation.set(0, 0, turn + Math.sin(i * 7) * .25);
+      dummy.scale.set(.035 + jut * .035, .09 + jut * .13, .05);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    return mesh;
+  };
 
   const links = dials.flatMap((dial) => dial.doors.map((edge) => {
     const angle = room.edgeAngles[edge];
@@ -1614,6 +1635,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
     const portal = new THREE.Mesh(portalGeo, portalMat);
     portal.position.set(apothem, sill + height / 2, 0);
     portal.rotation.y = -Math.PI / 2;
+    portal.add(rimShards(shardMat, 0), rimShards(tipMat, 1));
     door.add(sign.mesh, portal);
 
     const from = new THREE.Vector3(dial.x, 0.02, dial.z);
@@ -1666,6 +1688,7 @@ export function createDoorLinks(room: RoomState, apothem: number, dials: Dial[])
       links.forEach((l) => l.sign.dispose());
       veinMats.forEach((m) => m.dispose());
       portalGeo.dispose(); veinGeo.dispose(); portalMat.dispose();
+      shardGeo.dispose(); shardMat.dispose(); tipMat.dispose();
     },
   };
 }

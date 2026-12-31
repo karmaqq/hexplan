@@ -1371,6 +1371,13 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       body.rotation.x=-1.46*THREE.MathUtils.smoothstep(d.t,0.13,0.78);
       body.rotation.z=0.18*Math.sin(d.t*16)*(1-k);
       body.position.y=0.17*k;
+    }else if (d.cause === 'golge') {
+      const sink = THREE.MathUtils.smoothstep(d.t, 0.55, 1.6);
+      body.rotation.z = Math.sin(d.t * 58) * 0.13 * (1 - sink);
+      body.rotation.y = sink * sink * 6;
+      body.position.y = 0.38 * Math.sin(Math.PI * Math.min(1, d.t / 0.75));
+      body.scale.set(1 + sink * 0.3, Math.max(0.04, 1 - sink * 0.96), 1 + sink * 0.3);
+      black.style.background = '#14082b';
     }else if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
     else {
       body.rotation.x = (-Math.PI / 2) * k * k;
@@ -1423,6 +1430,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     ctx.player.detachables()[2].visible = true;
     ctx.player.mauled = false;
     black.style.opacity = '0';
+    black.style.background = '#000';
   }
 
   const KEEPER_IMPACT_TIME = 1.26;

@@ -36,6 +36,7 @@ export type Maul = {
 export type RoomPlayerState = {
   previewTime?: number;
   body: () => THREE.Object3D;
+  stand?: () => void;
   collectSeal: () => void;
   grip?: () => THREE.Vector3;
   mauled?: boolean;

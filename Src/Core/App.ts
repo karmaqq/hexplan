@@ -152,6 +152,7 @@ export class App {
       noise: 0,
       impact: false,
       body: () => this.player.body,
+      stand: () => { for (let i = 0; i < 45; i++) this.player.cinematicStride(1 / 30, 0); },
       collectSeal: () => this.items.collectSeal(),
       grip: () => this.player.carryAnchor.getWorldPosition(new THREE.Vector3()),
       position: this.player.group.position,
@@ -634,10 +635,15 @@ export class App {
       if (time >= 1.58 && time - dt < 1.58) this.sound.device('spark', 0.45);
       if (trip.drop) {
         const fall = THREE.MathUtils.clamp((time - .58) / .56, 0, 1);
-        this.player.group.position.y = trip.floor + 2.15 * (1 - fall ** 2);
-        this.player.body.rotation.x = (1 - THREE.MathUtils.smootherstep(time, 1.14, 1.82)) * Math.PI / 2;
+        const hit = Math.max(0, time - 1.14);
+        const bounce = Math.sin(Math.PI * Math.min(1, hit / .26)) * .17;
+        this.player.cinematicStride(dt, 0);
+        this.player.group.position.y = trip.floor + 2.15 * (1 - fall ** 2) + bounce;
+        this.player.body.rotation.x = (1 - THREE.MathUtils.smootherstep(time, 1.3, 1.95)) * Math.PI / 2;
+        this.player.body.rotation.z = hit ? Math.sin(hit * 24) * .13 * Math.exp(-hit * 7) : Math.sin(time * 11) * .16 * (1 - fall);
         if (time >= 1.14 && time - dt < 1.14) this.sound.land(4, 'floor', true);
         this.player.poseCamera();
+        if (hit) this.camera.position.y += Math.sin(hit * 40) * .13 * Math.exp(-hit * 9);
       }
     }
     const pulse = Math.sin(Math.PI * Math.min(1, time / 2.1));
@@ -649,6 +655,7 @@ export class App {
       this.riftVeil.classList.remove('on');
       this.scene.remove(this.arrivalRift);
       if (trip.drop) {
+        this.player.body.rotation.set(0, 0, 0);
         this.player.cine = false;
         this.player.releaseKeys();
         const name = CONFIG.player.name.trim() || 'Atlas';

@@ -13,7 +13,7 @@ import { ALIGNMENT_BEATS } from './Records';
 
 const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
-const FALL_TIME = 4.2;
+const FALL_TIME = 3.6;
 const SETTLE_TIME = 3.8;
 const BRAKE_AT = 0.81;
 
@@ -182,6 +182,7 @@ export class Intro {
     setChestOpen(false);
     this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     this.sound.device('lever', 0.55);
+    document.body.classList.add('letterbox');
     this.player.releaseKeys();
     this.next('seal');
   }
@@ -313,6 +314,8 @@ export class Intro {
     const handoff = ease(this.t, this.returning ? 1.45 : 0.54, 3.45);
     this.camera.position.lerp(this.from, 1 - handoff);
     this.camera.quaternion.slerp(this.turn, 1 - handoff);
+    if (!this.returning && this.t < 0.8) this.camera.position.y += Math.sin(this.t * 42) * 0.075 * Math.exp(-this.t * 7);
+    if (this.t >= SETTLE_TIME - 0.6) document.body.classList.remove('letterbox');
     if (handoff < 0.77) this.player.body.visible = true;
     if (this.t >= SETTLE_TIME) this.finish();
   }
@@ -323,7 +326,7 @@ export class Intro {
     this.player.releaseKeys();
     game.introDone = true;
     saveGame();
-    document.body.classList.remove('cinematic');
+    document.body.classList.remove('cinematic', 'letterbox');
     this.scene.remove(this.tube, this.sky.mesh, this.travelLights, this.exterior);
     this.exteriorAssets.forEach(asset => asset.dispose());
     this.travelLights.geometry.dispose();
@@ -414,6 +417,17 @@ function buildExterior(group: THREE.Group, rings: number, keep: KeepExterior) {
   cells.frustumCulled = seams.frustumCulled = hubs.frustumCulled = collars.frustumCulled = false;
   cells.count = n;
   group.add(cells, seams, hubs, collars);
+  const home = rooms.filter(([x, z]) => x || z);
+  const floors = new THREE.InstancedMesh(tile, dim, home.length);
+  const rims = new THREE.InstancedMesh(edge, seam, home.length);
+  keep(floors);
+  keep(rims);
+  home.forEach(([x, z], i) => {
+    floors.setMatrixAt(i, matrix.makeTranslation(x, -3.1, z));
+    rims.setMatrixAt(i, matrix.makeTranslation(x, -0.06, z));
+  });
+  floors.frustumCulled = rims.frustumCulled = false;
+  group.add(floors, rims);
 
   return { centers, surface };
 }
@@ -534,6 +548,7 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     copy.position.set(0, 0, 0);
     return copy;
   };
+  player.stand?.();
   const own = capsule();
   own.pod.rotation.y = CAPSULE_HATCH_YAW;
   own.pod.add(rider());
@@ -595,6 +610,9 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
   line.className = 'finale-caption';
   line.setAttribute('role', 'status');
   document.getElementById('app')?.append(line);
+  const flash = document.createElement('div');
+  flash.className = 'finale-flash';
+  document.getElementById('app')?.append(flash);
 
   const { centers, surface } = buildExterior(extra, 8, keep);
 
@@ -612,6 +630,8 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
 
   const restore = () => {
     line.remove();
+    flash.remove();
+    document.body.classList.remove('letterbox');
     for (const node of hidden) node.visible = true;
     restoreAir();
     world.remove(extra);
@@ -635,8 +655,9 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     return;
   }
 
+  document.body.classList.add('letterbox');
   flight = (dt, renderer) => {
-    const step = dt * (time < 10 || time >= 21.5 ? 1.65 : 1.12);
+    const step = dt * (time < 10 || time >= 21.5 ? 1.8 : 1.25);
     time = Math.min(LANDING_TIME + 0.65, time + step);
     dome.uniforms.time.value += dt;
     for (const twin of travellers) {
@@ -684,6 +705,16 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     const target = orbit.clone().lerp(earthHit, ease(time, 13.7, IMPACT) * 0.65);
     look.lerp(target, reveal);
     camera.lookAt(look);
+    const since = (at: number, fade: number) => (time < at ? 0 : Math.exp(-(time - at) * fade));
+    const shake = 0.09 * ease(time, 0.75, 1.1) * (1 - ease(time, 2.4, 5))
+      + 0.55 * since(IMPACT, 2.4) + 0.12 * since(LANDING_TIME, 8);
+    camera.position.x += Math.sin(time * 53) * shake;
+    camera.position.y += Math.sin(time * 67) * shake;
+    camera.rotateZ(Math.sin(time * 41) * shake * 0.035 + 0.07 * Math.sin(Math.PI * ease(time, 4, 11)));
+    camera.fov = 52 + 11 * ease(time, 1, 4.5) * (1 - ease(time, 8, 11.5))
+      - 10 * ease(time, 13.8, IMPACT) * (1 - ease(time, 17.4, 20))
+      + 9 * ease(time, 21.5, 23.5) * (1 - ease(time, 25.5, LANDING_TIME));
+    flash.style.opacity = String(0.8 * ease(time, IMPACT - 0.12, IMPACT) * (1 - ease(time, IMPACT, IMPACT + 1.3)));
     const caption = time >= 15.1 && time < IMPACT + 0.6 ? 'YÖRÜNGE AYNASI · HEDEF DÜNYA'
       : time >= 11.7 && time < 14.7 ? 'SOĞUTMA · REFERANS · OPTİK HAT BAĞLI' : '';
     if (line.textContent !== caption) line.textContent = caption;

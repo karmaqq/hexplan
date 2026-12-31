@@ -766,6 +766,17 @@ function shadowRoom(p: Parts): void {
     p.kit.obstacles.push({ x: p.room.center.x + x, z: p.room.center.z + z, w, d, y0: bottom, y1: top });
   };
   const clearance = CONFIG.player.height * 0.84;
+  const decor = new THREE.Group();
+  const unit = p.kit.keep(new THREE.BoxGeometry(1, 1, 1));
+  const shard = p.kit.keep(new THREE.OctahedronGeometry(1));
+  const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    decor.add(mesh);
+    return mesh;
+  };
+  const glyph = p.theme.flat('#b98cff', 0.9);
   box(0.2, -4.6, 4.7, 3.9, clearance, clearance + 0.18, p.theme.dark);
   for (const [x, z, w, d] of [
     [-2.15, -4.6, .18, 3.9], [2.55, -3.7, .18, 2.1],
@@ -774,11 +785,45 @@ function shadowRoom(p: Parts): void {
     [0.2, -6.52, 4.7, .18],
   ]) {
     box(x, z, w, d, 0, clearance);
-    p.kit.add(new THREE.BoxGeometry(w + .015, 0.028, d + .015), rail, x, clearance * .48, z);
+    piece(unit, rail, x, clearance * .48, z, w + .015, .028, d + .015);
+    piece(unit, p.theme.dark, x, .09, z, w + .08, .18, d + .08);
+    const long = w > d;
+    const length = long ? w : d;
+    const count = Math.max(2, Math.round(length / .85) + 1);
+    for (let i = 0; i < count; i++) {
+      const at = (i / (count - 1) - .5) * (length - .12);
+      const px = x + (long ? at : 0), pz = z + (long ? 0 : at);
+      piece(unit, p.theme.dark, px, clearance / 2, pz, long ? .12 : w + .07, clearance - .01, long ? d + .07 : .12);
+      if (i) {
+        const mid = (at - (length - .12) / (count - 1) / 2);
+        piece(shard, glyph, x + (long ? mid : 0), clearance * .72, z + (long ? 0 : mid),
+          long ? .07 : w / 2 + .012, .11, long ? d / 2 + .012 : .07);
+      }
+    }
   }
+  for (const x of [-1.95, -.9, .15, 1.2, 2.25]) {
+    piece(unit, p.theme.steel, x, clearance + .22, -4.6, .14, .1, 3.96);
+    piece(shard, glyph, x, clearance + .3, -2.68, .07, .12, .07);
+  }
+  const pad = p.theme.flat('#a3ffe2', 0.9);
   for (const point of stages.slice(2)) {
     box(point.x, point.z, 1.44, 1.52, 0, point.y, p.theme.dark);
-    p.kit.add(new THREE.BoxGeometry(1.4, 0.035, 1.48), rail, point.x, point.y, point.z);
+    piece(unit, rail, point.x, point.y - .012, point.z, 1.4, .035, 1.48);
+    for (const side of [-1, 1]) {
+      piece(unit, p.theme.steel, point.x, point.y - .1, point.z + side * .73, 1.5, .14, .1);
+      for (const end of [-1, 1]) piece(unit, p.theme.steel, point.x + end * .68, point.y / 2, point.z + side * .72, .11, point.y, .11);
+      piece(unit, p.theme.steel, point.x, point.y / 2, point.z + side * .775, .06, Math.hypot(1.2, point.y - .2), .04).rotation.z = side * Math.atan2(1.2, point.y - .2);
+    }
+  }
+  const landing = stages[3];
+  for (const side of [-1, 1]) {
+    piece(unit, pad, landing.x + side * .62, landing.y + .014, landing.z, .07, .02, 1.34);
+    piece(unit, pad, landing.x, landing.y + .014, landing.z + side * .66, 1.3, .02, .07);
+  }
+  for (let i = 0; i < 3; i++) {
+    for (const side of [-1, 1]) {
+      piece(unit, pad, 4.02 + i * .24, stages[2].y + .016, stages[2].z + side * .15, .06, .016, .4).rotation.y = side * Math.PI / 4;
+    }
   }
   const climbPoint = stages[2];
   const ladderX = climbPoint.x - 0.72;
@@ -791,13 +836,32 @@ function shadowRoom(p: Parts): void {
   p.ladders.push(ladder);
   const crimson = p.theme.flat('#ff493e', 1.18);
   const hazards = [[-0.75, -3.92, 0.29, 0.8], [1.99, -4.35, 0.26, 0.55], [5.05, -5.4, .57, 1.48]];
+  const ember = p.theme.flat('#ffb0a4', 1.5);
   hazards.forEach(([x, z, w, d]) => {
-    p.kit.add(new THREE.BoxGeometry(w, .1, d), crimson, x, .06, z);
-    const spikes = Math.max(2, Math.round(d * 6));
-    for (let i = 0; i < spikes; i++) {
-      p.kit.add(new THREE.ConeGeometry(w * .42, .25, 4), crimson, x, .2, z + (i + .5 - spikes / 2) * d / spikes);
+    piece(unit, p.theme.dark, x, .035, z, w + .09, .07, d + .09);
+    piece(unit, crimson, x, .075, z, w, .02, d);
+    for (const side of [-1, 1]) piece(unit, p.theme.steel, x, .09, z + side * (d / 2 + .025), w + .12, .06, .05);
+    const rows = Math.max(3, Math.round(d * 6));
+    const cols = w > .4 ? 3 : 2;
+    for (let i = 0; i < rows; i++) {
+      for (let j = 0; j < cols; j++) {
+        const tall = .1 + .11 * Math.abs(Math.sin(i * 2.3 + j * 4.1 + x));
+        const sx = x + (j + .5 - cols / 2) * w / cols;
+        const sz = z + (i + .5 - rows / 2) * d / rows;
+        const spike = piece(shard, (i + j) % 4 ? crimson : ember, sx, .08 + tall * .7, sz, .045, tall, .045);
+        spike.rotation.set(Math.sin(i * 5 + j) * .28, i + j * 2, Math.cos(i * 3 - j) * .28);
+      }
     }
   });
+  for (const [x, z, turn] of [[-1.25, -3.45, 0], [-.3, -2.7, 0], [2.55, -4.75, 1]]) {
+    piece(unit, p.theme.steel, x, clearance + .04, z, turn ? .24 : .34, .09, turn ? .34 : .24);
+    piece(shard, glyph, x, clearance + .16, z, .09, .15, .09);
+  }
+  for (const side of [-1, 1]) {
+    piece(unit, p.theme.steel, 2.6, clearance / 2, -5.63 + side * .86, .26, clearance, .14);
+    piece(shard, glyph, 2.6, clearance + .34, -5.63 + side * .86, .1, .18, .1);
+  }
+  p.kit.keep(batchDecor(p.kit.group, decor, new Set([p.theme.steel, p.theme.dark])));
   let stage = 0;
   let paired = false;
   let echoReady = 0;
@@ -817,7 +881,11 @@ function shadowRoom(p: Parts): void {
   const trail: Array<{ t: number; x: number; y: number; z: number; yaw: number; pose: Float32Array; crouched: boolean }> = [];
   const on = (x: number, z: number, plate: number) => Math.hypot(x - plate, z - 1.5) < 0.8;
   let time = 0;
+  let pulse = 0;
   p.tick((dt, player, inside, px, pz) => {
+    pulse += dt;
+    crimson.emissiveIntensity = 1 + Math.sin(pulse * 4) * .35;
+    ember.emissiveIntensity = 1.4 + Math.sin(pulse * 7) * .5;
     ghost.visible = false;
     const complete = has('golge');
     const playing = inside && !complete && !player.mauled && player.previewTime === undefined;
@@ -1045,6 +1113,46 @@ function riftRoom(p: Parts): void {
   const core = kit.add(new THREE.CircleGeometry(1, 40), fill, 0, 0, 0, rift);
   core.castShadow = ring.castShadow = false;
   const swirls = [0.35, 0.6, 0.82].map((r) => kit.add(new THREE.TorusGeometry(r, 0.008, 4, 24, Math.PI * 1.4), edge, 0, 0, 0, rift));
+  const tear = kit.keep(new THREE.OctahedronGeometry(1));
+  const voidStone = kit.mat('#21113a', 0.35, 0.5);
+  const flare = theme.flat('#e5c4ff', 1.8);
+  const debris = Array.from({ length: 34 }, (_, i) => {
+    const a = i / 34 * Math.PI * 2;
+    const jut = Math.abs(Math.sin(i * 7.13));
+    const reach = 1.02 + jut * 0.09;
+    const mesh = kit.add(tear, i % 3 ? voidStone : edge,
+      Math.cos(a) * RIFT_HALF * reach, Math.sin(a) * 1.3 * reach, Math.sin(i * 3.7) * 0.05, rift);
+    mesh.scale.set(0.035 + jut * 0.025, 0.09 + jut * 0.17, 0.035);
+    mesh.rotation.z = Math.atan2(Math.sin(a) / 1.3, Math.cos(a) / RIFT_HALF) - Math.PI / 2 + Math.sin(i * 5) * 0.3;
+    mesh.castShadow = false;
+    return { mesh, x: mesh.position.x, y: mesh.position.y };
+  });
+  const bolt = kit.keep(new THREE.BoxGeometry(1, 1, 1));
+  const cracks = [-0.15, 0.4, 1.05, 2.1, 2.75, 3.3].map((a) => {
+    const crack = new THREE.Group();
+    rift.add(crack);
+    let x = Math.cos(a) * RIFT_HALF * 1.1, y = Math.sin(a) * 1.43;
+    for (let n = 0; n < 4; n++) {
+      const turn = a + (n % 2 ? 0.55 : -0.45);
+      const length = 0.22 - n * 0.035;
+      const nx = x + Math.cos(turn) * length, ny = y + Math.sin(turn) * length;
+      const part = kit.add(bolt, n ? edge : flare, (x + nx) / 2, (y + ny) / 2, 0, crack);
+      part.scale.set(length, 0.024 - n * 0.0045, 0.012);
+      part.rotation.z = turn;
+      part.castShadow = false;
+      x = nx;
+      y = ny;
+    }
+    return crack;
+  });
+  p.tick(() => {
+    if (!rift.visible) return;
+    debris.forEach(({ mesh, x, y }, i) => {
+      const drift = 1 + Math.sin(time * 3.2 + i * 1.9) * 0.035;
+      mesh.position.set(x * drift, y * drift, mesh.position.z);
+    });
+    cracks.forEach((crack, i) => (crack.visible = Math.sin(time * 9 + i * 2.6) > -0.55));
+  });
 
   const aligned=()=>has('ray1') && has('ray2');
   const enabled=()=>aligned() && has('kol34');
