@@ -4,14 +4,12 @@
 
 ## Protokol
 
-Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya paylaşılan zip’in tarifidir (istek, hedef satırlar, bağımlılık zinciri, zip dışında kalanlar) ve başlangıç noktasıdır.
-
 1. Sorununu yalnızca aşağıdaki tablodan eşleştir; başka klasör tarama, toplu dosya okuma, tahmini arama yapma.
 2. Sembolü `rg -n "<sembol>" <dosya>` ile bul, yalnızca o aralığı oku. Sembol bilinmiyorsa `rg -n "^export " <dosya>`.
 3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
 4. Kaynağa yorum ekleme. Değişikliği tek giriş noktasında yap, çağrısız taslağı sil.
-5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
-6. Bu çalışma ağacında güncel yol haritası `plan.md`, oda yönlendirmesi aşağıdaki **Oda indeksi** bölümündedir. Arşivde varsa `Level.md`, `dev/prompt.md` ve `YAPI_RAPORU.md` dosyalarını ilgili satır için `rg -n` ile sorgula.
+5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/panel/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
+6. Bu çalışma ağacında güncel yol haritası `plan.md`, oda yönlendirmesi aşağıdaki **Oda indeksi** bölümündedir.
 
 ## Yönlendirme
 
@@ -43,11 +41,12 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
 | Çekirdek ve ayna hizalama vuruşları | `Src/Story/Records.ts` | `ALIGNMENT_BEATS` |
 | Araç komutları, terminal, dosya planları | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `harita`, `yorum`, `duzelt` |
-| Panel, harita ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
-| Zip arşivi, dosya seçimi, arama ve token hesabı | `dev/zip.mjs`, `dev/zip-ui.mjs` | `catalog`, `search`, `writeZip`, `openZip` |
-| Sembol sözlüğü, `tarif.md`, kod önizlemesi | `dev/sozluk.mjs` | `dictionary`, `matchSymbols`, `symbolDetail`, `recipe` |
-| Metin kataloğu ve araç testleri | `dev/prompt.mjs`, `dev/testler.test.mjs` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
-| Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
+| Panel, harita ve bağımlılık ağacı | `dev/panel/panel.mjs`, `dev/panel/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
+| Panel metin kataloğu | `dev/panel/prompt.mjs`, `dev/panel/prompt.md` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
+| Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/Dev.local.ts` | `#local-tools` |
+| Model izleyici (VS Code Model düğmesi) | `dev/model/viewer.html`, `dev/model/ModelViewer.local.ts`, `dev/model/ViewerSource.local.ts`, `dev/model/ViewerEditor.local.ts`, `dev/model/viewer-server.mjs`, `dev/model/viewer.css` | `ModelViewer`, `originsOf`, `Editor`, `viewerServer` |
+| Sahne izleyici (VS Code Story düğmesi) | `dev/story/index.html`, `dev/story/playback.html`, `dev/story/viewer.css`, `dev/story/PlaybackEvents.local.ts`, `dev/story/StoryViewer.local.ts`, `dev/story/Playback.local.ts`, `dev/story/StoryScenes.local.ts` | `StoryViewer`, `bootPlayback`, `storyScenes` |
+| İzleyicilerin yerel sunucusu | `dev/araclar.mjs` | `sunucu`, `onizle` |
 
 ## Oda indeksi
 
@@ -97,4 +96,4 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 
 `npm run core:build` · `cargo test --manifest-path src-tauri/Cargo.toml` · `npx tsc --noEmit` · `npm run build`
 
-Geliştirme araçları için `node --test dev/*.test.mjs` ve `node dev/araclar.mjs harita --denetle` komutlarını çalıştır.
+Geliştirme araçları için `node dev/araclar.mjs harita --denetle` komutlarını çalıştır.

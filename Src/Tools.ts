@@ -8,7 +8,6 @@ declare global {
 
 export interface Tools {
   readonly ghostActive: boolean;
-  readonly storyPlayback: boolean;
   prepare(app: App): void;
   mount(): void;
   reset(): void;

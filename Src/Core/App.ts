@@ -803,15 +803,14 @@ export class App {
 
 installPauseGate();
 
-const screen = document.getElementById('loading')!;
-const step: Step = async (text, done) => {
-  screen.querySelector('p')!.textContent = text;
-  screen.querySelector('progress')!.value = done;
-  await new Promise(resolve => setTimeout(resolve, 0));
-};
-
 void (async () => {
-  if (__LOCAL__ && tools.storyPlayback) return;
+  const screen = document.getElementById('loading');
+  if (!screen) return;
+  const step: Step = async (text, done) => {
+    screen.querySelector('p')!.textContent = text;
+    screen.querySelector('progress')!.value = done;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
   try {
     await step('Harita ve odalar yükleniyor…', 0.05);
     await loadGame();

@@ -8,12 +8,14 @@ const devRoot = resolve('dev').replaceAll('\\', '/') + '/';
 const productionPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 export default defineConfig(({ command, isPreview }) => {
-  const entry = resolve('dev/game/Dev.local.ts');
+  const entry = resolve('dev/Dev.local.ts');
   const local = command === 'serve' && !isPreview && existsSync(entry);
   const defaults = resolve('Src/Core/Defaults.json');
   return {
     base: './',
     publicDir: false,
+    cacheDir: 'node_modules/.vite-hexplan-game',
+    optimizeDeps: { entries: ['index.html'] },
     build: { sourcemap: false, emptyOutDir: true },
     server: {
       host: '127.0.0.1', port: 5173, strictPort: true,

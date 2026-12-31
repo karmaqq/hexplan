@@ -70,7 +70,10 @@ function hazard(id: DeathCause, title: string, room: number, seconds: number, of
 export const storyScenes: readonly Scene[] = [
   {
     id: 'intro', title: 'Açılış · Kapsül inişi ve ilk bakış', room: 0, seconds: 10.56,
-    play: () => introActive,
+    play: () => {
+      document.querySelector<HTMLButtonElement>('.start-screen .start-button')?.click();
+      return introActive;
+    },
   },
   outcome('guc', '09–10 · Güç kapısı', 10, 2.7),
   outcome('pres', '24–25 · Pres parmaklığı', 25, 2.7),

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { parseSync } from 'vite';
 
 const categories = [
@@ -380,7 +380,7 @@ const cache = new Map();
 const digest = text => createHash('sha1').update(text).digest('hex');
 const keyOf = (category, text) => digest(category + '\0' + text).slice(0, 12);
 const optional = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
-const markdownPath = root => join(root, 'dev', 'prompt.md');
+const markdownPath = root => join(root, 'dev', 'panel', 'prompt.md');
 const localePath = root => join(root, 'localization', 'tr.json');
 
 function sourceFiles(dir) {
@@ -506,7 +506,11 @@ function finish(root, catalog, edits) {
   mkdirSync(join(root, 'localization'), { recursive: true });
   const json = JSON.stringify(table, null, 2) + '\n';
   if (optional(localePath(root)) !== json) writeFileSync(localePath(root), json);
-  if (optional(markdownPath(root)) !== markdown) writeFileSync(markdownPath(root), markdown);
+  const document = markdownPath(root);
+  if (optional(document) !== markdown) {
+    mkdirSync(dirname(document), { recursive: true });
+    writeFileSync(document, markdown);
+  }
   return { updated, pending, written: [...byFile.values()].reduce((sum, units) => sum + units.length, 0) };
 }
 

@@ -1,5 +1,3 @@
-import { ZIP_CSS, ZIP_DIALOG, ZIP_SCRIPT } from './zip-ui.mjs';
-
 export const PANEL_HTML = String.raw`<!doctype html>
 <html lang="tr">
 <head>
@@ -158,8 +156,6 @@ svg{display:block;width:16px;height:16px;flex:none}
 #stats-cards .ico{display:none}
 #stats-cards .big{font-size:15px;font-weight:600;margin:4px 0}
 #stats-cards .note{color:var(--dim);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#tokencard{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
-#tokencard b{font-size:15px}
 #codecard{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
 #codecard .huge{font-size:20px;font-weight:600;margin:3px 0 0;font-variant-numeric:tabular-nums}
 .stack{display:flex;height:5px;overflow:hidden;background:var(--line);margin:0 0 5px;border-radius:4px}
@@ -247,7 +243,6 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 @media(max-width:1050px){#work{grid-template-columns:minmax(185px,.6fr) minmax(110px,.45fr) minmax(250px,1fr);grid-template-rows:325px 275px 330px;grid-template-areas:"stats stats find" "usage term term" "git git git"}#header{gap:9px}#top{gap:6px}}
 @media(max-width:700px){body{overflow:auto}#stage{height:auto;min-height:100%;grid-template-rows:auto auto auto}#work{grid-template-columns:minmax(0,1fr);grid-template-rows:330px 330px 240px 300px 350px;grid-template-areas:"stats" "find" "usage" "term" "git";overflow:visible}#branch-indicator,.header-divider{display:none}#header{flex-wrap:wrap}#top{order:3;flex:1 0 100%}#connection{margin-left:auto}#actions{overflow:auto}}
 @media(max-height:650px) and (min-width:701px){#stage{min-height:660px}body{overflow:auto}}
-${ZIP_CSS}
 </style>
 <link rel="stylesheet" href="/term/xterm.css"><script src="/term/xterm.js"></script><script src="/term/fit.js"></script>
 <style>
@@ -440,7 +435,6 @@ ${ZIP_CSS}
  <div class="tool-options" id="tool-options"><label><input type="checkbox" id="scope-src" checked>Src</label><label id="scope-index-label"><input type="checkbox" id="scope-index" checked>index.html</label><label><input type="checkbox" id="scope-dev">dev</label><span class="spacer"></span><label id="option-all-label"><input type="checkbox" id="option-all">Korumalı yorumları da sil</label><label id="option-compact-label"><input type="checkbox" id="option-compact">Boş satırları sıkıştır</label><label id="option-alias-label" hidden><input type="checkbox" id="option-alias" checked>Eski dosya adlarını eşleştir</label><label id="option-normalize-label" hidden><input type="checkbox" id="option-normalize">Geçerli .ts uzantılarını da kaldır</label><button class="mini main" id="tool-scan">Tara</button></div>
  <div class="dialog-body" id="tool-results"></div><footer class="tool-footer"><label><input type="checkbox" id="tool-all" disabled>Tümünü seç</label><span class="spacer"></span><span id="tool-summary" class="muted"></span><button class="mini main" id="tool-apply" disabled>Seçilileri uygula</button></footer>
 </div></dialog>
-${ZIP_DIALOG}
 <dialog id="map-dialog" aria-labelledby="map-title"><div class="dialog-shell">
   <header class="dialog-head"><div class="label" id="map-title">Kaynak haritası</div><div class="map-actions"><button type="button" class="mini" id="map-refresh">Yenile</button><form method="dialog"><button class="dialog-close" aria-label="Kapat">×</button></form></div></header>
   <div class="map-summary" id="map-summary" hidden>
@@ -491,7 +485,7 @@ ${ZIP_DIALOG}
 <script>
 var TOKEN='__TOKEN__';
 var WINDOWS_PTY='__WINDOWS_PTY__';
-var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood denetimi ve DLL derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt'],['zip','Arşiv','Dosya seçerek proje arşivi oluştur']]]];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood denetimi ve DLL derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -499,7 +493,7 @@ function num(n){return Number(n).toLocaleString('tr-TR');}
 function size(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
 function ago(ms){if(!ms)return '—';var s=Math.round((Date.now()-ms)/1000);if(s<45)return 'az önce';if(s<3600)return Math.round(s/60)+' dk önce';if(s<86400)return Math.round(s/3600)+' sa önce';return Math.round(s/86400)+' gün önce';}
 function icon(d,cls){return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';}
-var ICONS={build:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',cekirdek:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',gelistir:'M8 6l-6 6 6 6M16 6l6 6-6 6',klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',zip:'M4 4h16v4H4zM5 8v12h14V8M10 12h4',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
+var ICONS={build:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',cekirdek:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',gelistir:'M8 6l-6 6 6 6M16 6l6 6-6 6',klasor:'M3 6h6l2 2h10v11H3z',tarayici:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',oyna:'M7 4l13 8-13 8z',exe:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',kurulum:'M12 3v12M7 11l5 5 5-5M4 20h16',yorum:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',duzelt:'M4 20L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v4M5 6h4',sunucu:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',hazirla:'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4h4V5zM8 15v4h4v-4z',menu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',belge:'M6 3h9l4 4v14H6zM9 13l2 2 4-4'};
 function card(label,big,note,cls,ico,href){return (href?'<a class="card web go" style="text-decoration:none;color:inherit" href="'+esc(href)+'" target="_blank" rel="noopener">':'<div class="card">')+(ico?icon(ICONS[ico],'ico'):'')+'<div class="label">'+esc(label)+'</div><div class="big '+(cls||'')+'">'+esc(big)+'</div><div class="note" title="'+esc(note||'')+'">'+esc(note||'')+'</div>'+(href?'</a>':'</div>');}
 function artifact(label,f,empty,ico,key,extra){if(!f)return card(label,'Yok',empty,'muted','klasor').replace('class="card"','class="card go"');return card(label,f.stale?'Eski':'Güncel',size(f.size)+(extra?' · '+extra:'')+' · '+ago(f.mtime),f.stale?'warn':'ok',ico).replace('class="card"','class="card go" data-show="'+key+'"');}
 var ASK={amend:'Son kayıt uzak depoya gönderilmiş. Üstüne ekledikten sonra eşitlemek uzak depodaki kaydı değiştirir. Devam?',discardAll:'Kaydedilmemiş tüm değişiklikler kaldırılıp son kayda dönülecek. Yedeği saklanır. Devam?',discardFile:'Bu dosyadaki değişiklik geri alınsın mı? Yedeği saklanır.',goto:'Proje bu kayıttaki sürüme getirilecek. Geçmiş korunur. Devam?'};
@@ -756,9 +750,9 @@ if(largestKey!==lastLargest){
   $('files').innerHTML=d.largest.map(function(file){return largestFile(file,maxBytes);}).join('')||'<div class="muted">Dosya bulunamadı</div>';
   $('files').scrollTop=largestScroll;
 }
-var statsKey=JSON.stringify([d.lineCount,d.fileCount,d.totalLines,d.commentLines,d.blankLines,d.exe,d.setup,d.zip,d.zipTokens,d.projectTokens]);
+var statsKey=JSON.stringify([d.lineCount,d.fileCount,d.totalLines,d.commentLines,d.blankLines,d.exe,d.setup]);
 if(statsKey!==lastStats){lastStats=statsKey;
-$('stats-cards').innerHTML=code(d)+artifact('Uygulama',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Arşiv',d.zip,'henüz üretilmedi','zip','zip')+'<div class="card" id="tokencard"><span>Zip toplam token</span><b>~'+num(d.projectTokens)+'</b><span class="muted">'+(d.zipTokens?'son arşiv ~'+num(d.zipTokens):'')+'</span></div>';}
+$('stats-cards').innerHTML=code(d)+artifact('Uygulama',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup');}
 showJob(d.job);
 }
 var toastTimer;function toast(t){var el=$('toast');el.textContent=t;el.className='show';clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.className='';},2200);}
@@ -773,7 +767,7 @@ if(j.running&&!polling){polling=true;setTimeout(poll,document.hidden?3000:400);}
 }
 function poll(){polling=false;fetch('/api/is',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(showJob).catch(function(){});}
 function confirmBox(text,yes){var d=$('ask');$('asktext').textContent=text;d.returnValue='';d.onclose=function(){if(d.returnValue==='yes')yes();};d.showModal();}
-function run(k){if(job.running||gitBusy||toolApplying)return;if(k==='yorum'||k==='duzelt'){openTool(k);return;}if(k==='zip'){openZip();return;}job={running:true,key:k};lock();
+function run(k){if(job.running||gitBusy||toolApplying)return;if(k==='yorum'||k==='duzelt'){openTool(k);return;}job={running:true,key:k};lock();
 fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Başlatılamadı');});}
 var activeTab='git';
 function chooseTab(name){
@@ -1747,7 +1741,6 @@ window.addEventListener('pageshow',tick);
 chooseTab('git');
 loadPrompts();
 setInterval(function(){if(!document.hidden)loadPrompts();},5000);
-${ZIP_SCRIPT}
 window.moveTo(screen.availLeft||0,screen.availTop||0);window.resizeTo(screen.availWidth,screen.availHeight);
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
