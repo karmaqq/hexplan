@@ -49,22 +49,31 @@ canvas {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 .quest {
-  top: 16px; left: 16px; width: 270px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px;
-  pointer-events: none; border-left: 3px solid #4fe6ff;
+  top: 16px;
+  left: 16px;
+  z-index: 11;
+  box-sizing: border-box;
+  width: min(288px, calc(100vw - 32px));
+  padding: 10px 12px;
+  pointer-events: none;
+  border-left: 2px solid #74bac8;
 }
-.quest.fresh { animation: quest-in 0.7s ease-out; }
-.quest small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
-.quest b { font-size: 16px; }
-.quest > span { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
-.materials { top: 56px; right: 16px; min-width: 160px; padding: 12px 16px; pointer-events: none; }
-.materials small { font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #4fe6ff; }
-.materials ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 7px; font-size: 13px; }
-.materials li { display: flex; align-items: center; gap: 9px; line-height: 16px; }
-.materials li i { position: relative; flex: none; width: 16px; height: 16px; border: 1px solid var(--line-bright); border-radius: 4px; }
-.materials li.done i { background: #5dff9a; border-color: #5dff9a; }
-.materials li.done i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #0b1a12; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-body.shot :is(.quest, .materials, .lesson, .prompt, .hotbar, #crosshair) { visibility: hidden; }
-body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-timer, .journal-sheet, #crosshair) { visibility: hidden; }
+.quest small { color: #a4c9ce; font-size: 11px; font-weight: 650; }
+.quest-header { display: flex; justify-content: space-between; align-items: center; }
+.quest-header kbd { color: var(--muted); font-size: 10px; }
+.quest-summary { display: grid; gap: 3px; margin-top: 4px; }
+.quest-summary b { font-size: 15px; font-weight: 650; }
+.quest-summary span, .quest-body p { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.quest-body { border-top: 1px solid var(--line); margin-top: 9px; padding-top: 8px; }
+.quest-body ul { list-style: none; margin: 4px 0 8px; padding: 0; }
+.quest-body p { margin: 3px 0 7px; }
+.quest-body li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 7px; padding: 3px 0; font-size: 11px; }
+.quest-body li b { font-weight: 600; margin-right: auto; }
+.quest-discoveries li span { color: var(--muted); }
+.quest-ready { color: #8ae7ab; }
+.quest-missing { color: #ffaaa1; }
+body.shot :is(.quest, .lesson, .prompt) { visibility: hidden; }
+body.cinematic :is(.quest, .lesson, .prompt, .banner, .q-timer, .journal-sheet) { visibility: hidden; }
 .intro-veil { position: absolute; inset: 0; z-index: 25; pointer-events: none; background: #000; }
 .intro-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 0 2px 12px #000; }
 .banner {
@@ -72,7 +81,6 @@ body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-ti
   font-size: 28px; font-weight: 300; letter-spacing: 0.35em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 16px #000;
 }
 .banner.on { animation: banner 3.5s ease-in-out; }
-@keyframes quest-in { from { opacity: 0.2; transform: translateX(-10px); } }
 @keyframes banner { 20%, 75% { opacity: 1; } }
 .countdown {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
@@ -131,7 +139,55 @@ body.cinematic :is(.quest, .materials, .lesson, .prompt, .banner, .hotbar, .q-ti
 .lesson > span { font-size: 13px; line-height: 1.4; color: var(--muted); }
 body.chest-interaction :is(#app, #app canvas, .hotbar, .hotbar *) { cursor: crosshair; }
 body.chest-interaction.chest-dragging :is(#app, #app canvas, .hotbar, .hotbar *) { cursor: grabbing; }
-body:is(.menu-open, .chest-interaction, :has(#loading), :has(.start-screen), :has(dialog[open])) #crosshair { visibility: hidden; }
+.hotbar {
+  position: absolute;
+  z-index: 20;
+  inset: auto 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: end;
+  gap: 7px 14px;
+  pointer-events: none;
+}
+.inventory-tray { display: grid; gap: 4px; }
+.inventory-tray > b { color: #cfdee1; font-size: 11px; font-weight: 600; text-shadow: 0 1px 4px #06100f; }
+.inventory-slots { display: flex; gap: 5px; }
+.inventory-slot {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 0.8rem 1fr auto;
+  justify-items: center;
+  align-items: center;
+  width: clamp(58px, 9.5vw, 83px);
+  height: 76px;
+  padding: 4px 3px;
+  border: 1px solid #57706c;
+  border-radius: 7px;
+  background: #101b20e8;
+  color: #e0ece9;
+  font: inherit;
+}
+.inventory-slot kbd { justify-self: start; margin-left: 3px; color: #b5cecc; font-size: 10px; }
+.inventory-slot img { width: 37px; height: 37px; object-fit: contain; }
+.inventory-slot.is-empty .inventory-name { color: #98acaf; }
+.inventory-slot.is-selected { border-color: #9cd9ca; box-shadow: inset 0 0 0 1px #78b7ad; }
+.inventory-slot:focus-visible { outline: 2px solid #efd090; outline-offset: 2px; }
+.inventory-name { grid-row: 3; font-size: 10px; line-height: 1.08; text-align: center; overflow-wrap: anywhere; }
+.inventory-key {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border: 3px solid #e5bc75;
+  border-radius: 50%;
+  margin-left: -11px;
+  box-shadow: 10px 0 0 -4px #e5bc75, 15px 0 0 -4px #e5bc75, 15px 4px 0 -5px #e5bc75;
+}
+.hotbar.has-chest button[data-slot] { pointer-events: auto; }
+.inventory-help { flex: 0 0 100%; text-align: center; font-size: 11px; color: #d7e8e3; text-shadow: 0 1px 4px #06100f; }
+body:is(.menu-open, .chest-interaction, :has(#loading, .start-screen, dialog[open])) .quest { visibility: hidden; }
+body:is(.shot, .cinematic, :has(#loading, .start-screen)) .hotbar,
+body:is(.shot, .cinematic, .scripted-camera, .menu-open, .chest-interaction, :has(#loading, .start-screen, dialog[open])) #crosshair { display: none; }
 .drift-warning { display: none; position: fixed; top: 7vh; left: 50%; transform: translateX(-50%); width: min(600px, 90vw); text-align: center; color: #edddff; z-index: 12; pointer-events: none; text-shadow: 0 2px 7px #1a092c; }
 .drift-warning.on { display: grid; gap: .35rem; }
 .drift-warning b { color: #dc9aff; font-size: clamp(22px, 4vw, 40px); font-weight: 850; }
@@ -493,7 +549,7 @@ body:is(.menu-open, .chest-interaction, :has(#loading), :has(.start-screen), :ha
 .q-timer.on{display:block}.q-timer b{font:850 clamp(20px,3.5vw,34px) "Segoe UI",sans-serif;letter-spacing:.07em;color:var(--alarm);text-shadow:0 2px 6px #000;font-variant-numeric:tabular-nums}
 .q-timer i{display:block;height:5px;margin:7px auto 0;border-radius:4px;background:var(--alarm);transform-origin:left;box-shadow:0 0 8px var(--alarm)}
 .q-timer.course-meter{--alarm:#79dfff}
-.journal-sheet{display:none;position:absolute;left:50%;bottom:96px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 24px));box-sizing:border-box;padding:10px 17px;text-align:center;font-size:clamp(14px,2vw,18px);line-height:1.4;z-index:25;pointer-events:none}
+.journal-sheet{display:none;position:absolute;left:50%;bottom:clamp(124px,18vh,154px);transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 32px));box-sizing:border-box;padding:10px 17px;text-align:center;font-size:clamp(14px,2vw,18px);line-height:1.4;z-index:25;pointer-events:none}
 .finale-caption{position:fixed;bottom:9vh;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;margin:0;padding:10px 20px;text-align:center;color:#fff1c4;background:#080d19e8;border-bottom:2px solid #efba72;font:750 clamp(14px,2vw,25px) "Segoe UI",sans-serif;letter-spacing:.09em;z-index:35;pointer-events:none}.finale-caption:empty{display:none}
 .journal-sheet.on{display:block}.journal-sheet b{display:block;margin-bottom:3px;font-size:.84em;color:var(--muted)}.journal-sheet b[hidden]{display:none}.journal-sheet p{margin:0}
 .hud-card.lesson.danger{border:2px solid #ff4a3d;background:#3a0b0bee;color:#fff}
@@ -529,6 +585,5 @@ body:is(.menu-open, .chest-interaction, :has(#loading), :has(.start-screen), :ha
 .start-swatch.on { box-shadow: 0 0 0 2px var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
-  .quest.fresh { animation: none; }
 }
 .pause, .pause :focus, .pause :focus-visible { outline: none !important; }

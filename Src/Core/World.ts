@@ -185,6 +185,12 @@ export const echoLesson = { step: -1 };
 export const bagFull = { at: Number.NEGATIVE_INFINITY };
 export const carrier = { y: 0.7 };
 export const BENCH = { room: 4, x: -2.4, z: -1.6 };
+export const MAINTENANCE = { key: 'bakimAnahtari', gate: 'avluServis', inspected: 'avluOlceri', aligned: 'disBakimHizasi', lockerRoom: 29, courtRoom: 19 } as const;
+export const RETURN_RIFT_USED = 'donusYarigiKullanildi';
+
+export function maintenanceOpening(apothem: number) {
+  return { angle: 0, offset: -0.36 * (apothem - 0.16), width: Math.max(1.66, CONFIG.player.radius * 2 + 0.38) };
+}
 export const quarantine = { left: 0, armed: false, catching: false, impact: -1, result: 0, hold: 0 };
 export const SEAL_SITE = { x: coreNumber('SEAL_SITE_X'), z: coreNumber('SEAL_SITE_Z') };
 export const BRIDGE_BAY={landing:1.92,length:2.6};
@@ -245,10 +251,26 @@ export type GameState = {
   lessons: string[];
   introDone: boolean;
   benchSeen: boolean;
+  journalRecovery?: Spawn[];
+  journalFinds?: Spawn[];
+  journalChest?: boolean;
+  previousWatch?: 'alignment' | 'service' | 'rift' | 'walk';
 };
 
 let runTemplate: GameState | undefined;
 export let game: GameState;
+
+function journalPickups(entries: readonly Spawn[] | undefined): Spawn[] {
+  return game.pickups.filter(pickup => entries?.some(entry =>
+    entry.item === pickup.item && entry.room === pickup.room && entry.x === pickup.x && entry.z === pickup.z && entry.y === pickup.y));
+}
+
+export const recoveryPickups = (): Spawn[] => journalPickups(game.journalRecovery);
+export const discoveredPickups = (): Spawn[] => journalPickups(game.journalFinds);
+
+export function frequencyLinkReady(): boolean {
+  return game.openLocks.includes('bridge') && game.visited.includes(29);
+}
 
 export async function loadGame(): Promise<void> {
   let raw = '';
@@ -265,6 +287,23 @@ export async function loadGame(): Promise<void> {
   runTemplate = initial;
   if (game) Object.assign(game, migrated ?? initial);
   else game = structuredClone(migrated ?? initial);
+  game.journalRecovery = [];
+  game.journalFinds = [];
+  game.journalChest = false;
+  game.previousWatch = undefined;
+  if (migrated) {
+    const metadata = JSON.parse(raw) as Pick<GameState, 'journalChest' | 'journalRecovery' | 'journalFinds' | 'previousWatch'> & { storyNotes?: unknown };
+    game.journalChest = metadata.journalChest === true || game.lessons.includes('chest');
+    if (Array.isArray(metadata.storyNotes) && metadata.storyNotes.includes('service') && !game.openLocks.includes(MAINTENANCE.inspected)) {
+      game.openLocks.push(MAINTENANCE.inspected);
+    }
+    const previous = metadata.previousWatch;
+    if (previous === 'alignment' || previous === 'service' || previous === 'rift' || previous === 'walk') game.previousWatch = previous;
+    const restore = (saved: Spawn[] | undefined) => journalPickups(Array.isArray(saved)
+      ? saved.filter(entry => entry && typeof entry === 'object') : []);
+    game.journalRecovery = restore(metadata.journalRecovery);
+    game.journalFinds = restore(metadata.journalFinds);
+  }
 }
 
 export function visit(room: number): void {
@@ -276,6 +315,8 @@ let wiped = false;
 
 export function saveGame(): void {
   if (wiped) return;
+  if (game.journalRecovery?.length) game.journalRecovery = recoveryPickups();
+  if (game.journalFinds?.length) game.journalFinds = discoveredPickups();
   const data = JSON.stringify(game);
   if (data === lastSaved) return;
   try {
@@ -289,11 +330,14 @@ export function saveGame(): void {
 export function resetRun(): void {
   if (!runTemplate) throw new Error('Blood başlangıç durumu yüklenmedi.');
   const initial = structuredClone(runTemplate);
+  const previousWatch = game.openLocks.includes(MAINTENANCE.aligned) ? 'alignment'
+    : game.openLocks.includes(MAINTENANCE.inspected) ? 'service'
+    : game.openLocks.includes(RETURN_RIFT_USED) ? 'rift' : 'walk';
   const { slots, chest, counts } = game;
   slots.splice(0, slots.length, ...initial.slots);
   chest.splice(0, chest.length, ...initial.chest);
   Object.assign(counts, initial.counts);
-  Object.assign(game, initial, { slots, chest, counts, introDone: true });
+  Object.assign(game, initial, { slots, chest, counts, introDone: true, journalRecovery: [], journalFinds: [], journalChest: false, previousWatch });
   quarantine.left = 0;
   quarantine.armed = false;
   quarantine.catching = false;

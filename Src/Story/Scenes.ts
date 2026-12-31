@@ -1,6 +1,6 @@
 import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset, type StoryContext } from './Director';
 import * as THREE from 'three';
-import { CONFIG, DEFAULT_CONFIG, game, LAMP_STAND, lampStandOffset, saveGame, buildWorldState, echoLesson, bagFull, BENCH, DOORS, quarantine } from '../Core/World';
+import { CONFIG, DEFAULT_CONFIG, game, LAMP_STAND, lampStandOffset, saveGame, buildWorldState, echoLesson, bagFull, BENCH, DOORS, frequencyLinkReady, quarantine } from '../Core/World';
 import { setChestOpen, CHARACTER_ITEMS, persistSetting, cursorMode } from '../UI/UI';
 import { cacheSpot, createDome } from '../Rooms/RoomsHazards';
 import { type PlayerController, actionCode, actionLabel, type Action } from '../Player/Controller';
@@ -9,6 +9,7 @@ import { ribbonMaterial } from '../Rooms/RoomsFinale';
 import { suspendRoomAir, type RoomPlayerState } from '../Rooms/RoomCore';
 import { CORES, has } from '../Rooms/RoomGeometry';
 import type { App } from '../Core/App';
+import { ALIGNMENT_BEATS } from './Records';
 
 const DROP_HEIGHT = 170;
 const SEAL_TIME = 0.56;
@@ -172,8 +173,8 @@ export class Intro {
     const mix = THREE.MathUtils.lerp;
     let shift = CAMERA_SHIFT;
     let az = 0;
-    let dist = 3.18;
-    let lift = 1.27;
+    let dist = 4.04;
+    let lift = 2.25;
     let height = DROP_HEIGHT;
     let lookHeight = 0.95;
 
@@ -183,8 +184,8 @@ export class Intro {
       shift *= 1 - k;
       this.spin *= Math.exp(-dt * 7);
       az = 0.44 * k;
-      dist = mix(3.18, 4.04, k);
-      lift = mix(1.27, 2.25, k);
+      dist = mix(4.04, 4.04, k);
+      lift = mix(2.25, 2.25, k);
       if (this.t >= SEAL_TIME) {
         const extra = this.t - SEAL_TIME;
         this.sound.device('hiss', 0.55);
@@ -573,6 +574,10 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     if (time >= IMPACT && time - dt < IMPACT) player.device('breaker', 1);
     if (time >= 13 && time - dt < 13) player.device('powerUp', 0.9);
     if (time >= LANDING_TIME && time - dt < LANDING_TIME) player.device('hiss', 0.75);
+    for (const beat of ALIGNMENT_BEATS) {
+      const at = 12.1 + beat;
+      if (time >= at && time - dt < at) player.device('panel', 0.72);
+    }
     const podY = track(time, [[0.8, 0], [4, 15], [9, 130], [16, 342], [24, 74], [26.8, 12], [LANDING_TIME, 0]]);
     own.pod.position.y = podY;
     avatar.visible = time < 3 || time > 24;
@@ -608,8 +613,8 @@ export function playFinale(player: RoomPlayerState, rehearse?: () => void): void
     const target = orbit.clone().lerp(earthHit, ease(time, 13.7, IMPACT) * 0.65);
     look.lerp(target, reveal);
     camera.lookAt(look);
-    const caption = time >= IMPACT + 0.35 && time < 20.5 ? ''
-      : time > 12.2 && time < IMPACT ? 'YÖRÜNGE AYNASI · HEDEF DÜNYA' : '';
+    const caption = time >= 15.1 && time < IMPACT + 0.6 ? 'YÖRÜNGE AYNASI · HEDEF DÜNYA'
+      : time >= 11.7 && time < 14.7 ? 'SOĞUTMA · REFERANS · OPTİK HAT BAĞLI' : '';
     if (line.textContent !== caption) line.textContent = caption;
     camera.aspect = renderer.domElement.width / renderer.domElement.height;
     camera.updateProjectionMatrix();
@@ -668,16 +673,16 @@ export const LESSONS: Lesson[] = [
     when: (c) => c.room === 0, done: (_c, seen) => seen.distance >= 0.75,
   },
   {
-    id: 'pickup', title: 'Feneri al', text: '', keys: [E],
+    id: 'pickup', title: 'Feneri al', text: '01’deki kayıt panosunu UV ışığında oku.', keys: [E],
     when: (c) => !game.hasUv && game.pickups.some((p) => p.item === 'uvLamp' && p.room === c.room && near(c, p.x, p.z, 4.5)),
     done: () => game.hasUv,
   },
   {
     id: 'uvLight', title: 'UV feneri', text: 'Bazı yazılar yalnız mor ışıkta görünür.', keys: [actionKey('lamp')],
-    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved, done: () => game.lampOut,
+    when: (c) => c.room === 1 && game.hasUv && !game.codeSolved && !game.listenDone[2], done: () => game.codeSolved,
   },
   {
-    id: 'echoStart', title: 'Kaide', text: 'Ortadaki kaideden parkuru başlat.', keys: [E],
+    id: 'echoStart', title: 'Dinleme parkuru', text: 'Ekip kulaklığını almak için kaidede parkuru başlat.', keys: [E],
     when: (c) => c.room === 2 && !game.soundSolved && echoLesson.step < 0 && near(c, 0, 0, 3.5),
     done: () => game.soundSolved || echoLesson.step >= 0,
   },
@@ -694,7 +699,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'headset', title: 'Kulaklık', text: 'Kulaklığı tak ve sesleri takip et.', keys: [actionKey('headset')],
-    when: (c) => c.room === 5 && game.headsetTaken && !game.listenSolved && game.openLocks.includes('bridge') && game.visited.includes(29), done: () => game.headsetOn,
+    when: (c) => c.room === 5 && game.headsetTaken && !game.headsetOn && !game.listenSolved && frequencyLinkReady(), done: () => game.headsetOn,
   },
   {
     id:'uvRope', title:'Saklı Şeyler', text:'Yerde gizli bir şey var', keys:[], urgent:true,

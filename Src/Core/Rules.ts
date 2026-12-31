@@ -456,15 +456,23 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           const label = d.flag === "kacis20" ? "Buradan giremezsin" : d.style === "entry" ? "Buradan dönemezsin" : "Diğer taraftan açılır";
           return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
         }
-        const title = state === "shut" ? "Aç" : "Kilitli";
+        const title = state === "shut" && d.flag === 'parmaklik27' && d.open ? 'Arşiv kestirmesini aç'
+          : state === "shut" ? "Aç" : "Kilitli";
         return { title, at, ready: state === "shut" };
       }
       const door = lockedNearby();
-      if (!door) return null;
+      if (!door) {
+        const { currentRoomId, group: { position } } = ctx.player;
+        const shortcut = doors.find(d => d.open && !d.dungeon && d.flag === 'kol21'
+          && (d.a === currentRoomId || d.b === currentRoomId)
+          && Math.hypot(d.group.position.x - position.x, d.group.position.z - position.z) < 2.6);
+        return shortcut ? { title: 'Sandık kestirmesi', at: new THREE.Vector3(shortcut.group.position.x, 1.7, shortcut.group.position.z), ready: false, labelOnly: true } : null;
+      }
       const needs = requirements(door);
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mührü bastır" : "Kapı",
+        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mührü bastır"
+          : door.flag === 'kol21' ? 'Sandık kestirmesini aç' : 'Kapı',
         at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
         ready: needs.every((r) => r.met),
         needs,

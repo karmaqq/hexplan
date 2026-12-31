@@ -428,9 +428,9 @@ export class GuiPanel {
     f.add(CONFIG.player, 'turnSpeed', 3, 30, 0.5).name('Dönüş hızı');
     const interaction = this.gui.addFolder('Etkileşim');
     interaction.add(CONFIG.ui, 'showHelp').name('Öğretici ipuçları').onChange(() => this.app.applyConfig());
-    interaction.add(CONFIG.ui, 'showRoute').name('Önerilen rota');
     interaction.add(CONFIG.ui, 'showMarkers').name('Görev işaretleri');
-    interaction.add(CONFIG.ui, 'showTasks').name('Tezgâh görev listesi');
+    interaction.add(CONFIG.ui, 'showRoute').name('Önerilen rota');
+    interaction.add(CONFIG.ui, 'showTasks').name('Saha defteri ayrıntıları');
     interaction.add(CONFIG.ui, 'pickupReach', 1, 4, 0.1).name('Eşya alma mesafesi');
   }
 

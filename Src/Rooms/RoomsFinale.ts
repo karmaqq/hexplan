@@ -1,7 +1,7 @@
 import { toward } from './RoomModels';
 import * as THREE from 'three';
 import { Quaternion, Ray, Vector3 } from 'three';
-import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, POISON_ROOM, game } from '../Core/World';
+import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, POISON_ROOM, RETURN_RIFT_USED, game } from '../Core/World';
 import { tools } from '../Tools';
 import { batchDecor, beacon, createUse, garden, setZone, ZONE, type RoomModule } from './RoomCore';
 import { CORES, has, make, note, set, type Parts } from './RoomGeometry';
@@ -773,6 +773,26 @@ function shadowRoom(p: Parts): void {
   let echoReady = 0;
   const near = (x: number, z: number, point: typeof stages[number]) => Math.hypot(x - point.x, z - point.z) < 1;
   const delay = 4;
+  const entry = p.room.edgeAngles[p.room.neighbors.indexOf(11)];
+  const trial = new THREE.Vector2(Math.cos(entry), Math.sin(entry)).multiplyScalar(p.kit.apothem * 0.72);
+  const training = p.disc(trial.x, trial.y, 0.9, '#383350');
+  const first = p.theme.ring(0.91, p.theme.flat('#8dabc7', 0.5), trial.x, 0.067, trial.y);
+  const signals = Array.from({ length: 4 }, (_, i) => {
+    const a = (i * Math.PI) / 2;
+    return p.disc(trial.x + 0.63 * Math.cos(a), trial.y + 0.63 * Math.sin(a), 0.09, '#c58cff', 0.08);
+  });
+  let practice = 0;
+  let trialPulse = 0;
+  let contact = 0;
+  let explain = false;
+  p.prompt(() => explain ? {
+    title: 'Deneme plakası · yansıma gecikmeli',
+    at: new THREE.Vector3(p.room.center.x + trial.x, 0.52, p.room.center.z + trial.y),
+    ready: false,
+    labelOnly: true,
+  } : null);
+  const warning = p.theme.ring(0.62, p.theme.flat('#f78b87', 0.85), 0, 0.073, 0);
+  warning.visible = false;
   const ghost = new THREE.Group();
   p.kit.group.add(ghost);
   ghost.visible = false;
@@ -789,8 +809,19 @@ function shadowRoom(p: Parts): void {
     if (!playing) {
       paired = false;
       stage = echoReady = 0;
+      practice = trialPulse = contact = 0;
     }
     const active = playing && paired;
+    const trialDistance = (trial.x - px) ** 2 + (trial.y - pz) ** 2;
+    const practising = playing && !paired && trialDistance < 0.8 ** 2 && player.position.y < 0.18;
+    explain = playing && !paired && trialDistance < 2.2 ** 2;
+    practice = practising ? Math.min(delay, practice + dt) : 0;
+    training.visible = inside && !complete;
+    first.visible = training.visible && !paired;
+    first.scale.set(1 + trialPulse * 0.14, 1, 1 + trialPulse * 0.14);
+    trialPulse = Math.max(0, trialPulse - dt * 2.5);
+    warning.visible = false;
+    signals.forEach((signal, i) => { signal.visible = practising && practice / delay > i / signals.length; });
     plates.forEach(plate => {
       plate.mark(dt, playing && (!paired || stage === 0));
       plate.border.visible = false;
@@ -855,6 +886,10 @@ function shadowRoom(p: Parts): void {
       node.scale.fromArray(past.pose, k + 7);
       node.visible = !!past.pose[k + 10];
     });
+    if (!paired && Math.hypot(past.x - trial.x, past.z - trial.y) < 0.8 && past.y < 0.18) {
+      if (trialPulse === 0 && practice < delay) player.device('reveal', 0.4);
+      trialPulse = 1;
+    }
     const [a, b] = plates;
     if (!paired && ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x)))) {
       paired = true;
@@ -869,14 +904,24 @@ function shadowRoom(p: Parts): void {
       if (echoReady > 0 && rightMove && near(px, pz, order)) {
         stage++;
         echoReady = 0;
-        if (stage === stages.length) set('golge');
-        player.cue(stage === stages.length ? 'solve' : 'step', 0.95 + stage * 0.12);
+        if (stage === stages.length) {
+          set('golge');
+          player.cue('solve', 1.25);
+          return;
+        }
+        player.cue('step', 0.95 + stage * 0.12);
       }
     }
-    if (Math.hypot(px - past.x, pz - past.z) < 0.55 && Math.abs(player.position.y - past.y) < 0.65
-      && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1)) {
+    const gap = Math.hypot(px - past.x, pz - past.z);
+    const close = active && trialDistance > 1.1 ** 2 && gap < 1.06 && Math.abs(player.position.y - past.y) < 0.65
+      && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1);
+    warning.visible = close;
+    if (close) warning.position.set(past.x, 0.073, past.z);
+    contact = close && gap < 0.62 ? contact + dt : 0;
+    if (contact >= 0.26) {
       trail.length = time = 0;
       stage = echoReady = 0;
+      contact = 0;
       paired = false;
       player.die('golge');
     }
@@ -920,12 +965,12 @@ function terminal(p: Parts): void {
     if (!ctx || shown === state) return;
     shown = state;
     if (state === 'open') drawScreen(ctx, canvas.width, canvas.height, ['KAPSÜL İNDİ', 'MERKEZ • 00'], '#5dff9a');
-    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['YÖRÜNGE AYNASI', 'HAT HAZIR'], '#7ce3ff');
+    else if (state === 'ready') drawScreen(ctx, canvas.width, canvas.height, ['DÖNÜŞ HATTI HAZIR', 'KAPSÜLÜ ÇAĞIR'], '#7ce3ff');
     else drawScreen(ctx, canvas.width, canvas.height, ['ÇEKİRDEK EKSİK', `${placed} / ${CORES.length} TAKILI`], '#ff7a70');
     map.needsUpdate = true;
   });
   p.watch(createUse(p.room, 0, 0.6, (player) => (has('kol34') ? null : {
-    title: 'Terminali kullan',
+    title: 'Kapsülü çağır',
     needs: ready() ? undefined : CORES.map(core => ({ label: `${core.name} çekirdeği`, met: has(core.flag) })),
     run: ready() ? () => {
       set('kol34');
@@ -1046,6 +1091,7 @@ function riftRoom(p: Parts): void {
     open = -1;
     bend();
     player.device('powerUp', 0.6);
+    set(RETURN_RIFT_USED);
     player.teleport(0, RIFT_ENTRY);
   });
 }

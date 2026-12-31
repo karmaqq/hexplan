@@ -99,6 +99,7 @@ export type RoomModule = {
   build: RoomFactory;
   floor?: { color: string; hole: { x: number; z: number; w: number; d: number } };
   openSky?: boolean;
+  exteriorOpening?: (apothem: number) => { angle: number; offset: number; width: number };
   unlitCeiling?: boolean;
   always?: boolean;
 };
@@ -1441,6 +1442,8 @@ export class RoomBuilder {
 
   private addEdges(group: THREE.Group, room: RoomState): void {
     const apothem = (this.radius * Math.sqrt(3)) / 2;
+    const module = getRoomModule(room.id);
+    const exterior = module?.exteriorOpening?.(apothem);
     const byDirection: (number | undefined)[] = [];
     room.neighbors.forEach((n, i) => {
       if (n !== null) {
@@ -1473,6 +1476,16 @@ export class RoomBuilder {
         this.addDoorCollision(room, angle, apothem);
         this.addOpeningBody(room, angle, apothem, edge, mode);
       } else {
+        if (neighbor === null && module?.openSky && exterior && Math.cos(angle - exterior.angle) > 0.9999) {
+          const start = exterior.offset - exterior.width / 2;
+          const end = exterior.offset + exterior.width / 2;
+          const halfWall = this.wallLength() / 2;
+          this.addParapet(edge, -halfWall, -end);
+          this.addParapet(edge, -start, halfWall);
+          this.addCollision(room, angle, apothem, -this.radius / 2, start);
+          this.addCollision(room, angle, apothem, end, this.radius / 2);
+          continue;
+        }
         if (room.id === 15 && neighbor === 31) {
           const h = CONFIG.world.wallHeight;
           const w = this.wallLength();
@@ -1490,7 +1503,7 @@ export class RoomBuilder {
           this.box(edge,this.mats.trim,w-2*side,sill,0.45,0,sill/2);
           this.box(edge,this.mats.trim,w,0.14,0.53,0,h-lintel);
           this.addCap(edge);
-        } else if (neighbor === null && getRoomModule(room.id)?.openSky) {
+        } else if (neighbor === null && module?.openSky) {
           this.addParapet(edge);
         } else if (neighbor !== null && mode === "locked") {
           this.addLockedWall(edge);
@@ -1566,16 +1579,19 @@ export class RoomBuilder {
     this.addCap(edge);
   }
 
-  private addParapet(edge: THREE.Group): void {
+  private addParapet(edge: THREE.Group, start = -this.wallLength() / 2, end = this.wallLength() / 2): void {
     const t = CONFIG.world.wallThickness;
-    const length = this.wallLength();
-    this.box(edge, this.mats.plinth, length, PLINTH_H, t * 1.16, 0, PLINTH_H / 2);
-    this.box(edge, this.mats.wall, length, 0.62, t, 0, PLINTH_H + 0.31);
-    this.box(edge, this.mats.trim, length, CAP_H, t * 1.5, 0, 0.8 + CAP_H / 2);
-    for (let i = -4; i <= 4; i++) {
-      this.box(edge, this.mats.frame, 0.06, 0.3, 0.06, (i * length) / 9, 1.07);
+    const length = end - start;
+    if (length <= 0) return;
+    const center = (start + end) / 2;
+    this.box(edge, this.mats.plinth, length, PLINTH_H, t * 1.16, center, PLINTH_H / 2);
+    this.box(edge, this.mats.wall, length, 0.62, t, center, PLINTH_H + 0.31);
+    this.box(edge, this.mats.trim, length, CAP_H, t * 1.5, center, 0.8 + CAP_H / 2);
+    const posts = Math.max(1, Math.round(9 * length / this.wallLength()));
+    for (let i = 0; i < posts; i++) {
+      this.box(edge, this.mats.frame, 0.06, 0.3, 0.06, start + ((i + 0.5) * length) / posts, 1.07);
     }
-    this.box(edge, this.mats.frame, length, 0.05, 0.1, 0, 1.24);
+    this.box(edge, this.mats.frame, length, 0.05, 0.1, center, 1.24);
   }
 
   private doorWidth(): number {

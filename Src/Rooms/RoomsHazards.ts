@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRIDGE_BAY, CONFIG, POOL_DEPTH, POOL_ROOMS, QUARANTINE_TIME, SEAL_SITE as SEAL, basinExtent, edgeAllowsPass, game, poolRadius, quarantine, saveGame, type RoomState } from '../Core/World';
+import { BRIDGE_BAY, CONFIG, MAINTENANCE, POOL_DEPTH, POOL_ROOMS, QUARANTINE_TIME, SEAL_SITE as SEAL, basinExtent, edgeAllowsPass, game, maintenanceOpening, poolRadius, quarantine, saveGame, type RoomState } from '../Core/World';
 import { matchesAction } from '../Player/Controller';
 import { createItemModel } from '../Player/Inventory';
 import { createKeeper, type KeeperPose } from '../Player/Keeper';
@@ -7,7 +7,7 @@ import { tools } from '../Tools';
 import { cursorMode, setChestOpen, showNotice } from '../UI/UI';
 import { batchDecor, beacon, breakerHandle, createLadder, createMotes, createRoomKit, createTheme, createUse, PLATE_H, PLATE_LIFT, PLATE_W, setZone, ZONE, type Box, type DeviceSound, type RestSpot, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomCore';
 import { buildCompressionTank, buildPressurePanel, buildPressureSupport, buildPressureWall, buildReservoir, createKitTracker, cylinder, frame, hose, onWall, PRESSURE_FLUID, quarterTurn, shell, socket, toward, type Kit } from './RoomModels';
-import { make, noteStand } from './RoomGeometry';
+import { has, make, noteStand, set } from './RoomGeometry';
 
 const CONSOLE_ANGLE = (-Math.PI * 2) / 3;
 const SCREEN_ANGLE = -Math.PI / 3;
@@ -72,6 +72,13 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const bx = room.center.x + cos * (kit.face - 1.15);
   const bz = room.center.z + sin * (kit.face - 1.15);
   kit.obstacles.push({ x: bx, z: bz, w: 1.12, d: 0.62, y0: 0, y1: 1.15, rot: console3d.rotation.y });
+  const exitAngle = room.edgeAngles[room.neighbors.indexOf(23)];
+  const exitLead = at(exitAngle, kit.face - 2.6);
+  const exitMaterial = theme.flat('#ffb020', 0.6);
+  for (const side of [-1, 1]) {
+    kit.add(new THREE.BoxGeometry(0.08, 0.025, 1.3), exitMaterial, 0.52 * side, 0.04, 0, exitLead).rotation.y = 0.66 * side;
+  }
+  exitLead.visible = false;
 
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -151,7 +158,8 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     if (game.openLocks.includes('kasa') || quarantine.left > 0 || press >= 0 || player.usingStation()) return null;
     const powered = game.openLocks.includes('guc');
     return {
-      title: 'Parkuru başlat',
+      title: 'Gaz sayacını başlat',
+      needs: powered ? undefined : [{ label: 'Basınç hattına güç ver', met: false }],
       run: powered ? () => {
         const x = bx - cos * 0.68 + sin * 0.16;
         const z = bz - sin * 0.68 - cos * 0.16;
@@ -223,8 +231,16 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       const done = game.openLocks.includes('kasa');
       const held = quarantine.hold > 0;
       const visible = running || held;
+      const preparing = player.roomId === room.id && !player.mauled && !visible && !done && press < 0
+        && game.openLocks.includes('guc') && Math.hypot(player.position.x - use.at.x, player.position.z - use.at.z) < 2.4;
       bar.classList.toggle('on', visible);
-      order.classList.toggle('on', visible);
+      order.classList.toggle('on', visible || preparing);
+      exitLead.visible = preparing || (running && !quarantine.armed);
+      exitMaterial.emissiveIntensity = running ? 1 + 0.65 * Math.sin(time * 8) ** 2 : 0.65;
+      if (preparing) {
+        order.style.color = '#ffe4ac';
+        order.textContent = `${QUARANTINE_TIME} sn · 23’teki şalter · 22’deki mühür`;
+      }
       const ratio = quarantine.left / QUARANTINE_TIME;
       const urgency = running ? 1 - ratio : 0;
       const stress = running ? 0.35 + urgency * 0.65 : 0;
@@ -239,7 +255,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         line.style.transform = 'scaleX(' + (held ? 1 : ratio) + ')';
         line.style.background = value.style.color = tone;
         order.style.color = held ? '#75ffab' : '#ff5353';
-        const text = held ? 'GAZ KESİLDİ' : (quarantine.armed
+        const text = held ? `GAZ KESİLDİ · ${formatTime(QUARANTINE_TIME - seconds)} sn` : (quarantine.armed
           ? player.roomId === 22 ? quarantine.catching ? 'HAT KAPANIYOR' : 'MÜHRE KOŞ' : '22. ODAYA KOŞ'
           : player.roomId === 23 ? 'ŞALTERİ İNDİR' : '23. ODAYA KOŞ');
         if (order.textContent !== text) order.textContent = text;
@@ -275,7 +291,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
 
       if (running) draw(String(Math.ceil(quarantine.left)), '#ff5a4f');
       else if (done) draw('KASA AÇIK', '#35d07f');
-      else draw(game.openLocks.includes('guc') ? 'GAZ · 12 sn' : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
+      else draw(game.openLocks.includes('guc') ? `GAZ · ${QUARANTINE_TIME} sn` : 'GÜÇ YOK', game.openLocks.includes('guc') ? '#ffb020' : '#54606e');
       buttonMat.emissiveIntensity = !done && game.openLocks.includes('guc') ? 0.7 + Math.sin(time * 4) * 0.4 : 0.1;
       const pushed = running ? 1 : THREE.MathUtils.smoothstep(press, 0.21, 0.32);
       button.position.y = THREE.MathUtils.damp(button.position.y, 1.19 - pushed * 0.065, 38, dt);
@@ -1131,7 +1147,20 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   const cache = new THREE.Group();
   cache.position.set(spot.x, -POOL_DEPTH, spot.z);
   cache.rotation.y = Math.atan2(-spot.x,-spot.z);
-  group.add(cache);
+  const gallery = new THREE.Group();
+  gallery.name = 'pool-maintenance-gallery';
+  gallery.position.copy(cache.position);
+  gallery.rotation.copy(cache.rotation);
+  group.add(gallery, cache);
+  for (const side of [-1, 1]) {
+    for (let z = 1.15; z < 2.6; z += 0.3) {
+      block(gallery, brass, 0.68 * side, 0.012, z, 0.25, 0.012, 0.045);
+    }
+  }
+  const serviceLamp = new THREE.PointLight('#78c9bb', 5.5, 5, 2);
+  serviceLamp.position.set(0, 0.77, 1.17);
+  gallery.add(serviceLamp);
+  gallery.visible = drainedAll();
   const timber = new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.85 });
   const gilt = new THREE.MeshStandardMaterial({ color: '#e0b341', roughness: 0.3, metalness: 0.8, emissive: '#5a3d00' });
   const grain = new THREE.MeshStandardMaterial({ color: '#c9a869', roughness: 1 });
@@ -1174,7 +1203,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
   let beat = 0;
   const dig = createUse(room, spot.x, spot.z, (player) => {
     const find = buried();
-    if (!find || !drainedAll() || digging || player.usingStation() || player.position.y>-POOL_DEPTH+0.32) return null;
+    if (!find || !drainedAll() || digging || player.usingStation() || player.position.y > -POOL_DEPTH + 0.32) return null;
     if (dug === 0) return {
       title: 'Kaz',
       run: () => {
@@ -1259,6 +1288,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       surface = THREE.MathUtils.damp(surface, drainedAll() ? low : -0.12, 1.15, dt);
       pose(surface);
       const dry = drainedAll();
+      gallery.visible = dry;
       if (dry || occupied !== inside || player.mauled) crumble.fill(-1);
       occupied=inside;
       const inPit = inside && py < -0.3 && basinExtent(px, pz) < pool;
@@ -1385,6 +1415,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
       artMap.dispose();
       shells.dispose();
       deckBatch.dispose();
+      serviceLamp.dispose();
       [slab, hubGeo, shellGeo, signGeo, bellyGeo, jawGeo, toothGeo, finGeo, eyeGeo, waterGeo, bodyGeo, tailGeo, wallGeo, bottomGeo, splashGeo].forEach((g) => g.dispose());
       [signMat, bellyMat, toothMat, eyeMat, amber, brass, weathered, iron, waterMat, stoneMat, fishMat, pitMat, splashMat, floorMat].forEach((m) => m.dispose());
     },
@@ -1577,8 +1608,9 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
 
   let throwing = -1;
   const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
-    if (quarantine.armed || quarantine.left <= 0 || throwing >= 0 || player.usingStation() ||
+    if (quarantine.armed || game.openLocks.includes('kasa') || throwing >= 0 || player.usingStation() ||
         Math.abs(player.position.y) > 0.12 || Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z) < pool) return null;
+    if (quarantine.left <= 0) return { title: 'Tahliye şalteri', needs: [{ label: '09’da karantina sayacını başlat', met: false }] };
     return {
       title: 'Karantina şalteri',
       run: () => {
@@ -1881,20 +1913,198 @@ export function createDome(size: number) {
 }
 
 const DOOR_20 = 120;
-const FIRE = { x: 2.6, z: 3.5 };
-const BED = { x: 6.6, z: 0 };
-const SCOPE = { x: 3.7, z: -6.1 };
 const REACH = 1.8;
-const LOUNGE = { x: -0.4, z: -4.6 };
-const SEATS = [{ x: 2.6, z: 6.4 }, { x: -0.2, z: 3.5 }, { x: 5.6, z: 3.5 }];
+
+function courtyardService(room: RoomState, kit: ReturnType<typeof createRoomKit>) {
+  const { add, mat, light, face, apothem, solid } = kit;
+  const { width, offset: z } = maintenanceOpening(apothem);
+  const gateX = face - 3.3;
+  const end = apothem + 3.22;
+  const length = end - gateX;
+  const middle = (gateX + end) / 2;
+  const height = Math.max(2.2, CONFIG.player.height + 0.34);
+  const brass = mat('#886c45', 0.6, 0.5);
+  const guard = mat('#485755', 0.78, 0.5);
+  const lamp = light('#e4ad62');
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, atZ: number) =>
+    add(new THREE.BoxGeometry(w, h, d), m, x, y, atZ);
+  box(length, 0.048, width, guard, middle, -0.007, z);
+  for (const side of [-1, 1]) {
+    const edgeZ = z + side * (width / 2 + 0.065);
+    solid(middle, edgeZ, length, 0.13, height);
+    box(length, 0.24, 0.13, guard, middle, 0.12, edgeZ);
+    for (let x = gateX + 0.05; x < end; x += x < apothem ? 0.24 : 0.45) box(0.047, height, 0.048, brass, x, height / 2, edgeZ);
+    for (const y of [0.62, height - 0.07]) box(length, 0.065, 0.08, guard, middle, y, edgeZ);
+    box(0.12, 0.11, 0.085, lamp, gateX - 0.015, 0.35, edgeZ);
+  }
+  const survey = exteriorSurvey(room, kit, end, z, width, height);
+  const shutter = new THREE.Group();
+  shutter.position.set(gateX, 0, z);
+  kit.group.add(shutter);
+  for (const across of [-0.66, -0.33, 0, 0.33, 0.66]) {
+    add(new THREE.BoxGeometry(0.07, height, 0.08), brass, 0, height / 2, across, shutter);
+  }
+  for (const y of [0.14, 0.89, height - 0.08]) {
+    add(new THREE.BoxGeometry(0.12, 0.09, width), guard, 0, y, 0, shutter);
+  }
+  box(0.25, height + 0.15, 0.19, guard, gateX, height / 2, z - width / 2 - 0.14);
+  box(0.14, 0.24, 0.22, brass, gateX - 0.15, 1.15, z - width / 2 - 0.14);
+  const lockLight = light('#e4ad62');
+  box(0.016, 0.055, 0.12, lockLight, gateX - 0.226, 1.17, z - width / 2 - 0.14);
+  const collision = { x: room.center.x + gateX, z: room.center.z + z, w: 0.18, d: width, y0: 0, y1: height };
+  kit.obstacles.push(collision);
+  const logX = face - 0.91;
+  const logZ = z + width / 2 - 0.18;
+  box(0.45, 0.62, 0.34, guard, logX, 0.31, logZ);
+  solid(logX, logZ, 0.45, 0.34, 0.62);
+  const vane = new THREE.Group();
+  vane.position.set(logX, 0.95, logZ);
+  kit.group.add(vane);
+  add(new THREE.CylinderGeometry(0.04, 0.04, 0.32, 8), brass, 0, -0.16, 0, vane);
+  for (let i = 0; i < 3; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.y = i * Math.PI * 2 / 3;
+    vane.add(arm);
+    add(new THREE.BoxGeometry(0.42, 0.045, 0.15), brass, 0.2, 0.02, 0, arm);
+  }
+  const unlock = createUse(room, gateX - 0.48, z, player => {
+    if (has(MAINTENANCE.gate) || player.previewTime !== undefined || player.position.x > room.center.x + gateX) return null;
+    return {
+      title: 'Servis kilidi',
+      needs: [{ label: 'Bakım anahtarı', met: has(MAINTENANCE.key) }],
+      run: has(MAINTENANCE.key) ? () => {
+        set(MAINTENANCE.gate);
+        player.act('reach');
+        player.device('unlatch', 0.85);
+      } : undefined,
+    };
+  }, gateX - 0.19, z - 0.7, 1.34);
+  const log = createUse(room, logX, z, player => {
+    if (!has(MAINTENANCE.gate) || player.previewTime !== undefined || player.position.x <= room.center.x + gateX + 0.45
+      || Math.abs(player.position.z - room.center.z - z) > width / 2) return null;
+    return { title: 'Rüzgâr ölçerini kontrol et', run: () => {
+      set(MAINTENANCE.inspected);
+      showNotice('Rüzgâr ölçeri çalışıyor');
+    } };
+  }, logX, logZ, 1.28);
+  let open = Number(has(MAINTENANCE.gate));
+  const pose = () => {
+    shutter.position.y = open * (height + 0.16);
+    shutter.visible = open < 0.995;
+    collision.y0 = shutter.visible ? shutter.position.y : -0.22;
+    collision.y1 = shutter.visible ? shutter.position.y + height : -0.19;
+  };
+  pose();
+  return {
+    prompt: () => unlock.prompt() ?? survey.prompt() ?? log.prompt(),
+    update(dt: number, player: RoomPlayerState) {
+      unlock.follow(player);
+      log.follow(player);
+      survey.update(dt, player);
+      open = Math.min(Number(has(MAINTENANCE.gate)), open + dt * 1.2);
+      pose();
+      lockLight.color.set(has(MAINTENANCE.gate) ? '#88ddba' : '#e4ad62');
+      vane.rotation.y += dt * (0.25 + open * 0.65);
+    },
+    dispose() { unlock.dispose(); log.dispose(); survey.dispose(); },
+  };
+}
+
+function exteriorSurvey(room: RoomState, kit: ReturnType<typeof createRoomKit>, entry: number, z: number, passage: number, height: number) {
+  const { add, mat, light, group, solid } = kit;
+  const width = 4.2;
+  const far = entry + 3.2;
+  const length = far - entry;
+  const deck = mat('#37474e', 0.71, 0.49);
+  const rail = mat('#7b8c90', 0.6, 0.44);
+  const trim = light('#93c6bc');
+  const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, atZ: number) =>
+    add(new THREE.BoxGeometry(w, h, d), material, x, y, atZ);
+  box(length + 0.08, 0.15, width, deck, (entry + far) / 2 - 0.04, -0.072, z);
+  for (const side of [-1, 1]) {
+    const outside = z + side * width / 2;
+    const wall = (x: number, atZ: number, w: number, d: number) => {
+      solid(x, atZ, w, d, height);
+      box(w, 0.22, d, deck, x, 0.11, atZ);
+      box(w, 0.085, d, rail, x, height, atZ);
+      const alongX = w > d;
+      const distance = alongX ? w : d;
+      const count = Math.ceil(distance / 0.34);
+      for (let i = 0; i <= count; i++) {
+        const offset = distance * (i / count - 0.5);
+        box(0.048, height, 0.048, rail, x + (alongX ? offset : 0), height / 2, atZ + (alongX ? 0 : offset));
+      }
+    };
+    wall((entry + far) / 2, outside, length, 0.13);
+    wall(entry, z + side * (width + passage) / 4, 0.13, (width - passage) / 2);
+    wall(far, z + side * width / 4, 0.13, width / 2);
+    box(length - 0.2, 0.018, 0.025, trim, (entry + far) / 2, 0.013, outside - side * 0.15);
+  }
+  const x = entry + 1.05;
+  const consoleZ = z + 0.54;
+  const target = new THREE.Vector3(far - 0.36, 1.04, z - 1.23);
+  const head = new THREE.Group();
+  head.position.set(x, target.y, consoleZ);
+  group.add(head);
+  box(0.46, 0.89, 0.53, deck, x, 0.445, consoleZ);
+  solid(x, consoleZ, 0.46, 0.53, 0.89);
+  add(new THREE.CylinderGeometry(0.145, 0.145, 0.56, 12).rotateX(Math.PI / 2), rail, 0, 0, 0, head);
+  box(0.69, 0.92, 0.36, deck, target.x, 0.48, target.z);
+  solid(target.x, target.z, 0.69, 0.36, 0.92);
+  const signal = light('#e2b577');
+  add(new THREE.SphereGeometry(0.145, 10, 8), signal, target.x, target.y, target.z);
+  const beamMaterial = light('#a5e6d4', 0.34);
+  const beam = add(new THREE.CylinderGeometry(0.015, 0.015, 1, 6).rotateX(Math.PI / 2), beamMaterial, 0, 0, 0);
+  const aim = Math.atan2(target.x - x, target.z - consoleZ);
+  const mark = target.distanceTo(head.position);
+  const steps = [-0.55, 0.58, 0];
+  let detent = has(MAINTENANCE.aligned) ? 2 : 0;
+  let yaw = aim + steps[detent];
+  const control = createUse(room, x, consoleZ, player => {
+    if (!has(MAINTENANCE.gate) || player.previewTime !== undefined || player.position.x < room.center.x + entry
+      || Math.abs(player.position.z - room.center.z - z) >= width / 2) return null;
+    const aligned = has(MAINTENANCE.aligned);
+    return { title: aligned ? 'Kılavuz hizasını kontrol et' : 'Kılavuz başlığını çevir', run: () => {
+      if (!aligned) {
+        detent = (detent + 1) % steps.length;
+        player.device('lever', 0.45);
+        if (steps[detent] !== 0) return;
+        set(MAINTENANCE.aligned);
+        player.device('windChime', 0.58);
+      }
+      showNotice('Dış kılavuz hizalı');
+    } };
+  }, x, consoleZ, 1.49);
+  return {
+    prompt: control.prompt,
+    update(dt: number, player: RoomPlayerState) {
+      control.follow(player);
+      yaw = THREE.MathUtils.damp(yaw, aim + steps[detent], 7, dt);
+      head.rotation.y = yaw;
+      beam.visible = has(MAINTENANCE.gate);
+      beam.position.set(x + Math.sin(yaw) * mark / 2, target.y, consoleZ + Math.cos(yaw) * mark / 2);
+      beam.rotation.y = yaw;
+      beam.scale.z = mark;
+      signal.color.set(has(MAINTENANCE.aligned) ? '#9de5c4' : '#e2b577');
+    },
+    dispose: control.dispose,
+  };
+}
 
 function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'room-19-sky');
   const { group, add, mat, light, decal, solid, keep, face, apothem } = kit;
   setZone(ZONE.sky, room.center.x, room.center.z, apothem, 0.66, '#1b2244', 0.006);
+  const scaled = (x: number, z: number) => ({ x: x * radius / 12, z: z * radius / 12 });
+  const FIRE = scaled(5.85, 3.4);
+  const BED = scaled(7, -0.45);
+  const SCOPE = scaled(3.25, -6.65);
+  const LOUNGE = scaled(4.5, -5.3);
+  const SEATS = [scaled(5.85, 5.85), scaled(3.6, 3.4), scaled(8.03, 3.4)];
 
   const dome = createDome(55);
   group.add(dome.mesh);
+  const service = courtyardService(room, kit);
 
   const wood = mat('#7a5236', 0.9);
   const darkWood = mat('#4a3226', 0.95);
@@ -1907,10 +2117,32 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
   const cyl = (top: number, bottom: number, h: number, seg = 16) => new THREE.CylinderGeometry(top, bottom, h, seg);
 
-  add(cyl(0.68, 0.68, 0.09, 24), wood, 0, 0.45, 0);
-  add(cyl(0.3, 0.3, 0.34), darkWood, 0, 0.24, 0);
-  add(cyl(0.6, 0.6, 0.07, 24), wood, 0, 0.035, 0);
-  solid(0, 0, 1.0, 1.0, 0.5);
+  const courtyard = mat('#56676d', 0.97);
+  const paving = mat('#404d58', 0.93);
+  const inlay = mat('#839b98', 0.73, 0.28, 0.12);
+  const courtRadius = apothem * 0.43;
+  const court = add(cyl(courtRadius, courtRadius, 0.065, 6), courtyard, 0, -0.018, 0);
+  court.castShadow = false;
+  for (const r of [courtRadius, courtRadius * 0.63, 0.86]) {
+    const band = add(new THREE.RingGeometry(r - 0.053, r, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), inlay, 0, 0.019, 0);
+    band.castShadow = false;
+  }
+  const paver = keep(box(1.56, 0.035, 0.58));
+  for (const id of [7, 20, 36]) {
+    const angle = room.edgeAngles[room.neighbors.indexOf(id)];
+    const path = new THREE.Group();
+    path.rotation.y = Math.PI / 2 - angle;
+    group.add(path);
+    for (let z = courtRadius + 0.35; z < apothem - 0.63; z += 0.65) {
+      const tile = add(paver, paving, 0, 0.004, z, path);
+      tile.castShadow = false;
+    }
+  }
+  const apron = add(box(1.65, 0.04, 5.2), paving, apothem * 0.8, 0.004, 0.1);
+  apron.castShadow = false;
+  for (const z of [-2.4, 2.6]) {
+    add(box(1.72, 0.035, 0.065), inlay, apothem * 0.8, 0.019, z).castShadow = false;
+  }
 
   const rug = decal(3.8, 3.2, (ctx, w, h) => {
     ctx.fillStyle = '#7d2f33';
@@ -2006,7 +2238,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   }
   solid(-0.55, 6.4, 1, 0.75, 0.5);
 
-  const TEA = { x: FIRE.x + 1.6, z: FIRE.z + 1.35 };
+  const TEA = { x: FIRE.x + 0.72, z: FIRE.z + 1.42 };
   add(cyl(0.3, 0.34, 0.22, 10), stone, TEA.x, 0.11, TEA.z);
   add(cyl(0.13, 0.17, 0.2), brass, TEA.x, 0.32, TEA.z);
   add(cyl(0.09, 0.11, 0.13), brass, TEA.x, 0.485, TEA.z);
@@ -2046,7 +2278,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   const bloomGeo = keep(new THREE.SphereGeometry(0.04, 6, 5));
   const greens = ['#4f7a4a', '#6a9454', '#3f6b52'].map((c) => mat(c, 1, 0, 0.1));
   const blooms = ['#ffd3e0', '#ffe27a', '#b9c8ff'].map((c) => light(c));
-  for (const [deg, u] of [[0, -4.2], [0, 4.2], [60, -2.6], [60, 2.4], [300, -2.2], [300, 3.0]]) {
+  for (const [deg, u] of [[0, 4.2], [60, -2.6], [60, 2.4], [300, -2.2], [300, 3.0]]) {
     const p = onWall(face, deg, u, 0.62);
     const pot = add(box(1.5, 0.45, 0.55), wood, p.x, 0.22, p.z);
     pot.rotation.y = p.rot;
@@ -2178,6 +2410,8 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
     obstacles: kit.obstacles,
     prompt: () => {
       if (!state || state.resting()) return null;
+      const servicePrompt = service.prompt();
+      if (servicePrompt) return servicePrompt;
       const at = (x: number, y: number, z: number) => new THREE.Vector3(room.center.x + x, y, room.center.z + z);
       if (near(BED.x, BED.z)) return { title: 'Uzan', at: at(BED.x, 1.1, BED.z), ready: true };
       const bank = seat();
@@ -2187,6 +2421,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
     },
     update: (dt, _uv, player) => {
       state = player;
+      service.update(dt, player);
       time += dt;
       const dx = player.position.x - room.center.x;
       const dz = player.position.z - room.center.z;
@@ -2263,6 +2498,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
     },
     dispose: () => {
       window.removeEventListener('keydown', onKey);
+      service.dispose();
       setZone(ZONE.sky, 0, 0, 0, 1, '#000000', 0);
       fireLight.dispose();
       dome.dispose();
@@ -2271,7 +2507,7 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
   };
 }
 
-const room19: RoomModule = { id: 19, openSky: true, build: buildRoom19 };
+const room19: RoomModule = { id: MAINTENANCE.courtRoom, openSky: true, exteriorOpening: maintenanceOpening, build: buildRoom19 };
 
 const HEARING = [0, 2.5, 10, 18, 22];
 const NOTICE = [0, 1.85, 3.1, 6.5, 10];
@@ -2990,6 +3226,10 @@ const room21 = make(21, '#4a3128', (p) => {
   const bowl = new THREE.LatheGeometry([[0,0],[0.11,0],[0.185,0.12],[0.16,0.12],[0.09,0.026],[0,0.026]].map(([x,y])=>new THREE.Vector2(x,y)),16);
   const rust = kit.mat('#8a4c2b',0.89,0.3);
   const soot = kit.mat('#201a19',0.93);
+  const lining = kit.mat('#354047', 0.63, 0.48);
+  const laneLight = kit.light('#d8a464', 0.88);
+  const laneWidth = Math.min(2 * HALF - 0.24, Math.max(1.16, CONFIG.player.radius * 2 + 0.44));
+  const laneHeight = CONFIG.player.height + 0.32;
   for (const d of dirs) {
     const row = new THREE.Group();
     row.rotation.y = Math.atan2(d.x,d.y);
@@ -3012,6 +3252,33 @@ const room21 = make(21, '#4a3128', (p) => {
       part.scale.set(w,h,depth);
       return part;
     };
+    for (const [from, to] of [[2.15, 3.84], [5.48, 6.92]]) {
+      const span = to - from;
+      const z = (from + to) / 2;
+      for (const side of [-1, 1]) {
+        const x = side * (laneWidth / 2 + 0.065);
+        const at = new THREE.Vector3(x, 0, z).applyQuaternion(row.quaternion);
+        kit.obstacles.push({ x: p.room.center.x + at.x, z: p.room.center.z + at.z,
+          w: 0.13, d: span, rot: row.rotation.y, y0: 0, y1: laneHeight });
+        box(x, laneHeight / 2, z, 0.13, laneHeight, span, lining);
+        box(x - side * 0.068, 0.22, z, 0.018, 0.035, span - 0.13, laneLight);
+        for (const end of [from, to]) box(x, laneHeight / 2, end, 0.18, laneHeight, 0.08, rust);
+      }
+      if (CONFIG.world.showCeiling) {
+        box(0, laneHeight + 0.06, z, laneWidth + 0.26, 0.12, span, lining, roofRow);
+        const ceiling = new THREE.Vector3(0, 0, z).applyQuaternion(row.quaternion);
+        kit.obstacles.push({ x: p.room.center.x + ceiling.x, z: p.room.center.z + ceiling.z,
+          w: laneWidth + 0.26, d: span, rot: row.rotation.y, y0: laneHeight, y1: laneHeight + 0.12 });
+        for (const x of [-0.27, 0.27]) {
+          const pipe = kit.add(rod, rust, x, laneHeight - 0.018, z, roofRow);
+          pipe.rotation.x = Math.PI / 2;
+          pipe.scale.y = span / 3;
+        }
+      }
+      for (let grate = from + 0.11; grate < to; grate += 0.17) {
+        box(0, 0.018, grate, laneWidth - 0.11, 0.012, 0.041, iron).castShadow = false;
+      }
+    }
     for (const side of [-1,1]) {
       const x = side*HALF;
       const start = -Math.sign(d.y)*x/Math.sqrt(3);

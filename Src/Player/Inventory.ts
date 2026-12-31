@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { coreInventory } from '../Core/CoreBridge';
-import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, carrier, bagFull, lampStandOffset, quarantine, saveGame, sealCharges } from '../Core/World';
+import { game, type ItemId, type RoomState, type WorldState, type Spawn, BRIDGE_COST as RECIPE, CONFIG, POOL_ROOMS, CHEST_ROOMS, SEAL_SITE, LAMP_STAND, BENCH, MAINTENANCE, carrier, bagFull, lampStandOffset, quarantine, recoveryPickups, saveGame, sealCharges } from '../Core/World';
 import { beacon, type RoomBuilder } from '../Rooms/RoomCore';
 import { cursorMode, renderIcons, setChestOpen, showNotice, type Prompt } from '../UI/UI';
 
@@ -148,13 +148,10 @@ export class ItemSystem {
     for (const s of game.pickups) this.show(s);
     this.restoreBench();
     this.headset = new HeadsetWear(createItemModel('headset'), camera, player);
-    const row = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;';
-    this.bar.style.cssText = row + 'bottom:14px';
     this.bar.className = 'hotbar';
     for (const tag of this.tags) {
       tag.style.cssText = 'position:fixed;transform:translate(-50%,-100%);display:none;pointer-events:none;z-index:20;font:600 15px "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap';
     }
-    this.bar.style.zIndex = '20';
     window.addEventListener('pointerdown', (e) => this.grab(e));
     window.addEventListener('pointermove', (e) => this.moveGhost(e));
     window.addEventListener('pointerup', (e) => this.drop(e));
@@ -262,6 +259,7 @@ export class ItemSystem {
   scatter(room: number): boolean {
     const { scattered } = applyInventory({ action: 'scatter' });
     const drops = scattered.map((item, i) => ({ item, room, x: -1.6 + i * 0.8, z: 2.6 }));
+    game.journalRecovery = [...recoveryPickups(), ...drops];
     game.pickups.push(...drops);
     for (const pickup of drops) this.show(pickup);
     this.render();
@@ -368,6 +366,10 @@ export class ItemSystem {
     const above = (v: THREE.Vector3, lift: number) => v.clone().setY(v.y + lift);
     const found = this.nearestPickup();
     if (found) {
+      if (found.item !== 'uvLamp' && !game.journalFinds?.includes(found.source)) {
+        (game.journalFinds ??= []).push(found.source);
+        saveGame();
+      }
       const fits = this.fits(found.item);
       return {
         title: NAMES[found.item],
@@ -381,23 +383,22 @@ export class ItemSystem {
       return open && { title: 'Sandığı kapat', at: open.localToWorld(new THREE.Vector3(0, 1.15, -0.62)), ready: true };
     }
     if (chest) return { title: 'Sandık', at: above(chest.at, 1.35), ready: true };
-    return this.benchPrompt(false);
+    return this.benchPrompt();
   }
 
-  benchPrompt(tracker: boolean): Prompt | null {
-    if (game.crafted || (tracker && !game.benchSeen)) return null;
+  private benchPrompt(): Prompt | null {
+    if (game.crafted) return null;
     const at = this.at(BENCH.room, BENCH.x, 1.62, BENCH.z);
-    if (!tracker && !this.near(at, 2.4)) return null;
+    if (!this.near(at, 2.4)) return null;
     const materials = Object.keys(RECIPE) as Material[];
     const ready = materials.every((m) => this.counts[m] >= RECIPE[m]);
-    const have = (m: Material) => Math.min(RECIPE[m],
-      this.counts[m] + (tracker ? this.slots.filter((s) => s === m).length : 0));
+    const deliver = game.slots.some(item => materials.some(m => m === item && this.counts[m] < RECIPE[m]));
     return {
-      title: ready ? 'Üret' : 'Tezgâh',
+      title: ready ? 'Köprüyü kur' : deliver ? 'Parçayı teslim et' : 'Köprü tezgâhı',
       at,
-      ready,
+      ready: ready || deliver,
       needs: materials.map((m) => ({
-        label: NAMES[m], have: have(m), need: RECIPE[m], met: have(m) >= RECIPE[m],
+        label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
       })),
     };
   }
@@ -503,19 +504,25 @@ export class ItemSystem {
     const drag = this.drag;
     if (!drag) return;
     this.endDrag();
-    let to = this.slotOf(e.clientX, e.clientY);
+    const to = this.slotOf(e.clientX, e.clientY);
     if (!to) return;
     if (to.zone === drag.from.zone && to.i === drag.from.i) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) return;
-      const zone = drag.from.zone === 'bag' ? 'chest' : 'bag';
-      const i = this.list(zone).indexOf(null);
-      if (i < 0) {
-        this.refuse(zone === 'bag' ? 'Envanter dolu' : 'Sandık dolu');
-        return;
-      }
-      to = { zone, i };
+      this.moveToOtherSide(drag.from);
+      return;
     }
     this.transfer(drag.from, to);
+  }
+
+  private moveToOtherSide(from: Slot): void {
+    if (!this.chestAt || !this.list(from.zone)[from.i]) return;
+    const zone = from.zone === 'bag' ? 'chest' : 'bag';
+    const i = this.list(zone).indexOf(null);
+    if (i < 0) {
+      this.refuse(zone === 'bag' ? 'Çanta dolu' : 'Sandık dolu');
+      return;
+    }
+    this.transfer(from, { zone, i });
   }
 
   private endDrag(): void {
@@ -532,6 +539,7 @@ export class ItemSystem {
       return;
     }
     if (status !== 'applied') return;
+    saveGame();
     if (from.zone !== to.zone) {
       this.player.faceTowards(this.chestAt.x, this.chestAt.z);
       this.player.act(to.zone === 'chest' ? 'give' : 'reach');
@@ -557,6 +565,10 @@ export class ItemSystem {
   }
 
   private openChest(id: number, at: THREE.Vector3): void {
+    if (!game.journalChest) {
+      game.journalChest = true;
+      saveGame();
+    }
     this.chestId = id;
     this.chestAt = at;
     document.body.classList.add('chest-interaction');
@@ -657,40 +669,78 @@ export class ItemSystem {
     }
   }
 
-  private cell(id: ItemId | null, label: string, active: boolean, slot?: string): HTMLElement {
-    const cell = document.createElement('div');
-    cell.className = 'hud-card';
-    cell.style.cssText = `position:relative;width:64px;height:64px;font-size:10px;padding:2px 5px;${active ? 'border-color:rgba(255,255,255,.85);' : 'opacity:.7;'}`;
-    cell.textContent = label;
+  private cell(id: ItemId | null, label: string, active: boolean, slot?: Slot, toolName?: string): HTMLElement {
+    const cell = document.createElement(slot && this.chestAt ? 'button' : 'div');
+    cell.className = 'inventory-slot';
+    cell.classList.toggle('is-selected', active);
+    cell.classList.toggle('is-empty', !id && !toolName);
+    const key = document.createElement('kbd');
+    key.textContent = label;
+    cell.append(key);
+    const name = document.createElement('span');
+    name.className = 'inventory-name';
+    name.textContent = id ? NAMES[id] : toolName ?? 'Boş';
     if (slot) {
-      cell.dataset.slot = slot;
-      if (this.chestAt) {
-        cell.style.pointerEvents = 'auto';
+      cell.dataset.slot = `${slot.zone}:${slot.i}`;
+      if (cell instanceof HTMLButtonElement) {
+        cell.type = 'button';
+        cell.tabIndex = id ? 0 : -1;
+        cell.setAttribute('aria-label', `${slot.zone === 'bag' ? 'Çanta' : 'Sandık'} ${slot.i + 1} · ${name.textContent}`);
+        if (id) cell.addEventListener('click', event => { if (event.detail === 0) this.moveToOtherSide(slot); });
       }
     }
-    if (id) {
+    if (id && this.icons.has(id)) {
       const img = document.createElement('img');
-      img.src = this.icons.get(id) ?? '';
-      const large = (slot === 'bag:0' || slot === 'bag:1') && id.startsWith('core');
-      img.style.cssText = large ? 'position:absolute;inset:0;width:64px;height:64px'
-        : 'position:absolute;inset:4px;width:56px;height:56px';
+      img.src = this.icons.get(id)!;
+      img.alt = '';
       img.draggable = false;
       cell.append(img);
+    } else if (toolName) {
+      const sign = document.createElement('i');
+      sign.className = 'inventory-key';
+      sign.setAttribute('aria-hidden', 'true');
+      cell.append(sign);
     }
+    cell.append(name);
     return cell;
+  }
+
+  private tray(label: string, items: HTMLElement[]): HTMLElement {
+    const tray = document.createElement('section');
+    tray.className = 'inventory-tray';
+    const title = document.createElement('b');
+    title.textContent = label;
+    const row = document.createElement('div');
+    row.className = 'inventory-slots';
+    row.append(...items);
+    tray.append(title, row);
+    return tray;
   }
 
   private render(): void {
     if (!this.showHud) return;
+    const focus = this.bar.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.slot : undefined;
     const tools: HTMLElement[] = [];
     if (game.headsetTaken) tools.push(this.cell('headset', actionLabel('headset'), game.headsetOn));
     if (game.hasUv) tools.push(this.cell('uvLamp', actionLabel('lamp'), game.lampOut));
     if (game.hasBoots) tools.push(this.cell('boots', 'SHIFT', this.player.boosting));
-    if (tools[0]) tools[0].style.marginLeft = '22px';
-    this.bar.replaceChildren(
-      ...this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, `bag:${i}`)),
-      ...tools,
-    );
+    if (game.openLocks.includes(MAINTENANCE.key)) tools.push(this.cell(null, '', false, undefined, 'Bakım anahtarı'));
+    const bag = this.slots.map((id, i) => this.cell(id, String(i + 1), i === game.selected && !game.lampOut, { zone: 'bag', i }));
+    const trays = [this.tray(`Çanta · ${this.slots.filter(Boolean).length}/${this.slots.length}`, bag)];
+    if (this.chestAt) {
+      const cells = this.chest.map((id, i) => this.cell(id, String(i + 1), false, { zone: 'chest', i }));
+      trays.push(this.tray(`Ortak sandık · ${this.chest.filter(Boolean).length}/${this.chest.length}`, cells));
+    }
+    if (tools.length) trays.push(this.tray('Aletler', tools));
+    this.bar.classList.toggle('has-chest', !!this.chestAt);
+    this.bar.replaceChildren(...trays);
+    if (this.chestAt) {
+      const hint = document.createElement('small');
+      hint.className = 'inventory-help';
+      hint.textContent = 'Tıkla veya Enter · Boş göze aktar     Sürükle · Gözü seç';
+      this.bar.append(hint);
+    }
+    if (focus) this.bar.querySelector<HTMLElement>(`[data-slot="${focus}"]`)?.focus({ preventScroll: true });
   }
 
   private animateTake(dt: number): void {
@@ -772,7 +822,7 @@ export class ItemSystem {
       });
     }
     if (this.showHud) {
-      const barKey = `${game.headsetTaken}:${game.hasBoots}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${actionLabel('lamp')}:${actionLabel('headset')}`;
+      const barKey = `${game.headsetTaken}:${game.hasUv}:${game.lampOut}:${game.hasBoots}:${game.openLocks.includes(MAINTENANCE.key)}:${this.player.boosting}:${game.headsetOn}:${game.selected}:${this.slots.join()}:${this.chestAt ? this.chest.join() : '-'}:${actionLabel('lamp')}:${actionLabel('headset')}`;
       if (this.bar.dataset.head !== barKey) {
         this.bar.dataset.head = barKey;
         this.render();

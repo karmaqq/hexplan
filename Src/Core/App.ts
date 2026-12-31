@@ -1,6 +1,7 @@
 import { tools } from '../Tools';
 import { createDome, poolStones } from '../Rooms/RoomsHazards';
 import { departing, Intro, OutcomeCamera, playFinale, renderDeparture, stage } from '../Story/Scenes';
+import { JournalView } from '../UI/Journal';
 import { createGuide } from './Route';
 import * as THREE from 'three';
 import { startCursor, PromptView, PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting, restoreDisplayMode, type DisplayMode } from '../UI/UI';
@@ -41,6 +42,7 @@ export class App {
   private portalDue = 0;
   private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
   private readonly items: ItemSystem;
+  private readonly journal: JournalView;
   private readonly guide: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
@@ -209,6 +211,7 @@ export class App {
     this.prompts = new PromptView(this.camera);
     this.story = new Director();
 
+    this.journal = new JournalView(container, !preview);
     this.guide = createGuide(this.scene, this.world.rooms);
     this.setupLights();
     applyStoredSettings();
@@ -256,6 +259,7 @@ export class App {
     this.player.restart();
     this.roomState.roomId = 0;
     this.story.reset();
+    this.journal.reset();
     this.outcome.reset(this);
     this.roomBuilder.endPreview(0);
     this.intro = new Intro(this.scene, this.camera, this.player, this.sound, camera);
@@ -505,7 +509,7 @@ export class App {
   }
 
   previewRoom(id:number,dt:number,previewTime:number):void {
-    this.prompts.bench(null);
+    this.journal.update(true);
     this.prompts.update([],this.player.group.position);
     this.roomBuilder.preview(id,dt,{
       active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
@@ -544,12 +548,12 @@ export class App {
     );
     this.gameTime+=dt;
     this.items.update(this.gameTime);
-    this.guide.update(dt, this.player.currentRoomId, this.player.group.position);
     const introducing = !!this.intro?.phase;
+    this.journal.update(introducing || departing() || this.player.mauled || this.player.seals.active);
+    this.guide.update(dt, this.player.currentRoomId, this.player.group.position);
     this.intro?.update(dt);
     if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
-    this.prompts.bench(!CONFIG.ui.showTasks || introducing || this.player.mauled || this.player.seals.active ? null : this.items.benchPrompt(true));
     this.prompts.update(
       introducing || this.player.mauled || this.player.seals.active ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
@@ -665,6 +669,7 @@ export class App {
         if(this.outcome.active || departing() || this.paused) break;
       }
     }
+    document.body.classList.toggle('scripted-camera', this.player.cine);
     this.veilDust();
     const here = this.player.currentRoomId;
     const { position } = this.player.group;

@@ -343,37 +343,12 @@ const SWITCH_MARGIN = 0.35;
 export class PromptView {
   private readonly root = document.createElement('div');
   private readonly point = new THREE.Vector3();
-  private readonly task = document.createElement('div');
-  private taskKey = '';
   private title = '';
   private contentKey = '';
 
   constructor(private readonly camera: THREE.Camera) {
     this.root.className = 'hud-card prompt';
-    this.task.className = 'hud-card materials';
-    this.task.hidden = true;
-    document.getElementById('app')?.append(this.root, this.task);
-  }
-
-  bench(prompt: Prompt | null): void {
-    this.task.hidden = !prompt || cursorMode() === 'menu';
-    if (!prompt) return;
-    const needs = prompt.needs ?? [];
-    const heading = prompt.ready ? 'TEZGÂH · KÖPRÜYÜ ÜRET'
-      : needs.every(n => n.met) ? 'TEZGÂHA DÖN · MALZEMELERİ BIRAK' : 'TEZGÂH · KÖPRÜ';
-    const key = heading + needs.map(n => n.have).join(',');
-    if (this.taskKey === key) return;
-    this.taskKey = key;
-    const title = document.createElement('small');
-    title.textContent = heading;
-    const list = document.createElement('ul');
-    for (const need of needs) {
-      const row = document.createElement('li');
-      row.classList.toggle('done', need.met);
-      row.append(document.createElement('i'), need.label + ' ' + need.have + '/' + need.need);
-      list.append(row);
-    }
-    this.task.replaceChildren(title, list);
+    document.getElementById('app')?.append(this.root);
   }
 
   update(candidates: ReadonlyArray<Prompt | null>, from: THREE.Vector3): void {
@@ -568,7 +543,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { type: 'toggle', path: 'ui.showHelp', label: 'Öğretici ipuçları' },
       { type: 'toggle', path: 'ui.showRoute', label: 'Önerilen rota' },
       { type: 'toggle', path: 'ui.showMarkers', label: 'Görev işaretleri' },
-      { type: 'toggle', path: 'ui.showTasks', label: 'Tezgâh görev listesi' },
+      { type: 'toggle', path: 'ui.showTasks', label: 'Saha defteri ayrıntıları' },
     ],
   },
   {

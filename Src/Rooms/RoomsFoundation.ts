@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BENCH, BRIDGE_COST, CONFIG, LAMP_STAND, ROOM_DEFS, driftPlate, echoLesson, game, lampStandOffset, reachable, saveGame, type RoomState } from '../Core/World';
+import { BENCH, BRIDGE_COST, CONFIG, LAMP_STAND, ROOM_DEFS, driftPlate, echoLesson, frequencyLinkReady, game, lampStandOffset, reachable, saveGame, type RoomState } from '../Core/World';
 import { matchesAction } from '../Player/Controller';
 import { createItemModel } from '../Player/Inventory';
 import { buildCapsule, CAPSULE_HATCH_YAW, capsuleExitOffset } from '../Story/Director';
@@ -8,7 +8,7 @@ import { tools } from '../Tools';
 import { cursorMode, isCursorLocked } from '../UI/UI';
 import { addRing, batchDecor, beacon, createIsolatedGroup, createLadder, createRoomKit, createUse, doorOpening, drawClaws, drawDoorPlate, finalizeTheme, orientedTouches, PLATE_H, PLATE_LIFT, PLATE_W, setZone, ZONE, type Box, type RoomBuildContext, type RoomModule, type RoomPlayerState, type RoomRuntime } from './RoomCore';
 import { buildDecor, coil, createBreaker, createConsole, createHatch, createKitTracker, createNiche, createValve, ECHO_COLORS, ECHO_RIPPLES, echoFloor, onWall, PIT } from './RoomModels';
-import { noteStand } from './RoomGeometry';
+import { CORES, noteStand } from './RoomGeometry';
 
 function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
   const ctx = createIsolatedGroup(room, radius);
@@ -19,11 +19,16 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     roughness: 0.35,
   });
 
-  const circuits = ['#37c8ff','#c07bff','#ffc83d'].map((color,i)=>{
+  const circuits = CORES.map(({ color },i)=>{
     const ring=addRing(ctx,0.67+i*0.4,0.76+i*0.4,0.046,{color,emissive:new THREE.Color(color),emissiveIntensity:1.9});
     ring.visible=false;
     return ring;
   });
+  const previous = { alignment: '#80dbb9', service: '#e3bb7b', rift: '#b889e0', walk: '#97bed6' } as const;
+  const trace = game.previousWatch
+    ? addRing(ctx, 0.43, 0.46, 0.032, { color: previous[game.previousWatch], emissive: new THREE.Color(previous[game.previousWatch]), emissiveIntensity: 0.45 })
+    : undefined;
+  if (trace) trace.name = 'previous-watch-trace';
   const stand = createLampStand(ctx);
   const capsule = new THREE.Group();
   capsule.name = 'final-capsule';
@@ -61,7 +66,7 @@ function buildHubRoom(room: RoomState, radius: number): RoomRuntime {
     const ready=canLaunch();
     circuits.forEach((ring,i)=>{
       const k=THREE.MathUtils.smoothstep(player.previewTime??3,i*0.43,i*0.43+0.42);
-      ring.visible=ready && k>0;
+      ring.visible=game.openLocks.includes(CORES[i].flag) && k>0;
       ring.scale.setScalar(0.4+0.6*k);
     });
     stand.update(dt, player);
@@ -188,7 +193,9 @@ function createInfoCanvasTexture(): THREE.CanvasTexture {
     ctx.font = '600 46px Segoe UI';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Panel 5 Şifre Kaydı', canvas.width / 2, 130);
+    ctx.fillText('05 · Frekans paneli', canvas.width / 2, 130);
+    ctx.font = '32px Segoe UI';
+    ctx.fillText('Dört hane · UV arşiv kaydı', canvas.width / 2, 414);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -435,6 +442,7 @@ function buildRoom01Uv(
         if (reading >= 0.35) {
           game.codeSolved = true;
           saveGame();
+          player.cue('solve');
         }
       } else reading = 0;
       signal(dt, pending && !game.codeSolved);
@@ -620,7 +628,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     obstacles,
     ladders: [ladder],
     prompt: () =>
-      canTake() ? {title:'Kulaklığı al',at:promptAt,ready:true} : canStart()
+      canTake() ? {title:'Frekans kulaklığını al',at:promptAt,ready:true} : canStart()
         ? { title: 'Parkuru başlat', at: promptAt, ready: true }
         : null,
     update: (dt, _uv, player) => {
@@ -699,6 +707,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
       }
       if (collect && canTake()) {
         game.headsetTaken = true;
+        saveGame();
         player.act('reach');
         player.device('reveal', 0.8);
       }
@@ -1000,8 +1009,9 @@ function buildRoom04Workshop(room: RoomState, radius: number): RoomRuntime {
   add(box(0.22, 0.14, 0.18), steel, BX + 1.05, 0.97, BZ + 0.35);
 
   const chalk = mat('#cfe3f5');
-  for (let i = -2; i <= 2; i++) add(box(0.02, 0.008, 0.7), chalk, BX + i * 0.2, 0.905, BZ);
-  for (const z of [-0.22, 0.22]) add(box(1, 0.008, 0.02), chalk, BX, 0.906, BZ + z);
+  for (let i = -3; i <= 3; i++) add(box(0.016, 0.008, 0.48), chalk, BX + i * 0.18, 0.905, BZ);
+  for (const z of [-0.24, 0.24]) add(box(1.16, 0.008, 0.018), chalk, BX, 0.906, BZ + z);
+  for (const x of [-0.65, 0.65]) add(box(0.11, 0.008, 0.64), chalk, BX + x, 0.905, BZ);
 
   const hammer = new THREE.Group();
   hammer.position.set(BX - 0.85, 0.94, BZ + 0.2);
@@ -1164,6 +1174,10 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
 
   const hidden = FREQUENCY_LAYOUT.izler.flatMap((iz) => (iz.kayma === undefined ? [] : [[iz.aci, iz.kayma] as const]));
   const decor = buildDecor(group, kit, room.center.x, room.center.z, face, wallHeight, hidden, CONFIG.world.showCeiling);
+  const receiverLamp = kit.flat('#df9b4e');
+  const receiverX = hatchAt.x + PIT.w / 2 + 0.21;
+  kit.mesh(group, kit.mats.iron, new THREE.BoxGeometry(0.25, 0.13, 0.26), receiverX, 0.065, hatchAt.z);
+  kit.mesh(group, receiverLamp, new THREE.SphereGeometry(0.08, 12, 8), receiverX, 0.135, hatchAt.z);
   const electricity = coil(group, kit, wallHeight, coilPowered);
   const coilLight = new THREE.PointLight('#75bbff', 0, 5, 1.9);
   coilLight.position.y = 1.69;
@@ -1375,7 +1389,10 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
 
       hatchSignal(dt, inside && game.listenSolved && !game.hatchOpen && opening < 0);
       const step = done();
-      const worn = game.headsetOn && step < COUNT && game.openLocks.includes('bridge') && game.visited.includes(29);
+      const linked = frequencyLinkReady();
+      const worn = game.headsetOn && step < COUNT && linked;
+      const powered = coilPowered();
+      receiverLamp.color.setHex(!powered ? 0x3a4548 : step >= COUNT ? 0x74e9ac : linked ? 0x91dbea : 0xdf9b4e);
       if (!inside) {
         dwell = 0;
         code = '';
@@ -1446,7 +1463,6 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       const boiler = decor.obstacles[0];
       const far = Math.hypot(state.position.x - boiler.x, state.position.z - boiler.z);
       state.fire(inside ? THREE.MathUtils.clamp(1 - far / (radius * 1.8), 0.15, 1) : 0);
-      const powered = coilPowered();
       const feet = state.position.y;
       if (powered && inside && !state.mauled && feet <= coilBody.y1 + 0.05 && feet + CONFIG.player.height > coilBody.y0
           && orientedTouches(coilBody, state.position.x, state.position.z, CONFIG.player.radius + 0.04)) {
@@ -2055,7 +2071,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   const noteAt = onWall(face, DOOR_20, -2.2, 0.93);
   const page = noteStand(kit, room, noteAt.x, noteAt.z, {
     title: 'Bekçinin Notu', text: 'GÖZLERİNİ ALDIK. HÂLÂ DUYUYOR.', facing: noteAt.rot, mark: 'I',
-    onRead: () => { game.journalRead = true; },
+    onRead: () => { game.journalRead = true; saveGame(); },
   });
 
   const bucket = add(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 12, 1, true), rust, -5.2, 0.2, 3.6);

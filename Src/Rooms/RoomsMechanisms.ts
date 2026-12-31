@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG, carrier, game } from '../Core/World';
+import { CONFIG, MAINTENANCE, carrier, game } from '../Core/World';
 import { ropeTension } from '../Player/Character';
 import { createItemModel } from '../Player/Inventory';
+import { ALIGNMENT_BEATS } from '../Story/Records';
+import { showNotice } from '../UI/UI';
 import { echoFloor } from './RoomModels';
 import { batchDecor, beacon, breakerHandle, createUse, type RoomModule, type RoomPlayerState } from './RoomCore';
 import { CORES, has, make, set, type Parts } from './RoomGeometry';
@@ -17,6 +19,7 @@ const LOW = 0.4;
 const HEAD = 0.4;
 const CRUSH = 1.7;
 const SIZE = 0.65;
+const PRESS_CONTACT = SIZE * 0.98;
 const LX = -4.2;
 const LZ = -2.4;
 
@@ -32,6 +35,16 @@ function noiseRoom(p:Parts):void {
   const surround = kit.mat('#080c17',0.45);
   const glow=theme.flat('#6ee9ce',0.8);
   const face=kit.face;
+  const entry = p.room.edgeAngles[p.room.neighbors.indexOf(25)];
+  const entryNormal = new THREE.Vector2(Math.cos(entry), Math.sin(entry));
+  const safeDepth = Math.min(3.2, face * 0.35);
+  const safeWidth = Math.max(3.4, CONFIG.world.doorWidth + 1.6);
+  const safeFloor = theme.at(entry, face - safeDepth / 2);
+  const safePaint = theme.flat('#32786e', 0.4);
+  for (const x of [-safeWidth / 2, safeWidth / 2]) {
+    kit.add(new THREE.BoxGeometry(0.055, 0.012, safeDepth), safePaint, x, 0.042, 0, safeFloor).castShadow = false;
+  }
+  kit.add(new THREE.BoxGeometry(safeWidth, 0.012, 0.08), safePaint, 0, 0.043, safeDepth / 2, safeFloor).castShadow = false;
   const ribs=new THREE.Group();
   const panel=kit.keep(new THREE.BoxGeometry(1,1,1));
   const add=(parent:THREE.Group,mat:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>{
@@ -92,12 +105,26 @@ function noiseRoom(p:Parts):void {
   hint.style.marginLeft='10px';
   gauge.append(hint);
   const shade=new THREE.Color('#1b3b48');
-  let level=0, phase=0;
-  p.tick((dt,player,inside)=>{
+  let level = 0, phase = 0;
+  let wasHere = false;
+  let grace = 0;
+  let warned = false;
+  p.tick((dt,player,inside,px,pz)=>{
     uniforms.time.value += dt;
     const here=inside && !player.mauled && player.previewTime===undefined;
-    const noise = here ? player.running ? 3 : player.noise : 0;
-    level = noise === 3 ? 1 : noise === 2 ? Math.min(1, level + dt / 1.5) : 0;
+    const safe = px * entryNormal.x + pz * entryNormal.y >= face - safeDepth
+      && Math.abs(-px * entryNormal.y + pz * entryNormal.x) <= safeWidth / 2;
+    const noise = here ? player.running && player.noise > 0 ? 3 : player.noise : 0;
+    if (here && !wasHere) grace = 1;
+    const beforeGrace = grace;
+    grace = here ? Math.max(0, grace - dt) : 0;
+    wasHere = here;
+    const exposed = here && !safe && grace === 0;
+    if (!exposed) level = 0;
+    else if (noise >= 2) level = Math.min(1, level + (dt - beforeGrace) / (noise >= 3 ? 1 : 1.5));
+    else level = Math.max(0, level - dt * 2.5);
+    if (level >= 0.35 && !warned) player.device('alarm', 0.42);
+    warned = level >= 0.35;
     phase = (phase + dt * (0.43 + level * 1.6)) % 1;
     pulseAge += dt;
     if (here && (noise !== priorNoise || pulseAge >= (noise ? 0.46 : 1.1))) {
@@ -122,9 +149,12 @@ function noiseRoom(p:Parts):void {
     });
     gauge.style.display=here?'flex':'none';
     if(!here) return;
-    gauge.style.color='#'+glow.color.getHexString();
-    hint.textContent=player.crouched?'SESSİZ':'C · EĞİL';
-    ticks.forEach((tick,i)=>tick.style.opacity=level*15>i?'1':'0.18');
+    gauge.style.color = !exposed ? '#8be4c6' : level >= 0.68 ? '#ff816f' : '#'+glow.color.getHexString();
+    hint.textContent = safe ? 'GÜVENLİ EŞİK · C İLE EĞİL'
+      : level >= 0.35 ? 'GÜRÜLTÜ YÜKSELİYOR · EĞİL'
+      : player.crouched ? 'SESSİZ' : 'C · EĞİL';
+    const meter = safe ? Math.min(1, noise / 3) : level;
+    ticks.forEach((tick,i)=>tick.style.opacity=meter*15>i?'1':'0.18');
     if(level>=1){
       level=0;
       gauge.style.display='none';
@@ -137,7 +167,7 @@ function noiseRoom(p:Parts):void {
 function covered(x: number, z: number): boolean {
   return [0, 1, 2].every((i) => {
     const a = Math.PI / 6 + (i * Math.PI) / 3;
-    return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < 0.98 * SIZE;
+    return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < PRESS_CONTACT;
   });
 }
 
@@ -170,10 +200,22 @@ function pressRoom(p: Parts): void {
       if(spacing[i]>best){best=spacing[i];next=i;}
     });
   }
-  const footprint=p.kit.keep(new THREE.CircleGeometry(SIZE+0.04,6,Math.PI/6).rotateX(-Math.PI/2));
-  const lamps=['#00ff3c','#ffd000','#ff2323'].map((color,i)=>p.kit.light(color,[0.16,0.32,0.52][i]));
+  const bays = [paths[2].clone().setLength(p.kit.apothem - 2.2), paths[3].clone().setLength(p.kit.apothem - 2.2), paths[0]];
+  const bayTrim = theme.flat('#76b9b1', 0.55);
+  for (const bay of bays) {
+    const base = p.disc(bay.x, bay.y, 0.66, '#304f55', 0.025);
+    base.castShadow = false;
+    theme.ring(0.62, bayTrim, bay.x, 0.053, bay.y);
+  }
+  const contactRadius = PRESS_CONTACT / Math.cos(Math.PI / 6);
+  const footprint=p.kit.keep(new THREE.CircleGeometry(contactRadius,6,Math.PI/6).rotateX(-Math.PI/2));
+  const rim = p.kit.keep(new THREE.RingGeometry(contactRadius - 0.053, contactRadius, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2));
+  const lamps=['#00ff3c','#ffd000','#ff2323','#70989d'].map((color,i)=>p.kit.light(color,[0.16,0.40,0.65,0.14][i]));
+  const caution = p.kit.light('#ffd47a', 0.92);
   const presses = layout.map(({x,y:z}) => {
     const mark=p.kit.add(footprint,lamps[0],x,0.046,z);
+    const edge = p.kit.add(rim, caution, x, 0.05, z);
+    mark.castShadow = edge.castShadow = edge.visible = false;
     const head = theme.hex(SIZE, HEAD * 2, theme.steel, x, HIGH, z);
     const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
     const glow = theme.flat('#00ff3c', 1);
@@ -183,7 +225,7 @@ function pressRoom(p: Parts): void {
       const tooth = p.kit.add(new THREE.ConeGeometry(0.09, 0.2, 6), theme.pale, Math.cos(n) * spread, -HEAD - 0.09, Math.sin(n) * spread, head);
       tooth.rotation.x = Math.PI;
     }
-    return { x, z, head, rod, glow, mark, last: 0 };
+    return { x, z, head, rod, glow, mark, edge, last: 0 };
   });
   const height = (t: number) => {
     if (t < WARN) return HIGH;
@@ -195,14 +237,17 @@ function pressRoom(p: Parts): void {
   let time = 0;
   p.tick((dt, player, inside, px, pz) => {
     time += dt;
+    const moving = !has('pres');
+    let struck = false;
     presses.forEach((s, i) => {
       const t = (time + (i * CYCLE) / presses.length) % CYCLE;
-      const phase=t>=DROP-0.15 && t<LIFT ? 2 : t>=WARN-0.8 && t<LIFT ? 1 : 0;
+      const phase = !moving ? 3 : t >= DROP - 0.15 && t < LIFT ? 2 : t >= WARN - 0.8 && t < LIFT ? 1 : 0;
       s.mark.material=lamps[phase];
+      s.edge.visible = phase === 1;
       s.glow.color.copy(s.mark.material.color);
       s.glow.emissive.copy(s.glow.color);
-      s.glow.emissiveIntensity=phase ? 1.6+Math.sin(t*24)*0.7 : 0.8;
-      const y = height(t);
+      s.glow.emissiveIntensity = phase === 1 || phase === 2 ? 1.6 + Math.sin(t * 24) * 0.7 : 0.8;
+      const y = moving ? height(t) : THREE.MathUtils.damp(s.head.position.y, HIGH, 5, dt);
       s.head.position.y = y;
       const reach = CONFIG.world.wallHeight - y - HEAD;
       s.rod.scale.y = reach;
@@ -211,12 +256,13 @@ function pressRoom(p: Parts): void {
       const dx = p.room.center.x + s.x - player.position.x;
       const dz = p.room.center.z + s.z - player.position.z;
       const far = Math.hypot(dx, dz);
-      if (inside || (far < 24 && i % 3 === 0)) {
+      if (moving && (inside || (far < 24 && i % 3 === 0))) {
         const gain = inside ? THREE.MathUtils.clamp(1 - far / 14, 0.12, 0.8) : 0.45 * (1 - far / 24);
         const at = { x: p.room.center.x + s.x, y, z: p.room.center.z + s.z, cut: inside ? 20000 : far < 11 ? 1800 : 650 };
         if (crossed(WARN)) player.device('hiss', gain * 0.6, at);
         if (crossed(HIT)) player.device('slam', gain, at);
-        if (inside && !player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
+        if (inside && !struck && !player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
+          struck = true;
           player.device('crush', 1, at);
           player.die('pres');
         }
@@ -267,8 +313,12 @@ const DROP_X = 0;
 const DROP_Z = -1.5;
 const TOP = 4.6;
 const REST = 0.7;
-const OPEN_TIME = 0.8;
-const DROP_TIME = 2.2;
+const PULL_TIME = 2.12;
+const FALL_START = 2.9;
+const IMPACT_TIME = 3.34;
+const SETTLED_TIME = 3.84;
+const IMPACT_Z = DROP_Z + 0.6;
+const DROP_RADIUS = 0.72;
 
 function invertedRoom(p: Parts): void {
   const { kit, theme } = p;
@@ -320,6 +370,15 @@ function invertedRoom(p: Parts): void {
   const prop = createItemModel('valve');
   prop.scale.setScalar(1.6);
   kit.group.add(prop);
+  const hazardRadius = DROP_RADIUS + CONFIG.player.radius;
+  const hazard = kit.keep(new THREE.MeshBasicMaterial({ color: '#ecae56', transparent: true, depthWrite: false }));
+  const warning = kit.add(new THREE.RingGeometry(hazardRadius - 0.08, hazardRadius, 48).rotateX(-Math.PI / 2),
+    hazard, DROP_X, 0.032, IMPACT_Z);
+  warning.castShadow = false;
+  warning.visible = false;
+  const retreat = p.overlay('quarantine-order');
+  retreat.setAttribute('role', 'status');
+  retreat.textContent = 'YÜK DÜŞÜYOR · HALKADAN ÇIK';
 
   const beam = {
     origin: { value: new THREE.Vector3() },
@@ -387,14 +446,14 @@ function invertedRoom(p: Parts): void {
   const start = (player: Parameters<Parameters<typeof p.tick>[0]>[1]) => {
       const x = p.room.center.x + DROP_X;
       const z = p.room.center.z + DROP_Z;
-      player.station(x, z + 0.6, x, z, OPEN_TIME + DROP_TIME, () => {
+      player.station(x, z + 0.6, x, z, PULL_TIME, () => {
         opening = 0;
         sound = true;
         player.act('hang');
       });
   };
 
-  let opening = has('bolme') ? OPEN_TIME + DROP_TIME : -1;
+  let opening = has('bolme') ? SETTLED_TIME : -1;
   let sound = false;
   carrier.y = opening < 0 ? TOP : REST;
   p.tick((dt, player, inside, px, pz, uv) => {
@@ -407,24 +466,35 @@ function invertedRoom(p: Parts): void {
       player.device('creak', 1);
     }
     const before = opening;
-    if (opening >= 0) opening = Math.min(OPEN_TIME + DROP_TIME, opening + dt);
-    if (player.roomId===p.room.id && before < OPEN_TIME + DROP_TIME && opening >= OPEN_TIME + DROP_TIME) player.device('slam', 0.8);
+    if (opening >= 0) opening = Math.min(SETTLED_TIME, opening + dt);
+    if (inside && before < SETTLED_TIME && opening >= SETTLED_TIME) player.device('slam', 0.8);
     const live = inside && !player.mauled;
-    const release = THREE.MathUtils.smoothstep(opening, 1.94, 2.17);
+    const release = THREE.MathUtils.smoothstep(opening, PULL_TIME, PULL_TIME + 0.28);
     for (const { pivot, side } of flaps) pivot.rotation.z = side * release * 1.87;
-    const progress = opening / (OPEN_TIME + DROP_TIME);
+    const progress = opening / 3;
     const tension = ropeTension(progress);
     const grip = THREE.MathUtils.smoothstep(progress, 0.09, 0.17) * (1 - THREE.MathUtils.smoothstep(progress, 0.74, 0.86));
-    if (live && opening >= 0 && opening < 2.6) {
+    const pulling = live && opening >= 0 && opening < PULL_TIME;
+    if (pulling) {
       player.body().position.y = grip * (0.24 + tension * 0.38);
       for (const [at, gain] of [[0.65, 0.35], [1.24, 0.53], [1.87, 0.95]] as const) {
         if (before < at && opening >= at) player.device('chain', gain);
       }
-      if (before < 1.94 && opening >= 1.94) player.device('unlatch', 0.9);
     }
+    if (inside && before < PULL_TIME && opening >= PULL_TIME) {
+      player.body().position.y = 0;
+      player.device('unlatch', 0.9);
+    }
+    const marked = found === seals.length && !has('bolme') && opening < IMPACT_TIME;
+    const falling = opening >= PULL_TIME && opening < IMPACT_TIME;
+    const inZone = Math.hypot(px - DROP_X, pz - IMPACT_Z) < hazardRadius;
+    warning.visible = marked;
+    hazard.color.set(falling ? '#ff5c42' : '#ecae56');
+    hazard.opacity = falling ? 0.48 + 0.46 * Math.sin(opening * 16) ** 2 : 0.42;
+    retreat.classList.toggle('on', live && falling && inZone);
     const raised = (seals.length - found) * 0.7;
     ropeEnd.set(DROP_X, Math.min(anchor.y - 0.06, 2.06 + raised), DROP_Z);
-    if (live && grip > 0 && player.grip) {
+    if (pulling && grip > 0 && player.grip) {
       const hand = player.grip();
       hand.x -= p.room.center.x;
       hand.z -= p.room.center.z;
@@ -460,17 +530,17 @@ function invertedRoom(p: Parts): void {
       }
     }
     standing = on;
-    const impact=2.57;
-    const fall=THREE.MathUtils.clamp((opening-2.13)/(impact-2.13),0,1);
-    const bounce=THREE.MathUtils.clamp((opening-impact)/(OPEN_TIME+DROP_TIME-impact),0,1);
-    carrier.y=opening<impact ? THREE.MathUtils.lerp(TOP,1.83,fall*fall) :
+    const fall=THREE.MathUtils.clamp((opening-FALL_START)/(IMPACT_TIME-FALL_START),0,1);
+    const bounce=THREE.MathUtils.clamp((opening-IMPACT_TIME)/(SETTLED_TIME-IMPACT_TIME),0,1);
+    carrier.y=opening<IMPACT_TIME ? THREE.MathUtils.lerp(TOP,1.83,fall*fall) :
       THREE.MathUtils.lerp(1.83,REST,bounce)+Math.sin(bounce*Math.PI)*0.46;
-    if(before>=0 && before<impact && opening>=impact && live && !has('bolme')){
+    if (before >= 0 && before < IMPACT_TIME && opening >= IMPACT_TIME && !has('bolme')) {
       set('bolme');
-      player.body().position.y=0;
-      player.device('clank',1);
-      player.device('slam',1);
-      player.die('vana');
+      if (inside) {
+        player.device('clank', 1);
+        player.device('slam', 1);
+        if (live && inZone) player.die('vana');
+      }
     }
     prop.visible=opening>=0 && carrier.y>0.75 && game.pickups.some(s=>s.item==='valve' && s.room===p.room.id);
     prop.position.set(DROP_X,carrier.y,DROP_Z+0.6*fall*(1-bounce));
@@ -543,6 +613,43 @@ function waterChannel(p: Parts) {
 
 function mechanism(p: Parts): void {
   waterChannel(p);
+  maintenanceLocker(p);
+  const functions = { core0: 'Ayna soğutması', core1: 'Yön referansı', core2: 'Optik hizalama' };
+  const carrierModel = new THREE.Group();
+  carrierModel.position.set(0, Math.min(3.35, CONFIG.world.wallHeight * 0.7), 0);
+  p.kit.group.add(carrierModel);
+  p.kit.add(new THREE.TorusGeometry(1.23, 0.045, 8, 64), p.theme.steel, 0, 0, 0, carrierModel).rotation.x = Math.PI / 2;
+  const petals = CORES.map((core, i) => {
+    const hinge = new THREE.Group();
+    hinge.rotation.y = (i * Math.PI * 2) / CORES.length;
+    carrierModel.add(hinge);
+    const petal = new THREE.Group();
+    petal.position.z = 0.76;
+    hinge.add(petal);
+    const trace = p.theme.flat(core.color, 0);
+    p.kit.add(new THREE.BoxGeometry(0.67, 0.31, 0.045), p.theme.dark, 0, 0, 0, petal);
+    p.kit.add(new THREE.BoxGeometry(0.57, 0.055, 0.05), trace, 0, 0, 0.031, petal);
+    return { core, petal, trace };
+  });
+  let elapsed = 0;
+  let alignment = ALIGNMENT_BEATS[ALIGNMENT_BEATS.length - 1] + 1;
+  p.tick((dt, player, inside) => {
+    elapsed += dt;
+    const before = alignment;
+    alignment += dt;
+    if (inside) {
+      for (const beat of ALIGNMENT_BEATS) {
+        if (before < beat && alignment >= beat) player.device('panel', 0.72);
+      }
+    }
+    if (has('core1')) carrierModel.rotation.y += dt * 0.32;
+    for (const [i, { core, petal, trace }] of petals.entries()) {
+      const installed = has(core.flag);
+      petal.rotation.x = THREE.MathUtils.damp(petal.rotation.x, installed ? -0.58 : 0.12, 3, dt);
+      const glow = installed ? 1.1 + (i === 1 ? 0.6 * Math.sin(elapsed * 5) ** 2 : 0) : 0.03;
+      trace.emissiveIntensity = THREE.MathUtils.damp(trace.emissiveIntensity, glow, 3, dt);
+    }
+  });
   const stands = CORES.map(core => {
     const x = core.item === 'coreWater' ? -SPREAD : core.item === 'coreSound' ? SPREAD : 0;
     const orb = createItemModel(core.item);
@@ -598,7 +705,7 @@ function mechanism(p: Parts): void {
     if (!stand) return null;
     const full = has(stand.core.flag);
     return {
-      title: full ? `${stand.core.name} Çekirdeği` : `${stand.core.name} Çekirdeği · Boş`,
+      title: full ? `${stand.core.name} Çekirdeği` : `${stand.core.name} Çekirdeği · ${functions[stand.core.flag]}`,
       labelOnly: full,
       at: stand.high.clone().setY(2.1),
       ready: !full && close(stand.x) && game.slots[game.selected] === stand.core.item,
@@ -616,14 +723,53 @@ function mechanism(p: Parts): void {
     }
     game.slots[game.selected] = null;
     set(stand.core.flag);
+    if (stand.core.flag === 'core1') alignment = 0;
     viewer.act('give');
     viewer.device('itemPut', 1);
-    if (!CORES.every((c) => has(c.flag))) {
-    } else if (has('kol34')) {
-    }
   });
 }
 
-const room29 = make(29, '#8a7440', mechanism);
+function maintenanceLocker(p: Parts): void {
+  const { kit, room, theme } = p;
+  const side = room.edgeAngles.find((_, index) => room.neighbors[index] === null || room.edges[index] === 'closed');
+  if (side === undefined) return;
+  const anchor = theme.at(side, Math.min(kit.apothem - 1.2, 7.2));
+  const { x, z } = anchor.position;
+  const metal = kit.mat('#465b5b', 0.62, 0.45);
+  const glow = theme.flat('#dda162', 0.55);
+  kit.add(new THREE.BoxGeometry(1.18, 1.42, 0.42), theme.dark, 0, 0.71, 0, anchor);
+  kit.add(new THREE.BoxGeometry(1.04, 0.11, 0.37), metal, 0, 0.58, 0.22, anchor);
+  const shutter = kit.add(new THREE.BoxGeometry(1.02, 0.72, 0.09), metal, 0, 0.93, 0.24, anchor);
+  kit.add(new THREE.BoxGeometry(0.32, 0.051, 0.06), glow, 0, -0.18, 0.05, shutter);
+  const sig = new THREE.Group();
+  sig.position.set(0, 0.71, 0.33);
+  anchor.add(sig);
+  const brass = kit.mat('#c49a59', 0.35, 0.65);
+  kit.add(new THREE.TorusGeometry(0.1, 0.034, 8, 6), brass, -0.07, 0, 0, sig);
+  kit.add(new THREE.BoxGeometry(0.23, 0.032, 0.056), brass, 0.092, 0, 0, sig);
+  kit.add(new THREE.BoxGeometry(0.055, 0.083, 0.056), brass, 0.168, -0.028, 0, sig);
+  kit.obstacles.push({ x: room.center.x + x, z: room.center.z + z, w: 1.18, d: 0.52, y0: 0, y1: 1.42, rot: anchor.rotation.y });
+  const ready = () => CORES.some(core => has(core.flag));
+  const spark = beacon(sig, 0, 0.32, 0, '#efca81');
+  let open = ready() ? 1 : 0;
+  p.tick((dt, _player, inside) => {
+    open = THREE.MathUtils.damp(open, ready() ? 1 : 0, 7, dt);
+    shutter.position.y = 0.93 + 0.68 * open;
+    sig.visible = open > 0.75 && !has(MAINTENANCE.key);
+    spark(dt, inside && sig.visible);
+  });
+  p.watch(createUse(room, x, z, player => sig.visible && player.previewTime === undefined && !player.usingStation() ? {
+    title: 'Bakım anahtarını al',
+    run: () => {
+      if (!ready() || has(MAINTENANCE.key)) return;
+      set(MAINTENANCE.key);
+      player.act('take');
+      player.device('itemTake', 0.85);
+      showNotice('Bakım anahtarı alet askısına eklendi');
+    },
+  } : null, x, z, 1.16));
+}
+
+const room29 = make(MAINTENANCE.lockerRoom, '#8a7440', mechanism);
 
 export const mechanismRooms: RoomModule[] = [...soundRooms, room27, room29];

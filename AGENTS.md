@@ -11,7 +11,7 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
 4. Kaynağa yorum ekleme. Değişikliği tek giriş noktasında yap, çağrısız taslağı sil.
 5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
-6. Seviye sözleşmesi `Level.md`, oyun metinleri `dev/prompt.md`, oda indeksi ve modülerlik planı `YAPI_RAPORU.md`; bunları yalnızca ilgili satır için `rg -n` ile sorgula.
+6. Seviye sözleşmesi `Level.md`, oyun metinleri `dev/prompt.md`, oda indeksi ve modülerlik planı `YAPI_RAPORU.md`; bunları yalnızca ilgili satır için `rg -n` ile sorgula. Fazların güncel yol haritası `sentez.md` dosyasındadır.
 
 ## Yönlendirme
 
@@ -25,9 +25,9 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 | Rust FFI, trap, IPC, izinler | `src-tauri/src/hex_core.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/main.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `hex_core_bootstrap`, `hex_core_route` |
 | Açılış, ana döngü, yapılandırma | `index.html`, `Src/Core/App.ts` | `applyConfig`, `WORLD_BUILD_KEYS` |
 | Dünya durumu, kapı tablosu, sabitler | `Src/Core/World.ts`, `Src/Core/Defaults.json` | `DOORS`, `CONFIG`, `CHEST_ROOMS`, `BAG_SIZE`, `game` |
+| Rota okları ve hologram | `Src/Core/Route.ts` | `routeReader`, `createHologram` |
 | Vite WebAssembly ve Tauri IPC köprüsü | `Src/Core/CoreBridge.ts` | `prepareCore`, `bootstrapCore`, `routeCore`, `coreInventory`, `coreRooms` |
 | Kapı bayrağı, kilit, tehlike, ölüm | `Src/Core/Rules.ts` | `createLockSystem`, `createDeathSystem`, `manual` |
-| Rota okları ve hologram | `Src/Core/Route.ts` | `routeReader`, `createHologram` |
 | Ses tarifleri, uzamsal ses, oynatma | `Src/Core/Audio.ts` | `SoundSystem`, `SpatialAudio`, `RECIPES` |
 | Envanter, çanta, sandık, mühür | `Src/Player/Inventory.ts` | `ItemSystem`, `createItemModel`, `lightSurfaces`, `prismHeart` |
 | Girdi, hareket, kamera | `Src/Player/Controller.ts` | `PlayerController`, `matchesAction` |
@@ -37,7 +37,9 @@ Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya pay
 | Oda geometrisi, çarpışma, görünürlük, modeller | `Src/Rooms/RoomGeometry.ts`, `Src/Rooms/RoomModels.ts` | `RoomView`, `ConvexCollider`, `createFrequencyDoor` |
 | Belirli bir oda (0–36) | `YAPI_RAPORU.md` → **Oda indeksi** | oda numarasından dosyaya tek satır |
 | İmleç, ESC, menü, HUD | `Src/UI/UI.ts`, `Src/UI/Game.css` | `cursorMode`, `PromptView`, `PauseMenu` |
+| Saha defteri, keşfedilen hedefler ve eşya kayıtları | `Src/UI/Journal.ts` | `JournalView`, `entries` |
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
+| Çekirdek ve ayna hizalama vuruşları | `Src/Story/Records.ts` | `ALIGNMENT_BEATS` |
 | Araç komutları, terminal, dosya planları | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `harita`, `yorum`, `duzelt` |
 | Panel, harita ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
 | Zip arşivi, dosya seçimi, arama ve token hesabı | `dev/zip.mjs`, `dev/zip-ui.mjs` | `catalog`, `search`, `writeZip`, `openZip` |

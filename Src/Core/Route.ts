@@ -47,7 +47,9 @@ function routeReader(): (id: number) => number | null {
       driftSolved: game.driftSolved, crafted: game.crafted, fuseIn: game.fuseIn,
     };
     pending = true;
-    void routeCore({ raw: JSON.stringify(game), room: id, active, armed, bagFull: full }).then(result => {
+    const equipmentRoute = !game.hasBoots && game.openLocks.includes('exposed') && !game.openLocks.includes('gassed');
+    const guidance = equipmentRoute ? { ...game, openLocks: [...game.openLocks, 'gassed'] } : game;
+    void routeCore({ raw: JSON.stringify(guidance), room: id, active, armed, bagFull: full }).then(result => {
       if (!changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) next = result;
     }).catch(error => console.error('Rota okunamadı', error)).finally(() => { pending = false; });
     return next;
