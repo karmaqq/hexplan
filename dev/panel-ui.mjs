@@ -158,6 +158,8 @@ svg{display:block;width:16px;height:16px;flex:none}
 #stats-cards .ico{display:none}
 #stats-cards .big{font-size:15px;font-weight:600;margin:4px 0}
 #stats-cards .note{color:var(--dim);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tokencard{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+#tokencard b{font-size:15px}
 #codecard{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
 #codecard .huge{font-size:20px;font-weight:600;margin:3px 0 0;font-variant-numeric:tabular-nums}
 .stack{display:flex;height:5px;overflow:hidden;background:var(--line);margin:0 0 5px;border-radius:4px}
@@ -754,9 +756,9 @@ if(largestKey!==lastLargest){
   $('files').innerHTML=d.largest.map(function(file){return largestFile(file,maxBytes);}).join('')||'<div class="muted">Dosya bulunamadı</div>';
   $('files').scrollTop=largestScroll;
 }
-var statsKey=JSON.stringify([d.lineCount,d.fileCount,d.totalLines,d.commentLines,d.blankLines,d.exe,d.setup,d.zip]);
+var statsKey=JSON.stringify([d.lineCount,d.fileCount,d.totalLines,d.commentLines,d.blankLines,d.exe,d.setup,d.zip,d.zipTokens,d.projectTokens]);
 if(statsKey!==lastStats){lastStats=statsKey;
-$('stats-cards').innerHTML=code(d)+artifact('Uygulama',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Arşiv',d.zip,'henüz üretilmedi','zip','zip');}
+$('stats-cards').innerHTML=code(d)+artifact('Uygulama',d.exe,'henüz derlenmedi','klasor','exe')+artifact('Kurulum',d.setup,'henüz üretilmedi','klasor','setup')+artifact('Arşiv',d.zip,'henüz üretilmedi','zip','zip')+'<div class="card" id="tokencard"><span>Zip toplam token</span><b>~'+num(d.projectTokens)+'</b><span class="muted">'+(d.zipTokens?'son arşiv ~'+num(d.zipTokens):'')+'</span></div>';}
 showJob(d.job);
 }
 var toastTimer;function toast(t){var el=$('toast');el.textContent=t;el.className='show';clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.className='';},2200);}
@@ -1746,6 +1748,7 @@ chooseTab('git');
 loadPrompts();
 setInterval(function(){if(!document.hidden)loadPrompts();},5000);
 ${ZIP_SCRIPT}
+window.moveTo(screen.availLeft||0,screen.availTop||0);window.resizeTo(screen.availWidth,screen.availHeight);
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
 </body>

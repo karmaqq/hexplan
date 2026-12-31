@@ -8,7 +8,7 @@ import { editPrompt, listPrompts, syncPrompts } from './prompt.mjs';
 import { dependencyTree } from './panel.mjs';
 import { sourceMap } from './araclar.mjs';
 import { catalog, search } from './zip.mjs';
-import { dictionary, recipe, symbolDetail } from './sozluk.mjs';
+import { dictionary, rank, recipe } from './sozluk.mjs';
 
 function fixture(t, dirs = []) {
   const temp = realpathSync(tmpdir());
@@ -233,14 +233,19 @@ test('zip kataloğu sınırları uygular, arama oda ve dev grubunu seçer', asyn
   assert.equal(find('qqqzzz').size, 0);
 });
 
-test('sözlük yeni fonksiyonu bulur, tarif satırları ve başvuruları yazar', async () => {
+test('sözlük oyun metninden ana kodu bulur, tarif yalnız ilgiliyi yazar', async () => {
   const file = (name, code) => ({ file: name, data: Buffer.from(code) });
-  const picked = [file('a.ts', 'export function openDoor() {}\n'), file('b.ts', 'function run() {\n  openDoor();\n}\n')];
+  const picked = [file('a.ts', 'export function openDoor() {}\nfunction other() {}\n'), file('b.ts', 'function fuse() {\n  openDoor();\n}\n')];
   const dict = await dictionary(picked);
-  assert.equal(symbolDetail('a.ts:1:openDoor', dict).refs[0].line, 2);
+  const texts = [{ text: 'Sigorta yuvası', locations: [{ file: 'b.ts', line: 2 }] }];
+  assert.equal(rank('sigorta', dict, texts)[0].item.name, 'fuse');
   const text = await recipe({ picked, query: 'kapı' });
-  assert.match(text, /openDoor \(fonksiyon\) `a\.ts:1-1`/);
-  assert.match(text, /`b\.ts:2`/);
+  assert.match(text, /★ openDoor — `a\.ts:1-1`/);
+  assert.doesNotMatch(text, /other/);
   const next = await dictionary([file('a.ts', 'export function openDoor() {}\nfunction added() {}\n')]);
   assert.ok(next.symbols.some(item => item.name === 'added'));
+});
+
+test('AGENTS.md, Level.md ve index.html her zipte zorunlu', () => {
+  assert.deepEqual(catalog().files.filter(item => item.always).map(item => item.file).sort(), ['AGENTS.md', 'Level.md', 'index.html']);
 });

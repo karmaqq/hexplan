@@ -440,13 +440,13 @@ async function zipla(args) {
   title('Zip', 'Claude için küçük proje paketi');
   const prefixes = args.filter((a) => !a.startsWith('--')).map((a) => posix(path.normalize(a)).replace(/\/$/, ''));
   const { files, skipped } = catalog();
-  const picked = files.filter(({ file, standard }) => standard && (!prefixes.length || prefixes.some((p) => file === p || file.startsWith(p + '/'))));
+  const picked = files.filter(({ file, standard, always }) => always || (standard && (!prefixes.length || prefixes.some((p) => file === p || file.startsWith(p + '/')))));
   const out = zipName();
   const { dependencyTree } = await import('./panel.mjs');
   const graph = await dependencyTree(picked.map((item) => item.file));
   const result = writeZip(out, picked, await recipe({ picked, graph }));
   ok(`${out}  ${paint('dim', fmtSize(result.size))}`);
-  info(`${result.count} dosya · ham metin ${fmtSize(result.bytes)} · yaklaşık ${(result.tokens / 1000).toFixed(1)}k token`);
+  info(`${result.count} dosya · ham metin ${fmtSize(result.bytes)} · yaklaşık ${result.tokens.toLocaleString('tr-TR')} token`);
   if (skipped.length) info(`Büyük olduğu için atlandı: ${skipped.join(', ')}`);
 }
 

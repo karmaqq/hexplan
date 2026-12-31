@@ -6,7 +6,7 @@ import os from 'node:os';
 import { isBuiltin } from 'node:module';
 import { PANEL_HTML } from './panel-ui.mjs';
 import { catalog, gitFiles, search, writeZip } from './zip.mjs';
-import { dictionary, matchSymbols, recipe, symbolDetail } from './sozluk.mjs';
+import { describe, dictionary, gameTexts, rank, recipe, related, snippet } from './sozluk.mjs';
 import { countBloodFunctions, countMainFunctions, isBlood, isScript, sourceMap, terminal as tty } from './araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -618,6 +618,17 @@ function zipTokens(file) {
   }
 }
 
+let total = { at: 0, tokens: 0 };
+
+function projectTokens() {
+  if (Date.now() - total.at > 10000) {
+    try {
+      total = { at: Date.now(), tokens: catalog().files.reduce((sum, item) => sum + (item.standard ? item.tokens : 0), 0) };
+    } catch {}
+  }
+  return total.tokens;
+}
+
 async function status(tools) {
   const records = sourceRecords(tools);
   const preview = await tools.probe();
@@ -671,6 +682,7 @@ async function status(tools) {
     setup: artifact(tools.findInstaller()),
     zip: artifact(fs.existsSync(tools.zipName()) ? tools.zipName() : null),
     zipTokens: zipTokens(tools.zipName()),
+    projectTokens: projectTokens(),
   };
 }
 
@@ -1028,23 +1040,23 @@ export async function runPanel(tools) {
         const body = JSON.parse(raw);
         const { files, skipped } = catalog();
         const query = String(body.query ?? '').trim().slice(0, 500);
-        const graph = body.action === 'symbol' ? null : await dependencyTree(gitFiles());
-        const hits = query && graph ? search(query, { files, graph, map: sourceMap() }) : null;
-        if (body.action === 'symbol') return send(200, 'application/json', JSON.stringify(symbolDetail(body.id, await dictionary(files))));
+        const graph = await dependencyTree(gitFiles());
+        const dict = await dictionary(files);
+        const texts = gameTexts(files);
+        const core = query ? rank(query, dict, texts) : [];
+        const hits = query ? search(query, { files, graph, core, map: sourceMap() }) : null;
         if (body.action === 'build') {
           const wanted = new Set(Array.isArray(body.files) ? body.files : []);
-          const picked = files.filter((item) => wanted.has(item.file));
-          if (!picked.length || picked.length !== wanted.size) throw Error('Seçim boş ya da dosyalar değişmiş. Listeyi yenile.');
+          const picked = files.filter((item) => wanted.has(item.file) || item.always);
+          if (!picked.length || picked.filter((item) => wanted.has(item.file)).length !== wanted.size) throw Error('Seçim boş ya da dosyalar değişmiş. Listeyi yenile.');
           const result = writeZip(tools.zipName(), picked, await recipe({ picked, query, hits, graph }));
           gitCache.at = 0;
-          tty.print('\n' + tty.paint('green', '✓ Zip') + `: ${tools.zipName()} · ${result.count} dosya · ~${result.tokens} token\n`);
+          tty.print('\n' + tty.paint('green', '✓ Zip') + `: ${tools.zipName()} · ${result.count} dosya · ~${result.tokens.toLocaleString('tr-TR')} token\n`);
           return send(200, 'application/json', JSON.stringify(result));
         }
-        const dict = await dictionary(files);
-        const found = new Set(query ? matchSymbols(query, dict).map((item) => item.id) : []);
-        const list = files.map(({ file, tokens, standard }) => ({ file, tokens, standard, ...hits?.get(file),
-          symbols: dict.symbols.filter((item) => item.file === file).map(({ id, name }) => ({ id, name, hit: found.has(id) }))
-            .sort((a, b) => b.hit - a.hit) }));
+        const list = files.map(({ file, tokens, standard, always }) => ({ file, tokens, standard, always, ...hits?.get(file), star: core[0]?.item.file === file,
+          symbols: !hits?.has(file) ? [] : related(file, { files, query, core, dict, graph, hits }).map((entry) => ({ name: entry.item.name, line: entry.item.line,
+            info: core.includes(entry) ? describe(entry, dict, texts).slice(0, 2) : [`Neden: ${[...entry.why][0]}.`], code: snippet(entry, dict) })) }));
         return send(200, 'application/json', JSON.stringify({ files: list, skipped }));
       } catch (error) {
         return send(400, 'text/plain; charset=utf-8', error.message);

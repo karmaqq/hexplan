@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 const MAX_BYTES = 400 * 1024;
 const TEXT = /\.(?:[cm]?[jt]s|[jt]sx|css|html?|json|md|glsl|vert|frag|wgsl|txt)$/i;
 const ROOT = new Set(['index.html', 'package.json', 'tsconfig.json', 'tsconfig.release.json', 'vite.config.ts']);
+const ALWAYS = new Set(['AGENTS.md', 'Level.md', 'index.html']);
 const HIDDEN = /(?:^|\/)(?:node_modules|dist|build|coverage|target|\.git)\/|^src-tauri\/(?:icons|gen)\/|(?:^|\/)(?:package-lock\.json|_Dosyalar\.txt|tarif\.md)$|\.(?:lock|dll|lib|wasm|exe|pdb|zip|7z|png|jpe?g|gif|webp|ico|icns|mp[34]|wav|ogg|glb|woff2?|ttf)$|^hex_core\/[^/]+\.h$/i;
 const STOP = new Set('ve veya ile icin bir bu su da de mi ne gibi olan olarak daha cok az var yok degistir degistirmek degisiklik istiyorum istedigim yapmak yap ekle eklemek duzelt sorun hata dosya kod sistem oda odasi odada odanin'.split(' '));
 const ALIAS = { blood: 'hex_core', tauri: 'src-tauri', rust: 'src-tauri', arayuz: 'ui', hikaye: 'story', karakter: 'player' };
@@ -13,13 +14,14 @@ const ALIAS = { blood: 'hex_core', tauri: 'src-tauri', rust: 'src-tauri', arayuz
 export const fold = text => text.toLocaleLowerCase('tr-TR').replace(/[ışçğöü]/g, c => 'iscgou'['ışçğöü'.indexOf(c)]);
 export const words = text => fold(text.replace(/([a-z])([A-Z])/g, '$1 $2')).split(/[^a-z0-9_-]+/).filter(Boolean);
 const GLOSSARY = Object.fromEntries('kapi:door|ses:sound,audio|muzik:music|envanter:inventory|esya:item|canta:bag|sandik:chest|fener:flashlight,uv|kulaklik:headphone|isik:light|olum:death|kilit:lock|merdiven:ladder|lazer:laser|kamera:camera|bekci:keeper|rota:route|hedef:goal|kayit:save,state|menu:menu|yaratik:creature|tehlike:hazard|cizim:render|hareket:movement,move|girdi:input|muhur:seal|prizma:prism|metin:prompt,text|kural:rule|dunya:world|bildirim:notice'.split('|').map(pair => { const [key, list] = pair.split(':'); return [key, list.split(',')]; }));
-const stem = word => word.replace(/(?<=.{3})(?:lari|leri|lar|ler|nin|nun|inda|inde|da|de|yi|yu)$/, '');
+export const stem = word => word.replace(/(?<=.{3})(?:lari|leri|lar|ler|nin|nun|inda|inde|da|de|yi|yu)$/, '');
 export const same = (word, term) => word === term || (Math.min(word.length, term.length) >= 4 && (word.startsWith(term) || term.startsWith(word)));
 const isDefault = file => !/\.local\.ts$/.test(file) && file !== 'dev/prompt.md' && (/\.md$/i.test(file) || ROOT.has(file) ||
   (/^(?:Src|dev)\//.test(file) && TEXT.test(file)) || /^hex_core\/.*\.blood$/.test(file));
 
 export const roomNumbers = query => [...fold(query).matchAll(/\boda\w*\s*(\d+)|\b(\d+)\s*\.?\s*oda/g)].map(match => Number(match[1] ?? match[2]));
-export const terms = query => [...new Set(words(fold(query)).filter(word => word.length >= 2 && !STOP.has(word) && !/^\d/.test(word)).map(stem)
+export const plain = query => words(fold(query)).filter(word => word.length >= 2 && !STOP.has(word) && !/^\d/.test(word)).map(stem);
+export const terms = query => [...new Set(plain(query)
   .flatMap(term => [term, ...Object.entries(GLOSSARY).filter(([key]) => term.startsWith(key) && term.length - key.length <= 4).flatMap(([, list]) => list)]))];
 
 export function gitFiles(root = process.cwd()) {
@@ -40,12 +42,12 @@ export function catalog(root = process.cwd()) {
     const raw = fs.readFileSync(full);
     if (raw.subarray(0, 8000).includes(0)) continue;
     const data = Buffer.from(raw.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), 'utf8');
-    files.push({ file, data, bytes: data.length, tokens: Math.round(data.length / 3.5), standard: isDefault(file) });
+    files.push({ file, data, bytes: data.length, tokens: Math.round(data.length / 3.5), standard: isDefault(file), always: ALWAYS.has(file) });
   }
   return { files, skipped };
 }
 
-export function search(query, { files, graph, map = [], root = process.cwd() }) {
+export function search(query, { files, graph, map = [], core = [], root = process.cwd() }) {
   const known = new Set(files.map(item => item.file));
   const hits = new Map();
   const seeds = new Set();
@@ -55,6 +57,7 @@ export function search(query, { files, graph, map = [], root = process.cwd() }) 
     if (expand) seeds.add(file);
   };
   const read = file => { try { return fs.readFileSync(path.join(root, file), 'utf8'); } catch { return ''; } };
+  for (const entry of core) add(entry.item.file, (entry === core[0] ? '★ Ana kod: ' : 'Hedef: ') + entry.item.name);
   const rooms = roomNumbers(query);
   const index = read('YAPI_RAPORU.md');
   for (const room of rooms) {
