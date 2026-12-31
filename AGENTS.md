@@ -4,6 +4,8 @@
 
 ## Protokol
 
+Arşivden çalışıyorsan ve kökte `tarif.md` varsa önce onu oku: o dosya paylaşılan zip’in tarifidir (istek, hedef satırlar, bağımlılık zinciri, zip dışında kalanlar) ve başlangıç noktasıdır.
+
 1. Sorununu yalnızca aşağıdaki tablodan eşleştir; başka klasör tarama, toplu dosya okuma, tahmini arama yapma.
 2. Sembolü `rg -n "<sembol>" <dosya>` ile bul, yalnızca o aralığı oku. Sembol bilinmiyorsa `rg -n "^export " <dosya>`.
 3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
@@ -38,6 +40,8 @@
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
 | Araç komutları, terminal, dosya planları | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `harita`, `yorum`, `duzelt` |
 | Panel, harita ve bağımlılık ağacı | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `sourceMap`, `refreshSourceMap`, `dependencyTree`, `createDependencyView` |
+| Zip arşivi, dosya seçimi, arama ve token hesabı | `dev/zip.mjs`, `dev/zip-ui.mjs` | `catalog`, `search`, `writeZip`, `openZip` |
+| Sembol sözlüğü, `tarif.md`, kod önizlemesi | `dev/sozluk.mjs` | `dictionary`, `matchSymbols`, `symbolDetail`, `recipe` |
 | Metin kataloğu ve araç testleri | `dev/prompt.mjs`, `dev/testler.test.mjs` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
 | Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/game/Dev.local.ts`, `dev/game/StoryScenes.local.ts`, `dev/game/StoryViewer.local.ts`, `dev/game/ModelViewer.local.ts` | `#local-tools` |
 

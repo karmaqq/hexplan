@@ -105,7 +105,7 @@ export const NAMES: Record<ItemId, string> = {
   bridge: 'Köprü', fuse: 'Sigorta', seal: 'Mühür', gear: 'Dişli', bag: 'Çanta', stone: 'Taş', boots: 'Bot',
   valve: 'Vana Kolu', coreWater: 'Su Çekirdeği', coreSound: 'Ses Çekirdeği', coreLight: 'Işık Çekirdeği',
 };
-
+ 
 type Pickup = Spawn & { model: THREE.Group; source: Spawn };
 const mountedFuse = (p: Spawn) => p.item === 'fuse' && p.room === 5 && p.needs === 'headset';
 type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; time: number; arc: number; done: () => void };

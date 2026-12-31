@@ -7,6 +7,8 @@ import { createServer } from 'vite';
 import { editPrompt, listPrompts, syncPrompts } from './prompt.mjs';
 import { dependencyTree } from './panel.mjs';
 import { sourceMap } from './araclar.mjs';
+import { catalog, search } from './zip.mjs';
+import { dictionary, recipe, symbolDetail } from './sozluk.mjs';
 
 function fixture(t, dirs = []) {
   const temp = realpathSync(tmpdir());
@@ -214,4 +216,31 @@ test('tür, dinamik, Tauri ve Blood bağlantılarını ayırır', async t => {
   assert.equal(graph.nodes.find(node => node.id === 'Src/Extra.ts').depth, 2);
   assert.deepEqual(graph.nodes.find(node => node.id === 'Src/Extra.ts').chain, ['index.html', 'Src/App.ts', 'Src/Extra.ts']);
   assert.equal(graph.nodes.find(node => node.id === 'hex_core/data.blood').zone, 'root');
+});
+
+test('zip kataloğu sınırları uygular, arama oda ve dev grubunu seçer', async () => {
+  const { files } = catalog();
+  assert.ok(files.every(item => !/node_modules|\.(?:dll|wasm|lock)$|src-tauri\/icons/.test(item.file)));
+  assert.ok(files.filter(item => item.file.startsWith('src-tauri/')).every(item => !item.standard));
+  const graph = await dependencyTree(files.map(item => item.file));
+  const find = query => search(query, { files, graph });
+  const room = find('oda 5i düzenlemek istiyorum');
+  assert.equal(room.get('Src/Rooms/RoomsFoundation.ts')?.level, 'match');
+  assert.equal(room.get('hex_core/data.blood')?.level, 'match');
+  const dev = find('dev');
+  assert.equal(dev.get('dev/zip.mjs')?.level, 'match');
+  assert.equal(dev.get('Src/Tools.ts')?.level, 'match');
+  assert.equal(find('qqqzzz').size, 0);
+});
+
+test('sözlük yeni fonksiyonu bulur, tarif satırları ve başvuruları yazar', async () => {
+  const file = (name, code) => ({ file: name, data: Buffer.from(code) });
+  const picked = [file('a.ts', 'export function openDoor() {}\n'), file('b.ts', 'function run() {\n  openDoor();\n}\n')];
+  const dict = await dictionary(picked);
+  assert.equal(symbolDetail('a.ts:1:openDoor', dict).refs[0].line, 2);
+  const text = await recipe({ picked, query: 'kapı' });
+  assert.match(text, /openDoor \(fonksiyon\) `a\.ts:1-1`/);
+  assert.match(text, /`b\.ts:2`/);
+  const next = await dictionary([file('a.ts', 'export function openDoor() {}\nfunction added() {}\n')]);
+  assert.ok(next.symbols.some(item => item.name === 'added'));
 });

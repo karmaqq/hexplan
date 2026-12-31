@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { catalog, writeZip } from './zip.mjs';
+import { recipe } from './sozluk.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
@@ -21,9 +22,6 @@ const KEEP_RE = /^(?:\/\/\/\s*<|\/\/\s*@ts-(?:ignore|expect-error|nocheck|check)
 const REGEX_KW = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'target', 'src-tauri', 'src_target']);
 const CODE_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
-const ZIP_TEXT_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.css', '.html', '.json', '.md', '.glsl', '.vert', '.frag', '.wgsl', '.txt']);
-const ZIP_ROOT_FILES = new Set(['index.html', 'package.json', 'tsconfig.json', 'tsconfig.release.json', 'vite.config.ts']);
-const ZIP_MAX_BYTES = 400 * 1024;
 
 const TTY = Boolean(process.stdout.isTTY);
 const STYLES = { reset: '\x1b[0m', title: '\x1b[1;36m', dim: '\x1b[2m', red: '\x1b[31m', green: '\x1b[32m', cyan: '\x1b[36m' };
@@ -430,84 +428,6 @@ async function yorum(args = []) {
   if (args.includes('--format')) await step('Prettier çalışıyor', 'npx --no-install prettier --write ' + plan.items.map((p) => '"' + p.file + '"').join(' '));
 }
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function buildZip(entries) {
-  const now = new Date();
-  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
-  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
-  const locals = [];
-  const centrals = [];
-  let offset = 0;
-  for (const { name, data } of entries) {
-    const nameBuf = Buffer.from(name, 'utf8');
-    const deflated = zlib.deflateRawSync(data, { level: 9 });
-    const useDeflate = deflated.length < data.length;
-    const body = useDeflate ? deflated : data;
-    const method = useDeflate ? 8 : 0;
-    const crc = crc32(data);
-
-    const lh = Buffer.alloc(30);
-    lh.writeUInt32LE(0x04034b50, 0);
-    lh.writeUInt16LE(20, 4);
-    lh.writeUInt16LE(0x0800, 6);
-    lh.writeUInt16LE(method, 8);
-    lh.writeUInt16LE(dosTime, 10);
-    lh.writeUInt16LE(dosDate, 12);
-    lh.writeUInt32LE(crc, 14);
-    lh.writeUInt32LE(body.length, 18);
-    lh.writeUInt32LE(data.length, 22);
-    lh.writeUInt16LE(nameBuf.length, 26);
-
-    const ch = Buffer.alloc(46);
-    ch.writeUInt32LE(0x02014b50, 0);
-    ch.writeUInt16LE(20, 4);
-    ch.writeUInt16LE(20, 6);
-    ch.writeUInt16LE(0x0800, 8);
-    ch.writeUInt16LE(method, 10);
-    ch.writeUInt16LE(dosTime, 12);
-    ch.writeUInt16LE(dosDate, 14);
-    ch.writeUInt32LE(crc, 16);
-    ch.writeUInt32LE(body.length, 20);
-    ch.writeUInt32LE(data.length, 24);
-    ch.writeUInt16LE(nameBuf.length, 28);
-    ch.writeUInt32LE(offset, 42);
-
-    locals.push(lh, nameBuf, body);
-    centrals.push(ch, nameBuf);
-    offset += 30 + nameBuf.length + body.length;
-  }
-  const cd = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(cd.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, cd, end]);
-}
-
-function ensureGitignore() {
-  const file = '.gitignore';
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  if (/^\*\.zip\s*$/m.test(text)) return;
-  fs.writeFileSync(file, text + (text && !text.endsWith('\n') ? '\n' : '') + '*.zip\n');
-}
-
 const zipName = () => {
   try {
     return `${readJson('package.json').name}-claude.zip`;
@@ -516,41 +436,17 @@ const zipName = () => {
   }
 };
 
-function zipla(args) {
+async function zipla(args) {
   title('Zip', 'Claude için küçük proje paketi');
   const prefixes = args.filter((a) => !a.startsWith('--')).map((a) => posix(path.normalize(a)).replace(/\/$/, ''));
-  const picked = [];
-  const skipped = [];
-  walk('.', (file) => {
-    const rel = posix(path.relative('.', file));
-    const ext = path.extname(rel).toLowerCase();
-    const wanted = ext === '.md' || ZIP_ROOT_FILES.has(rel) || ((rel.startsWith('Src/') || rel.startsWith('dev/')) && ZIP_TEXT_EXT.has(ext))
-      || (rel.startsWith('hex_core/') && ext === '.blood');
-    if (!wanted || /\.local\.ts$/.test(rel)) return;
-    if (prefixes.length && !prefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return;
-    if (fs.statSync(file).size > ZIP_MAX_BYTES) {
-      skipped.push(rel);
-      return;
-    }
-    picked.push(rel);
-  });
-  picked.sort();
-
-  const entries = picked.map((rel) => ({
-    name: rel,
-    data: Buffer.from(fs.readFileSync(rel, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), 'utf8'),
-  }));
-  const rawBytes = entries.reduce((sum, e) => sum + e.data.length, 0);
-  const listing = entries.map((e) => `${(e.data.length / 1024).toFixed(1).padStart(7)} KB  ${e.name}`).join('\n');
-  entries.unshift({ name: '_Dosyalar.txt', data: Buffer.from(listing + '\n', 'utf8') });
-
+  const { files, skipped } = catalog();
+  const picked = files.filter(({ file, standard }) => standard && (!prefixes.length || prefixes.some((p) => file === p || file.startsWith(p + '/'))));
   const out = zipName();
-  const buf = buildZip(entries);
-  fs.writeFileSync(out, buf);
-  ensureGitignore();
-
-  ok(`${out}  ${paint('dim', fmtSize(buf.length))}`);
-  info(`${picked.length} dosya · ham metin ${fmtSize(rawBytes)} · yaklaşık ${(rawBytes / 3.5 / 1000).toFixed(1)}k token`);
+  const { dependencyTree } = await import('./panel.mjs');
+  const graph = await dependencyTree(picked.map((item) => item.file));
+  const result = writeZip(out, picked, await recipe({ picked, graph }));
+  ok(`${out}  ${paint('dim', fmtSize(result.size))}`);
+  info(`${result.count} dosya · ham metin ${fmtSize(result.bytes)} · yaklaşık ${(result.tokens / 1000).toFixed(1)}k token`);
   if (skipped.length) info(`Büyük olduğu için atlandı: ${skipped.join(', ')}`);
 }
 

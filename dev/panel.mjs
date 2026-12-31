@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { isBuiltin } from 'node:module';
 import { PANEL_HTML } from './panel-ui.mjs';
+import { catalog, gitFiles, search, writeZip } from './zip.mjs';
+import { dictionary, matchSymbols, recipe, symbolDetail } from './sozluk.mjs';
 import { countBloodFunctions, countMainFunctions, isBlood, isScript, sourceMap, terminal as tty } from './araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -607,7 +609,7 @@ function zipTokens(file) {
     let total = 0;
     for (let i = data.readUInt16LE(end + 10); i > 0; i--) {
       const length = data.readUInt16LE(at + 28);
-      if (data.toString('utf8', at + 46, at + 46 + length) !== '_Dosyalar.txt') total += data.readUInt32LE(at + 24);
+      total += data.readUInt32LE(at + 24);
       at += 46 + length + data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32);
     }
     return Math.round(total / 3.5);
@@ -1016,6 +1018,36 @@ export async function runPanel(tools) {
         return send(200, 'application/json', JSON.stringify(await dependencyTree(files.split('\0'))));
       } catch (error) {
         return send(500, 'text/plain', 'Bağımlılık ağacı oluşturulamadı: ' + error.message);
+      }
+    }
+    if (url.pathname === '/api/zip' && req.method === 'POST') {
+      try {
+        let raw = '';
+        req.setEncoding('utf8');
+        for await (const chunk of req) raw += chunk;
+        const body = JSON.parse(raw);
+        const { files, skipped } = catalog();
+        const query = String(body.query ?? '').trim().slice(0, 500);
+        const graph = body.action === 'symbol' ? null : await dependencyTree(gitFiles());
+        const hits = query && graph ? search(query, { files, graph, map: sourceMap() }) : null;
+        if (body.action === 'symbol') return send(200, 'application/json', JSON.stringify(symbolDetail(body.id, await dictionary(files))));
+        if (body.action === 'build') {
+          const wanted = new Set(Array.isArray(body.files) ? body.files : []);
+          const picked = files.filter((item) => wanted.has(item.file));
+          if (!picked.length || picked.length !== wanted.size) throw Error('Seçim boş ya da dosyalar değişmiş. Listeyi yenile.');
+          const result = writeZip(tools.zipName(), picked, await recipe({ picked, query, hits, graph }));
+          gitCache.at = 0;
+          tty.print('\n' + tty.paint('green', '✓ Zip') + `: ${tools.zipName()} · ${result.count} dosya · ~${result.tokens} token\n`);
+          return send(200, 'application/json', JSON.stringify(result));
+        }
+        const dict = await dictionary(files);
+        const found = new Set(query ? matchSymbols(query, dict).map((item) => item.id) : []);
+        const list = files.map(({ file, tokens, standard }) => ({ file, tokens, standard, ...hits?.get(file),
+          symbols: dict.symbols.filter((item) => item.file === file).map(({ id, name }) => ({ id, name, hit: found.has(id) }))
+            .sort((a, b) => b.hit - a.hit) }));
+        return send(200, 'application/json', JSON.stringify({ files: list, skipped }));
+      } catch (error) {
+        return send(400, 'text/plain; charset=utf-8', error.message);
       }
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {

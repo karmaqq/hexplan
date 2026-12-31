@@ -1,3 +1,5 @@
+import { ZIP_CSS, ZIP_DIALOG, ZIP_SCRIPT } from './zip-ui.mjs';
+
 export const PANEL_HTML = String.raw`<!doctype html>
 <html lang="tr">
 <head>
@@ -243,6 +245,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 @media(max-width:1050px){#work{grid-template-columns:minmax(185px,.6fr) minmax(110px,.45fr) minmax(250px,1fr);grid-template-rows:325px 275px 330px;grid-template-areas:"stats stats find" "usage term term" "git git git"}#header{gap:9px}#top{gap:6px}}
 @media(max-width:700px){body{overflow:auto}#stage{height:auto;min-height:100%;grid-template-rows:auto auto auto}#work{grid-template-columns:minmax(0,1fr);grid-template-rows:330px 330px 240px 300px 350px;grid-template-areas:"stats" "find" "usage" "term" "git";overflow:visible}#branch-indicator,.header-divider{display:none}#header{flex-wrap:wrap}#top{order:3;flex:1 0 100%}#connection{margin-left:auto}#actions{overflow:auto}}
 @media(max-height:650px) and (min-width:701px){#stage{min-height:660px}body{overflow:auto}}
+${ZIP_CSS}
 </style>
 <link rel="stylesheet" href="/term/xterm.css"><script src="/term/xterm.js"></script><script src="/term/fit.js"></script>
 <style>
@@ -435,6 +438,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
  <div class="tool-options" id="tool-options"><label><input type="checkbox" id="scope-src" checked>Src</label><label id="scope-index-label"><input type="checkbox" id="scope-index" checked>index.html</label><label><input type="checkbox" id="scope-dev">dev</label><span class="spacer"></span><label id="option-all-label"><input type="checkbox" id="option-all">Korumalı yorumları da sil</label><label id="option-compact-label"><input type="checkbox" id="option-compact">Boş satırları sıkıştır</label><label id="option-alias-label" hidden><input type="checkbox" id="option-alias" checked>Eski dosya adlarını eşleştir</label><label id="option-normalize-label" hidden><input type="checkbox" id="option-normalize">Geçerli .ts uzantılarını da kaldır</label><button class="mini main" id="tool-scan">Tara</button></div>
  <div class="dialog-body" id="tool-results"></div><footer class="tool-footer"><label><input type="checkbox" id="tool-all" disabled>Tümünü seç</label><span class="spacer"></span><span id="tool-summary" class="muted"></span><button class="mini main" id="tool-apply" disabled>Seçilileri uygula</button></footer>
 </div></dialog>
+${ZIP_DIALOG}
 <dialog id="map-dialog" aria-labelledby="map-title"><div class="dialog-shell">
   <header class="dialog-head"><div class="label" id="map-title">Kaynak haritası</div><div class="map-actions"><button type="button" class="mini" id="map-refresh">Yenile</button><form method="dialog"><button class="dialog-close" aria-label="Kapat">×</button></form></div></header>
   <div class="map-summary" id="map-summary" hidden>
@@ -485,7 +489,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 <script>
 var TOKEN='__TOKEN__';
 var WINDOWS_PTY='__WINDOWS_PTY__';
-var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood denetimi ve DLL derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt'],['zip','Arşiv','Proje arşivi oluştur']]]];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood denetimi ve DLL derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kod',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt'],['zip','Arşiv','Dosya seçerek proje arşivi oluştur']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -767,7 +771,7 @@ if(j.running&&!polling){polling=true;setTimeout(poll,document.hidden?3000:400);}
 }
 function poll(){polling=false;fetch('/api/is',{headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(showJob).catch(function(){});}
 function confirmBox(text,yes){var d=$('ask');$('asktext').textContent=text;d.returnValue='';d.onclose=function(){if(d.returnValue==='yes')yes();};d.showModal();}
-function run(k){if(job.running||gitBusy||toolApplying)return;if(k==='yorum'||k==='duzelt'){openTool(k);return;}job={running:true,key:k};lock();
+function run(k){if(job.running||gitBusy||toolApplying)return;if(k==='yorum'||k==='duzelt'){openTool(k);return;}if(k==='zip'){openZip();return;}job={running:true,key:k};lock();
 fetch('/api/calis?k='+k,{method:'POST',headers:{'x-token':TOKEN}}).then(function(r){return r.json();}).then(function(r){if(r.text)toast(r.text);job={running:true};poll();}).catch(function(){job={running:false};lock();toast('Başlatılamadı');});}
 var activeTab='git';
 function chooseTab(name){
@@ -1741,6 +1745,7 @@ window.addEventListener('pageshow',tick);
 chooseTab('git');
 loadPrompts();
 setInterval(function(){if(!document.hidden)loadPrompts();},5000);
+${ZIP_SCRIPT}
 window.addEventListener('pagehide',function(){navigator.sendBeacon('/api/kapat?t='+TOKEN);});
 </script>
 </body>
