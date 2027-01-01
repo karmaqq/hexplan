@@ -109,7 +109,6 @@ export class JournalView {
   private currentTask = '';
   private goal: CoreRoute | null = null;
   private room = 0;
-  private readonly shortcut = node('small', '', 'Tab · Saha defteri');
   private summary = node('section', 'quest-summary');
   private readonly body = node('div', 'quest-body');
 
@@ -118,7 +117,7 @@ export class JournalView {
     if (!enabled) return;
     container.append(this.root);
     const header = node('header', 'quest-header');
-    header.append(node('small', '', 'Ana görev'), this.shortcut);
+    header.append(node('small', '', 'Ana görev'));
     this.body.setAttribute('role', 'region');
     this.body.setAttribute('aria-label', 'Görev ayrıntıları');
     this.body.setAttribute('aria-keyshortcuts', 'PageUp PageDown');
@@ -187,7 +186,6 @@ export class JournalView {
     const key = JSON.stringify([main, discoveries, parts, recovered, this.expanded, CONFIG.ui.showTasks]);
     if (key === this.rendered) return;
     this.rendered = key;
-    this.shortcut.hidden = !CONFIG.ui.showTasks;
     const status = main.status ? node('span', main.tone ? `quest-${main.tone}` : '', main.status) : null;
     if (this.currentTask !== main.title) {
       const previous = this.summary;

@@ -228,6 +228,7 @@ body.chest-interaction.chest-dragging :is(#app, #app canvas, .hotbar, .hotbar *)
 .inventory-name { grid-row: 3; font-size: clamp(9px, 2vw, 10px); line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 .hotbar.has-chest button[data-slot] { pointer-events: auto; }
 body:is(.menu-open, .chest-interaction, :has(#loading, .start-screen, dialog[open])) .quest { visibility: hidden; }
+body.intro-active .hotbar { display: none; }
 body:is(.shot, .cinematic, :has(#loading, .start-screen)) .hotbar,
 body:is(.shot, .cinematic, .scripted-camera, .menu-open, .chest-interaction, :has(#loading, .start-screen, dialog[open])) #crosshair { display: none; }
 .drift-warning { display: none; position: fixed; top: var(--hud-edge); left: 50%; transform: translateX(-50%); width: min(600px, var(--hud-center-width)); text-align: center; color: #edddff; z-index: 12; pointer-events: none; text-shadow: 0 2px 7px #1a092c; }

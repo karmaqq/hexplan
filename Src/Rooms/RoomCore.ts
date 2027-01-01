@@ -1,6 +1,6 @@
 import type { SoundName, SoundOrigin } from '../Core/Audio';
 import { matchesAction } from '../Player/Controller';
-import { type DeathCause, DoorSystem, type Opening } from '../Core/Rules';
+import { type DeathCause, type DeathImpact, DoorSystem, type Opening } from '../Core/Rules';
 import * as THREE from 'three';
 import { cursorMode, type Prompt } from '../UI/UI';
 import type { Gesture } from '../Player/Character';
@@ -23,12 +23,13 @@ export type NoiseLevel = 0 | 1 | 2 | 3 | 4;
 
 export type DeviceSound = 'glassCrack' | 'shatter' | 'lever' | 'crush' | 'dig' | 'tinnitus' | 'panel' | 'hatch' | 'spark' | 'valve' | 'key' | 'correct' | 'wrong' | 'reveal'
   | 'alarm' | 'heartbeat' | 'hiss' | 'creak' | 'fuseIn' | 'breaker' | 'powerUp' | 'bubble' | 'sizzle' | 'sealHum' | 'embers' | 'roar' | 'scratch' | 'growl' | 'breath' | 'sniff' | 'chain' | 'stone' | 'crunch' | 'slam' | 'shutter' | 'cricket' | 'windChime' | 'chomp' | 'splash' | 'chestOpen' | 'chestClose' | 'itemPut' | 'itemTake' | 'clank' | 'unlatch'
-  | Extract<SoundName, `keeper${string}`>;
+  | Extract<SoundName, `keeper${string}` | `death${string}`>;
 
 export type RestSpot = { sit?: boolean; x: number; y: number; z: number; yaw: number; exitX: number; exitZ: number };
 
 export type Maul = {
   yaw: number;
+  mouth: () => THREE.Vector3;
   pose: (t: number, dt: number) => void;
   end: () => void;
 };
@@ -48,7 +49,8 @@ export type RoomPlayerState = {
   airborne?: boolean;
   position: THREE.Vector3;
   yaw: number;
-  die: (cause: DeathCause) => void;
+  die: (cause: DeathCause, impact?: DeathImpact) => void;
+  cutLoose: (blade: THREE.Object3D, before: number, after: number) => void;
   maul: (attack: Maul) => void;
   levitate: (height: number) => void;
   push: (x: number, z: number) => void;

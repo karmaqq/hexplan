@@ -477,6 +477,8 @@ function shapeLeg(upper: THREE.Group, lower: THREE.Group, paw: THREE.Group, side
 
 type KeeperMode = 'sleep' | 'listen' | 'search' | 'stalk' | 'coil' | 'lunge' | 'impact' | 'recover';
 
+export const KEEPER_MAUL = { pin: 0.38, tears: [1.05, 1.94, 2.89], grip: 0.35, end: 4.28 } as const;
+
 export type KeeperPose = {
   speed: number;
   alert: number;
@@ -552,6 +554,13 @@ function createKeeperAnimation({ root, body, head, jaw, legs }: KeeperRig) {
     const turn = clamp(pose.turn ?? 0, -1, 1);
     const phase = clamp(pose.phase ?? 0, 0, 1);
     const mode = pose.mode ?? (pose.maul ? 'impact' : speed > 0.05 ? 'stalk' : alert > 0.05 ? 'listen' : 'sleep');
+    const attack = pose.maul ?? -1;
+    const impact = mode === 'impact';
+    const strike = KEEPER_MAUL.tears.findIndex(at => attack >= at - 0.42 && attack < at + KEEPER_MAUL.grip);
+    const fang = strike < 0 ? 0 : attack - KEEPER_MAUL.tears[strike];
+    const swipe = strike < 0 ? 0 : Math.sin(Math.PI * smoothstep(fang, -0.42, 0.035));
+    const bite = strike < 0 ? 0 : smoothstep(fang, -0.34, -0.13) * (1 - smoothstep(fang, -0.12, 0.045));
+    const grip = strike < 0 ? 0 : smoothstep(fang, 0, 0.09) * (1 - smoothstep(fang, 0.25, KEEPER_MAUL.grip));
     const run = smoothstep(speed, 2.2, 5);
     const moving = (mode === 'stalk' || mode === 'search' || mode === 'lunge' || mode === 'recover') && speed > 0.055;
     time += step;
@@ -579,7 +588,7 @@ function createKeeperAnimation({ root, body, head, jaw, legs }: KeeperRig) {
       bodyBase.z - coil * 0.22 + pounce * 0.11 + recoil * 0.1,
     );
     body.rotation.set(
-      -sleep * 0.055 - coil * 0.125 - pounce * 0.19 + recoil * 0.18 + rebound * 0.022 * pace,
+      -sleep * 0.055 - coil * 0.125 - pounce * 0.19 + recoil * 0.18 + rebound * 0.022 * pace + bite * 0.28,
       sway * 0.034 * pace,
       sway * 0.038 * pace + sleep * 0.042 - recoil * 0.04 * turn,
     );
@@ -590,14 +599,14 @@ function createKeeperAnimation({ root, body, head, jaw, legs }: KeeperRig) {
     const listenTilt = mode === 'listen' ? 0.09 * (1 - smoothstep(phase, 0.05, 0.6)) : 0;
     head.position.copy(headBase);
     head.position.z += sniff * 0.041 + coil * 0.12;
-    head.position.y -= sleep * 0.045 + recoil * 0.07;
+    head.position.z += impact ? bite * 0.27 : 0;
+    head.position.y -= sleep * 0.045 + recoil * 0.07 + bite * 0.31;
     head.rotation.x = damp(head.rotation.x, sleep * 0.3 + coil * 0.12 - alert * 0.1 -
-      pounce * 0.13 + recoil * 0.22 + breathing * 0.013 * quiet - sniff * 0.11, 13, step);
-    head.rotation.y = damp(head.rotation.y, headTurn + seek + sway * 0.029 * pace, alerted ? 24 : 12, step);
+      pounce * 0.13 + recoil * 0.22 + breathing * 0.013 * quiet - sniff * 0.11 + bite * 0.63 - grip * 0.32, impact ? 29 : 13, step);
+    head.rotation.y = damp(head.rotation.y, headTurn + seek + sway * 0.029 * pace + Math.sin(attack * 35) * grip * 0.6, impact ? 38 : alerted ? 24 : 12, step);
     head.rotation.z = damp(head.rotation.z, -headTurn * 0.21 + listenTilt - sleep * 0.12, 13, step);
-    const bite = mode === 'impact' ? Math.max(0, Math.sin(phase * Math.PI * 2)) * 0.23 : 0;
     jaw.rotation.x = damp(jaw.rotation.x, 0.025 + (breathing + 1) * 0.012 * quiet + sleep * 0.042 +
-      (mode === 'coil' ? coil * 0.055 : 0) + pounce * 0.52 + bite + recoil * 0.05, 21, step);
+      (mode === 'coil' ? coil * 0.055 : 0) + pounce * 0.52 + bite * 0.66 + recoil * 0.05, impact ? 35 : 21, step);
 
     inverseRoot.copy(root.quaternion).invert();
     inverseBody.copy(body.quaternion).invert();
@@ -618,6 +627,11 @@ function createKeeperAnimation({ root, body, head, jaw, legs }: KeeperRig) {
       target.z += sleep * (foot.front ? 0.145 : -0.10) + coil * (fore * 0.07 + 0.12) +
         pounce * (foot.front ? 0.46 : -0.25) + recoil * (foot.front ? 0.19 : 0);
       target.y += pounce * (foot.front ? 0.19 : 0.1);
+      if (foot.front && swipe > 0 && foot.side === (strike % 2 ? 1 : -1)) {
+        target.z += swipe * 0.54;
+        target.y += swipe * 0.46;
+        target.x -= foot.side * swipe * 0.27;
+      }
 
       if (stance && pounce < 0.46) {
         if (!foot.planted) {

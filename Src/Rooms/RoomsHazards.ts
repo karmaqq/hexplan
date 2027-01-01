@@ -393,6 +393,7 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
     return {shard,a,y};
   });
   const shock = kit.add(new THREE.RingGeometry(0.95,1,64).rotateX(-Math.PI/2),fracture,0,0.16,0);
+  const blastDirection = new THREE.Vector3(1, 0, 0);
   let hit = 0;
   ring(1.9, amber, 0, 0.04, 0, undefined, 0.06);
   const stripe = kit.keep(new THREE.ShaderMaterial({
@@ -536,10 +537,12 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
       hit = here && !powered ? Math.max(0,hit-dt) : 0;
       if (stillTime >= LIMIT - 1e-8) {
         hit = 2.55;
+        const origin = tank.getWorldPosition(new THREE.Vector3()).setY(1.25);
+        blastDirection.copy(player.position).sub(origin).setY(0);
+        if (blastDirection.lengthSq() < 0.01) blastDirection.set(1, 0, 0);
+        blastDirection.normalize();
         player.device('glassCrack', 1);
-        player.device('clank', 1);
-        player.device('slam', 1);
-        player.die('basinc');
+        player.die('basinc', { origin });
         inside = false;
         stillTime = pressure = 0;
       }
@@ -661,6 +664,11 @@ function buildPressureRoom(room: RoomState, radius: number): RoomRuntime {
         const a = theme.corners[i % theme.corners.length];
         const t = (time * 0.7 + i * 0.0191) % 1;
         if (broken) {
+          if (i < 174) {
+            const lead = Math.min(radius * 0.88, blast * 27) * (0.3 + (i % 17) / 24);
+            const curl = Math.sin(i * 2.4 + t * 5) * (0.24 + lead * 0.16);
+            return [blastDirection.x * lead + blastDirection.z * curl, 0.5 + t * (0.65 + lead * 0.21), blastDirection.z * lead - blastDirection.x * curl];
+          }
           const angle = i * 2.4;
           const r = Math.min(radius * 0.86,blast * 25) * Math.sqrt((i+1)/260);
           return [Math.cos(angle)*r, 0.24+t*4.1, Math.sin(angle)*r];
@@ -1416,7 +1424,7 @@ function buildPiranhaPool(room: RoomState, radius: number): RoomRuntime {
 
       if (struggle >= 2.5) {
         struggle = 0;
-        player.die?.('pirana');
+        if (!player.mauled) player.die?.('pirana');
       }
     },
     dispose: () => {
@@ -1668,7 +1676,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
       const px = player.position.x - room.center.x;
       const py = player.position.y;
       const pz = player.position.z - room.center.z;
-      const touching = inside && py < ACID_Y && Math.hypot(px, pz) < pool;
+      const touching = inside && !player.mauled && py < ACID_Y && Math.hypot(px, pz) < pool;
 
       if (fitting >= 0) {
         fitting += dt;
@@ -1738,7 +1746,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
       }
 
       if (touching && burn === 0) player.device('sizzle', 1);
-      burn = inside && (touching || (burn > 0 && py < -0.3)) ? burn + dt : 0;
+      burn = inside && !player.mauled && (touching || (burn > 0 && py < -0.3)) ? burn + dt : 0;
       melt.points.visible = burn > 0;
       if (burn > 0) {
         const k = Math.min(1, burn / MELT_TIME);
@@ -2527,12 +2535,11 @@ function buildRoom19(room: RoomState, radius: number, wallHeight: number): RoomR
 
 const room19: RoomModule = { id: MAINTENANCE.courtRoom, openSky: true, exteriorOpening: maintenanceOpening, build: buildRoom19 };
 
-const HEARING = [0, 2.5, 10, 18, 22];
-const NOTICE = [0, 1.85, 3.1, 6.5, 10];
-const LISTEN = 0.55;
-const COIL = 0.56;
-const LEAP = 0.61;
-const RECOVER = 1.7;
+const HEARING = [0, 4.2, 21, 26, 32];
+const LISTEN = 0.12;
+const COIL = 0.24;
+const LEAP = 0.45;
+const RECOVER = 0.78;
 const THROW_RANGE = 10;
 type Mode = 'sleep' | 'listen' | 'stalk' | 'search' | 'return' | 'coil' | 'lunge' | 'impact' | 'recover';
 export const KEEPER_CLEARANCE = 1.25;
@@ -2901,7 +2908,6 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
   let stride = 0;
   let breath = 0.36;
   let grateRattle = 0;
-  let suspicion = 0;
   let memory = 0;
   let decoy = 0;
   let time = 0;
@@ -2912,7 +2918,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
   const hearSound = (name: DeviceSound, gain: number, origin: THREE.Vector3 | (() => THREE.Vector3) = mouth) =>
     state?.device(name, gain, origin);
   const localPlayer = () => new THREE.Vector2(state!.position.x - room.center.x, state!.position.z - room.center.z);
-  const nearExit = (p: THREE.Vector2) => p.distanceTo(layout.exit) < 1.73 * scale;
+  const nearExit = (p: THREE.Vector2) => p.distanceTo(layout.exit) < 0.96 * scale;
   const atDoor = (p: THREE.Vector2) => p.distanceTo(layout.exit) < 2.25 || p.distanceTo(layout.entry) < 1.8;
   const hasStone = () => !game.lampOut && game.slots[game.selected] === 'stone';
   const pile = (p: THREE.Vector2) => layout.stones.find(stones => stones.distanceTo(p) < 1.45);
@@ -2935,7 +2941,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     pos.copy(layout.nest);
     goal.copy(pos);
     yaw = Math.PI;
-    memory = suspicion = speed = decoy = stride = grateRattle = 0;
+    memory = speed = decoy = stride = grateRattle = 0;
     breath = 0.32;
     flight = undefined;
     marker.visible = flyer.visible = false;
@@ -2985,7 +2991,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
 
   const investigate = (p: THREE.Vector2, thrown: boolean) => {
     goal.copy(nav.target(p));
-    memory = thrown ? 4 : 2.05;
+    memory = thrown ? 3.25 : 2.8;
     if (!thrown && (mode === 'listen' || mode === 'stalk')) return;
     hearSound('keeperListen', 0.47);
     enter('listen', LISTEN);
@@ -3004,8 +3010,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     flyer.visible = false;
     hearSound('stone', 0.95, at(x, 0.09, z));
     if (mode === 'coil' || mode === 'lunge' || mode === 'recover') return;
-    decoy = 5.2;
-    suspicion = 0;
+    decoy = 2.6;
     investigate(new THREE.Vector2(x, z), true);
   };
   const sampleNoise = (me: THREE.Vector2, dt: number) => {
@@ -3021,14 +3026,12 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
         hearSound('keeperClaw', state.crouched ? 0.2 : 0.52, at(me.x, 0.04, me.y));
       }
     }
-    if (decoy > 0 || nearExit(me) || mode === 'coil' || mode === 'lunge' || mode === 'recover') return;
+    if (nearExit(me) || mode === 'coil' || mode === 'lunge') return;
+    if (decoy > 0 && level < 3) return;
     const distance = me.distanceTo(pos);
-    const concealed = nav.occluded(pos, me);
-    const audible = distance < HEARING[level] * (concealed ? 0.47 : 1) * scale;
-    const close = !concealed && distance < 1.86 * scale;
-    suspicion = THREE.MathUtils.clamp(suspicion + (close ? 4.8 : audible ? NOTICE[level] : -2.9) * dt, 0, 1);
-    if (suspicion < 1 && !(audible && (mode === 'stalk' || mode === 'listen'))) return;
-    if (audible || close) investigate(me, false);
+    if (distance >= HEARING[level] * scale) return;
+    decoy = 0;
+    investigate(me, false);
   };
 
   const walk = (dt: number, velocity: number) => {
@@ -3041,9 +3044,9 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     }
     direction.multiplyScalar(1 / gap);
     const facing = Math.atan2(direction.x, direction.y);
-    turn(facing, 7.1, dt);
+    turn(facing, 11, dt);
     const aligned = Math.max(0, Math.cos(angleDiff(facing, yaw)));
-    speed = THREE.MathUtils.damp(speed, velocity * aligned, 7.5, dt);
+    speed = THREE.MathUtils.damp(speed, velocity * aligned, 11, dt);
     const step = Math.min(gap, speed * dt);
     pos.addScaledVector(direction, step);
     stride += step;
@@ -3056,7 +3059,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
   const coilAt = (me: THREE.Vector2) => {
     if (nav.occluded(pos, me)) return false;
     direction.copy(me).sub(pos).normalize();
-    const wanted = Math.min(5.8 * scale, pos.distanceTo(me) + 0.38 * scale);
+    const wanted = Math.min(6.9 * scale, pos.distanceTo(me) + 0.48 * scale);
     chargeStart.copy(pos);
     chargeEnd.copy(nav.charge(pos, pos.clone().addScaledVector(direction, wanted)));
     if (chargeEnd.distanceTo(pos) < 0.68 * scale) return false;
@@ -3082,9 +3085,22 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     flyer.visible = marker.visible = false;
     hearSound('keeperImpact', 1.02, at(me.x, 0.52, me.y));
     syncPose(0, { mode: 'impact', speed: 0, alert: 1, sniff: 0 });
+    const face = Math.atan2(chargeStart.x - me.x, chargeStart.y - me.y);
+    const approach = pos.clone();
+    const victim = new THREE.Vector2();
+    const lunge = new THREE.Vector2();
     state.maul({
-      yaw: Math.atan2(pos.x - me.x, pos.y - me.y),
-      pose: (t, dt) => syncPose(dt, { mode: 'impact', speed: 0, alert: 1, sniff: 0, phase: Math.min(1, t / 0.8) }),
+      yaw: face,
+      mouth,
+      pose: (t, dt) => {
+        victim.copy(localPlayer());
+        lunge.copy(victim).addScaledVector(new THREE.Vector2(Math.sin(face), Math.cos(face)), 0.93 * scale);
+        const landing = THREE.MathUtils.smoothstep(t, 0, 0.37);
+        pos.lerpVectors(approach, lunge, landing);
+        yaw = bearing(victim);
+        syncPose(dt, { mode: 'impact', speed: 0, alert: 1, sniff: 0, phase: landing, maul: t });
+        model.root.position.y = Math.sin(landing * Math.PI) * 0.51;
+      },
       end: reset,
     });
   };
@@ -3093,7 +3109,7 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     timer = Math.max(0, timer - dt);
     memory = Math.max(0, memory - dt);
     decoy = Math.max(0, decoy - dt);
-    const distance = pos.distanceTo(me);
+    const distance = pos.distanceTo(goal);
     const look = bearing(goal);
     if (mode === 'sleep') {
       breath -= dt;
@@ -3102,17 +3118,23 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
         breath = 2.6 + Math.random() * 0.62;
       }
     } else if (mode === 'listen') {
-      turn(look, 2.75, dt);
+      turn(look, 12, dt);
       if (timer === 0) enter('stalk');
     } else if (mode === 'stalk') {
-      if (!decoy && !nearExit(me) && memory > 0.25 && distance > 0.45 * scale && distance < 6.4 * scale &&
-          Math.abs(angleDiff(bearing(me), look)) < 0.52 && coilAt(me)) {
+      if (!decoy && memory > 0.25 && !nearExit(me) && state!.position.y <= 1.15
+        && distance < 0.55 * scale && pos.distanceTo(me) < 1.03 * scale && !nav.occluded(pos, me)) {
+        chargeStart.copy(pos);
+        attack(me);
+        return { mode: 'impact', speed: 0, alert: 1, sniff: 0 };
+      }
+      if (!decoy && !nearExit(me) && memory > 0.25 && distance > 0.18 * scale && distance < 6.9 * scale &&
+          coilAt(goal)) {
         return { mode: 'coil', speed: 0, phase: 0, alert: 1, sniff: 0 };
       }
       if (pos.distanceTo(goal) < 0.24 || memory === 0) {
         speed = 0;
         enter('search', decoy ? 2.4 : 1.25);
-      } else walk(dt, decoy ? 4.3 : 4.05);
+      } else walk(dt, decoy ? 5.1 : 6.35);
     } else if (mode === 'search') {
       turn(look + Math.sin(time * 2.8) * 0.68, 1.6, dt);
       if (timer === 0) {
@@ -3123,7 +3145,6 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
       walk(dt, 1.7);
       if (pos.distanceTo(goal) < 0.24) {
         speed = 0;
-        suspicion = 0;
         enter('sleep');
       }
     } else if (mode === 'coil') {
@@ -3150,7 +3171,6 @@ function buildRoom20(room: RoomState, radius: number, wallHeight: number): RoomR
     } else if (mode === 'recover') {
       if (timer > 0) return { mode, speed: 0, alert: 0.75, sniff: 0, phase: 1 - timer / RECOVER };
       enter('search', 1.15);
-      suspicion = 0;
       memory = 0;
     }
     return {

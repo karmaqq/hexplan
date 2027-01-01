@@ -15,6 +15,7 @@ export interface CharacterMotion {
   air?: number | null;
   crouch?: number;
   down?: number;
+  landingPose?: LandingPose;
   sit?: number;
   daze?: number;
   hover?: number;
@@ -25,6 +26,8 @@ export interface CharacterMotion {
   ladderTop?: number | null;
   ladder?: number | null;
 }
+
+export type LandingPose = 'front' | 'back' | 'left' | 'right';
 
 export type Gesture = 'reach' | 'give' | 'throw' | 'press' | 'tap' | 'deny' | 'cheer' | 'stretch' | 'push' | 'take' | 'don' | 'doff' | 'lever' | 'lower' | 'valve' | 'pull' | 'insert' | 'placeTop' | 'dig' | 'hang';
 const GESTURE_TIME: Record<Gesture, number> = { reach: 0.55, give: 0.65, throw: 0.6, press: 0.4, tap: 0.54, deny: 0.7, cheer: 0.9, stretch: 2.2, push: 0.75, take: 1.45, don: 0.75, doff: 0.75, lever: 1.4, lower: 1.4, valve: 2.6, pull: 1, insert: 1.5, placeTop: 1.5, dig: 3.2, hang: 3 };
@@ -360,8 +363,8 @@ export class CharacterModel {
   }
 
   struggle(time: number): void {
-    this.root.rotation.z = time > 0 ? Math.sin(time * 7) * 0.3 : 0;
     if (time <= 0) return;
+    this.root.rotation.z = Math.sin(time * 7) * 0.3;
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? 1 : -1;
       const wave = Math.sin(time * 13 + i * Math.PI);
@@ -459,7 +462,7 @@ export class CharacterModel {
     this.updateScarf();
   }
 
-  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, hover = 0, sit = 0, daze = 0 }: CharacterMotion): void {
+  private applyPose(dt: number, { speed, air = null, crouch = 0, down = 0, landingPose = 'front', hover = 0, sit = 0, daze = 0 }: CharacterMotion): void {
     this.airWeight = damp(this.airWeight, air === null ? 0 : 1, 14, dt);
     if (air !== null) {
       this.rise = damp(this.rise, THREE.MathUtils.clamp(air / 4, -1, 1), 10, dt);
@@ -478,6 +481,8 @@ export class CharacterModel {
     const w = this.airWeight;
     const up = (this.rise + 1) / 2;
     const bend = Math.max(0, this.squash);
+    const sideFall = landingPose === 'left' ? 1 : landingPose === 'right' ? -1 : 0;
+    const backFall = landingPose === 'back';
     this.legs.forEach((leg, i) => {
       let hip = lerp(leg.hip.rotation.x, -1.2 + leg.hip.rotation.x * 0.4, crouch);
       let knee = lerp(leg.knee.rotation.x, 2.0, crouch);
@@ -486,8 +491,9 @@ export class CharacterModel {
       const airKnee = lerp(lerp(0.55, 1.45, up) - i * 0.2, front ? 0.7 : lerp(0.6, 1.3, up), this.run);
       hip = lerp(hip, airHip, w) - bend * 0.7;
       knee = lerp(knee, airKnee, w) + bend * 1.4;
-      leg.hip.rotation.x = lerp(hip, -0.15, down);
-      leg.knee.rotation.x = lerp(knee, 0.45, down);
+      const tucked = sideFall !== 0 && Math.sign(leg.hip.position.x) === sideFall;
+      leg.hip.rotation.x = lerp(hip, tucked ? -0.68 : backFall ? -0.31 + i * 0.22 : -0.15, down);
+      leg.knee.rotation.x = lerp(knee, tucked ? 1.08 : backFall ? 0.65 - i * 0.32 : 0.39, down);
       leg.ankle.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.85 * (1 - down);
     });
     this.arms.forEach((arm, i) => {
@@ -497,8 +503,10 @@ export class CharacterModel {
       s.x = lerp(s.x, airX, w) + bend * 0.5;
       s.z = lerp(s.z, side * lerp(lerp(1.15, 0.35, up), 0.3, this.run), w);
       arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.55, w) - bend * 0.6;
-      s.x = lerp(s.x, -2.4, down);
-      s.z = lerp(s.z, side * 0.7, down);
+      const bracing = sideFall !== 0 && side === sideFall;
+      s.x = lerp(s.x, bracing ? -0.82 : sideFall ? -1.65 : backFall ? -0.36 - i * 0.37 : -2.36, down);
+      s.z = lerp(s.z, side * (bracing ? 1.12 : sideFall ? 0.36 : 0.72), down);
+      arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, bracing ? -0.53 : sideFall ? -0.81 : -0.23, down);
     });
     this.hips.position.y -= 0.3 * bend;
     this.spine.rotation.x += this.accelLean + bend * 0.45;
@@ -506,8 +514,9 @@ export class CharacterModel {
     this.hips.position.y -= 0.32 * crouch;
     this.spine.rotation.x += 0.8 * crouch;
     this.head.rotation.x -= 0.5 * crouch;
-    this.root.rotation.x = (Math.PI / 2) * down;
-    this.root.position.y = 0.22 * down;
+    this.root.rotation.x = (sideFall ? 0.18 : backFall ? -1.54 : Math.PI / 2) * down;
+    this.root.rotation.z = -sideFall * 1.52 * down;
+    this.root.position.y = (sideFall ? 0.33 : backFall ? 0.25 : 0.22) * down;
 
     const f = hover * (1 - down);
     const sway = Math.sin(this.time * 1.8);
@@ -622,6 +631,10 @@ export class CharacterModel {
 
   detachables(): THREE.Group[] {
     return [this.arms[1].shoulder, this.arms[0].shoulder, this.head];
+  }
+
+  deathLegs(): ReadonlyArray<Pick<Leg, 'hip' | 'knee'>> {
+    return this.legs;
   }
 
   punch(strength: number): void {

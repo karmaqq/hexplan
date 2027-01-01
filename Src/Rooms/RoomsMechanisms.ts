@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { DeathCause, DeathImpact } from '../Core/Rules';
 import { CONFIG, MAINTENANCE, basinExtent, carrier, game, noiseBasinHeight } from '../Core/World';
 import { ropeTension } from '../Player/Character';
 import { createItemModel } from '../Player/Inventory';
@@ -17,7 +18,6 @@ const LIFT = 2.75;
 const HIGH = 3.6;
 const LOW = 0.4;
 const HEAD = 0.4;
-const CRUSH = 1.7;
 
 function noiseRoom(p:Parts):void {
   const {kit,theme}=p;
@@ -129,16 +129,17 @@ function noiseRoom(p:Parts):void {
   });
   gauge.setAttribute('aria-label', 'Ses seviyesi');
   const shade=new THREE.Color('#1b3b48');
-  let level = 0, phase = 0;
+  let level = 0, phase = 0, feedback = 0;
   let warned = false;
   p.tick((dt,player,inside,px,pz)=>{
     uniforms.time.value += dt;
+    feedback = inside ? Math.max(0, feedback - dt) : 0;
     const here=inside && !player.mauled && player.previewTime===undefined;
     const headset = here && game.headsetOn;
     const mine = here && mines.some(point => Math.hypot(px - point.x, pz - point.y) < 0.62);
     const noise = here ? player.running && player.noise > 0 ? 3 : player.noise : 0;
     const fatal = (mine && noise > 0) || (here && player.impact && !player.airborne);
-    if (!here) level = 0;
+    if (!here || feedback > 0) level = feedback > 0 ? Math.min(1, feedback * 5) : 0;
     else if (fatal) level = 1;
     else if (noise >= 2) level = Math.min(1, level + dt / 1.5);
     else level = Math.max(0, level - dt * 2.5);
@@ -152,7 +153,9 @@ function noiseRoom(p:Parts):void {
       for (const point of mines) uniforms.rip.value[slot++ % uniforms.rip.value.length].set(point.x,point.y,uniforms.time.value,1);
       if (noise && level < 1) player.device('hiss', 0.12 + level * 0.32);
     }
-    for (const tower of speakers) tower.scale.z = 1 + Math.exp(-pulseAge*9)*0.19;
+    for (const [i, tower] of speakers.entries()) {
+      tower.scale.z = 1 + (feedback > 0 ? 0.22 + Math.sin(uniforms.time.value * 90 + i) * 0.11 : Math.exp(-pulseAge*9)*0.19);
+    }
     priorNoise = noise;
     glow.color.copy(colors[noise]);
     glow.emissive.copy(glow.color);
@@ -168,10 +171,9 @@ function noiseRoom(p:Parts):void {
     if(!here) return;
     gauge.style.color = level >= 0.68 ? '#ff816f' : '#'+glow.color.getHexString();
     ticks.forEach((tick,i)=>tick.style.opacity=level*15>i?'1':'0.18');
-    if(level>=1){
-      level=0;
-      gauge.style.display='none';
-      for (const tower of speakers) player.device('tinnitus', .45, { x: p.room.center.x + tower.position.x, y: 2.3, z: p.room.center.z + tower.position.z });
+    if(level>=1 && feedback===0){
+      feedback=1.69;
+      for (const tower of speakers) player.device('deathFeedback', 0.58, tower.getWorldPosition(new THREE.Vector3()).setY(2.3));
       player.die('gurultu');
     }
   });
@@ -263,7 +265,7 @@ function pressRoom(p: Parts): void {
     if (spot) spots.push({ ...spot, wide: false });
   }
 
-  const presses: Array<{ x: number; z: number; hx: number; hz: number; head: THREE.Group; rod: THREE.Mesh; lamp: THREE.MeshStandardMaterial; box: ReturnType<typeof collider>; offset: number; period: number; last: number }> = [];
+  const presses: Array<{ x: number; z: number; head: THREE.Group; rod: THREE.Mesh; lamp: THREE.MeshStandardMaterial; box: ReturnType<typeof collider>; offset: number; period: number; last: number }> = [];
   spots.forEach((s, i) => {
     const w = s.hx * 2 - .06, d = s.hz * 2 - .06;
     part(unit, iron, kit.group, s.x, top - .09, s.z, w * .7, .18, d * .7);
@@ -289,7 +291,7 @@ function pressRoom(p: Parts): void {
     }
     const mate = s.mate === undefined ? undefined : presses[s.mate];
     presses.push({
-      x: s.x, z: s.z, hx: s.hx, hz: s.hz, head, rod, lamp, box: collider(s.x, s.z, w, d),
+      x: s.x, z: s.z, head, rod, lamp, box: collider(s.x, s.z, w, d),
       offset: mate?.offset ?? Math.random() * 4, period: mate?.period ?? CYCLE + Math.random() * 1.4, last: 0,
     });
   });
@@ -317,6 +319,9 @@ function pressRoom(p: Parts): void {
   });
 
   const spikeAxes = [-1, 1].flatMap(a => [-1.618, 1.618].flatMap(b => [[0, a, b], [a, b, 0], [b, 0, a]].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize())));
+  const maceRadius = 0.46;
+  const spikeBase = 0.39;
+  const spikeTip = 0.73;
   const chainTop = top - .3;
   const chainLength = top - 1.3;
   const maces = maceSpots.map((s, i) => {
@@ -330,10 +335,11 @@ function pressRoom(p: Parts): void {
       ring.rotation.y = n % 2 ? Math.PI / 2 : 0;
     }
     const head = group(0, -chainLength, 0, hinge);
-    kit.add(new THREE.IcosahedronGeometry(.46, 1), iron, 0, 0, 0, head);
+    kit.add(new THREE.IcosahedronGeometry(maceRadius, 1), iron, 0, 0, 0, head);
     part(tube, ochre, head, 0, 0, 0, .468, .08, .468);
     for (const v of spikeAxes) {
-      const spike = part(tooth, chrome, head, v.x * .56, v.y * .56, v.z * .56, .11, .34, .11);
+      const middle = (spikeBase + spikeTip) / 2;
+      const spike = part(tooth, chrome, head, v.x * middle, v.y * middle, v.z * middle, .11, spikeTip - spikeBase, .11);
       spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
     }
     return { hinge, head, phase: i * 1.7 };
@@ -375,19 +381,31 @@ function pressRoom(p: Parts): void {
     if (t < 2.65) return 0;
     return HIGH * Math.min(1, (t - 2.65) / (BLADE_CYCLE - 2.65));
   };
+  const bladeNormal = new THREE.Vector3();
+  const bladePosition = new THREE.Vector3();
+  const ball = new THREE.Vector3();
+  const spine = new THREE.Vector3();
+  const spikeDirection = new THREE.Vector3();
+  const spikeStart = new THREE.Vector3();
+  const spikePoint = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const maceRotation = new THREE.Quaternion();
   let time = 0;
   p.tick((dt, player, inside, px, pz) => {
     time += dt;
     const moving = !has('pres');
     const live = moving && inside && !player.mauled && player.previewTime === undefined;
     let struck = !live;
-    const hit = (cause: 'pres' | 'alev') => {
+    const hit = (cause: DeathCause, impact?: DeathImpact) => {
       if (struck) return;
       struck = true;
-      player.die(cause);
+      player.die(cause, impact);
     };
     const feet = player.position.y;
     const crown = feet + CONFIG.player.height * (player.crouched ? .73 : 1);
+    const bodyRadius = Math.min(CONFIG.player.radius, (crown - feet) * 0.5);
+    const lower = feet + bodyRadius;
+    const upper = crown - bodyRadius;
     const sound = (x: number, y: number, z: number) => {
       const far = Math.hypot(room.center.x + x - player.position.x, room.center.z + z - player.position.z);
       return { far, gain: THREE.MathUtils.clamp(1 - far / 15, 0.1, 0.8), at: { x: room.center.x + x, y, z: room.center.z + z, cut: inside ? 20000 : far < 11 ? 1800 : 650 } };
@@ -396,6 +414,7 @@ function pressRoom(p: Parts): void {
       const t = Math.min(CYCLE - .001, (time + s.offset) % s.period);
       const y = moving ? height(t) : THREE.MathUtils.damp(s.head.position.y, HIGH, 5, dt);
       s.head.position.y = y;
+      const crushing = moving && t >= DROP && t < LIFT;
       const warn = moving && t >= WARN - .8 && t < LIFT;
       const danger = warn && t >= DROP - .15;
       s.lamp.color.set(!moving ? '#70989d' : danger ? '#ff2a2a' : warn ? '#ffd000' : '#4dff88');
@@ -404,7 +423,7 @@ function pressRoom(p: Parts): void {
       const reach = Math.max(.05, top - .6 - y - HEAD);
       s.rod.scale.y = reach;
       s.rod.position.y = HEAD + reach / 2;
-      const low = y - HEAD < 1;
+      const low = !crushing && y - HEAD < 1;
       s.box.y0 = low ? y - HEAD : -10;
       s.box.y1 = low ? y + HEAD : -10;
       const crossed = (at: number) => s.last < at && t >= at;
@@ -414,16 +433,19 @@ function pressRoom(p: Parts): void {
         if (crossed(WARN)) player.device('hiss', gain * 0.5, cue.at);
         if (crossed(HIT)) player.device('slam', gain, cue.at);
       }
-      if (live && !struck && t < LIFT && y - HEAD < CRUSH && y - HEAD < crown && y + HEAD > feet + .3
-        && Math.abs(px - s.x) < s.hx - .06 && Math.abs(pz - s.z) < s.hz - .06) {
+      const dx = Math.max(0, Math.abs(px - s.x) - s.box.w * 0.5);
+      const dz = Math.max(0, Math.abs(pz - s.z) - s.box.d * 0.5);
+      if (live && !struck && crushing && y - HEAD <= crown && y + HEAD >= feet
+        && dx * dx + dz * dz <= bodyRadius * bodyRadius) {
         player.device('crush', 1, cue.at);
-        hit('pres');
+        hit('pres', { origin: new THREE.Vector3(cue.at.x, y, cue.at.z) });
       }
       s.last = t;
     });
     blades.forEach(blade => {
       const t = (time + blade.offset) % BLADE_CYCLE;
       const y = moving ? drop(t) : THREE.MathUtils.damp(blade.blade.position.y, HIGH, 5, dt);
+      const before = blade.blade.position.y;
       blade.blade.position.y = y;
       blade.cables.forEach(cable => {
         const length = Math.max(.05, top - .45 - y - 1.3);
@@ -436,17 +458,64 @@ function pressRoom(p: Parts): void {
         if (blade.last < 2.26 && t >= 2.26) player.device('slam', cue.gain, cue.at);
       }
       blade.last = t;
-      if (!live || t > 2.65) return;
+      if (moving && inside && player.previewTime === undefined && t >= 2.1 && t <= 2.65 && y < before) {
+        player.cutLoose(blade.mount, before, y);
+      }
+      if (!live || t < 2.1 || t > 2.65) return;
       const at = blade.mount.worldToLocal(player.position.clone());
-      if (Math.abs(at.x) < 1.16 && Math.abs(at.z) < .3 && y < crown && y + .9 > feet) hit('pres');
+      const edge = THREE.MathUtils.clamp((at.x + 1.14) / 2.28, 0, 1) * 0.46;
+      if (Math.abs(at.x) < 1.14 && Math.abs(at.z) < .22 && y + edge <= crown && Math.max(y + 0.96, before + edge) >= feet) {
+        blade.mount.getWorldDirection(bladeNormal);
+        blade.mount.getWorldPosition(bladePosition);
+        hit('giyotin', { cut: new THREE.Plane().setFromNormalAndCoplanarPoint(bladeNormal, bladePosition) });
+      }
     });
     maces.forEach(({ hinge, head, phase }) => {
       const swing = moving ? Math.sin(time * 2 + phase) * .55 : 0;
       hinge.rotation.z = moving ? swing : THREE.MathUtils.damp(hinge.rotation.z, 0, 2, dt);
-      const at = head.getWorldPosition(new THREE.Vector3());
-      const cue = sound(at.x - room.center.x, at.y, at.z - room.center.z);
+      head.getWorldPosition(ball);
+      const cue = sound(ball.x - room.center.x, ball.y, ball.z - room.center.z);
       if (moving && inside && cue.far < 7 && Math.sin((time - dt) * 2 + phase) * Math.sin(time * 2 + phase) < 0) player.device('hiss', cue.gain * .35, cue.at);
-      if (live && Math.hypot(at.x - player.position.x, at.z - player.position.z) < .82 && at.y - .6 < crown && at.y + .6 > feet) hit('pres');
+      if (!live || struck) return;
+      spine.copy(player.position).setY(THREE.MathUtils.clamp(ball.y, lower, upper));
+      const centerGap = spine.distanceToSquared(ball);
+      if (centerGap > (spikeTip + bodyRadius) ** 2) return;
+      head.getWorldQuaternion(maceRotation);
+      let contact: THREE.Vector3 | undefined;
+      let direction: THREE.Vector3 | undefined;
+      let height = spine.y - feet;
+      let closest = Infinity;
+      for (const axis of spikeAxes) {
+        spikeDirection.copy(axis).applyQuaternion(maceRotation);
+        spikeStart.copy(ball).addScaledVector(spikeDirection, spikeBase);
+        const x = player.position.x - spikeStart.x;
+        const z = player.position.z - spikeStart.z;
+        const horizontal = spikeDirection.x ** 2 + spikeDirection.z ** 2;
+        const length = spikeTip - spikeBase;
+        let reach = horizontal > 1e-6 ? THREE.MathUtils.clamp((x * spikeDirection.x + z * spikeDirection.z) / horizontal, 0, length) : 0;
+        const testY = spikeStart.y + spikeDirection.y * reach;
+        if (testY < lower || testY > upper) {
+          const y = THREE.MathUtils.clamp(testY, lower, upper) - spikeStart.y;
+          reach = THREE.MathUtils.clamp(x * spikeDirection.x + y * spikeDirection.y + z * spikeDirection.z, 0, length);
+        }
+        spikePoint.copy(spikeStart).addScaledVector(spikeDirection, reach);
+        spine.copy(player.position).setY(THREE.MathUtils.clamp(spikePoint.y, lower, upper));
+        const gap = spikePoint.distanceToSquared(spine);
+        if (gap > (bodyRadius + .045) ** 2 || gap >= closest) continue;
+        closest = gap;
+        direction = axis;
+        contact = axis.clone().multiplyScalar(spikeBase + reach);
+        height = spine.y - feet;
+      }
+      if (!contact || !direction) {
+        if (centerGap > (maceRadius + bodyRadius) ** 2) return;
+        spine.copy(player.position).setY(THREE.MathUtils.clamp(ball.y, lower, upper));
+        normal.copy(spine).sub(ball);
+        if (normal.lengthSq() < 1e-8) normal.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+        direction = normal.normalize().applyQuaternion(maceRotation.invert()).clone();
+        contact = direction.clone().multiplyScalar(maceRadius);
+      }
+      hit('gurz', { mace: { head, contact, normal: direction, height } });
     });
     vents.forEach(({ x, z, grate, fire, flames, embers, offset }, i) => {
       const t = (time + offset) % 5.8;
@@ -472,7 +541,7 @@ function pressRoom(p: Parts): void {
         if (t - dt < 0 || (t < dt)) player.device('hiss', cue.gain * .8, cue.at);
         if (t - dt < 1 && t >= 1) player.device('roar', cue.gain, cue.at);
       }
-      if (live && rise > .2 && feet < tall && Math.hypot(px - x, pz - z) < .62) hit('alev');
+      if (live && rise > .2 && feet < tall && Math.hypot(px - x, pz - z) < .62) hit('alev', { origin: new THREE.Vector3(cue.at.x, .07, cue.at.z) });
     });
   });
 

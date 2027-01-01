@@ -5,7 +5,7 @@ import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, DEFAULT_CONFIG, POOL_DEPTH, basinExt
 import { LADDER_PART, findLadder, ladderPath, ladderTime, orientedPush, orientedTouches, type Box, type Ladder, type NoiseLevel, type Point, type RestSpot } from '../Rooms/RoomCore';
 import type { WallSegment } from '../Rooms/RoomCore';
 import type { SoundSystem, Surface } from '../Core/Audio';
-import { CharacterModel, type Gesture } from './Character';
+import { CharacterModel, type Gesture, type LandingPose } from './Character';
 import { SealSequence } from './Inventory';
 
 export const ACTION_KEYS = {
@@ -268,13 +268,14 @@ abstract class PlayerCamera {
 
   protected updateBody(dt: number): void {
     this.turnRate = 0;
+    if (this.downTime !== null) return;
     if (this.mode === "first" || (__LOCAL__ && tools.ghostActive)) {
       this.group.rotation.y = this.yaw;
       return;
     }
     let target: number | null = null;
     if (this.climb) target = this.climb.ladder.yaw;
-    else if (this.downTime === null) {
+    else {
       if (this.moveHeading !== null) this.focusTime = 0;
       target =
         this.moveHeading ?? (this.focusTime > 0 ? this.focusHeading : null);
@@ -783,6 +784,11 @@ class JumpIntent {
 const STATION_WALK = 2.4;
 
 abstract class PlayerMovement extends PlayerCamera {
+  protected landingPose: LandingPose = 'front';
+  private landingVariant = 0;
+  private fallTime = FALL_TIME;
+  private lieTime = LIE_TIME;
+
   get usingStation(): boolean {
     return this.station !== null;
   }
@@ -996,10 +1002,24 @@ abstract class PlayerMovement extends PlayerCamera {
     this.model.punch(JUMP_PUNCH);
   }
 
-  protected collapse(): void {
-    if (this.mauled || this.locked) return;
+  protected collapse(impact = HARD_LANDING): void {
+    if (this.mauled || this.locked || this.downTime !== null) return;
     this.climb = null;
-    if (this.downTime === null) this.downTime = 0;
+    const yaw = this.group.rotation.y;
+    const along = this.velocity.x * Math.sin(yaw) + this.velocity.z * Math.cos(yaw);
+    const across = this.velocity.z * Math.sin(yaw) - this.velocity.x * Math.cos(yaw);
+    if (Math.hypot(along, across) < 1.25) {
+      const poses = ['front', 'right', 'back', 'left'] as const;
+      this.landingPose = poses[this.landingVariant++ % poses.length];
+    } else if (Math.abs(across) > Math.abs(along) * 0.78) {
+      this.landingPose = across > 0 ? 'right' : 'left';
+    } else {
+      this.landingPose = along > 0 ? 'front' : 'back';
+    }
+    const strength = THREE.MathUtils.smoothstep(impact, HARD_LANDING, HARD_LANDING + 7);
+    this.fallTime = THREE.MathUtils.lerp(FALL_TIME, 0.14, strength);
+    this.lieTime = LIE_TIME + strength * 0.34;
+    this.downTime = 0;
   }
 
   protected isCrouching(): boolean {
@@ -1036,17 +1056,17 @@ abstract class PlayerMovement extends PlayerCamera {
     const before = this.downTime;
     this.downTime += dt;
     const t = this.downTime;
-    if (before < FALL_TIME && t >= FALL_TIME) {
+    if (before < this.fallTime && t >= this.fallTime) {
       this.sound?.bodyFall();
       this.bang = true;
     }
-    const riseAt = FALL_TIME + LIE_TIME;
+    const riseAt = this.fallTime + this.lieTime;
     if (before < riseAt && t >= riseAt) this.sound?.getUp(RISE_TIME);
-    const rise = (t - FALL_TIME - LIE_TIME) / RISE_TIME;
+    const rise = (t - riseAt) / RISE_TIME;
     this.down =
       rise > 0
         ? 1 - THREE.MathUtils.smoothstep(rise, 0, 0.7)
-        : Math.min(1, t / FALL_TIME) ** 2;
+        : Math.min(1, t / this.fallTime) ** 2;
     if (rise > 0) this.landing = Math.sin(Math.PI * Math.min(rise, 1));
     if (rise >= 1) {
       this.downTime = null;
@@ -1294,7 +1314,7 @@ abstract class PlayerMovement extends PlayerCamera {
         if (impact >= CONFIG.audio.landMinSpeed) this.bang = true;
       }
       this.sneaking = false;
-      if (impact > HARD_LANDING) this.collapse();
+      if (impact > HARD_LANDING) this.collapse(impact);
       else if (impact > SOFT_LANDING) this.landing = 0.9;
     }
     pos.y = ground;
@@ -1430,6 +1450,10 @@ export class PlayerController extends PlayerMovement {
 
   detachables(): THREE.Group[] {
     return this.model.detachables();
+  }
+
+  deathLegs() {
+    return this.model.deathLegs();
   }
 
 
@@ -1663,7 +1687,8 @@ export class PlayerController extends PlayerMovement {
     this.releaseKeys();
     this.station=null;
     this.hover=this.hoverTarget=this.swimTime=0;
-    this.downTime=null;
+    this.downTime = null;
+    this.down = this.landing = 0;
     this.intent.consume();
     this.boosting=false;
     this.trail.reset();
@@ -1739,10 +1764,6 @@ export class PlayerController extends PlayerMovement {
   update(dt: number): void {
     this.syncMode();
     this.syncProp();
-    if (this.locked) {
-      this.updateLocked(dt);
-      return;
-    }
     if (this.mauled) {
       this.noise.level = 0;
       this.noise.impact = false;
@@ -1752,6 +1773,10 @@ export class PlayerController extends PlayerMovement {
       if (this.deathView) this.deathView();
       else this.updateCamera(dt);
       this.syncLight(dt);
+      return;
+    }
+    if (this.locked) {
+      this.updateLocked(dt);
       return;
     }
     if (this.resting) {
@@ -1798,6 +1823,7 @@ export class PlayerController extends PlayerMovement {
       leadFoot: this.leadFoot,
       crouch: this.crouchPose(),
       down: this.down,
+      landingPose: this.landingPose,
       sprinting: this.isSprinting(),
       ...this.localDirection(),
       hold: this.holdStyle(),

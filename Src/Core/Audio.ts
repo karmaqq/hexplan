@@ -641,6 +641,50 @@ const RECIPES = {
       .noise(0.03, 0.002, 0.05, 'bandpass', 2200, 0.8, 3).noise(0.09, 0.002, 0.08, 'bandpass', 1400, 0.7, 2)
       .noise(0.14, 0.02, 0.4, 'lowpass', 500, 0.8);
   }),
+  deathMace: recipe(3, 2.1, 0.72, l => {
+    l.mode(0, 61, 0.18, 1, 0.62).noise(0, 0.002, 0.08, 'lowpass', 680, 2)
+      .mode(0.015, 1240, 0.18, 0.5).noise(0.027, 0.004, 0.065, 'bandpass', 440, 1.4, 2.5);
+    for (const at of [0.42, 0.54, 0.68, 1.04, 1.19, 1.34]) {
+      l.mode(at, rand(720, 1350), 0.065, 0.38).noise(at, 0.002, 0.018, 'bandpass', 2150, 0.64, 4);
+    }
+  }),
+  deathBlade: recipe(3, 1.1, 0.72, l => {
+    l.noise(0, 0.006, 0.13, 'highpass', 3150, 1.04).mode(0.02, 1770, 0.22, 0.54)
+      .noise(0.041, 0.002, 0.045, 'bandpass', 540, 1.35, 1.7).mode(0.07, 92, 0.13, 0.9, 0.4);
+  }),
+  deathBurn: recipe(2, 3.4, 0.65, l => {
+    l.noise(0, 0.14, 0.7, 'lowpass', 650, 1.65).noise(0.3, 0.32, 1.1, 'bandpass', 1500, 0.8);
+    for (let i = 0; i < 22; i++) l.noise(i * 0.115 + rand(0, 0.06), 0.002, 0.024, 'bandpass', rand(850, 3300), 0.78, 2.7);
+  }),
+  deathPressure: recipe(3, 1.6, 0.78, l => {
+    l.mode(0, 73, 0.2, 1, 0.86).noise(0, 0.008, 0.31, 'lowpass', 760, 1.8)
+      .noise(0.06, 0.024, 0.46, 'highpass', 1600, 1.1).noise(0.2, 0.072, 0.55, 'bandpass', 900, 0.8, 2);
+  }),
+  deathAcid: recipe(3, 2.9, 0.54, l => {
+    l.noise(0, 0.22, 0.8, 'highpass', 2000, 0.72);
+    for (let i = 0; i < 18; i++) {
+      const at = i * 0.13 + rand(0, 0.05);
+      l.mode(at, rand(110, 310), 0.076, 0.48, 0.7).noise(at, 0.004, 0.055, 'bandpass', rand(700, 2300), 0.94, 1.9);
+    }
+  }),
+  deathGasp: recipe(3, 1.4, 0.55, l => {
+    l.throat(0, 0.29, 0.085, 137, 85, 0.73).throat(0.38, 0.24, 0.04, 112, 67, 0.84)
+      .noise(0.73, 0.12, 0.28, 'bandpass', 430, 0.66, 1.6);
+  }),
+  deathFeedback: recipe(1, 1.4, 0.34, l => {
+    for (const [at, pitch, gain] of [[0, 1690, 0.26], [0.21, 1920, 0.4], [0.5, 2220, 0.47], [0.78, 2520, 0.64], [1.03, 2740, 0.7]]) {
+      l.mode(at, pitch, 0.24, gain).mode(at, pitch + 38, 0.18, gain * 0.42);
+    }
+    l.noise(0.82, 0.12, 0.13, 'bandpass', 2350, 0.49, 9);
+  }),
+  deathBurst: recipe(3, 0.8, 0.74, l => {
+    l.mode(0, 91, 0.12, 1, 0.75).noise(0, 0.001, 0.07, 'lowpass', 650, 1.64)
+      .noise(0.018, 0.002, 0.08, 'bandpass', 1580, 0.92, 2.8);
+  }),
+  deathRend: recipe(3, 0.83, 0.75, l => {
+    l.throat(0, 0.43, 0.052, 84, 41, 1).noise(0.026, 0.003, 0.057, 'bandpass', 1650, 1.25, 2.6)
+      .mode(0.12, 114, 0.06, 0.82, 0.75).noise(0.14, 0.02, 0.14, 'lowpass', 580, 0.9);
+  }),
   tinnitus: recipe(1, 3, 0.6, (l) => {
     l.mode(0, 4100, 2.6, 0.5).mode(0.05, 4180, 2.4, 0.35).noise(0, 0.005, 0.15, 'lowpass', 300, 1.5);
   }),

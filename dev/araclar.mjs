@@ -14,6 +14,10 @@ const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
 const DEV_URL = `http://localhost:${PORT}/`;
 
+const MARK = '\u0000';
+const TPL = '\u0001';
+const KEEP_RE = /^(?:\/\/\/\s*<|\/\/\s*@ts-(?:ignore|expect-error|nocheck|check)\b|\/[/*]\s*(?:eslint|prettier-ignore|istanbul|@vite-ignore|webpackIgnore|@__PURE__|#__PURE__)|\/\*!|\/\*\*?\s*@(?:license|preserve))/;
+const REGEX_KW = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'target', 'src-tauri', 'src_target']);
 const CODE_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
 
@@ -95,6 +99,342 @@ function walk(dir, visit) {
       visit(full);
     }
   }
+}
+
+function stripJs(src, opts) {
+  const n = src.length;
+  let i = 0;
+  let out = '';
+  let count = 0;
+  let prevChar = '';
+  let prevWord = '';
+
+  const setPrev = (ch, word = '') => {
+    prevChar = ch;
+    prevWord = word;
+  };
+
+  const regexAllowed = () => {
+    if (prevChar === '') return true;
+    if (prevChar === 'a') return REGEX_KW.has(prevWord);
+    return '(,=:[!&|?{;+-*%<>~^'.includes(prevChar);
+  };
+
+  const comment = (end) => {
+    const text = src.slice(i, end);
+    i = end;
+    if (!opts.all && KEEP_RE.test(text)) {
+      out += text;
+      return;
+    }
+    out += MARK + '\n'.repeat((text.match(/\n/g) || []).length);
+    count++;
+  };
+
+  const lineComment = () => {
+    let j = i;
+    while (j < n && src[j] !== '\n') j++;
+    comment(j);
+  };
+
+  const blockComment = () => {
+    const j = src.indexOf('*/', i + 2);
+    comment(j < 0 ? n : j + 2);
+  };
+
+  const str = (q) => {
+    let j = i + 1;
+    while (j < n && src[j] !== q && src[j] !== '\n') {
+      if (src[j] === '\\') j++;
+      j++;
+    }
+    if (src[j] === q) j++;
+    out += src.slice(i, j);
+    i = j;
+    setPrev('"');
+  };
+
+  const regex = () => {
+    let j = i + 1;
+    let inClass = false;
+    while (j < n && src[j] !== '\n') {
+      const c = src[j];
+      if (c === '\\') {
+        j += 2;
+        continue;
+      }
+      if (c === '[') inClass = true;
+      else if (c === ']') inClass = false;
+      else if (c === '/' && !inClass) break;
+      j++;
+    }
+    if (src[j] !== '/') {
+      out += '/';
+      i++;
+      setPrev('/');
+      return;
+    }
+    j++;
+    while (j < n && /[a-z]/i.test(src[j])) j++;
+    out += src.slice(i, j);
+    i = j;
+    setPrev('"');
+  };
+
+  const template = () => {
+    out += '`';
+    i++;
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') {
+        out += src.slice(i, i + 2).replace(/\n/g, TPL + '\n');
+        i += 2;
+        continue;
+      }
+      if (c === '`') {
+        out += c;
+        i++;
+        break;
+      }
+      if (c === '$' && src[i + 1] === '{') {
+        out += '${';
+        i += 2;
+        code(true);
+        if (i < n) {
+          out += '}';
+          i++;
+        }
+        continue;
+      }
+      out += c === '\n' ? TPL + '\n' : c;
+      i++;
+    }
+    setPrev('"');
+  };
+
+  function code(inTemplate) {
+    let depth = 0;
+    while (i < n) {
+      const c = src[i];
+      const d = src[i + 1];
+      if (c === '/' && d === '/') { lineComment(); continue; }
+      if (c === '/' && d === '*') { blockComment(); continue; }
+      if (c === '"' || c === "'") { str(c); continue; }
+      if (c === '`') { template(); continue; }
+      if (c === '/' && regexAllowed()) { regex(); continue; }
+      if (c === '{') depth++;
+      if (c === '}') {
+        if (inTemplate && depth === 0) return;
+        depth--;
+      }
+      if (/[A-Za-z_$]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w$]/.test(src[j])) j++;
+        const word = src.slice(i, j);
+        out += word;
+        i = j;
+        setPrev('a', word);
+        continue;
+      }
+      if (/[0-9]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w.]/.test(src[j])) j++;
+        out += src.slice(i, j);
+        i = j;
+        setPrev('0');
+        continue;
+      }
+      out += c;
+      i++;
+      if (!/\s/.test(c)) setPrev(c);
+    }
+  }
+
+  if (src.startsWith('#!')) {
+    const j = src.indexOf('\n');
+    const end = j < 0 ? n : j;
+    out += src.slice(0, end);
+    i = end;
+  }
+  code(false);
+  return { text: out, count };
+}
+
+function stripCss(src, opts) {
+  const n = src.length;
+  let i = 0;
+  let out = '';
+  let count = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '*') {
+      const j = src.indexOf('*/', i + 2);
+      const end = j < 0 ? n : j + 2;
+      const text = src.slice(i, end);
+      i = end;
+      if (!opts.all && text.startsWith('/*!')) out += text;
+      else {
+        out += MARK + '\n'.repeat((text.match(/\n/g) || []).length);
+        count++;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && src[j] !== c && src[j] !== '\n') {
+        if (src[j] === '\\') j++;
+        j++;
+      }
+      if (src[j] === c) j++;
+      out += src.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (c === 'u' && src.startsWith('url(', i) && !/[\w-]/.test(src[i - 1] || '')) {
+      const m = /^url\(\s*[^'"\s)][^)]*\)/.exec(src.slice(i, i + 2000));
+      if (m) {
+        out += m[0];
+        i += m[0].length;
+        continue;
+      }
+    }
+    out += c;
+    i++;
+  }
+  return { text: out, count };
+}
+
+function stripHtml(src, opts) {
+  let count = 0;
+  const parts = src.split(/(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi);
+  const text = parts
+    .map((part) => {
+      const m = /^(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)$/i.exec(part);
+      if (!m) {
+        return part.replace(/<!--(?!\[if|<!)[\s\S]*?-->/g, (comment) => {
+          count++;
+          return MARK + '\n'.repeat((comment.match(/\n/g) || []).length);
+        });
+      }
+      const [, open, tag, body, close] = m;
+      let r;
+      if (tag.toLowerCase() === 'style') r = stripCss(body, opts);
+      else if (/\btype\s*=\s*(?!["']?(?:module|text\/javascript|application\/javascript)\b)/i.test(open)) r = { text: body, count: 0 };
+      else r = stripJs(body, opts);
+      count += r.count;
+      return open + r.text + close;
+    })
+    .join('');
+  return { text, count };
+}
+
+function cleanMarks(line) {
+  return line
+    .replace(/^([ \t]*)\u0000[ \t]*/, '$1')
+    .replace(/([\w$])\u0000([\w$])/g, '$1 $2')
+    .replace(/([ \t])\u0000[ \t]+/g, '$1')
+    .replace(/\u0000/g, ' ');
+}
+
+function tidy(text, eol) {
+  const rows = [];
+  let prevProtected = false;
+  for (const raw of text.split('\n')) {
+    const endsInTemplate = raw.endsWith(TPL);
+    const isProtected = prevProtected || endsInTemplate;
+    prevProtected = endsInTemplate;
+    const hadMark = raw.includes(MARK);
+    let line = cleanMarks(raw.split(TPL).join(''));
+    if (!endsInTemplate) line = line.trimEnd();
+    if (!isProtected && hadMark && line.trim() === '') continue;
+    rows.push({ t: line, prot: isProtected });
+  }
+
+  const isBlank = (r) => !r.prot && r.t.trim() === '';
+  const res = [];
+  for (let k = 0; k < rows.length; k++) {
+    if (!isBlank(rows[k])) {
+      res.push(rows[k]);
+      continue;
+    }
+    if (!res.length) continue;
+    const last = res[res.length - 1];
+    if (isBlank(last)) continue;
+    if (!last.prot && /[{(\[]$/.test(last.t.trim())) continue;
+    let m = k + 1;
+    while (m < rows.length && isBlank(rows[m])) m++;
+    if (m < rows.length && !rows[m].prot && /^[})\]]/.test(rows[m].t.trim())) continue;
+    res.push({ t: '', prot: false });
+  }
+  while (res.length && isBlank(res[res.length - 1])) res.pop();
+  return res.length ? res.map((r) => r.t).join(eol) + eol : '';
+}
+
+const skeleton = (s) => s.replace(/[\s\u0000\u0001]/g, '');
+
+function cleanText(original, ext, opts) {
+  const bom = original.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const body = bom ? original.slice(1) : original;
+  const eol = body.includes('\r\n') ? '\r\n' : '\n';
+  const normalized = body.replace(/\r\n/g, '\n');
+  let stage;
+  if (ext === '.css') stage = stripCss(normalized, opts);
+  else if (ext === '.html' || ext === '.htm') stage = stripHtml(normalized, opts);
+  else stage = stripJs(normalized, opts);
+  if (!stage.count) return { text: original, count: 0 };
+  const final = opts.keepLayout ? stage.text.replace(/\u0000/g, ' ').replace(/\u0001/g, '').replace(/\n/g, eol) : tidy(stage.text, eol);
+  if (skeleton(final) !== skeleton(stage.text)) return { error: 'boşluk düzenlemesi kodu değiştirdi' };
+  return { text: bom + final, count: stage.count };
+}
+
+function planComments(options = {}) {
+  return commentPlan(options, cleanText, CODE_EXT);
+}
+
+function printPlan(plan, kind, apply) {
+  for (const item of plan.items) {
+    line(paint('cyan', item.file) + '  ' + paint('dim', item.count + (kind === 'yorum' ? ' yorum' : ' import')));
+    for (const d of item.details || []) {
+      line(paint('dim', '  ' + item.file + ':' + d.line) + '  ' + paint('red', d.from) + '  →  ' + paint('green', d.to));
+    }
+  }
+  for (const w of plan.warnings) {
+    line(paint('red', '•') + ' ' + w.file + (w.line ? ':' + w.line : '') + '  ' + w.message);
+    for (const candidate of w.candidates || []) info('  Aday: ' + candidate);
+  }
+  line();
+  ok(plan.scanned + ' dosya tarandı · ' + plan.items.length + ' dosya · ' + plan.items.reduce((n,p)=>n+p.count,0) + ' değişiklik' + (plan.warnings.length ? ' · ' + plan.warnings.length + ' uyarı' : ''));
+  if(!apply && plan.items.length)info('Önizleme: değişiklik yazılmadı. Uygulamak için --evet ekle.');
+}
+
+function applyPlan(plan) {
+  for (const item of plan.items) {
+    if (fs.readFileSync(item.file, 'utf8') !== item.before) throw Error(item.file + ' değişti. Tekrar tara.');
+  }
+  for (const item of plan.items) fs.writeFileSync(item.file, item.after, 'utf8');
+}
+
+async function yorum(args = []) {
+  const apply = args.includes('--evet') && !args.includes('--dry');
+  const targets = args.filter((a) => !a.startsWith('--'));
+  title('Yorum temizliği', apply ? 'uygulama' : 'önizleme');
+  const plan = planComments({ targets: targets.length ? targets : ['Src', 'index.html'], all: args.includes('--hepsi'), compact: args.includes('--sikistir') || args.includes('--format') });
+  printPlan(plan, 'yorum', apply);
+  if (!apply || !plan.items.length) return;
+  applyPlan(plan);
+  ok(plan.items.length + ' dosya temizlendi');
+  if (args.includes('--format')) await step('Prettier çalışıyor', 'npx --no-install prettier --write ' + plan.items.map((p) => '"' + p.file + '"').join(' '));
+}
+
+async function duzelt(args = []) {
+  const apply = args.includes('--evet') && !args.includes('--dry');
+  const targets = args.filter((a) => !a.startsWith('--'));
+  title('Import yolları', apply ? 'uygulama' : 'önizleme');
+  const plan = await importPlan({ targets: targets.length ? targets : ['Src', 'dev'], aliases: !args.includes('--alias-yok'), normalize: args.includes('--uzanti-kaldir') });
+  printPlan(plan, 'duzelt', apply);
+  if (!apply || !plan.items.length) return;
+  applyPlan(plan);
+  ok(plan.items.length + ' dosyada import düzeltildi');
 }
 
 function cargoName() {
@@ -426,6 +766,237 @@ export default defineConfig({
   ok('Hazır');
 }
 
+
+const SOURCE_EXT = new Set(['.ts', '.tsx', '.mts', '.cts']);
+const inside = (root, file) => {
+  const relative = path.relative(root, file);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
+
+function findFiles(root, targets, extensions, warnings) {
+  const files = new Set();
+  function visit(full) {
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) return;
+    if (st.isDirectory()) {
+      for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+        if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+        visit(path.join(full, entry.name));
+      }
+    } else if (st.isFile() && extensions.has(path.extname(full).toLowerCase())) files.add(full);
+  }
+  for (const target of targets) {
+    try {
+      const full = fs.realpathSync(path.resolve(root, target));
+      if (!inside(root, full)) throw Error('Proje dışındaki konum atlandı');
+      visit(full);
+    } catch (error) {
+      warnings.push({ file: String(target), message: error.code === 'ENOENT' ? 'Tarama konumu bulunamadı' : error.message });
+    }
+  }
+  return [...files].sort((a, b) => a.localeCompare(b, 'tr'));
+}
+
+function commentPlan({ root = process.cwd(), targets = ['Src', 'index.html'], all = false, compact = false }, cleanText, extensions) {
+  root = fs.realpathSync(root);
+  const warnings = [], items = [];
+  const files = findFiles(root, targets, extensions, warnings);
+  for (const full of files) {
+    const file = posix(path.relative(root, full));
+    try {
+      const before = fs.readFileSync(full, 'utf8');
+      const result = cleanText(before, path.extname(full).toLowerCase(), { all, keepLayout: !compact });
+      if (result.error) { warnings.push({ file, message: result.error }); continue; }
+      if (!result.count || result.text === before) continue;
+      items.push({ file, before, after: result.text, count: result.count, details: [] });
+    } catch (error) { warnings.push({ file, message: error.message }); }
+  }
+  return { scanned: files.length, warnings, items };
+}
+
+function actualTarget(base) {
+  const known = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+  const ext = path.extname(base).toLowerCase();
+  const mapped = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }[ext] || [];
+  const possible = [base, ...mapped.map((x) => base.slice(0, -ext.length) + x)];
+  if (!known.includes(ext)) possible.push(...known.map((x) => base + x), ...known.map((x) => path.join(base, 'index' + x)));
+  for (const name of possible) {
+    try {
+
+      if (fs.existsSync(name)) return name;
+    } catch {}
+  }
+  return null;
+}
+
+function specFor(file, target, oldSpec, normalize) {
+  let rel = posix(path.relative(path.dirname(file), target));
+  const ext = path.extname(rel).toLowerCase(), oldExt = path.extname(oldSpec).toLowerCase();
+  if (SOURCE_EXT.has(ext)) {
+    if (![...SOURCE_EXT, '.js', '.jsx', '.mjs', '.cjs'].includes(oldExt) || (normalize && ['.ts', '.tsx'].includes(oldExt))) rel = rel.slice(0, -ext.length);
+    else if (['.js', '.jsx', '.mjs', '.cjs'].includes(oldExt)) rel = rel.slice(0, -ext.length) + oldExt;
+  }
+  return rel.startsWith('.') ? rel : './' + rel;
+}
+
+
+
+
+function scanImportLiterals(source) {
+  const tokens = [], n = source.length;
+  const id = (c) => !!c && /[A-Za-z0-9_$]/.test(c);
+  function quoted(i) {
+    const q = source[i]; let j = i + 1;
+    while (j < n) {
+      if (source[j] === '\\') { j += 2; continue; }
+      if (source[j] === q) return j + 1;
+      if (source[j] === '\n' || source[j] === '\r') return j;
+      j++;
+    }
+    return n;
+  }
+  function commentEnd(i) {
+    if (source[i + 1] === '/') { const end = source.indexOf('\n', i + 2); return end < 0 ? n : end; }
+    const end = source.indexOf('*/', i + 2); return end < 0 ? n : end + 2;
+  }
+  function template(i) {
+    let j = i + 1;
+    while (j < n) {
+      if (source[j] === '\\') { j += 2; continue; }
+      if (source[j] === '`') return j + 1;
+      if (source[j] === '$' && source[j + 1] === '{') {
+        j += 2; let depth = 1;
+        while (j < n && depth) {
+          const c = source[j];
+          if (c === '"' || c === "'") { j = quoted(j); continue; }
+          if (c === '`') { j = template(j); continue; }
+          if (c === '/' && ['/', '*'].includes(source[j + 1])) { j = commentEnd(j); continue; }
+          if (c === '{') depth++; else if (c === '}') depth--;
+          j++;
+        }
+      } else j++;
+    }
+    return n;
+  }
+  for (let i = 0; i < n;) {
+    const c = source[i], next = source[i + 1], prev = tokens.at(-1)?.value;
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '/' && (next === '/' || next === '*')) { i = commentEnd(i); continue; }
+    if (c === '"' || c === "'") {
+      const end = quoted(i), closed = source[end - 1] === c;
+      const raw = source.slice(i + 1, end - 1);
+
+      tokens.push({ kind: closed && !raw.includes('\\') ? 'string' : 'opaque', value: raw, start: i, end });
+      i = Math.max(i + 1, end); continue;
+    }
+    if (c === '`') { const end = template(i); tokens.push({kind:'opaque',value:'template'}); i = end; continue; }
+    if (c === '/' && (!prev || ['=','(', '[','{',',',':',';','return','throw','=>','!','?','&&','||'].includes(prev))) {
+      let j = i + 1, inClass = false, closed = false;
+      while (j < n && !/[\r\n]/.test(source[j])) {
+        if (source[j] === '\\') { j += 2; continue; }
+        if (source[j] === '[') inClass = true; else if (source[j] === ']') inClass = false;
+        else if (source[j] === '/' && !inClass) { j++; while (id(source[j])) j++; closed = true; break; }
+        j++;
+      }
+      if (closed) { tokens.push({kind:'opaque',value:'regex'}); i = j; continue; }
+    }
+    if (id(c)) { let j = i + 1; while (id(source[j])) j++; tokens.push({kind:'id',value:source.slice(i,j),start:i,end:j});i=j;continue; }
+    const two = source.slice(i,i+2);if(['=>','?.','&&','||'].includes(two)){tokens.push({kind:'symbol',value:two});i+=2;continue;}
+    tokens.push({kind:'symbol',value:c,start:i,end:i+1});i++;
+  }
+  const found = [], seen = new Set();
+  const add = (t) => { if(t?.kind==='string'&&!seen.has(t.start)){seen.add(t.start);found.push({text:t.value,start:t.start,end:t.end,line:source.slice(0,t.start).split('\n').length});} };
+  let depth = 0;
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i],v=t.value,prev=tokens[i-1]?.value,next=tokens[i+1];
+    if(t.kind==='symbol'){if(v==='{')depth++;else if(v==='}')depth=Math.max(0,depth-1);continue;}
+    if(t.kind!=='id'||(v!=='import'&&v!=='export')||prev==='.'||prev==='?.')continue;
+    if(v==='import'&&next?.value==='('){if([')',','].includes(tokens[i+3]?.value))add(tokens[i+2]);continue;}
+    if(depth!==0)continue;
+    if(v==='import'&&next?.kind==='string'){add(next);continue;}
+    if(v==='export'&&(!['{','*','type'].includes(next?.value)||(next.value==='type'&&!['{','*'].includes(tokens[i+2]?.value))))continue;
+    let braces=0;
+    for(let j=i+1;j<Math.min(tokens.length,i+200);j++){
+      const q=tokens[j],value=q.value;
+      if(q.kind==='symbol'){if(value==='{')braces++;else if(value==='}')braces--;if(value===';'&&braces===0)break;}
+      if(braces===0&&q.kind==='id'&&value==='from'){add(tokens[j+1]);break;}
+      if(braces===0&&v==='import'&&value==='require'&&tokens[j+1]?.value==='('){if(tokens[j+3]?.value===')')add(tokens[j+2]);break;}
+      if(braces===0&&q.kind==='id'&&['import','export','const','let','function','class'].includes(value))break;
+    }
+  }
+  return found;
+}
+
+async function importPlan({ root = process.cwd(), targets = ['Src', 'dev'], aliases = true, normalize = false } = {}) {
+  root = fs.realpathSync(root);
+  const module = await import('typescript');
+  const ts = module.default || module;
+  const astAvailable = typeof ts.createSourceFile === 'function' && !!ts.ScriptTarget;
+  const warnings = [], items = [];
+  const files = findFiles(root, targets, SOURCE_EXT, warnings);
+  const pool = new Set([...files, ...findFiles(root, ['Src', 'dev'].filter((d) => fs.existsSync(path.join(root, d))), SOURCE_EXT, [])]);
+  const names = new Map();
+  const fold = (s) => process.platform === 'win32' ? s.toLowerCase() : s;
+  for (const f of pool) {
+    const name = path.basename(f, path.extname(f));
+    for (const key of new Set([name, ...(name === 'index' ? [path.basename(path.dirname(f))] : [])])) {
+      const k = fold(key);
+      if (!names.has(k)) names.set(k, []);
+      names.get(k).push(f);
+    }
+  }
+  const alias = { TestArena: 'RoomOverrides' };
+  for (const full of files) {
+    const file = posix(path.relative(root, full));
+    try {
+      const before = fs.readFileSync(full, 'utf8');
+      const changes = [];
+      function inspect(literal) {
+        if (!literal || !/^\.{1,2}[\\/]/.test(literal.text)) return;
+        const source = literal.text, match = /^(.*?)([?#].*)?$/.exec(source), spec = match[1], suffix = match[2] || '';
+        const {start,line,end} = literal;
+        const current = actualTarget(path.resolve(path.dirname(full), spec));
+        let target = current;
+        if (current && !(normalize && /\.tsx?$/i.test(spec))) return;
+        if (!current) {
+          const name = path.basename(spec).replace(/\.(?:tsx?|mts|cts|jsx?|mjs|cjs)$/i, '');
+          const direct = names.get(fold(name)) || [];
+          const alternatives = direct.length ? direct : aliases && alias[name] ? names.get(fold(alias[name])) || [] : [];
+          if (alternatives.length !== 1) {
+            warnings.push({ file, line, message: alternatives.length ? 'Birden fazla aday: ' + source : 'Bulunamadı: ' + source, candidates: alternatives.map((x) => posix(path.relative(root, x))) });
+            return;
+          }
+          target = alternatives[0];
+        }
+        if (!inside(root, target) || target === full) return;
+        const to = specFor(full, target, spec, normalize) + suffix;
+        if (to === source) return;
+        const q = before[start], escaped = to.replace(/\\/g, '\\\\').split(q).join('\\' + q);
+        changes.push({ start: start + 1, end: end - 1, replacement: escaped, line, from: source, to, target: posix(path.relative(root, target)) });
+      }
+      if (astAvailable) {
+        const ast = ts.createSourceFile(full, before, ts.ScriptTarget.Latest, true);
+        function fromNode(node) {
+          if(!node || !ts.isStringLiteralLike(node))return;
+          const start=node.getStart(ast);
+          inspect({text:node.text,start,end:node.getEnd(),line:ast.getLineAndCharacterOfPosition(start).line+1});
+        }
+        function visit(node) {
+          if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) fromNode(node.moduleSpecifier);
+          else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) fromNode(node.arguments[0]);
+          else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) fromNode(node.moduleReference.expression);
+          ts.forEachChild(node, visit);
+        }
+        visit(ast);
+      } else for (const literal of scanImportLiterals(before)) inspect(literal);
+      if (!changes.length) continue;
+      let after = before;
+      for (const change of [...changes].sort((a, b) => b.start - a.start)) after = after.slice(0, change.start) + change.replacement + after.slice(change.end);
+      items.push({ file, before, after, count: changes.length, details: changes.map(({ line, from, to, target }) => ({ line, from, to, target })) });
+    } catch (error) { warnings.push({ file, message: error.message }); }
+  }
+  return { scanned: files.length, items, warnings };
+}
 
 const SCRIPT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 const REGEX_TOKENS = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^']);
@@ -780,11 +1351,11 @@ async function panel() {
   const { runPanel } = await import('./panel.mjs');
   await runPanel({
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, reveal, title, info,
-    codeExt: CODE_EXT,
+    codeExt: CODE_EXT, planComments, planImports: importPlan,
     devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'prompt'],
+    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'yorum', 'duzelt', 'prompt'],
   });
 }
 
@@ -799,13 +1370,15 @@ const COMMANDS = {
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },
+  yorum: { group: 'Kod', info: 'Yorumları önizle ve seçerek temizle (--dry --evet --hepsi --sikistir)', run: yorum },
+  duzelt: { group: 'Kod', info: 'Import yollarını önizle (--evet --alias-yok --uzanti-kaldir)', run: duzelt },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
   arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
   'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },
   hazirla: { group: 'Proje', info: 'İlk kurulum: yapılandırma, paketler, Tauri iskeleti', run: hazirla },
 };
 
-const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla' };
+const ALIASES = { onizle: 'sunucu', paketle: 'exe', kur: 'hazirla', yolfix: 'duzelt' };
 
 const normalize = (s) => s.toLowerCase().replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 

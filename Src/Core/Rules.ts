@@ -1,10 +1,11 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { type WorldState, BRIDGE_BAY, CONFIG, DOOR_RULES, DOORS, type DoorRule, type DoorType, driftGateReady, game, quarantine, recoveryRooms, visit } from './World';
+import { type WorldState, BRIDGE_BAY, CONFIG, DEFAULT_CONFIG, DOOR_RULES, DOORS, type DoorRule, type DoorType, driftGateReady, game, quarantine, recoveryRooms, visit } from './World';
 import { matchesAction, type PlayerController } from '../Player/Controller';
+import { KEEPER_MAUL } from '../Player/Keeper';
 import { createItemModel, type ItemSystem, NAMES } from '../Player/Inventory';
 import { cursorMode, type Prompt, type Requirement } from '../UI/UI';
-import { type Box, type Maul, type RoomPlayerState, orientedTouches, beacon, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomCore';
+import { type Box, type DeviceSound, type Maul, type RoomPlayerState, orientedTouches, beacon, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomCore';
 
 export type MechanicContext = {
   scene: THREE.Scene;
@@ -14,6 +15,7 @@ export type MechanicContext = {
   cue: (name: "step" | "fail" | "solve", rate?: number) => void;
   slam?: (x?: number, z?: number) => void;
   clank?: (name: "chain" | "clank" | "unlatch" | "hiss", x: number, z: number) => void;
+  effect?: RoomPlayerState['device'];
 };
 
 export type Mechanic = {
@@ -320,9 +322,10 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
     return { marker, update: beacon(marker, 0, 2.1, 0, "use", 1.25) };
   }
 
+  const canInteract = () => cursorMode() === 'play' && !ctx.player.locked && !ctx.player.mauled && !ctx.player.usingStation;
   const onKey = (e: KeyboardEvent): void => {
-    if ((e.target as HTMLInputElement).type === "text") return;
-    if (matchesAction(e, 'interact') && !e.repeat && !ctx.player.locked && !ctx.player.mauled && !ctx.player.usingStation) tryOpen();
+    if (!canInteract() || (e.target as HTMLInputElement | null)?.type === "text") return;
+    if (matchesAction(e, 'interact') && !e.repeat) tryOpen();
   };
   window.addEventListener("keydown", onKey);
 
@@ -340,14 +343,15 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
 
   function lockedNearby(): Door | undefined {
     const p = ctx.player.group.position;
+    const room = ctx.player.currentRoomId;
     return doors.find(
       (d) =>
         d.flag &&
-        !d.dungeon && !(d.flag === 'ekip' && d.a === 6 && !driftGateReady()) &&
+        !d.dungeon && (room === d.a || room === d.b) &&
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
-        (d.rule.kind === "bridge"
-          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < BRIDGE_BAY.reach
+        (d.rule.kind === "bridge" && room === d.a
+          ? p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < BRIDGE_BAY.reach
           : Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) < 2.2),
     );
   }
@@ -360,19 +364,17 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         Math.hypot(p.x - o.group.position.x, p.z - o.group.position.z) < 2.2,
     );
     if (!d) return;
-    if (room !== d.a && !(d.style === "shortcut" && d.open)) {
-      return (d.swing ?? 0) > 0 ? undefined : [d, "wrong"];
-    }
+    if (room !== d.a && !(d.style === "shortcut" && d.open)) return [d, "wrong"];
     return [d, d.pulled ? "open" : "shut"];
   }
 
-  function requirements({ rule }: Door): Requirement[] {
-    const { item, from, needs } = rule;
+  function requirements(rule: DoorRule): Requirement[] {
+    const { item, from, needs, manual } = rule;
     const list: Requirement[] = [];
     if (from && !from.includes(ctx.player.currentRoomId)) {
-      return [{ label: "Kilitli", met: false }];
+      list.push({ label: "Diğer taraftan açılır", met: false });
     }
-    if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
+    if (needs && !game.openLocks.includes(needs)) list.push({ label: "Güç yok", met: false });
     if (rule.kind === "seal") {
       const ready = ctx.items.has('seal');
       list.push({ label: "Mühür", met: ready });
@@ -380,34 +382,45 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const have = ctx.items.has(item) ? 1 : 0;
       list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
     }
+    if (manual) list.push({ label: manual, met: false });
     return list;
   }
 
-  function tryOpen(): void {
-    const near = hinged();
-    if (near) {
-      const [d, state] = near;
-      if (state === "shut") {
-        if (d.flag && !d.open) {
-          if (!ctx.items.unlockDoor(d.flag, ctx.player.currentRoomId)) return;
-          d.open = true;
-        }
-        ctx.player.faceTowards(d.group.position.x, d.group.position.z);
-        d.pulled = true;
-        d.from = ctx.player.currentRoomId;
-        if (d.flag === "kacis20") ctx.clank?.("unlatch", d.group.position.x, d.group.position.z);
-        ctx.player.act("push");
-      }
-      return;
+  function interaction(): { door: Door; needs: Requirement[] } | undefined {
+    const hinge = hinged();
+    if (hinge) {
+      const [door, state] = hinge;
+      if (state === "open") return;
+      const label = door.style === "entry" ? "Geri dönülemez"
+        : door.style === "exit" ? "Buradan girilmez" : "Diğer taraftan açılır";
+      return { door, needs: state === "wrong" ? [{ label, met: false }] : [] };
     }
     const door = lockedNearby();
-    if (!door) return;
+    if (door) return { door, needs: requirements(door.rule) };
+  }
+
+  function tryOpen(): void {
+    const action = interaction();
+    if (!action) return;
+    const { door } = action;
+    if (action.needs.some(need => !need.met)) {
+      if (!door.dungeon) ctx.cue("fail");
+      return;
+    }
+    if (door.dungeon) {
+      if (door.flag && !door.open) {
+        if (!ctx.items.unlockDoor(door.flag, ctx.player.currentRoomId)) return;
+        door.open = true;
+      }
+      ctx.player.faceTowards(door.group.position.x, door.group.position.z);
+      door.pulled = true;
+      door.from = ctx.player.currentRoomId;
+      if (door.flag === "kacis20") ctx.clank?.("unlatch", door.group.position.x, door.group.position.z);
+      ctx.player.act("push");
+      return;
+    }
     ctx.player.faceTowards(door.group.position.x, door.group.position.z);
     if (door.rule.kind === 'seal') {
-      if (!requirements(door).every(r => r.met)) {
-        ctx.cue("fail");
-        return;
-      }
       ctx.player.seals.unlock(door.group, door.flag!);
       return;
     }
@@ -431,25 +444,14 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
 
   return {
     prompt(): Prompt | null {
-      const near = hinged();
-      if (near) {
-        const [d, state] = near;
-        if (state === "open") return null;
-        const { x, z } = d.group.position;
-        const at = new THREE.Vector3(x, 1.7, z);
-        if (state === "wrong") {
-          return { title: "Kilitli kapı", at, ready: false };
-        }
-        return { title: d.style === "shortcut" ? "Kapı" : "Aç", at, ready: true };
-      }
-      const door = lockedNearby();
-      if (!door) return null;
-      const needs = requirements(door);
+      const action = interaction();
+      if (!action) return null;
+      const { door, needs } = action;
       const { x, z } = door.group.position;
       return {
-        title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mühürlü Kapı" : "Kapı",
-        at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
-        ready: !door.rule.manual && needs.every((r) => r.met),
+        title: door.rule.kind === "bridge" ? "Köprü geçidi" : door.rule.kind === "seal" ? "Mühürlü kapı" : "Kapı",
+        at: door.rule.kind === "bridge" && ctx.player.currentRoomId === door.a ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
+        ready: canInteract() && needs.every((r) => r.met),
         needs,
       };
     },
@@ -545,7 +547,8 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           boxes.push({ x:d.group.position.x,z:d.group.position.z,w:CONFIG.world.doorWidth,d:0.53,y0:0,y1:CONFIG.world.doorHeight,rot:yaw });
           continue;
         }
-        if (!shut) continue;
+        const reverse = d.type === "T" && ctx.player.currentRoomId === d.b;
+        if (!shut && !reverse) continue;
         for (let i = -2; i <= 2; i++) {
           const t = (i * CONFIG.world.doorWidth) / 5;
           boxes.push({
@@ -823,26 +826,33 @@ export function createDungeonDoor(style: DoorStyle) {
 }
 
 const DEATHS = {
-  imha: 'Karantina süresi doldu',
-  zehir: 'Zehirli gaz',
-  asit: 'Asit teması',
-  basinc: 'Basınç tahliyesi',
-  elektrik: 'Elektrik çarpması',
-  vana: 'Darbe',
-  bekci: 'Bekçi saldırısı',
-  isin: 'Işın teması',
-  lazer: 'Lazer teması',
-  pirana: 'Havuzda öldün',
-  sera: 'Serada öldün',
-  seraBot: 'Serada öldün',
-  golge: 'Gölge teması',
-  gurultu: 'Gürültü odasında öldün',
-  pres: 'Pres darbesi',
-  alev: 'Alev teması',
-  genel: 'Öldün',
+  imha: '{oyuncu}, gaz senden daha hızlı davrandı.',
+  zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
+  asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
+  basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
+  elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
+  vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
+  bekci: 'Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.',
+  isin: '{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?',
+  lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
+  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
+  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
+  seraBot: 'Oradaki 3. kişi mi olmaya çalışıyorsun?',
+  golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
+  gurultu: 'Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.',
+  pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
+  gurz: 'Gürz seni bırakmaya pek niyetli değildi, {oyuncu}.',
+  giyotin: 'Tesis seni iki nüsha olarak kayda aldı, {oyuncu}.',
+  alev: 'Mazgal ısınırken üzerinde bekledin. Artık sen de ısındın.',
+  genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;
-const NOTICE_TIME = 4;
+export type DeathImpact = {
+  origin?: THREE.Vector3;
+  cut?: THREE.Plane;
+  mace?: { head: THREE.Object3D; contact: THREE.Vector3; normal: THREE.Vector3; height: number };
+};
+const NOTICE_TIME = 10;
 
 const ARCS = 14;
 const STEPS = 6;
@@ -949,19 +959,127 @@ export function createElectricShock(player: PlayerController, die: () => void, z
 }
 
 export type DeathSystem = Mechanic & {
-  die: (cause?: DeathCause) => void;
+  die: (cause?: DeathCause, impact?: DeathImpact) => void;
+  updateNoiseDeath: (dt: number) => void;
   maul: (attack: Maul) => void;
+  cutLoose: RoomPlayerState['cutLoose'];
   danger: (amount: number) => void;
+  reset: () => void;
 };
 
-function sliceSuit(ctx: MechanicContext) {
-  const root = ctx.player.body;
-  const origin = ctx.player.group.position.clone();
+function poseSnapshot(parts: readonly THREE.Object3D[]) {
+  const saved = parts.map(part => ({
+    part, position: part.position.clone(), rotation: part.quaternion.clone(), scale: part.scale.clone(), visible: part.visible,
+  }));
+  return () => saved.forEach(({ part, position, rotation, scale, visible }) => {
+    part.position.copy(position);
+    part.quaternion.copy(rotation);
+    part.scale.copy(scale);
+    part.visible = visible;
+  });
+}
+
+function deathCamera(ctx: MechanicContext, focus: THREE.Vector3, offset: THREE.Vector3, roll = 0) {
+  const p = ctx.player;
+  const room = ctx.world.rooms[p.currentRoomId];
+  const wall = ctx.world.radius * Math.sqrt(3) / 2 - 0.28;
+  let reach = 1;
+  for (const a of room.edgeAngles) {
+    const x = Math.cos(a), z = Math.sin(a);
+    const out = offset.x * x + offset.z * z;
+    if (out > 0) reach = Math.min(reach, (wall - (focus.x - room.center.x) * x - (focus.z - room.center.z) * z) / out);
+  }
+  p.camera.position.copy(focus).addScaledVector(offset, Math.max(0.08, reach));
+  p.camera.position.y = Math.max(0.12, focus.y + offset.y);
+  p.camera.lookAt(focus);
+  p.camera.rotateZ(roll);
+}
+
+function deathTint(root: THREE.Object3D, tint: string) {
+  const color = new THREE.Color(tint);
+  const surfaces: Array<{ mesh: THREE.Mesh; original: THREE.MeshStandardMaterial; copy: THREE.MeshStandardMaterial }> = [];
+  root.traverseVisible(mesh => {
+    if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+    const original = mesh.material;
+    const copy = original.clone();
+    mesh.material = copy;
+    surfaces.push({ mesh, original, copy });
+  });
+  return {
+    update(strength: number, light: number, opacity = 1) {
+      for (const { original, copy } of surfaces) {
+        copy.color.copy(original.color).lerp(color, strength);
+        copy.emissive.copy(original.emissive).lerp(color, Math.min(1, light));
+        copy.emissiveIntensity = original.emissiveIntensity + light * 1.6;
+        if (opacity < 1 && !copy.transparent) {
+          copy.transparent = true;
+          copy.depthWrite = false;
+          copy.needsUpdate = true;
+        }
+        copy.opacity = original.opacity * opacity;
+      }
+    },
+    dispose() {
+      for (const { mesh, original, copy } of surfaces) {
+        mesh.material = original;
+        copy.dispose();
+      }
+    },
+  };
+}
+
+function deathParticles(scene: THREE.Scene, tint: string, count: number, size: number, glow = false) {
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const colors = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('color', colors);
+  const color = new THREE.Color(tint);
+  const material = new THREE.PointsMaterial({
+    size, vertexColors: true, transparent: true, depthWrite: false,
+    blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false,
+  });
+  const cloud = new THREE.Points(geometry, material);
+  cloud.frustumCulled = false;
+  scene.add(cloud);
+  return {
+    update(t: number, at: THREE.Vector3, strength: number, spread: number, rise: number) {
+      cloud.position.copy(at);
+      cloud.visible = strength > 0.01;
+      material.opacity = THREE.MathUtils.clamp(strength, 0, 1);
+      for (let i = 0; i < count; i++) {
+        const age = (t * (0.65 + (i % 7) * 0.085) + i * 0.61803) % 1;
+        const a = i * 2.39996 + t * 1.2;
+        const r = spread * (0.28 + age * 0.85) * (0.6 + (i % 6) * 0.13);
+        positions.setXYZ(i, Math.cos(a) * r, age * rise + Math.sin(age * Math.PI) * 0.24, Math.sin(a) * r);
+        const shade = (1 - age * 0.84) * (0.5 + (i % 5) * 0.22);
+        colors.setXYZ(i, color.r * shade, color.g * shade, color.b * shade);
+      }
+      positions.needsUpdate = colors.needsUpdate = true;
+    },
+    dispose() {
+      cloud.removeFromParent();
+      material.dispose();
+      geometry.dispose();
+    },
+  };
+}
+
+function crossed(t: number, dt: number, moment: number): boolean {
+  return t >= moment && t - dt < moment;
+}
+
+function sliceSuit(ctx: MechanicContext, blade?: THREE.Plane, root = ctx.player.body, floor = 0) {
+  const origin = blade ? root.getWorldPosition(new THREE.Vector3()) : ctx.player.group.position.clone();
   root.updateWorldMatrix(true, true);
-  const cuts = LASER_HEIGHTS.map(h => h - origin.y);
-  const edges = [-2, ...cuts, 4];
-  const black = new THREE.MeshBasicMaterial({ color: '#050304', side: THREE.DoubleSide });
-  const hot = new THREE.MeshBasicMaterial({ color: '#ff5815', toneMapped: false, side: THREE.DoubleSide });
+  const up = new THREE.Vector3(0, 1, 0);
+  const normal = blade?.normal.clone() ?? up;
+  const toCut = new THREE.Quaternion().setFromUnitVectors(normal, up);
+  const fromCut = toCut.clone().invert();
+  const tangent = new THREE.Vector3().crossVectors(up, normal).normalize();
+  const cuts = blade ? [-blade.distanceToPoint(origin)] : LASER_HEIGHTS.map(h => h - origin.y);
+  const black = new THREE.MeshBasicMaterial({ color: blade ? '#261117' : '#050304', side: THREE.DoubleSide });
+  const hot = new THREE.MeshBasicMaterial({ color: blade ? '#8f313d' : '#ff5815', toneMapped: false, side: THREE.DoubleSide });
   const buffers: THREE.BufferGeometry[] = [];
   const sources: { vertices: THREE.Vector3[]; index: THREE.BufferAttribute | null; material: THREE.Material; min: number; max: number }[] = [];
   root.traverseVisible(node => {
@@ -971,13 +1089,21 @@ function sliceSuit(ctx: MechanicContext) {
     if (!pos) return;
     let min = Infinity, max = -Infinity;
     const vertices = Array.from({ length: pos.count }, (_, j) => {
-      const v = new THREE.Vector3().fromBufferAttribute(pos, j).applyMatrix4(node.matrixWorld).sub(origin);
+      const v = new THREE.Vector3().fromBufferAttribute(pos, j).applyMatrix4(node.matrixWorld).sub(origin).applyQuaternion(toCut);
       min = Math.min(min, v.y);
       max = Math.max(max, v.y);
       return v;
     });
     sources.push({ vertices, index: g.index, material: node.material, min, max });
   });
+  const min = Math.min(...sources.map(source => source.min));
+  const max = Math.max(...sources.map(source => source.max));
+  if (blade && (cuts[0] <= min || cuts[0] >= max)) {
+    hot.dispose();
+    black.dispose();
+    return;
+  }
+  const edges = blade ? [min - 0.01, ...cuts, max + 0.01] : [-2, ...cuts, 4];
   const parts = edges.slice(1).map((top, i) => {
     const low = edges[i];
     const group = new THREE.Group();
@@ -985,7 +1111,8 @@ function sliceSuit(ctx: MechanicContext) {
     const base = Math.max(-origin.y, low);
     const tilt = (i % 2 ? 1 : -1) * 1.37;
     let rest = 0;
-    const pivot = (base + Math.min(1.95, top)) / 2;
+    const pivot = blade ? (low + top) / 2 : (base + Math.min(1.95, top)) / 2;
+    const bounds = new THREE.Box3();
     const batches = new Map<THREE.Material, number[]>();
     const collect = (vertices: number[], material: THREE.Material) => {
       if (!vertices.length) return;
@@ -1003,6 +1130,11 @@ function sliceSuit(ctx: MechanicContext) {
         rest = Math.max(rest, -vertices[j]*sin - (vertices[j+1]-pivot)*cos);
       }
       geo.computeVertexNormals();
+      if (blade) {
+        geo.applyQuaternion(fromCut);
+        geo.computeBoundingBox();
+        bounds.union(geo.boundingBox!);
+      }
       buffers.push(geo);
       group.add(new THREE.Mesh(geo, material));
     };
@@ -1056,11 +1188,23 @@ function sliceSuit(ctx: MechanicContext) {
       }
     }
     batches.forEach((vertices, material) => add(vertices, material));
-    return { group, pivot, base, rest, tilt };
+    return { group, pivot, base, rest, tilt, bounds };
   });
+  const rotated = new THREE.Box3();
+  const matrix = new THREE.Matrix4();
   return {
     update(t: number) {
-      parts.forEach(({ group, pivot, base, rest, tilt }, i) => {
+      parts.forEach(({ group, pivot, base, rest, tilt, bounds }, i) => {
+        if (blade) {
+          const side = i === 0 ? -1 : 1;
+          const fall = Math.max(0, t - 0.045) * 0.92;
+          const roll = THREE.MathUtils.smoothstep(t, 0.06, 0.87);
+          group.quaternion.setFromAxisAngle(tangent, side * roll * 1.36);
+          group.position.copy(origin).addScaledVector(normal, pivot + side * (0.04 + 0.89 * roll));
+          rotated.copy(bounds).applyMatrix4(matrix.makeRotationFromQuaternion(group.quaternion));
+          group.position.y = Math.max(floor - rotated.min.y + 0.015, origin.y + 0.4 * fall - 4.9 * fall * fall);
+          return;
+        }
         const fall = Math.max(0, t - 0.18 - 0.045 * i) * 0.73;
         const k = THREE.MathUtils.smoothstep(fall, 0, 0.84);
         const dir = i % 2 ? 1 : -1;
@@ -1070,7 +1214,7 @@ function sliceSuit(ctx: MechanicContext) {
         group.position.y = Math.max(THREE.MathUtils.lerp(pivot - base, rest, k) + 0.008, origin.y + pivot + i * fall * 0.95 - 4.9 * fall * fall);
         group.rotation.z = tilt * k;
       });
-      hot.color.setRGB(1, 0.05 + 0.26 * Math.exp(-t * 2), 0.005);
+      if (!blade) hot.color.setRGB(1, 0.05 + 0.26 * Math.exp(-t * 2), 0.005);
     },
     dispose() {
       parts.forEach(p => p.group.removeFromParent());
@@ -1187,6 +1331,139 @@ function scatterAsh(ctx: MechanicContext) {
   }};
 }
 
+type DeathStage = {
+  duration: number;
+  update: (t: number, dt: number) => void;
+  dispose?: () => void;
+};
+
+function deathStage(ctx: MechanicContext, cause: DeathCause, impact: DeathImpact): DeathStage | undefined {
+  const p = ctx.player;
+  const body = p.body;
+  const start = p.group.position.clone();
+  const focus = start.clone();
+  const offset = new THREE.Vector3(Math.cos(p.yaw) * 3.15 - Math.sin(p.yaw) * 1.5, 0.65,
+    -Math.sin(p.yaw) * 3.15 - Math.cos(p.yaw) * 1.5);
+  const [right, left, head] = p.detachables();
+  const legs = p.deathLegs();
+  const upright = body.scale.clone();
+  const sound = (name: DeviceSound, gain: number, at = p.group.position) => ctx.effect?.(name, gain, at.clone());
+  const camera = (at: THREE.Vector3, height: number, roll = 0) => {
+    focus.copy(at).y += height;
+    deathCamera(ctx, focus, offset, roll);
+  };
+  const knockdown = (fall: number, twitch: number, pitch: number) => {
+    body.position.y = 0.24 * fall;
+    body.rotation.set(pitch * fall, 0, twitch * 0.16);
+    right.rotation.set(-0.56 - twitch * 0.3, 0, -0.29 - fall * 0.28);
+    left.rotation.set(-0.62 + twitch * 0.35, 0, 0.24 + fall * 0.37);
+    legs.forEach(({ hip, knee }, i) => {
+      hip.rotation.x = (i ? 0.44 : -0.52) * fall + twitch * 0.15;
+      knee.rotation.x = fall * (i ? 0.62 : 0.27) + Math.abs(twitch) * 0.18;
+    });
+  };
+
+  if (cause === 'gurz' && impact.mace) {
+    const { head: mace, contact, normal, height } = impact.mace;
+    const grip = contact.clone().addScaledVector(normal, CONFIG.player.radius * 0.62);
+    const torso = new THREE.Vector3();
+    const bodyOffset = new THREE.Vector3();
+    const anchorRotation = new THREE.Quaternion();
+    const inverseBind = mace.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const playerRotation = p.group.quaternion.clone();
+    const inversePlayer = playerRotation.clone().invert();
+    const bindBody = playerRotation.clone().multiply(body.quaternion);
+    sound('deathMace', 0.92, mace.getWorldPosition(torso));
+    return { duration: 3.04, update(t) {
+      const latch = THREE.MathUtils.smoothstep(t, 0, 0.12);
+      mace.getWorldQuaternion(anchorRotation);
+      const swingBack = new THREE.Euler().setFromQuaternion(anchorRotation, 'YXZ').z;
+      const twitch = Math.sin(t * 23) * Math.exp(-t * 1.28);
+      knockdown(latch * 0.15, twitch, -0.48);
+      body.quaternion.copy(inversePlayer).multiply(anchorRotation).multiply(inverseBind).multiply(bindBody);
+      body.rotateX(-0.12 * latch);
+      body.rotateZ(twitch * 0.09 * latch);
+      mace.localToWorld(torso.copy(grip));
+      bodyOffset.set(0, height, 0).applyQuaternion(body.quaternion).add(body.position).applyQuaternion(playerRotation);
+      p.group.position.copy(start).lerp(torso.sub(bodyOffset), latch);
+      right.rotation.x = -1.52 + twitch * 0.29;
+      left.rotation.x = -0.87 - twitch * 0.34;
+      head.rotation.x = 0.34 + twitch * 0.16;
+      camera(p.group.position, height, swingBack * 0.17);
+    } };
+  }
+
+  if (cause === 'alev') {
+    const sparks = deathParticles(ctx.scene, '#ff6318', 180, 0.068, true);
+    const smoke = deathParticles(ctx.scene, '#4b3c33', 85, 0.19);
+    const suit = deathTint(body, '#201613');
+    const light = new THREE.PointLight('#ff671d', 4, 4);
+    const at = start.clone();
+    ctx.scene.add(light);
+    sound('deathBurn', 0.84, impact.origin);
+    return { duration: 4.1, update(t, dt) {
+      const fall = THREE.MathUtils.smoothstep(t, 2.08, 2.85);
+      const flame = THREE.MathUtils.smoothstep(t, 0, 0.27) * (1 - THREE.MathUtils.smoothstep(t, 2.35, 3.47));
+      const char = THREE.MathUtils.smoothstep(t, 0.7, 2.93);
+      knockdown(fall, Math.sin(t * 17) * flame, 1.53);
+      body.position.x = Math.sin(t * 11) * (1 - fall) * 0.075;
+      if (t < 2.45) {
+        right.rotation.x -= flame * (0.88 + Math.sin(t * 13) * 0.24);
+        left.rotation.x -= flame * (0.88 - Math.sin(t * 13) * 0.32);
+      }
+      at.copy(p.group.position).y += 0.16 + 0.17 * (1 - fall);
+      sparks.update(t, at, flame, 0.43 + fall * 0.29, 2.13 - fall * 1.28);
+      smoke.update(t, at, char * 0.47, 0.61, 2.48);
+      light.position.copy(at).y += 0.62;
+      light.intensity = 9 * flame * (1 + Math.sin(t * 69) * 0.29);
+      suit.update(char * 0.91, flame * 0.28);
+      if (crossed(t, dt, 2.77)) sound('slam', 0.59);
+      camera(start, 1.23 - fall * 0.87);
+    }, dispose() { sparks.dispose(); smoke.dispose(); suit.dispose(); light.removeFromParent(); } };
+  }
+
+  if (cause === 'zehir' || cause === 'imha') {
+    const suit = deathTint(body, '#45a53b');
+    const bubbles = deathParticles(ctx.scene, '#82ed47', 160, 0.089, true);
+    const mist = deathParticles(ctx.scene, '#42682f', 140, 0.22);
+    const at = start.clone().setY(start.y + 0.13);
+    sound('deathGasp', 0.86, at);
+    return { duration: 3.55, update(t, dt) {
+      const melt = THREE.MathUtils.smoothstep(t, 0.18, 2.89);
+      const buckle = THREE.MathUtils.smoothstep(t, 0.28, 1.54);
+      knockdown(buckle * 0.7, Math.sin(t * 22) * (1 - melt), 1.41);
+      body.scale.set(upright.x * (1 + melt * 0.13), upright.y * (1 - melt * 0.95), upright.z * (1 + melt * 0.16));
+      suit.update(0.34 + 0.64 * melt, 0.39, 1 - THREE.MathUtils.smoothstep(t, 1.84, 2.94));
+      const vapor = Math.sin(THREE.MathUtils.smoothstep(t, 0, 3.38) * Math.PI);
+      bubbles.update(t, at, vapor, 0.36 + melt * 0.29, 0.76 + vapor * 0.54);
+      mist.update(t, at, vapor * 0.52, 0.66, 1.51);
+      if (crossed(t, dt, 0.84)) sound('deathAcid', 0.51, at);
+      camera(at, 0.79 - 0.52 * melt, 0.08 * melt);
+    }, dispose() { suit.dispose(); bubbles.dispose(); mist.dispose(); } };
+  }
+
+  if (cause === 'pirana') {
+    sound('splash', 0.94);
+    return { duration: 2.45, update(t, dt) {
+      const sink = THREE.MathUtils.smoothstep(t, 0.39, 1.6);
+      knockdown(sink, Math.sin(t * 24) * (1 - sink), 1.47);
+      p.group.position.y = start.y - sink * 0.9 + Math.sin(t * 10) * (1 - sink) * 0.12;
+      if (crossed(t, dt, 0.23) || crossed(t, dt, 0.69)) sound('chomp', 0.64);
+      camera(start, 1.12 - sink * 0.62, 0.1 * sink);
+    } };
+  }
+
+  if (cause === 'pres' || cause === 'gurz') {
+    return { duration: 2.44, update(t) {
+      const crush = THREE.MathUtils.smoothstep(t, 0, 0.14);
+      const sag = THREE.MathUtils.smoothstep(t, 0.32, 1.38);
+      body.scale.set(upright.x * (1 + crush * 0.37), upright.y * (1 - crush * 0.92), upright.z * (1 + crush * 0.29));
+      body.rotation.z = sag * 0.21;
+      camera(start, 0.34 + (1 - crush) * 0.57, 0.09 * crush);
+    } };
+  }
+}
+
 export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): DeathSystem {
   const veil = document.createElement('div');
   const notice = document.createElement('div');
@@ -1213,6 +1490,12 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     veil.style.opacity = String(Math.min(1, Math.max(0, amount)));
   };
 
+  const clearNotice = (): void => {
+    noticeTime = 0;
+    notice.hidden = true;
+    lost.style.display = 'none';
+  };
+
   const finish = (cause: DeathCause): void => {
     cleanAttack();
     const death = ctx.player.currentRoomId;
@@ -1225,7 +1508,8 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
         ctx.player.respawn(26, { x: Math.cos(angle) * inset, z: Math.sin(angle) * inset });
         ctx.player.faceTowards(room.center.x, room.center.z);
         danger(0);
-        message = DEATHS.golge;
+        message = shadowAttempts === 1 ? 'Eşik seni geri çağırdı. İki yankı daha duyuluyor.'
+          : 'Eşik hâlâ açık. İçeriden son bir yankı geliyor.';
         notice.textContent = '';
         lost.style.display = 'none';
         notice.hidden = false;
@@ -1239,7 +1523,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();
     danger(0);
-    message = DEATHS[cause];
+    message = DEATHS[cause].replace('{oyuncu}', () => CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name);
     notice.textContent = '';
     const number = document.createElement('b');
     number.style.color = '#ff912f';
@@ -1252,21 +1536,126 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   };
 
   type Chunk = { mesh: THREE.Mesh; v: THREE.Vector3 };
-  let doom: { cause: DeathCause; t: number; chunks: Chunk[] } | null = null;
+  let doom: { cause: DeathCause; t: number; restore: () => void; stage?: DeathStage } | null = null;
+  let noiseDeath: {
+    t: number; head: THREE.Object3D; scale: THREE.Vector3; visible: boolean; chunks: Chunk[]; popped: boolean;
+  } | null = null;
   const chunkGeo = new THREE.IcosahedronGeometry(0.05, 0);
   const gore = new THREE.MeshBasicMaterial({ color: '#8d1016' });
+  const looseCuts = new Map<THREE.Object3D, { pieces: NonNullable<ReturnType<typeof sliceSuit>>; age: number; room: number }>();
+  const bounds = new THREE.Box3();
+  const localBounds = new THREE.Matrix4();
 
-  function die(cause: DeathCause = 'genel'): void {
-    if (doom || (__LOCAL__ && tools.ghostActive)) return;
-    if (cause !== 'isin' && cause !== 'sera' && cause !== 'seraBot' && cause !== 'lazer' && cause !== 'basinc' && cause !== 'pres' && cause !== 'gurultu' && cause !== 'vana' && cause !== 'golge') return finish(cause);
-    cleanAttack();
-    doom = { cause, t: 0, chunks: [] };
-    ctx.player.mauled = true;
-    ctx.player.body.visible = true;
+  const cutLoose: RoomPlayerState['cutLoose'] = (blade, before, after) => {
+    blade.updateWorldMatrix(true, false);
+    localBounds.copy(blade.matrixWorld).invert();
+    const point = blade.getWorldPosition(new THREE.Vector3());
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(blade.getWorldDirection(new THREE.Vector3()), point);
+    for (const model of ctx.items.looseModels(ctx.player.currentRoomId)) {
+      bounds.setFromObject(model, true).applyMatrix4(localBounds);
+      if (bounds.max.x < -1.14 || bounds.min.x > 1.14 || bounds.min.z > 0 || bounds.max.z < 0
+        || bounds.min.y > before + 0.46 || bounds.max.y < after) continue;
+      const split = sliceSuit(ctx, plane, model);
+      if (!split) continue;
+      ctx.items.cutModel(model, true);
+      split.update(0);
+      looseCuts.set(model, { pieces: split, age: 0, room: ctx.player.currentRoomId });
+      ctx.effect?.('deathBlade', 0.35, model.position);
+    }
+  };
+
+  function restoreCut(model: THREE.Object3D, pieces: NonNullable<ReturnType<typeof sliceSuit>>): void {
+    pieces.dispose();
+    ctx.items.cutModel(model, false);
+    looseCuts.delete(model);
+  }
+
+  function noiseBurst(at: THREE.Vector3): Chunk[] {
+    return Array.from({ length: 35 }, () => {
+      const mesh = new THREE.Mesh(chunkGeo, gore);
+      mesh.position.copy(at);
+      mesh.scale.setScalar(0.4 + Math.random());
+      ctx.scene.add(mesh);
+      const v = new THREE.Vector3((Math.random() - 0.5) * 5, 0.9 + Math.random() * 2.6, (Math.random() - 0.5) * 5);
+      return { mesh, v };
+    });
+  }
+
+  function clearNoiseDeath(): void {
+    const noise = noiseDeath;
+    if (!noise) return;
+    noiseDeath = null;
+    noise.head.scale.copy(noise.scale);
+    noise.head.visible = noise.visible;
+    noise.chunks.forEach(({ mesh }) => mesh.removeFromParent());
+    if (noise.popped) ctx.player.mauled = false;
+  }
+
+  function updateNoiseDeath(dt: number): void {
+    const noise = noiseDeath;
+    if (!noise) return;
+    noise.t += dt;
+    if (noise.t < 1.37) {
+      const pressure = THREE.MathUtils.smoothstep(noise.t, 0.06, 1.32);
+      const shiver = Math.sin(noise.t * 82) * pressure;
+      noise.head.scale.copy(noise.scale).multiplyScalar(1 + 0.16 * pressure + 0.012 * shiver);
+      noise.head.rotation.x += 0.11 * shiver;
+      noise.head.rotation.z += 0.13 * shiver;
+      return;
+    }
+    if (!noise.popped) {
+      const at = noise.head.getWorldPosition(new THREE.Vector3());
+      noise.popped = true;
+      noise.head.visible = false;
+      noise.chunks = noiseBurst(at);
+      ctx.effect?.('deathBurst', 0.87, at);
+      ctx.player.mauled = true;
+      ctx.player.releaseKeys();
+    }
+    for (const { mesh, v } of noise.chunks) {
+      v.y -= 9.8 * dt;
+      mesh.position.addScaledVector(v, dt);
+    }
+    if (noise.t >= 1.69) {
+      clearNoiseDeath();
+      finish('gurultu');
+    }
+  }
+
+  function die(cause: DeathCause = 'genel', impact: DeathImpact = {}): void {
+    if (doom || scene || noiseDeath?.popped || (__LOCAL__ && tools.ghostActive)) return;
+    const p = ctx.player;
+    if (cause === 'gurultu') {
+      if (!noiseDeath) {
+        const head = p.detachables()[2];
+        noiseDeath = { t: 0, head, scale: head.scale.clone(), visible: head.visible, chunks: [], popped: false };
+      }
+      return;
+    }
+    clearNoiseDeath();
+    const sprites = p.group.children.filter(child => child instanceof THREE.Sprite);
+    const limbs = p.deathLegs().flatMap(({ hip, knee }) => [hip, knee]);
+    const restore = poseSnapshot([p.body, ...p.detachables(), ...limbs, ...sprites]);
+    p.body.visible = true;
+    const stage = deathStage(ctx, cause, impact);
+    if (!stage && cause !== 'isin' && cause !== 'sera' && cause !== 'seraBot' && cause !== 'lazer' && cause !== 'giyotin'
+      && cause !== 'basinc' && cause !== 'vana' && cause !== 'golge') {
+      restore();
+      return finish(cause);
+    }
+    doom = { cause, t: 0, restore, stage };
+    clearNotice();
+    p.releaseKeys();
+    p.mauled = true;
+    p.body.visible = true;
+    sprites.forEach(sprite => { sprite.visible = false; });
+    if (stage) {
+      p.clearTrail();
+      p.deathView = () => {};
+      stage.update(0, 0);
+      return;
+    }
     if(cause==='isin'){
-      noticeTime=0;
-      notice.hidden = true;
-      lost.style.display = 'none';
       dust=scatterAsh(ctx);
       return;
     }
@@ -1293,19 +1682,41 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       };
       return;
     }
-    if (cause === 'lazer' || cause === 'basinc') {
+    if (cause === 'lazer' || cause === 'giyotin' || cause === 'basinc') {
       const p = ctx.player;
       p.clearTrail();
       start.copy(at);
       end.copy(at);
       const center = ctx.world.rooms[p.currentRoomId].center;
-      const away = new THREE.Vector3(at.x - center.x, 0, at.z - center.z);
+      const source = impact.origin ?? new THREE.Vector3(center.x, 1.32, center.z);
+      const away = new THREE.Vector3(at.x - source.x, 0, at.z - source.z);
       if (away.lengthSq() < 0.01) away.set(1,0,0);
       away.normalize();
-      if (cause === 'lazer') slices = sliceSuit(ctx);
+      if (cause !== 'basinc') {
+        slices = sliceSuit(ctx, impact.cut);
+        if (cause === 'giyotin') ctx.effect?.('deathBlade', 0.93, at);
+      }
       else {
-        const dot = Math.max(...Array.from({ length: 6 }, (_, i) => away.x * Math.cos(i*Math.PI/3) + away.z * Math.sin(i*Math.PI/3)));
-        end.set(center.x, 0, center.z).addScaledVector(away, (ctx.world.radius * Math.sqrt(3)/2 - 0.75) / dot);
+        let reach = Infinity;
+        let stop = -1;
+        const wall = ctx.world.radius * Math.sqrt(3) / 2 - 0.62;
+        const room = ctx.world.rooms[p.currentRoomId];
+        for (const [side, angle] of room.edgeAngles.entries()) {
+          const x = Math.cos(angle), z = Math.sin(angle);
+          const out = away.x * x + away.z * z;
+          if (out <= 0.001) continue;
+          const distance = (wall - (at.x - center.x) * x - (at.z - center.z) * z) / out;
+          if (distance < reach) { reach = distance; stop = side; }
+        }
+        end.copy(start).addScaledVector(away, Math.max(0.06, reach)).setY(0);
+        if (stop >= 0 && room.edges[stop] !== 'closed') {
+          const angle = room.edgeAngles[stop];
+          const tangent = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle));
+          const along = (end.x - center.x) * tangent.x + (end.z - center.z) * tangent.z;
+          const jamb = CONFIG.world.doorWidth / 2 + 0.45;
+          if (Math.abs(along) < jamb) end.addScaledVector(tangent, Math.sign(along || 1) * jamb - along);
+        }
+        ctx.effect?.('deathPressure', 0.97, source);
       }
       p.deathView = () => {
         const t = doom?.t ?? 0;
@@ -1328,11 +1739,12 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
           p.camera.position.z -= away.x * (1.8-follow);
           p.camera.position.y = 1.45 + 0.6 * Math.sin(Math.PI*follow);
         }
-        if (!slices) {
-          const reveal = 1 - THREE.MathUtils.smoothstep(t, 0.03, 0.31);
-          const tank = new THREE.Vector3(center.x, 1.32, center.z);
+        if (cause === 'basinc') {
+          const reveal = 1 - THREE.MathUtils.smoothstep(t, 0.025, 0.19);
           p.camera.position.lerp(new THREE.Vector3(center.x + away.z * 4.5, 2.4, center.z - away.x * 4.5), reveal);
-          focus.lerp(tank, reveal);
+          focus.lerp(source, reveal * 0.72);
+          deathCamera(ctx, focus, p.camera.position.clone().sub(focus), Math.sin(t * 46) * 0.03 * (1 - THREE.MathUtils.smoothstep(t, 0.25, 1.1)));
+          return;
         }
         p.camera.lookAt(focus);
       };
@@ -1340,42 +1752,64 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       slices?.update(0);
       return;
     }
-    at.y += cause === 'pres' ? 0.15 : 1.65;
-    if (cause === 'gurultu') ctx.player.detachables()[2].visible = false;
-    if(cause==='vana' || cause==='golge') return;
-    for (let i = 0; i < 45; i++) {
-      const mesh = new THREE.Mesh(chunkGeo, gore);
-      mesh.position.copy(at);
-      mesh.scale.setScalar(0.4 + Math.random());
-      ctx.scene.add(mesh);
-      const v = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(5);
-      v.y = cause === 'pres' ? Math.random() : 1 + Math.random() * 3;
-      doom.chunks.push({ mesh, v });
-    }
+    const side = new THREE.Vector3(Math.cos(p.yaw) * 2.85, 0.63, -Math.sin(p.yaw) * 2.85);
+    const focus = at.clone();
+    p.deathView = () => {
+      const t = doom?.t ?? 0;
+      const low = THREE.MathUtils.smoothstep(t, 0.26, 1.42);
+      focus.copy(at).y += THREE.MathUtils.lerp(1.12, cause === 'golge' ? 0.12 : 0.4, low);
+      deathCamera(ctx, focus, side, cause === 'golge' ? -0.19 * low : 0.13 * low);
+    };
+    p.deathView();
   }
 
   const collapse = (dt: number): void => {
     const d = doom!;
     d.t += dt;
     const body = ctx.player.body;
-    const k = Math.min(1, d.t / (d.cause === 'pres' ? 0.12 : 0.9));
-    if (dust) dust.update(dt);
+    const k = Math.min(1, d.t / 0.9);
+    if (d.stage) d.stage.update(d.t, dt);
+    else if (dust) dust.update(dt);
     else if (slices) slices.update(d.t);
     else if (d.cause === 'sera' || d.cause === 'seraBot') {
-      const fall = THREE.MathUtils.smoothstep(d.t,0.36,1.62);
-      body.rotation.z = Math.sin(d.t*6)*0.14*(1-fall);
-      body.rotation.x = -1.53*fall;
-      body.position.y = 0.22*fall;
-      if (d.t >= 1.53 && d.t-dt < 1.53) ctx.slam?.();
+      const kneel = THREE.MathUtils.smoothstep(d.t, 0.18, 0.68);
+      const fall = THREE.MathUtils.smoothstep(d.t, 0.72, 1.64);
+      const effort = (1 - fall) * Math.sin(d.t * 15);
+      body.rotation.z = effort * 0.11 + fall * 0.28;
+      body.rotation.x = 0.36 * kneel + 1.18 * fall;
+      body.position.y = -0.31 * kneel + 0.51 * fall;
+      const [right, left, head] = ctx.player.detachables();
+      right.rotation.set(-0.42 - kneel * 1.31 + fall * 1.54, 0.21 * (1 - fall), -0.25 - fall * 0.41);
+      left.rotation.set(-0.29 - kneel * 0.59 + effort * 0.13, 0, 0.26 + fall * 0.44);
+      head.rotation.x = kneel * 0.37 + effort * 0.08 - fall * 0.13;
+      ctx.player.deathLegs().forEach(({ hip, knee }, i) => {
+        hip.rotation.x = kneel * (-0.94 + i * 0.36) + fall * 0.57;
+        knee.rotation.x = kneel * (1.38 - i * 0.31) - fall * 1.04;
+      });
+      if (crossed(d.t, dt, 0.19)) ctx.effect?.('deathGasp', 0.77);
+      if (crossed(d.t, dt, 1.53)) ctx.slam?.();
     }
     else if (d.cause === 'basinc') {
-      const u = THREE.MathUtils.clamp((d.t-0.12)/0.94,0,1);
-      const bounce = Math.max(0,d.t-1.06);
-      ctx.player.group.position.lerpVectors(start,end,u*(1.32-0.32*u));
-      body.position.y = 5.2*u*(1-u)+0.26*u+Math.abs(Math.sin(bounce*12))*0.35*Math.exp(-bounce*5);
-      body.rotation.z = 1.52*u + Math.sin(u*Math.PI)*0.7;
-      body.rotation.x = -0.44*Math.sin(u*Math.PI);
-      if (d.t >= 1.06 && d.t-dt < 1.06) ctx.slam?.();
+      const u = THREE.MathUtils.clamp((d.t - 0.085) / 0.51, 0, 1);
+      const slide = THREE.MathUtils.smoothstep(d.t, 0.64, 1.38);
+      const rebound = Math.sin(Math.PI * slide) * 0.58 + slide * 0.28;
+      const launch = 1 - (1 - u) ** 1.55;
+      const wallGap = start.distanceTo(end);
+      ctx.player.group.position.lerpVectors(start, end, launch - rebound / (wallGap + 1));
+      body.position.y = Math.sin(u * Math.PI / 2) * 1.15 * (1 - slide) + Math.sin(u * Math.PI) * 0.58 + slide * 0.24;
+      body.rotation.z = -0.55 * Math.sin(u * Math.PI) + slide * 0.45;
+      body.rotation.x = -0.83 * u - slide * 0.69;
+      const [right, left, head] = ctx.player.detachables();
+      right.rotation.x = -1.28 * (1 - slide) * u;
+      left.rotation.x = -1.49 * (1 - slide) * u;
+      right.rotation.z = -0.75 * u;
+      left.rotation.z = 0.64 * u;
+      head.rotation.x = -0.28 * (1 - slide) * u;
+      if (crossed(d.t, dt, 0.595)) {
+        ctx.effect?.('slam', 1, end);
+        ctx.effect?.('deathBurst', 0.52, end);
+      }
+      if (crossed(d.t, dt, 1.38)) ctx.effect?.('slam', 0.55, end);
     } else if(d.cause==='vana'){
       const snap=Math.sin(Math.PI*Math.min(1,d.t/0.24));
       body.scale.y=1-snap*0.21;
@@ -1389,25 +1823,22 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       body.position.y = 0.38 * Math.sin(Math.PI * Math.min(1, d.t / 0.75));
       body.scale.set(1 + sink * 0.3, Math.max(0.04, 1 - sink * 0.96), 1 + sink * 0.3);
       black.style.background = '#14082b';
-    }else if (d.cause === 'pres') body.scale.set(1 + k * 0.7, 1 - k * 0.92, 1 + k * 0.7);
-    else {
+    }else {
       body.rotation.x = (-Math.PI / 2) * k * k;
       body.position.y = 0.18 * k;
     }
-    for (const c of d.chunks) {
-      c.v.y -= 9.8 * dt;
-      c.mesh.position.addScaledVector(c.v, dt);
-      if (c.mesh.position.y < 0.03) {
-        c.mesh.position.y = 0.03;
-        c.v.set(0, 0, 0);
-      }
-    }
-    if (d.cause === 'sera' || d.cause === 'seraBot') {
+    if (d.stage) {
+      black.style.opacity = String(THREE.MathUtils.smoothstep(d.t, d.stage.duration - 0.65, d.stage.duration - 0.03));
+      if (d.t < d.stage.duration) return;
+    } else if (d.cause === 'sera' || d.cause === 'seraBot') {
       black.style.opacity = String(THREE.MathUtils.smoothstep(d.t,4.1,5.3));
       if (d.t < 5.5) return;
     } else if (d.cause === 'isin') {
       black.style.opacity=String(THREE.MathUtils.smoothstep(d.t,1.97,2.8));
       if(d.t<2.95) return;
+    } else if (d.cause === 'giyotin') {
+      black.style.opacity = String(THREE.MathUtils.smoothstep(d.t, 2.15, 2.83));
+      if (d.t < 2.87) return;
     } else if (d.cause === 'lazer') {
       black.style.opacity = String(THREE.MathUtils.smoothstep(d.t, 3.15, 4.35));
       if (d.t < 4.75) return;
@@ -1417,50 +1848,53 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     }
     endDoom();
     finish(d.cause);
-    if (d.cause === 'isin' || d.cause === 'lazer' || d.cause === 'sera' || d.cause === 'seraBot') {
-      revealTime = 0.42;
-      black.style.opacity = '1';
-    }
+    revealTime = 0.42;
+    black.style.opacity = '1';
   };
 
   function endDoom(): void {
     if (!doom) return;
-    doom.chunks.forEach((c) => c.mesh.removeFromParent());
+    doom.stage?.dispose?.();
     dust?.dispose();
     dust=undefined;
     slices?.dispose();
     slices = undefined;
     ctx.player.deathView = undefined;
     ctx.player.group.visible = true;
-    ctx.player.body.visible = true;
+    doom.restore();
     doom = null;
-    const body = ctx.player.body;
-    body.scale.set(1, 1, 1);
-    body.rotation.set(0, 0, 0);
-    body.position.y = 0;
-    ctx.player.detachables()[2].visible = true;
     ctx.player.mauled = false;
     black.style.opacity = '0';
     black.style.background = '#000';
   }
 
-  const KEEPER_IMPACT_TIME = 1.26;
-  let scene: { attack: Maul; t: number } | null = null;
+  type Tear = { part: THREE.Object3D; hold: number; velocity: THREE.Vector3; spin: number; side: number };
+  let scene: { attack: Maul; t: number; next: number; pieces: Tear[]; start: THREE.Vector3; from: THREE.Vector3; front: boolean; restore: () => void } | null = null;
 
   const maul = (attack: Maul): void => {
-    if ((__LOCAL__ && tools.ghostActive) || doom) { attack.end(); return; }
+    if ((__LOCAL__ && tools.ghostActive) || doom || noiseDeath?.popped) { attack.end(); return; }
     if (scene) return;
-    scene = { attack, t: 0 };
-    ctx.player.mauled = true;
-    ctx.player.body.visible = true;
+    clearNoiseDeath();
+    const p = ctx.player;
+    const from = new THREE.Vector3(Math.sin(attack.yaw), 0, Math.cos(attack.yaw));
+    const front = from.x * Math.sin(p.group.rotation.y) + from.z * Math.cos(p.group.rotation.y) >= 0;
+    const restore = poseSnapshot([p.body, ...p.detachables(), ...p.group.children.filter(child => child instanceof THREE.Sprite)]);
+    scene = { attack, t: 0, next: 0, pieces: [], from, front, start: p.group.position.clone(), restore };
+    clearNotice();
+    p.releaseKeys();
+    p.clearTrail();
+    p.mauled = true;
+    p.body.visible = true;
+    p.group.children.forEach(child => { if (child instanceof THREE.Sprite) child.visible = false; });
   };
 
   function cleanAttack(): void {
     if (!scene) return;
-    const { attack } = scene;
+    const { attack, pieces, restore } = scene;
     scene = null;
-    ctx.player.body.rotation.set(0, 0, 0);
-    ctx.player.body.position.y = 0;
+    pieces.forEach(piece => piece.part.removeFromParent());
+    restore();
+    ctx.player.deathView = undefined;
     ctx.player.mauled = false;
     black.style.opacity = '0';
     attack.end();
@@ -1469,20 +1903,100 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   const play = (dt: number): void => {
     const active = scene!;
     active.t += dt;
-    const { attack, t } = active;
+    const { attack, t, from, front } = active;
+    const p = ctx.player;
+    const body = p.body;
+    const parts = p.detachables();
+    const fall = THREE.MathUtils.smoothstep(t, 0, KEEPER_MAUL.pin);
+    const fight = THREE.MathUtils.smoothstep(t, 0.32, 0.63) * (1 - THREE.MathUtils.smoothstep(t, 2.52, 3.43));
+    const shake = Math.sin(t * 32) * fight;
+    p.group.position.copy(active.start).addScaledVector(from, -fall * 0.53 + shake * 0.08);
+    body.rotation.set((front ? -1.48 : 1.54) * fall, 0, shake * 0.09);
+    body.position.y = 0.22 * fall;
+    parts.forEach((part, i) => {
+      if (part.visible && i < 2) part.rotation.set(-0.56 - 1.16 * fight + fight * Math.sin(t * 23 + i), 0.2 * shake, (i ? -1 : 1) * 0.26);
+    });
     attack.pose(t, dt);
-    const body = ctx.player.body;
-    const fall = THREE.MathUtils.smoothstep(t, 0, 0.38);
-    body.rotation.set(-Math.PI * 0.5 * fall, attack.yaw - ctx.player.group.rotation.y, Math.sin(t * 22) * 0.055 * (1 - fall));
-    body.position.y = 0.16 * fall;
-    black.style.opacity = String(THREE.MathUtils.smoothstep(t, 0.86, 1.23));
-    if (t >= KEEPER_IMPACT_TIME) die('bekci');
+    if (crossed(t, dt, KEEPER_MAUL.pin)) ctx.effect?.('slam', 0.68, p.group.position);
+    const tear = KEEPER_MAUL.tears[active.next];
+    if (tear !== undefined && crossed(t, dt, tear - 0.22)) ctx.effect?.('keeperClaw', 0.78, p.group.position);
+    if (tear !== undefined && t >= tear) {
+      const part = parts[active.next];
+      part.updateWorldMatrix(true, false);
+      const copy = part.clone();
+      part.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
+      copy.visible = true;
+      ctx.scene.add(copy);
+      part.visible = false;
+      const side = active.next % 2 ? -1 : 1;
+      active.pieces.push({ part: copy, hold: KEEPER_MAUL.grip, velocity: new THREE.Vector3(), spin: side * 8, side });
+      active.next++;
+      ctx.effect?.('deathRend', 0.93, attack.mouth());
+    }
+    for (const piece of active.pieces) {
+      if (piece.hold > 0) {
+        piece.hold = Math.max(0, piece.hold - dt);
+        piece.part.position.copy(attack.mouth());
+        piece.part.rotateZ(dt * piece.spin * 1.8);
+        if (piece.hold === 0) {
+          piece.velocity.set(from.z * 4.1 * piece.side - from.x * 0.85, 2.45, -from.x * 4.1 * piece.side - from.z * 0.85);
+        }
+        continue;
+      }
+      piece.velocity.y -= 9.8 * dt;
+      piece.part.position.addScaledVector(piece.velocity, dt);
+      piece.part.rotateX(dt * piece.spin);
+      const room = ctx.world.rooms[p.currentRoomId];
+      for (const angle of room.edgeAngles) {
+        const x = Math.cos(angle), z = Math.sin(angle);
+        const over = (piece.part.position.x - room.center.x) * x + (piece.part.position.z - room.center.z) * z
+          - (ctx.world.radius * Math.sqrt(3) / 2 - 0.38);
+        if (over <= 0) continue;
+        piece.part.position.x -= x * over;
+        piece.part.position.z -= z * over;
+        const speed = Math.max(0, piece.velocity.x * x + piece.velocity.z * z) * 1.34;
+        piece.velocity.x -= x * speed;
+        piece.velocity.z -= z * speed;
+      }
+      if (piece.part.position.y < 0.15) {
+        piece.part.position.y = 0.15;
+        piece.velocity.y *= -0.18;
+        piece.velocity.x *= 0.78;
+        piece.velocity.z *= 0.78;
+        piece.spin *= 0.54;
+      }
+    }
+    p.deathView = () => {
+      const intent = new THREE.Vector3(from.z * 3.3 + from.x * 0.52, 1.11, -from.x * 3.3 + from.z * 0.52);
+      deathCamera(ctx, p.group.position.clone().setY(0.83), intent, shake * 0.055);
+    };
+    danger(fight * (0.43 + shake * 0.12));
+    black.style.opacity = String(THREE.MathUtils.smoothstep(t, 3.61, KEEPER_MAUL.end));
+    if (t >= KEEPER_MAUL.end) {
+      finish('bekci');
+      revealTime = 0.42;
+      black.style.opacity = '1';
+    }
   };
+
+  function reset(): void {
+    endDoom();
+    cleanAttack();
+    clearNoiseDeath();
+    looseCuts.forEach(({ pieces }, model) => restoreCut(model, pieces));
+    revealTime = shadowAttempts = 0;
+    clearNotice();
+    black.style.opacity = '0';
+    danger(0);
+  }
 
   return {
     die,
+    updateNoiseDeath,
     maul,
+    cutLoose,
     danger,
+    reset,
     update(dt: number): Box[] {
       if (scene && ctx.player.currentRoomId!==20) cleanAttack();
       if (scene) play(dt);
@@ -1491,12 +2005,19 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
         black.style.opacity = String(THREE.MathUtils.smoothstep(revealTime, 0, 0.42));
       }
       if (doom) collapse(dt);
+      for (const [model, cut] of looseCuts) {
+        if (!model.parent || !ctx.items.isCutModel(model) || ctx.player.currentRoomId !== cut.room) restoreCut(model, cut.pieces);
+        else if (cut.age < 1.8) {
+          cut.age += dt;
+          cut.pieces.update(cut.age);
+        }
+      }
       visit(ctx.player.currentRoomId);
       noticeTime -= dt;
       const elapsed = NOTICE_TIME - noticeTime;
-      if (noticeTime <= 0) lost.style.display = 'none';
+      if (elapsed >= 5) lost.style.display = 'none';
       if (noticeTime > 0 && notice.textContent !== message) {
-        const count = Math.ceil(message.length * Math.min(1, elapsed / 0.55));
+        const count = Math.ceil(message.length * Math.min(1, elapsed / 2.45));
         if (count > (notice.textContent?.length ?? 0)) {
           if (message[count-1] !== ' ') typeKey();
           notice.textContent = message.slice(0, count);
@@ -1506,8 +2027,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       return [];
     },
     dispose(): void {
-      endDoom();
-      cleanAttack();
+      reset();
       veil.remove();
       black.remove();
       notice.remove();

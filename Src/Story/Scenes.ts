@@ -99,7 +99,7 @@ export class Intro {
       this.buildScreen();
       setChestOpen(true);
     }
-    document.body.classList.add('cinematic');
+    document.body.classList.add('cinematic', 'intro-active');
   }
 
   get phase(): 'fly' | 'sit' | null {
@@ -182,7 +182,6 @@ export class Intro {
     setChestOpen(false);
     this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     this.sound.device('lever', 0.55);
-    document.body.classList.add('letterbox');
     this.player.releaseKeys();
     this.next('seal');
   }
@@ -315,7 +314,6 @@ export class Intro {
     this.camera.position.lerp(this.from, 1 - handoff);
     this.camera.quaternion.slerp(this.turn, 1 - handoff);
     if (!this.returning && this.t < 0.8) this.camera.position.y += Math.sin(this.t * 42) * 0.075 * Math.exp(-this.t * 7);
-    if (this.t >= SETTLE_TIME - 0.6) document.body.classList.remove('letterbox');
     if (handoff < 0.77) this.player.body.visible = true;
     if (this.t >= SETTLE_TIME) this.finish();
   }
@@ -326,7 +324,7 @@ export class Intro {
     this.player.releaseKeys();
     game.introDone = true;
     saveGame();
-    document.body.classList.remove('cinematic', 'letterbox');
+    document.body.classList.remove('cinematic', 'intro-active');
     this.scene.remove(this.tube, this.sky.mesh, this.travelLights, this.exterior);
     this.exteriorAssets.forEach(asset => asset.dispose());
     this.travelLights.geometry.dispose();

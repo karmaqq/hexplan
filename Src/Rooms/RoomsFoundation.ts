@@ -1358,7 +1358,13 @@ function buildRoom05(room: RoomState, radius: number, wallHeight: number): RoomR
       }
       if (!hatchNear() || opening >= 0) return null;
       const free = game.listenSolved;
-      return { title: free ? 'Aç' : 'Kilitli', at: new THREE.Vector3(hx, 0.7, hz), ready: free, go: free };
+      return {
+        title: 'Servis kapağı',
+        at: new THREE.Vector3(hx, 0.7, hz),
+        ready: free,
+        go: free,
+        needs: free ? undefined : [{ label: 'Frekans kilidi', met: false }],
+      };
     },
     update: (dt, _uv, state) => {
       player = state;

@@ -82,7 +82,7 @@ pub const RULES_JSON: str = """
 {
 "muhur3":{"kind":"seal","item":"seal","keep":true},
 "muhur10":{"kind":"seal","item":"seal","keep":true},
-"guc":{"kind":"side","from":[10],"manual":"Basınç panosundan güç ver"},
+"guc":{"kind":"side","from":[10],"manual":"Basınç panosu"},
 "kasa":{"kind":"side","from":[9,23],"needs":"guc","manual":"Karantina şalteri"},
 "bridge":{"kind":"bridge","item":"bridge","from":[13],"route":true},
 "disli":{"kind":"gear","item":"gear","from":[29],"route":true},

@@ -40,7 +40,7 @@
 | Saha defteri, keşfedilen hedefler ve eşya kayıtları | `Src/UI/Journal.ts` | `JournalView`, `entries` |
 | Hikâye ve sinematik | `Src/Story/Director.ts`, `Src/Story/Scenes.ts` | `Director`, `Intro`, `playFinale`, `LESSONS`, `OutcomeCamera` |
 | Çekirdek ve ayna hizalama vuruşları | `Src/Story/Records.ts` | `ALIGNMENT_BEATS` |
-| Araç komutları, terminal | `dev/araclar.mjs` | `COMMANDS`, `ALIASES` |
+| Araç komutları, terminal | `dev/araclar.mjs` | `COMMANDS`, `ALIASES`, `yorum`, `duzelt` |
 | Panel (proje izleme, git, terminal) | `dev/panel.mjs`, `dev/panel-ui.mjs`, `dev/araclar.mjs` | `runPanel`, `gitAction`, `projectUsage` |
 | Panel metin kataloğu | `dev/prompt.mjs`, `dev/prompt.md` | `sourceRules`, `listPrompts`, `syncPrompts`, `editPrompt` |
 | Oyun içi geliştirme araçları | `Src/Tools.ts`, `dev/Dev.local.ts` | `#local-tools` |

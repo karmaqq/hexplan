@@ -113,6 +113,7 @@ type Tween = { model: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t:
 export class ItemSystem {
   private readonly slots = game.slots;
   private pickups: Pickup[] = [];
+  private readonly cutting = new Set<THREE.Object3D>();
   private tweens: Tween[] = [];
   private held: THREE.Group | null = null;
   private heldKey = '';
@@ -319,6 +320,7 @@ export class ItemSystem {
         this.player.refuse();
         return;
       }
+      if (this.cutting.delete(found.model)) found.model.visible = true;
       found.model.userData.pulse(0, false);
       this.pickups.splice(this.pickups.indexOf(found), 1);
       game.pickups.splice(game.pickups.indexOf(found.source), 1);
@@ -352,7 +354,7 @@ export class ItemSystem {
     const gap = (p: Pickup) => Math.hypot(me.x - p.model.position.x, me.z - p.model.position.z);
     return this.pickups
       .filter((p) => {
-        if (!p.model.visible || !this.near(p.model.position)) return false;
+        if ((!p.model.visible && !this.cutting.has(p.model)) || !this.near(p.model.position)) return false;
         if (mountedFuse(p)) return game.hatchOpen && this.player.crouched && Math.abs(me.y) < 0.05 && gap(p) < 1.55;
         if (p.item !== 'boots' || p.room !== 17) return true;
         return game.openLocks.includes('exposed') && me.z > p.model.position.z + 0.44
@@ -361,8 +363,24 @@ export class ItemSystem {
       .sort((a, b) => gap(a) - gap(b))[0];
   }
 
+  looseModels(room: number): THREE.Group[] {
+    return this.pickups.filter(p => p.room === room && p.model.visible && !this.cutting.has(p.model)).map(p => p.model);
+  }
+
+  cutModel(model: THREE.Object3D, cutting: boolean): void {
+    if (cutting) {
+      this.cutting.add(model);
+      model.visible = false;
+      model.userData.pulse?.(0, false);
+    } else this.cutting.delete(model);
+  }
+
+  isCutModel(model: THREE.Object3D): boolean {
+    return this.cutting.has(model);
+  }
+
   prompt(): Prompt | null {
-    if (this.busy) return null;
+    if (this.busy) return this.benchPrompt();
     const above = (v: THREE.Vector3, lift: number) => v.clone().setY(v.y + lift);
     const found = this.nearestPickup();
     if (found) {
@@ -396,7 +414,7 @@ export class ItemSystem {
     return {
       title: ready ? 'Köprüyü kur' : deliver ? 'Parçayı teslim et' : 'Köprü tezgâhı',
       at,
-      ready: ready || deliver,
+      ready: !this.busy && (ready || deliver),
       needs: materials.map((m) => ({
         label: NAMES[m], have: this.counts[m], need: RECIPE[m], met: this.counts[m] >= RECIPE[m],
       })),
@@ -823,13 +841,14 @@ export class ItemSystem {
         p.model.rotation.y = 0;
       } else p.model.rotation.y = time;
       const available = !inLens && !mounted && !(p.item === 'boots' && p.room === 17);
-      p.model.userData.pulse(dt, available && p.room === this.player.currentRoomId && !this.player.mauled);
+      const cutting = this.cutting.has(p.model);
+      p.model.userData.pulse(dt, !cutting && available && p.room === this.player.currentRoomId && !this.player.mauled);
       const sealed = (p.item === 'seal' && this.player.seals.active)
         || (mounted && !game.hatchOpen)
         || (p.item === 'valve' && !game.openLocks.includes('bolme'))
         || (p.item === 'coreWater' && p.room === 13 && p.y === 1)
         || (p.item === 'coreLight' && !game.openLocks.includes('isik'));
-      p.model.visible = (!p.needs || this.has(p.needs)) && !sealed;
+      p.model.visible = !cutting && (!p.needs || this.has(p.needs)) && !sealed;
     }
     this.updateChest(dt);
 

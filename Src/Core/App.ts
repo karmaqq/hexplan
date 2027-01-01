@@ -10,7 +10,7 @@ import { RoomBuilder, type Box, type RoomPlayerState } from '../Rooms/RoomCore';
 import { riftEntry, riftPreview, riftSurface } from '../Rooms/RoomsFinale';
 import { PlayerController } from '../Player/Controller';
 import { ItemSystem } from '../Player/Inventory';
-import { createDeathSystem, createElectricShock, createLockSystem, type Mechanic } from './Rules';
+import { createDeathSystem, createElectricShock, createLockSystem, type DeathSystem, type Mechanic } from './Rules';
 import { SoundSystem } from './Audio';
 import { CAPSULE_HATCH_YAW, Director, capsuleExitOffset } from '../Story/Director';
 import { dust } from '../Rooms/RoomsFoundation';
@@ -57,6 +57,7 @@ export class App {
   private readonly guide: ReturnType<typeof createGuide>;
   private readonly mechanics: Mechanic[];
   private readonly prompts: PromptView;
+  private readonly death: DeathSystem;
   private readonly story: Director;
   private intro: Intro | null;
   private readonly obstacles: Box[] = [];
@@ -143,13 +144,14 @@ export class App {
       poolStones,
       !preview,
     );
-    const death = createDeathSystem({
+    const death = this.death = createDeathSystem({
       slam: () => this.sound.device('slam', 1),
       scene: this.scene,
       world: this.world,
       player: this.player,
       items: this.items,
       cue: (name, rate) => this.sound.cue(name, rate),
+      effect: (name, gain, at) => this.sound.device(name, gain, at),
     }, () => this.sound.device("key", 0.35));
     const shock = createElectricShock(this.player, () => death.die('elektrik'), () => this.sound.device("spark", 0.9));
     this.roomState = {
@@ -180,7 +182,8 @@ export class App {
       breeze: (level) => this.sound.breeze(level),
       face: (x, z) => this.player.faceTowards(x, z),
       mechanical: (name) => this.sound.mechanical(name),
-      die: (cause) => death.die(cause),
+      die: (cause, impact) => death.die(cause, impact),
+      cutLoose: death.cutLoose,
       maul: (attack) => death.maul(attack),
       levitate: (height) => this.player.levitate(height),
       teleport: (roomId, offset) => { if (!(__LOCAL__ && tools.ghostActive)) this.player.teleportToRoom(roomId, offset); },
@@ -208,6 +211,7 @@ export class App {
           locate: quiet,
           mechanical: quiet,
           die: quiet,
+          cutLoose: quiet,
           maul: quiet,
           act: quiet,
           station: quiet,
@@ -272,6 +276,7 @@ export class App {
   }
 
   private restartRun(camera: THREE.PerspectiveCamera): void {
+    this.death.reset();
     resetRun();
     window.clearTimeout(this.riftMessageTimer);
     this.riftMessage.hidden = true;
@@ -540,7 +545,7 @@ export class App {
     this.prompts.update([],this.player.group.position);
     this.roomBuilder.preview(id,dt,{
       active:false,origin:this.player.uvOrigin,direction:this.player.uvDirection,
-    },{...this.roomState,previewTime,die:()=>{},maul:()=>{},electrocute:()=>{},push:()=>{},station:()=>{},teleport:()=>{},rift:undefined});
+    },{...this.roomState,previewTime,die:()=>{},cutLoose:()=>{},maul:()=>{},electrocute:()=>{},push:()=>{},station:()=>{},teleport:()=>{},rift:undefined});
     this.mechanics[0].update?.(dt);
   }
 
@@ -555,6 +560,7 @@ export class App {
     }
     this.outcome.look(this,dt);
     this.player.update(dt);
+    this.death.updateNoiseDeath(dt);
     this.player.seals.update(dt);
     const room = this.roomState;
     room.roomId = this.player.currentRoomId;
