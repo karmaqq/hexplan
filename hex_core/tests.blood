@@ -455,12 +455,12 @@ test "köprü rotası onarımı görmeden atölyeyi hedeflemez" {
     assert goal(s, q, 13, false)? == .Some(4)
 }
 
-test "ters yüz sandık kapısı önce sandıktan açılır" {
+test "ters yüz sandık kapısı önce 27 içinden açılır" {
     let req = inventory_request("unlock", [.None, .None])
     req.key = .Some("parmaklik27")
-    req.room = .Some(27)
-    assert run_inventory_test(req)?.status == "ignored"
     req.room = .Some(12)
+    assert run_inventory_test(req)?.status == "ignored"
+    req.room = .Some(27)
     let opened = run_inventory_test(req)?
     assert opened.status == "applied" && opened.state.open_locks.contains("parmaklik27")
     let s = fresh()?

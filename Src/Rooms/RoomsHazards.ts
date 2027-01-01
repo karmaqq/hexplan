@@ -3239,10 +3239,6 @@ const room21 = make(21, '#4a3128', (p) => {
   const bowl = new THREE.LatheGeometry([[0,0],[0.11,0],[0.185,0.12],[0.16,0.12],[0.09,0.026],[0,0.026]].map(([x,y])=>new THREE.Vector2(x,y)),16);
   const rust = kit.mat('#8a4c2b',0.89,0.3);
   const soot = kit.mat('#201a19',0.93);
-  const lining = kit.mat('#354047', 0.63, 0.48);
-  const laneLight = kit.light('#d8a464', 0.88);
-  const laneWidth = Math.min(2 * HALF - 0.24, Math.max(1.16, CONFIG.player.radius * 2 + 0.44));
-  const laneHeight = CONFIG.player.height + 0.32;
   for (const d of dirs) {
     const row = new THREE.Group();
     row.rotation.y = Math.atan2(d.x,d.y);
@@ -3265,33 +3261,6 @@ const room21 = make(21, '#4a3128', (p) => {
       part.scale.set(w,h,depth);
       return part;
     };
-    for (const [from, to] of [[2.15, 3.84], [5.48, 6.92]]) {
-      const span = to - from;
-      const z = (from + to) / 2;
-      for (const side of [-1, 1]) {
-        const x = side * (laneWidth / 2 + 0.065);
-        const at = new THREE.Vector3(x, 0, z).applyQuaternion(row.quaternion);
-        kit.obstacles.push({ x: p.room.center.x + at.x, z: p.room.center.z + at.z,
-          w: 0.13, d: span, rot: row.rotation.y, y0: 0, y1: laneHeight });
-        box(x, laneHeight / 2, z, 0.13, laneHeight, span, lining);
-        box(x - side * 0.068, 0.22, z, 0.018, 0.035, span - 0.13, laneLight);
-        for (const end of [from, to]) box(x, laneHeight / 2, end, 0.18, laneHeight, 0.08, rust);
-      }
-      if (CONFIG.world.showCeiling) {
-        box(0, laneHeight + 0.06, z, laneWidth + 0.26, 0.12, span, lining, roofRow);
-        const ceiling = new THREE.Vector3(0, 0, z).applyQuaternion(row.quaternion);
-        kit.obstacles.push({ x: p.room.center.x + ceiling.x, z: p.room.center.z + ceiling.z,
-          w: laneWidth + 0.26, d: span, rot: row.rotation.y, y0: laneHeight, y1: laneHeight + 0.12 });
-        for (const x of [-0.27, 0.27]) {
-          const pipe = kit.add(rod, rust, x, laneHeight - 0.018, z, roofRow);
-          pipe.rotation.x = Math.PI / 2;
-          pipe.scale.y = span / 3;
-        }
-      }
-      for (let grate = from + 0.11; grate < to; grate += 0.17) {
-        box(0, 0.018, grate, laneWidth - 0.11, 0.012, 0.041, iron).castShadow = false;
-      }
-    }
     for (const side of [-1,1]) {
       const x = side*HALF;
       const start = -Math.sign(d.y)*x/Math.sqrt(3);

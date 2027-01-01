@@ -4,7 +4,7 @@ import { type WorldState, BRIDGE_BAY, CONFIG, DEFAULT_CONFIG, DOOR_RULES, DOORS,
 import { matchesAction, type PlayerController } from '../Player/Controller';
 import { createItemModel, type ItemSystem, NAMES } from '../Player/Inventory';
 import { cursorMode, type Prompt, type Requirement } from '../UI/UI';
-import { type Box, type Maul, type RoomPlayerState, orientedTouches, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomCore';
+import { type Box, type Maul, type RoomPlayerState, orientedTouches, beacon, LASER_HEIGHTS, PANEL_CLEAR, PANEL_HOLD, PANEL_REACH, PANEL_SLIDE_TIME, laserOn, laserWarning, panelOffset, drawClaws } from '../Rooms/RoomCore';
 
 export type MechanicContext = {
   scene: THREE.Scene;
@@ -260,6 +260,7 @@ type Door = {
   bridge?: THREE.Group;
   marker?: THREE.Group;
   edge?: THREE.MeshBasicMaterial;
+  sign?: { marker: THREE.Group; update: (dt: number, active: boolean) => void };
   from?: number;
   dungeon?: ReturnType<typeof createDungeonDoor>;
   style?: DoorStyle;
@@ -308,9 +309,16 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         style,
         open: !!d.flag && game.openLocks.includes(keyOf(d.flag)),
         ...(rule.kind === "bridge" ? createMoat(ctx.scene) : {}),
+        sign: rule.kind === "bridge" ? createSign(ctx.scene) : undefined,
       };
     },
   );
+
+  function createSign(scene: THREE.Scene) {
+    const marker = new THREE.Group();
+    scene.add(marker);
+    return { marker, update: beacon(marker, 0, 2.1, 0, "use", 1.25) };
+  }
 
   const onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLInputElement).type === "text") return;
@@ -390,8 +398,6 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         d.from = ctx.player.currentRoomId;
         if (d.flag === "kacis20") ctx.clank?.("unlatch", d.group.position.x, d.group.position.z);
         ctx.player.act("push");
-      } else if (state === "open" && d.style === "shortcut") {
-        d.pulled = false;
       }
       return;
     }
@@ -429,7 +435,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       const near = hinged();
       if (near) {
         const [d, state] = near;
-        if (state === "open" && d.style !== "shortcut") return null;
+        if (state === "open") return null;
         const { x, z } = d.group.position;
         const at = new THREE.Vector3(x, 1.7, z);
         if (state === "wrong") {
@@ -510,7 +516,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           if (d.pulled) {
             const passed = room !== d.from && Math.abs(side) > 2.2;
             const left = Math.hypot(px - x, pz - z) > 4.5 || (room !== d.a && room !== d.b);
-            if (d.style !== "shortcut" && (passed || left)) d.pulled = false;
+            if (passed || left) d.pulled = false;
           }
           const before = d.swing ?? 0;
           d.swing = d.dungeon.update(dt, !!d.pulled, d.from === d.b ? 1 : -1);
@@ -524,6 +530,12 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
           d.moat.position.copy(d.group.position);
           d.moat.rotation.y = yaw;
           d.bridge.visible = d.open;
+          if (d.sign) {
+            const at = bridgeLanding(d);
+            d.sign.marker.position.x = at.x;
+            d.sign.marker.position.z = at.z;
+            d.sign.update(dt, !d.open);
+          }
           if (d.marker && d.edge) {
             d.marker.visible = !d.open;
             const player = ctx.player.group.position;
@@ -555,6 +567,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       for (const d of doors) {
         ctx.scene.remove(d.group);
         d.moat?.removeFromParent();
+        d.sign?.marker.removeFromParent();
         if (d.dungeon || d.rule.kind === 'seal') {
           const owned = new Set<THREE.Material | THREE.BufferGeometry>();
           d.group.traverse(node => {

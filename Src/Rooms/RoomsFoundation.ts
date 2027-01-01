@@ -627,7 +627,7 @@ function buildRoom02(room: RoomState, radius: number): RoomRuntime {
     obstacles,
     ladders: [ladder],
     prompt: () =>
-      canTake() ? {title:'Frekans kulaklığını al',at:promptAt,ready:true} : canStart()
+      canTake() ? {title:"Kulaklık",at:promptAt,ready:true} : canStart()
         ? { title: 'Parkuru başlat', at: promptAt, ready: true }
         : null,
     update: (dt, _uv, player) => {

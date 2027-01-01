@@ -841,7 +841,7 @@ const flags = () => new Set([
 const LOCKER_ARRIVE = 4.6;
 const LOCKER_TIME = 6.8;
 const cores = ['core0','core1','core2'];
-const doorFlags = ['guc','pres','kol28'];
+const doorFlags = ['guc','kol28'];
 const events: Array<[string, number]> = [['drain',13],['kol34',0],['crafted',4],['isik',32],['exposed',17]];
 
 export class OutcomeCamera {

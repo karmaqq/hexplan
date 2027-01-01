@@ -4,7 +4,7 @@ import { capsuleExitOffset } from '../Story/Director';
 import { Quaternion, Ray, Vector3 } from 'three';
 import { BOOTS_SPEED, CONFIG, CROUCH_RATIO, POISON_ROOM, RETURN_RIFT_USED, game } from '../Core/World';
 import { tools } from '../Tools';
-import { batchDecor, beacon, createLadder, createUse, garden, setZone, ZONE, type RoomModule } from './RoomCore';
+import { batchDecor, beacon, createLadder, createUse, garden, setZone, ZONE, type RoomModule, type RoomPlayerState } from './RoomCore';
 import { CORES, has, make, note, set, type Parts } from './RoomGeometry';
 
 const SETTINGS=6;
@@ -744,184 +744,350 @@ export const riftPreview = {
 };
 
 function shadowRoom(p: Parts): void {
-  const plates = [-2.6, 2.6].map(x => ({
-    x, mesh: p.disc(x, 1.5, 0.8, '#c07bff'),
-    mark: beacon(p.kit.group, x, 1.12, 1.5, '#deb3ff'),
-    border: p.theme.ring(0.83, p.theme.flat('#8bffdc', 1), x, 0.064, 1.5),
-  }));
-  const stages = [
-    { x: 0, z: -2.1, y: 0, color: '#86f1ff' },
-    { x: 1.3, z: -5.4, y: 0, color: '#a6f5c1' },
-    { x: 3.95, z: -5.4, y: 1.64, color: '#ffc985' },
-    { x: 6.15, z: -5.4, y: 1.48, color: '#a3ffe2' },
-  ].map((point, i) => ({
-    ...point,
-    ring: p.theme.ring(i < 2 ? 0.66 : 0.56, p.theme.flat(point.color, 1.1), point.x, point.y + 0.072, point.z, undefined, 0.065),
-    shadowMark: beacon(p.kit.group, point.x, point.y + 0.88, point.z, '#c58cff'),
-    mark: beacon(p.kit.group, point.x, point.y + 1.08, point.z, point.color),
-  }));
-  const rail = p.theme.flat('#8872b3', 0.32);
-  const box = (x: number, z: number, w: number, d: number, bottom: number, top: number, material = p.theme.steel) => {
-    p.kit.add(new THREE.BoxGeometry(w, top - bottom, d), material, x, (top + bottom) / 2, z);
-    p.kit.obstacles.push({ x: p.room.center.x + x, z: p.room.center.z + z, w, d, y0: bottom, y1: top });
+  const { kit, theme, room } = p;
+  const solid = (x: number, z: number, w: number, d: number, y0: number, y1: number) => {
+    const box = { x: room.center.x + x, z: room.center.z + z, w, d, y0, y1 };
+    kit.obstacles.push(box);
+    return box;
   };
   const clearance = CONFIG.player.height * 0.84;
   const decor = new THREE.Group();
-  const unit = p.kit.keep(new THREE.BoxGeometry(1, 1, 1));
-  const shard = p.kit.keep(new THREE.OctahedronGeometry(1));
-  const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+  const unit = kit.keep(new THREE.BoxGeometry(1, 1, 1));
+  const shard = kit.keep(new THREE.OctahedronGeometry(1));
+  const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, parent: THREE.Object3D = decor) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
-    decor.add(mesh);
+    mesh.castShadow = parent === decor;
+    parent.add(mesh);
     return mesh;
   };
-  const glyph = p.theme.flat('#b98cff', 0.9);
-  box(0.2, -4.6, 4.7, 3.9, clearance, clearance + 0.18, p.theme.dark);
-  for (const [x, z, w, d] of [
-    [-2.15, -4.6, .18, 3.9], [2.55, -3.7, .18, 2.1],
-    [-1.25, -4.3, .18, 1.7], [-0.30, -3.32, .18, 1.25],
-    [-0.7, -5, 1.2, .18], [-1, -2.65, 2.3, .18], [1.9, -2.65, 1.15, .18],
-    [0.2, -6.52, 4.7, .18],
-  ]) {
-    box(x, z, w, d, 0, clearance);
-    piece(unit, rail, x, clearance * .48, z, w + .015, .028, d + .015);
-    piece(unit, p.theme.dark, x, .09, z, w + .08, .18, d + .08);
-    const long = w > d;
-    const length = long ? w : d;
-    const count = Math.max(2, Math.round(length / .85) + 1);
-    for (let i = 0; i < count; i++) {
-      const at = (i / (count - 1) - .5) * (length - .12);
-      const px = x + (long ? at : 0), pz = z + (long ? 0 : at);
-      piece(unit, p.theme.dark, px, clearance / 2, pz, long ? .12 : w + .07, clearance - .01, long ? d + .07 : .12);
-      if (i) {
-        const mid = (at - (length - .12) / (count - 1) / 2);
-        piece(shard, glyph, x + (long ? mid : 0), clearance * .72, z + (long ? 0 : mid),
-          long ? .07 : w / 2 + .012, .11, long ? d / 2 + .012 : .07);
-      }
+  const glyph = theme.flat('#b98cff', 0.9);
+  const jade = theme.flat('#a3ffe2', 0.9);
+  const rail = theme.flat('#8872b3', 0.32);
+  const crimson = theme.flat('#ff493e', 1.18);
+
+  const plates = [-2.4, 2.4].map(z => ({
+    x: 6.3, z, mesh: p.disc(6.3, z, 0.8, '#c07bff'),
+    mark: beacon(kit.group, 6.3, 1.12, z, '#deb3ff'),
+    lit: piece(shard, jade, 6.3, 0.2, z, 0.12, 0.16, 0.12, kit.group),
+  }));
+
+  const hazards: Array<[number, number, number, number]> = [];
+  const spikes = (x: number, z: number, w: number, d: number, step: number) => {
+    hazards.push([x, z, w, d]);
+    piece(unit, theme.dark, x, .022, z, w, .044, d);
+    const cols = Math.max(1, Math.round(w / step)), rows = Math.max(1, Math.round(d / step));
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const tall = .09 + .09 * Math.abs(Math.sin(i * 2.3 + j * 4.1 + x));
+      const spike = piece(shard, crimson, x + (i + .5 - cols / 2) * w / cols, .05 + tall * .6, z + (j + .5 - rows / 2) * d / rows, .05, tall, .05);
+      spike.rotation.set(Math.sin(i * 5 + j) * .25, i + j * 2, Math.cos(i * 3 - j) * .25);
+    }
+  };
+
+  const X0 = -4.2, Z0 = -7.8, CELL = 1.3, COLS = 6, ROWS = 4, WALL = .18;
+  const cellX = (c: number) => X0 + (c + .5) * CELL;
+  const cellZ = (r: number) => Z0 + (r + .5) * CELL;
+  const open = new Set('51-41 41-40 40-30 30-20 20-21 21-31 31-32 32-33 33-23 23-13 13-12 12-02 41-42 42-43 43-53 53-52 51-50 21-11 11-10 10-00 00-01 23-22 13-03'
+    .split(' ').flatMap(pair => [pair, pair.split('-').reverse().join('-')]));
+  const walled = (c: number, r: number, nc: number, nr: number) => {
+    if (nc < 0) return r !== 2;
+    if (c >= COLS) return r !== 1;
+    if (c < 0) return r !== 2;
+    if (nc >= COLS) return r !== 1;
+    if (r < 0 || nr >= ROWS) return true;
+    return !open.has(`${c}${r}-${nc}${nr}`);
+  };
+  const posts = new Set<string>();
+  const wall = (i0: number, j0: number, i1: number, j1: number) => {
+    const long = j0 === j1;
+    const length = (long ? i1 - i0 : j1 - j0) * CELL;
+    const x = X0 + (i0 + i1) / 2 * CELL, z = Z0 + (j0 + j1) / 2 * CELL;
+    solid(x, z, long ? length + WALL : WALL, long ? WALL : length + WALL, 0, clearance);
+    piece(unit, theme.steel, x, clearance / 2, z, long ? length : WALL, clearance - .012, long ? WALL : length);
+    piece(unit, rail, x, clearance * .48, z, long ? length - .3 : WALL + .02, .028, long ? WALL + .02 : length - .3);
+    posts.add(`${i0},${j0}`).add(`${i1},${j1}`);
+  };
+  for (let i = 0; i <= COLS; i++) {
+    let start = -1;
+    for (let r = 0; r <= ROWS; r++) {
+      const here = r < ROWS && walled(i - 1, r, i, r);
+      if (here && start < 0) start = r;
+      if (!here && start >= 0) { wall(i, start, i, r); start = -1; }
     }
   }
-  for (const x of [-1.95, -.9, .15, 1.2, 2.25]) {
-    piece(unit, p.theme.steel, x, clearance + .22, -4.6, .14, .1, 3.96);
-    piece(shard, glyph, x, clearance + .3, -2.68, .07, .12, .07);
-  }
-  const pad = p.theme.flat('#a3ffe2', 0.9);
-  for (const point of stages.slice(2)) {
-    box(point.x, point.z, 1.44, 1.52, 0, point.y, p.theme.dark);
-    piece(unit, rail, point.x, point.y - .012, point.z, 1.4, .035, 1.48);
-    for (const side of [-1, 1]) {
-      piece(unit, p.theme.steel, point.x, point.y - .1, point.z + side * .73, 1.5, .14, .1);
-      for (const end of [-1, 1]) piece(unit, p.theme.steel, point.x + end * .68, point.y / 2, point.z + side * .72, .11, point.y, .11);
-      piece(unit, p.theme.steel, point.x, point.y / 2, point.z + side * .775, .06, Math.hypot(1.2, point.y - .2), .04).rotation.z = side * Math.atan2(1.2, point.y - .2);
+  for (let j = 0; j <= ROWS; j++) {
+    let start = -1;
+    for (let c = 0; c <= COLS; c++) {
+      const here = c < COLS && (j === 0 || j === ROWS || !open.has(`${c}${j - 1}-${c}${j}`));
+      if (here && start < 0) start = c;
+      if (!here && start >= 0) { wall(start, j, c, j); start = -1; }
     }
   }
-  const landing = stages[3];
-  for (const side of [-1, 1]) {
-    piece(unit, pad, landing.x + side * .62, landing.y + .014, landing.z, .07, .02, 1.34);
-    piece(unit, pad, landing.x, landing.y + .014, landing.z + side * .66, 1.3, .02, .07);
-  }
-  for (let i = 0; i < 3; i++) {
-    for (const side of [-1, 1]) {
-      piece(unit, pad, 4.02 + i * .24, stages[2].y + .016, stages[2].z + side * .15, .06, .016, .4).rotation.y = side * Math.PI / 4;
-    }
-  }
-  const climbPoint = stages[2];
-  const ladderX = climbPoint.x - 0.72;
-  const { mesh, ladder } = createLadder({
-    x: p.room.center.x + ladderX, z: p.room.center.z + climbPoint.z, rot: Math.PI, height: climbPoint.y,
-  }, p.theme.steel, rail);
-  mesh.position.set(ladderX, 0, climbPoint.z);
-  mesh.rotation.y = Math.PI;
-  p.kit.group.add(mesh);
-  p.ladders.push(ladder);
-  const crimson = p.theme.flat('#ff493e', 1.18);
-  const hazards = [[-0.75, -3.92, 0.29, 0.8], [1.99, -4.35, 0.26, 0.55], [5.05, -5.4, .57, 1.48]];
-  const ember = p.theme.flat('#ffb0a4', 1.5);
-  hazards.forEach(([x, z, w, d]) => {
-    piece(unit, p.theme.dark, x, .035, z, w + .09, .07, d + .09);
-    piece(unit, crimson, x, .075, z, w, .02, d);
-    for (const side of [-1, 1]) piece(unit, p.theme.steel, x, .09, z + side * (d / 2 + .025), w + .12, .06, .05);
-    const rows = Math.max(3, Math.round(d * 6));
-    const cols = w > .4 ? 3 : 2;
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < cols; j++) {
-        const tall = .1 + .11 * Math.abs(Math.sin(i * 2.3 + j * 4.1 + x));
-        const sx = x + (j + .5 - cols / 2) * w / cols;
-        const sz = z + (i + .5 - rows / 2) * d / rows;
-        const spike = piece(shard, (i + j) % 4 ? crimson : ember, sx, .08 + tall * .7, sz, .045, tall, .045);
-        spike.rotation.set(Math.sin(i * 5 + j) * .28, i + j * 2, Math.cos(i * 3 - j) * .28);
-      }
-    }
+  [...posts].forEach((key, n) => {
+    const [i, j] = key.split(',').map(Number);
+    const x = X0 + i * CELL, z = Z0 + j * CELL;
+    piece(unit, theme.dark, x, clearance / 2 - .004, z, WALL + .07, clearance - .008, WALL + .07);
+    if (n % 2 === 0) piece(shard, glyph, x, clearance * .72, z, .15, .09, .15);
   });
-  for (const [x, z, turn] of [[-1.25, -3.45, 0], [-.3, -2.7, 0], [2.55, -4.75, 1]]) {
-    piece(unit, p.theme.steel, x, clearance + .04, z, turn ? .24 : .34, .09, turn ? .34 : .24);
-    piece(shard, glyph, x, clearance + .16, z, .09, .15, .09);
+  solid(X0 + COLS * CELL / 2, Z0 + ROWS * CELL / 2, COLS * CELL + WALL, ROWS * CELL + WALL, clearance, clearance + .18);
+  piece(unit, theme.dark, X0 + COLS * CELL / 2, clearance + .09, Z0 + ROWS * CELL / 2, COLS * CELL + WALL + .06, .18, ROWS * CELL + WALL + .06);
+  for (let c = 1; c < COLS; c++) piece(unit, theme.steel, X0 + c * CELL, clearance + .22, Z0 + ROWS * CELL / 2, .1, .08, ROWS * CELL);
+  for (const [c, r] of [[0, 1], [5, 2], [0, 3]]) spikes(cellX(c), cellZ(r), .72, .72, .2);
+  spikes(cellX(3) + .4, cellZ(2), .22, .7, .15);
+  const waypoints = [[2, 0], [3, 2], [1, 2]].map(([c, r]) => [cellX(c), cellZ(r)]);
+
+  const ledges = [{ x: -7.2, z: -3.6 }, { x: -6.9, z: 4.7 }];
+  const HIGH = 1.64;
+  for (const { x, z } of ledges) {
+    solid(x, z, 1.6, 1.6, 0, HIGH);
+    piece(unit, theme.dark, x, (HIGH - .1) / 2, z, 1.6, HIGH - .1, 1.6);
+    piece(unit, theme.steel, x, HIGH - .06, z, 1.66, .12, 1.66);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) piece(unit, theme.steel, x + side * .78, (HIGH - .12) / 2, z + end * .78, .12, HIGH - .12, .12);
   }
-  for (const side of [-1, 1]) {
-    piece(unit, p.theme.steel, 2.6, clearance / 2, -5.63 + side * .86, .26, clearance, .14);
-    piece(shard, glyph, 2.6, clearance + .34, -5.63 + side * .86, .1, .18, .1);
+  const ladderX = ledges[0].x + .8;
+  const { mesh, ladder } = createLadder({ x: room.center.x + ladderX, z: room.center.z + ledges[0].z, rot: 0, height: HIGH }, theme.steel, rail);
+  mesh.position.set(ladderX, 0, ledges[0].z);
+  kit.group.add(mesh);
+  p.ladders.push(ladder);
+  const stones = [[-7.4, -1.4], [-6.6, .6], [-7.5, 2.5]].map(([x, z], i) => {
+    const group = new THREE.Group();
+    group.position.set(x, HIGH, z);
+    kit.group.add(group);
+    piece(unit, theme.steel, 0, -.09, 0, 1.15, .18, 1.15, group);
+    piece(shard, glyph, 0, -.3, 0, .3, .24, .3, group);
+    for (const side of [-1, 1]) {
+      piece(unit, jade, side * .54, .004, 0, .045, .02, 1.04, group);
+      piece(unit, jade, 0, .004, side * .54, 1.04, .02, .045, group);
+    }
+    const ghost = piece(unit, kit.keep(new THREE.MeshBasicMaterial({ color: '#bea0ff', wireframe: true, transparent: true, opacity: .35 })), x, HIGH - .09, z, 1.15, .18, 1.15, kit.group);
+    return { group, ghost, box: solid(x, z, 1.15, 1.15, HIGH - .18, HIGH), offset: i * 1.5, x, z };
+  });
+  spikes(-7.5, .55, 3.6, 6.1, .34);
+
+  const eye = { x: -1, z: 11 };
+  const covers = [[-3.9, 7.9], [-1.3, 6.3], [1.5, 7.7]].map(([x, z]) => {
+    const w = 1.5, d = .36;
+    solid(x, z, w, d, 0, 2.4);
+    piece(unit, theme.dark, x, 1.2, z, w, 2.4, d);
+    for (const side of [-1, 1]) piece(unit, theme.steel, x + side * (w / 2 - .06), 1.22, z, .16, 2.44, d + .08);
+    piece(shard, glyph, x, 2.58, z, .12, .2, .12);
+    return { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
+  });
+  const hidden = (x: number, z: number) => covers.some(c => {
+    let from = 0, to = 1;
+    for (const [at, delta, low, high] of [[eye.x, x - eye.x, c.x0, c.x1], [eye.z, z - eye.z, c.z0, c.z1]]) {
+      if (Math.abs(delta) < 1e-6) {
+        if (at < low || at > high) return false;
+        continue;
+      }
+      const a = (low - at) / delta, b = (high - at) / delta;
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    }
+    return from <= to;
+  });
+  const zone = { x0: -5.6, x1: 3.6, z0: 3.9, z1: 10.2 };
+  const watched = (x: number, z: number) => x > zone.x0 && x < zone.x1 && z > zone.z0 && z < zone.z1 - Math.max(0, Math.abs(x - eye.x) - 3) * .6;
+  const lit: number[] = [];
+  const TILE = .16;
+  for (let x = zone.x0; x < zone.x1; x += TILE) for (let z = zone.z0; z < zone.z1; z += TILE) {
+    const mx = x + TILE / 2, mz = z + TILE / 2;
+    if (!watched(mx, mz) || hidden(mx, mz)) continue;
+    lit.push(x, 0, z, x, 0, z + TILE, x + TILE, 0, z + TILE, x, 0, z, x + TILE, 0, z + TILE, x + TILE, 0, z);
   }
-  p.kit.keep(batchDecor(p.kit.group, decor, new Set([p.theme.steel, p.theme.dark])));
-  let stage = 0;
-  let paired = false;
-  let echoReady = 0;
-  let mazeStep = 0;
-  const mazePath = [[.75, -3.18], [1.15, -4.42]];
-  const near = (x: number, z: number, point: typeof stages[number]) => Math.hypot(x - point.x, z - point.z) < 1;
+  const glareGeo = kit.keep(new THREE.BufferGeometry());
+  glareGeo.setAttribute('position', new THREE.Float32BufferAttribute(lit, 3));
+  const glare = kit.keep(new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const sheet = kit.add(glareGeo, glare, 0, .035, 0);
+  sheet.castShadow = sheet.receiveShadow = false;
+  piece(unit, theme.dark, eye.x, 1.65, eye.z, .3, 3.3, .3);
+  solid(eye.x, eye.z, .4, .4, 0, 3.3);
+  const head = new THREE.Group();
+  head.position.set(eye.x, 3.6, eye.z);
+  kit.group.add(head);
+  const iris = theme.flat('#ffb347', 1.4);
+  kit.add(new THREE.SphereGeometry(.52, 20, 14), theme.steel, 0, 0, 0, head);
+  const pupil = kit.add(new THREE.SphereGeometry(.24, 16, 12), iris, 0, -.14, -.42, head);
+  const lid = kit.add(new THREE.SphereGeometry(.55, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), theme.dark, 0, 0, 0, head);
+  const relics = [[-4.7, 5.2], [.5, 9.1], [3, 4.7]].map(([x, z]) => {
+    const gem = piece(shard, jade, x, .9, z, .17, .27, .17, kit.group);
+    return { x, z, gem, mark: beacon(kit.group, x, 1.35, z, '#a3ffe2'), taken: false };
+  });
+
+  const HUB = { x: 0, z: .6 }, REACH = 2.9;
+  solid(HUB.x, HUB.z, .66, .66, 0, .34);
+  theme.hex(.42, .34, theme.dark, HUB.x, .17, HUB.z);
+  theme.hex(.13, 1.62, theme.steel, HUB.x, .81, HUB.z);
+  const core = piece(shard, glyph, HUB.x, 2.02, HUB.z, .2, .32, .2, kit.group);
+  const coreMark = beacon(kit.group, HUB.x, 2.6, HUB.z, '#c58cff');
+  const sweeper = new THREE.Group();
+  sweeper.position.set(HUB.x, 0, HUB.z);
+  kit.group.add(sweeper);
+  const arms = [{ y: .52, turn: 0 }, { y: 1.52, turn: Math.PI }].map(({ y, turn }) => {
+    const arm = new THREE.Group();
+    arm.position.y = y;
+    sweeper.add(arm);
+    piece(unit, theme.dark, REACH / 2, 0, 0, REACH, .16, .16, arm);
+    piece(unit, crimson, REACH / 2 + .2, 0, 0, REACH - .4, .06, .19, arm);
+    piece(shard, crimson, REACH + .06, 0, 0, .18, .18, .18, arm);
+    return { arm, y, turn };
+  });
+
+  const exit = room.edgeAngles[room.neighbors.indexOf(25)];
+  const lanterns = Array.from({ length: 4 }, (_, i) => {
+    const mat = theme.flat('#3b3157', .3);
+    const side = (i - 1.5) * .42;
+    const gem = piece(shard, mat, Math.cos(exit) * (kit.apothem - .3) - Math.sin(exit) * side, 2.95,
+      Math.sin(exit) * (kit.apothem - .3) + Math.cos(exit) * side, .11, .18, .11, kit.group);
+    return { mat, gem };
+  });
+
+  const goalMarks = [
+    beacon(kit.group, cellX(0) - .9, 1.9, cellZ(2), '#86f1ff'),
+    beacon(kit.group, ledges[1].x, HIGH + 1.2, ledges[1].z, '#ffc985'),
+  ];
+  kit.keep(batchDecor(kit.group, decor, new Set([theme.steel, theme.dark])));
+
   const delay = 4;
-  let contact = 0;
-  const warning = p.theme.ring(0.62, p.theme.flat('#f78b87', 0.85), 0, 0.073, 0);
+  const warning = theme.ring(0.62, theme.flat('#f78b87', 0.85), 0, 0.073, 0);
   warning.visible = false;
   const ghost = new THREE.Group();
-  p.kit.group.add(ghost);
+  kit.group.add(ghost);
   ghost.visible = false;
-  const tint = p.kit.keep(new THREE.MeshBasicMaterial({ color: '#bea0ff', transparent: true, opacity: 0.21, depthWrite: false }));
+  const tint = kit.keep(new THREE.MeshBasicMaterial({ color: '#bea0ff', transparent: true, opacity: 0.21, depthWrite: false }));
   let source: THREE.Object3D | undefined;
   const parts: THREE.Object3D[] = [], copies: THREE.Object3D[] = [];
-  const trail: Array<{ t: number; x: number; y: number; z: number; yaw: number; pose: Float32Array; crouched: boolean }> = [];
-  const on = (x: number, z: number, plate: number) => Math.hypot(x - plate, z - 1.5) < 0.8;
-  let time = 0;
-  let pulse = 0;
+  const trail: Array<{ t: number; x: number; y: number; z: number; yaw: number; pose: Float32Array }> = [];
+  let stage = 0, mazeStep = 0, crossed = false, contact = 0, time = 0, clock = 0, watch = 0, spin = 0;
+  const advance = (player: RoomPlayerState) => {
+    stage++;
+    if (stage < 5) player.cue('step', 0.95 + stage * 0.1);
+  };
+
   p.tick((dt, player, inside, px, pz) => {
-    pulse += dt;
-    crimson.emissiveIntensity = 1 + Math.sin(pulse * 4) * .35;
-    ember.emissiveIntensity = 1.4 + Math.sin(pulse * 7) * .5;
-    ghost.visible = false;
+    clock += dt;
+    crimson.emissiveIntensity = 1 + Math.sin(clock * 4) * .35;
     const complete = has('golge');
     const playing = inside && !complete && !player.mauled && player.previewTime === undefined;
-    const passage = playing && px > -2.24 && px < 2.64 && pz < -2.65 && pz > -6.6;
+    const passage = inside && !player.mauled && px > X0 - .05 && px < X0 + COLS * CELL + .05
+      && pz > Z0 && pz < Z0 + ROWS * CELL && player.position.y < 1;
     if (player.previewTime === undefined) player.passageView?.(passage);
     ladder.active = inside;
     if (!playing) {
-      paired = false;
-      stage = echoReady = mazeStep = 0;
-      contact = 0;
-    }
-    const active = playing && paired;
-    if (active && stage === 1 && passage && player.crouched) {
-      const marker = mazePath[mazeStep];
-      if (marker && Math.hypot(px - marker[0], pz - marker[1]) < .63) mazeStep += 1;
-    }
-    warning.visible = false;
-    plates.forEach(plate => {
-      plate.mark(dt, playing && (!paired || stage === 0));
-      plate.border.visible = false;
-    });
-    stages.forEach((point, i) => {
-      const current = active && i === stage;
-      const source = active && i === stage - 1;
-      point.ring.visible = current || source;
-      point.mark(dt, current);
-      point.shadowMark(dt, source);
-    });
-    const order = stages[stage];
-    if (!playing) {
+      stage = mazeStep = 0;
+      crossed = false;
+      contact = watch = 0;
       trail.length = time = 0;
-      return;
+      relics.forEach(relic => (relic.taken = false));
     }
-    if (player.position.y < .26 && hazards.some(([x, z, w, d]) => Math.abs(px - x) < w / 2 + .13 && Math.abs(pz - z) < d / 2 + .13)) {
+
+    stones.forEach(stone => {
+      const t = playing && stage === 2 ? (clock + stone.offset) % 4.6 : 0;
+      const gone = t > 3.4;
+      const warn = t > 2.6 && !gone;
+      stone.group.visible = !gone;
+      stone.ghost.visible = gone;
+      stone.group.position.y = HIGH + (warn ? Math.sin(t * 60) * .022 : 0);
+      stone.box.y0 = gone ? -10 : HIGH - .18;
+      stone.box.y1 = gone ? -10 : HIGH;
+    });
+
+    watch = playing && stage === 3 ? watch + dt : 0;
+    const beat = watch % 3.8;
+    const warnEye = watch > 0 && beat > 1.8 && beat < 2.9;
+    const flash = watch > 0 && beat >= 2.9;
+    glare.opacity = flash ? .5 : warnEye ? .05 + .1 * (beat - 1.8) + Math.sin(beat * 30) * .025 : 0;
+    lid.rotation.x = THREE.MathUtils.damp(lid.rotation.x, warnEye || flash ? 1.45 : .12, 12, dt);
+    iris.emissiveIntensity = flash ? 3.2 : warnEye ? 2 : .6;
+    pupil.scale.setScalar(flash ? 1.35 : 1);
+    if (watch && beat >= 1.8 && beat - dt < 1.8) player.device('alarm', .35);
+    if (watch && beat >= 2.9 && beat - dt < 2.9) player.device('spark', .8);
+    relics.forEach((relic, i) => {
+      relic.gem.visible = !relic.taken && !complete;
+      relic.gem.rotation.y = clock * 1.6 + i;
+      relic.gem.position.y = .9 + Math.sin(clock * 2 + i) * .08;
+      relic.mark(dt, playing && stage === 3 && !relic.taken);
+    });
+
+    const sweeping = playing && stage === 4;
+    if (sweeping) spin += dt * 1.3;
+    else spin = 0;
+    arms.forEach(({ arm, y, turn }) => {
+      arm.visible = sweeping;
+      arm.rotation.y = -(spin + turn - Math.PI / 2);
+      arm.position.y = y;
+    });
+    core.rotation.y = clock * 1.4;
+    core.visible = !complete;
+    coreMark(dt, sweeping);
+    lanterns.forEach(({ mat, gem }, i) => {
+      const on = complete || stage > i + 1;
+      mat.color.set(on ? '#a3ffe2' : '#3b3157');
+      mat.emissive.copy(mat.color);
+      mat.emissiveIntensity = on ? 1.4 : .3;
+      gem.rotation.y = on ? clock * 2 : 0;
+    });
+    plates.forEach(plate => {
+      plate.mark(dt, playing && stage === 0);
+      plate.lit.visible = false;
+      plate.mesh.position.y = 0.035;
+    });
+    goalMarks[0](dt, playing && stage === 1);
+    goalMarks[1](dt, playing && stage === 2);
+    warning.visible = false;
+    ghost.visible = false;
+    if (!playing) return;
+
+    if (player.position.y < .26 && hazards.some(([x, z, w, d]) => Math.abs(px - x) < w / 2 + .11 && Math.abs(pz - z) < d / 2 + .11)) {
       player.device('crunch', .8);
       player.die('golge');
+      return;
+    }
+
+    if (stage === 1) {
+      const next = waypoints[mazeStep];
+      if (next && passage && Math.hypot(px - next[0], pz - next[1]) < .65) mazeStep++;
+      if (mazeStep === waypoints.length && px < X0 - .25 && pz > Z0 && pz < Z0 + ROWS * CELL) advance(player);
+    } else if (stage === 2) {
+      if (player.position.y > 1.4 && stones.some(s => Math.abs(px - s.x) < .6 && Math.abs(pz - s.z) < .6)) crossed = true;
+      if (crossed && player.position.y > 1.4 && Math.hypot(px - ledges[1].x, pz - ledges[1].z) < .9) advance(player);
+    } else if (stage === 3) {
+      if (flash && watched(px, pz) && !hidden(px, pz)) {
+        player.device('roar', .7);
+        player.die('golge');
+        return;
+      }
+      for (const relic of relics) {
+        if (relic.taken || Math.hypot(px - relic.x, pz - relic.z) > .6 || player.position.y > .8) continue;
+        relic.taken = true;
+        player.device('hiss', .5);
+        player.cue('step', 1.3);
+      }
+      if (relics.every(relic => relic.taken)) advance(player);
+    } else if (stage === 4) {
+      const dx = px - HUB.x, dz = pz - HUB.z;
+      const top = player.position.y + CONFIG.player.height * (player.crouched ? .73 : 1);
+      const hit = arms.some(({ y, turn }) => {
+        const a = spin + turn - Math.PI / 2;
+        const along = dx * Math.cos(a) + dz * Math.sin(a);
+        const off = Math.abs(dz * Math.cos(a) - dx * Math.sin(a));
+        return spin > .25 && along > .2 && along < REACH + .25 && off < .3 && player.position.y < y + .08 && top > y - .08;
+      });
+      if (hit) {
+        player.device('slam', .8);
+        player.die('golge');
+        return;
+      }
+      if (Math.hypot(dx, dz) < .85 && player.position.y < .8) {
+        set('golge');
+        player.cue('solve', 1.25);
+        return;
+      }
+    }
+
+    if (stage > 1) {
+      trail.length = time = 0;
       return;
     }
     const body = player.body();
@@ -948,15 +1114,16 @@ function shadowRoom(p: Parts): void {
       node.scale.toArray(pose, k + 7);
       pose[k + 10] = node.visible || !i ? 1 : 0;
     });
-    trail.push({ t: time, x: px, y: player.position.y, z: pz, yaw: body.parent!.rotation.y, pose, crouched: !!player.crouched });
+    trail.push({ t: time, x: px, y: player.position.y, z: pz, yaw: body.parent!.rotation.y, pose });
     while (trail.length > 1 && trail[1].t <= time - delay) trail.shift();
     const past = trail[0];
     ghost.visible = time >= delay;
-    const here = (plate: number) => player.position.y < 0.18 && on(px, pz, plate);
-    const there = (plate: number) => ghost.visible && past.y < 0.18 && on(past.x, past.z, plate);
-    plates.forEach(plate => {
-      plate.border.visible = here(plate.x) || there(plate.x);
-      plate.mesh.position.y = plate.border.visible ? 0.006 : 0.06;
+    const here = (i: number) => player.position.y < 0.18 && Math.hypot(px - plates[i].x, pz - plates[i].z) < .8;
+    const there = (i: number) => ghost.visible && past.y < 0.18 && Math.hypot(past.x - plates[i].x, past.z - plates[i].z) < .8;
+    if (stage === 0) plates.forEach((plate, i) => {
+      const pressed = here(i) || there(i);
+      plate.lit.visible = pressed;
+      plate.mesh.position.y = pressed ? 0.006 : 0.035;
     });
     if (!ghost.visible) return;
     ghost.position.set(past.x, past.y, past.z);
@@ -968,39 +1135,19 @@ function shadowRoom(p: Parts): void {
       node.scale.fromArray(past.pose, k + 7);
       node.visible = !!past.pose[k + 10];
     });
-    const [a, b] = plates;
-    if (!paired && ((here(a.x) && there(b.x)) || (here(b.x) && there(a.x)))) {
-      paired = true;
+    if (stage === 0 && ((here(0) && there(1)) || (here(1) && there(0)))) {
       player.cue('solve', 0.9);
-    } else if (active && order) {
-      const previous = stages[stage - 1];
-      const shadowInPlace = !previous ? there(a.x) || there(b.x)
-        : near(past.x, past.z, previous) && Math.abs(past.y - previous.y) < .35 && (stage !== 2 || past.crouched);
-      echoReady = shadowInPlace ? 1.35 : Math.max(0, echoReady - dt);
-      const rightMove = stage === 0 ? player.position.y < 0.2
-        : stage === 1 ? player.crouched && passage && mazeStep === mazePath.length : Math.abs(player.position.y - order.y) < .35;
-      if (echoReady > 0 && rightMove && near(px, pz, order)) {
-        stage++;
-        echoReady = 0;
-        if (stage === stages.length) {
-          set('golge');
-          player.cue('solve', 1.25);
-          return;
-        }
-        player.cue('step', 0.95 + stage * 0.12);
-      }
+      stage = 1;
     }
     const gap = Math.hypot(px - past.x, pz - past.z);
-    const close = (active || passage) && gap < 1.06 && Math.abs(player.position.y - past.y) < 0.65
+    const close = stage === 1 && passage && gap < 1.06 && Math.abs(player.position.y - past.y) < 0.65
       && trail.some(s => Math.hypot(s.x - px, s.z - pz) > 1);
     warning.visible = close;
     if (close) warning.position.set(past.x, 0.073, past.z);
     contact = close && gap < 0.62 ? contact + dt : 0;
     if (contact >= 0.26) {
       trail.length = time = 0;
-      stage = echoReady = 0;
       contact = 0;
-      paired = false;
       player.die('golge');
     }
   });

@@ -95,7 +95,7 @@ pub const RULES_JSON: str = """
 "pres":{"kind":"side","from":[25],"manual":"Pres şalteri","route":true},
 "ekip":{"kind":"side","manual":"Serayı bul"},
 "kol28":{"kind":"side","from":[28],"route":true},
-"parmaklik27":{"kind":"side","from":[12]},
+"parmaklik27":{"kind":"side","from":[27]},
 "kol34":{"kind":"side","from":[34],"manual":"Yedek terminal"}
 }
 """

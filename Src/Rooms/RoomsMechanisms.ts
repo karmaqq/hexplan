@@ -18,10 +18,6 @@ const HIGH = 3.6;
 const LOW = 0.4;
 const HEAD = 0.4;
 const CRUSH = 1.7;
-const SIZE = 0.65;
-const PRESS_CONTACT = SIZE * 0.98;
-const LX = -4.2;
-const LZ = -2.4;
 
 function noiseRoom(p:Parts):void {
   const {kit,theme}=p;
@@ -181,140 +177,203 @@ function noiseRoom(p:Parts):void {
   });
 }
 
-function covered(x: number, z: number): boolean {
-  return [0, 1, 2].every((i) => {
-    const a = Math.PI / 6 + (i * Math.PI) / 3;
-    return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < PRESS_CONTACT;
-  });
-}
+type Spot = { x: number; z: number; hx: number; hz: number };
 
 function pressRoom(p: Parts): void {
-  const { theme, room } = p;
-  const entrances = [new THREE.Vector2(LX,LZ)];
-  for (const id of [24,26]) {
-    const a=room.edgeAngles[room.neighbors.indexOf(id)];
-    entrances.push(new THREE.Vector2(Math.cos(a),Math.sin(a)).multiplyScalar(p.kit.apothem - 1.5));
-  }
-  const layout: THREE.Vector2[] = [];
-  const candidates: THREE.Vector2[] = [];
-  const normals=room.edgeAngles.map(a=>new THREE.Vector2(Math.cos(a),Math.sin(a)));
-  for(let i=0;i<2600;i++){
-    const point=new THREE.Vector2(Math.random()-0.5,Math.random()-0.5).multiplyScalar(2*p.kit.face*1.16);
-    if(normals.some(n=>point.dot(n)>p.kit.face-1.05)) continue;
-    if(entrances.some(v => point.distanceToSquared(v) < 2.25 ** 2)) continue;
-    candidates.push(point);
-  }
-  const maceLength = CONFIG.world.wallHeight - 1.33;
-  const maceSweep = Math.sin(.46) * maceLength + .59;
-  const footprints = [1.4, 1.4, 1.4, maceSweep, maceSweep, .62, .62, .62,
-    ...Array.from({ length: 27 }, () => .78)];
-  for (const halfWidth of footprints) {
-    let chosen: THREE.Vector2 | undefined;
-    let best = 0;
-    for (const point of candidates) {
-      if (normals.some(normal => point.dot(normal) > p.kit.face - halfWidth - .12)) continue;
-      if (entrances.some(at => point.distanceToSquared(at) < (1.62 + halfWidth) ** 2)) continue;
-      const gap = layout.reduce((nearest, at, i) => Math.min(nearest, point.distanceTo(at) - footprints[i] - halfWidth), 4);
-      if (gap <= best) continue;
-      chosen = point;
-      best = gap;
+  const { kit, theme, room } = p;
+  const top = CONFIG.world.wallHeight;
+  const toward = (id: number, inset: number) => {
+    const a = room.edgeAngles[room.neighbors.indexOf(id)];
+    return new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(kit.apothem - inset);
+  };
+  const entries = [toward(26, 1.2), toward(24, 1.2)];
+  const panelAngle = room.edgeAngles[room.neighbors.indexOf(26)] + Math.PI;
+  const inward = new THREE.Vector2(-Math.cos(panelAngle), -Math.sin(panelAngle));
+  const breaker = inward.clone().multiplyScalar(-(kit.apothem - .75));
+  const stand = breaker.clone().addScaledVector(inward, .95);
+  const normals = room.edgeAngles.map(a => new THREE.Vector2(Math.cos(a), Math.sin(a)));
+  const reserved: Spot[] = [
+    ...entries.map(at => ({ x: at.x, z: at.y, hx: 1.5, hz: 1.5 })),
+    { x: stand.x, z: stand.y, hx: 2.1, hz: 2.1 },
+    { x: 4.2, z: 2.4, hx: .7, hz: .7 },
+    ...theme.corners.filter((_, i) => i % 2).map(a => ({ x: Math.cos(a) * CONFIG.world.hexRadius * .78, z: Math.sin(a) * CONFIG.world.hexRadius * .78, hx: .7, hz: .7 })),
+  ];
+  const taken: Spot[] = [];
+  const fits = (s: Spot) => [-1, 1].every(i => [-1, 1].every(j => normals.every(n => n.x * (s.x + i * s.hx) + n.y * (s.z + j * s.hz) < kit.apothem - .12)))
+    && [...reserved, ...taken].every(o => Math.abs(o.x - s.x) > o.hx + s.hx + .04 || Math.abs(o.z - s.z) > o.hz + s.hz + .04);
+  const place = (hx: number, hz: number, turnable = true): (Spot & { turned: boolean }) | undefined => {
+    for (let n = 0; n < 900; n++) {
+      const turned = turnable && Math.random() < .5;
+      const spot = { x: (Math.random() - .5) * 2 * kit.apothem, z: (Math.random() - .5) * 2.3 * kit.apothem, hx: turned ? hz : hx, hz: turned ? hx : hz, turned };
+      if (!fits(spot)) continue;
+      taken.push(spot);
+      return spot;
     }
-    if (!chosen) break;
-    layout.push(chosen);
+    return undefined;
+  };
+  const found = <T>(list: Array<T | undefined>) => list.filter((item): item is T => item !== undefined);
+
+  const maceSpots = found([0, 1].map(() => place(2.75, .8)));
+  const bladeSpots = found([0, 1, 2].map(() => place(1.45, .42)));
+  const ventSpots = found([0, 1, 2].map(() => place(.5, .5, false)));
+
+  const unit = kit.keep(new THREE.BoxGeometry(1, 1, 1));
+  const tube = kit.keep(new THREE.CylinderGeometry(1, 1, 1, 10));
+  const tooth = kit.keep(new THREE.ConeGeometry(1, 1, 4));
+  const link = kit.keep(new THREE.TorusGeometry(.1, .028, 6, 12));
+  const wedge = kit.keep(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-.5, .5), new THREE.Vector2(.5, .5), new THREE.Vector2(0, -.5)]), { depth: 1, bevelEnabled: false }).translate(0, 0, -.5));
+  const iron = theme.flat('#2b3345');
+  const chrome = theme.flat('#c4cfdd', 0, .55);
+  const ochre = theme.flat('#d99a2b', .18);
+  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const mesh = kit.add(geo, mat, x, y, z, parent);
+    mesh.scale.set(w, h, d);
+    return mesh;
+  };
+  const group = (x: number, y: number, z: number, parent: THREE.Object3D = kit.group) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
+  const collider = (x: number, z: number, w: number, d: number, y0 = -10, y1 = -10) => {
+    const box = { x: room.center.x + x, z: room.center.z + z, w, d, y0, y1 };
+    kit.obstacles.push(box);
+    return box;
+  };
+
+  const spots: Array<Spot & { wide: boolean; turned: boolean; mate?: number }> = [];
+  for (let i = 0; i < 8; i++) {
+    const spot = place(1.18, .6);
+    if (spot) spots.push({ ...spot, wide: true });
   }
-  const contactRadius = PRESS_CONTACT / Math.cos(Math.PI / 6);
-  const footprint=p.kit.keep(new THREE.CircleGeometry(contactRadius,6,Math.PI/6).rotateX(-Math.PI/2));
-  const rim = p.kit.keep(new THREE.RingGeometry(contactRadius - 0.053, contactRadius, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2));
-  const lamps=['#00ff3c','#ffd000','#ff2323','#70989d'].map((color,i)=>p.kit.light(color,[0.16,0.40,0.65,0.14][i]));
-  const caution = p.kit.light('#ffd47a', 0.92);
-  const presses = layout.slice(8).map(({x,y:z}, i) => {
-    const mark=p.kit.add(footprint,lamps[0],x,0.046,z);
-    const edge = p.kit.add(rim, caution, x, 0.05, z);
-    mark.castShadow = edge.castShadow = edge.visible = false;
-    const head = theme.hex(SIZE, HEAD * 2, theme.steel, x, HIGH, z);
-    const rod = theme.hex(0.18, 1, theme.dark, 0, 0, 0, head);
-    const glow = theme.flat('#00ff3c', 1);
-    theme.hex(SIZE + 0.04, 0.14, glow, 0, -HEAD + 0.12, 0, head);
-    theme.hex(.36, .16, theme.dark, x, CONFIG.world.wallHeight - .08, z);
-    if (i % 3 === 0) {
-      theme.hex(SIZE * .7, .24, theme.dark, 0, HEAD + .12, 0, head);
-      theme.hex(SIZE * .46, .2, theme.steel, 0, HEAD + .34, 0, head);
-    } else {
-      theme.hex(.31, .2, theme.dark, 0, HEAD + .1, 0, head);
-      for (let n = 0; n < 6; n++) {
-        const a = n * Math.PI / 3;
-        const tall = i % 3 === 1;
-        p.kit.add(new THREE.BoxGeometry(.11, tall ? .66 : .13, .11), tall ? theme.pale : caution,
-          Math.cos(a) * SIZE * .93, tall ? 0 : HEAD + .06, Math.sin(a) * SIZE * .93, head);
+  for (let tries = 0; spots.length < 28 && tries < 80; tries++) {
+    const singles = spots.map((s, i) => ({ s, i })).filter(({ s }) => !s.wide);
+    if (singles.length > 3 && Math.random() < .5) {
+      const { s, i } = singles[Math.floor(Math.random() * singles.length)];
+      const a = Math.floor(Math.random() * 4) * Math.PI / 2;
+      const spot = { x: s.x + Math.round(Math.cos(a)) * 1.25, z: s.z + Math.round(Math.sin(a)) * 1.25, hx: .6, hz: .6 };
+      if (fits(spot)) {
+        taken.push(spot);
+        spots.push({ ...spot, wide: false, turned: false, mate: i });
       }
+      continue;
     }
-    for (let n = 0; n < (i % 3 === 0 ? 4 : 7); n++) {
-      const spread = n ? 0.38 : 0;
-      const tooth = p.kit.add(new THREE.ConeGeometry(i % 3 === 0 ? .16 : .09, 0.2, 6), theme.pale, Math.cos(n*2.4) * spread, -HEAD - 0.09, Math.sin(n*2.4) * spread, head);
-      tooth.rotation.x = Math.PI;
+    const spot = place(.6, .6, false);
+    if (spot) spots.push({ ...spot, wide: false });
+  }
+
+  const presses: Array<{ x: number; z: number; hx: number; hz: number; head: THREE.Group; rod: THREE.Mesh; lamp: THREE.MeshStandardMaterial; box: ReturnType<typeof collider>; offset: number; period: number; last: number }> = [];
+  spots.forEach((s, i) => {
+    const w = s.hx * 2 - .06, d = s.hz * 2 - .06;
+    part(unit, iron, kit.group, s.x, top - .09, s.z, w * .7, .18, d * .7);
+    part(tube, iron, kit.group, s.x, top - .42, s.z, .25, .55, .25);
+    part(tube, ochre, kit.group, s.x, top - .68, s.z, .29, .07, .29);
+    const head = group(s.x, HIGH, s.z);
+    const rod = part(tube, chrome, head, 0, HEAD + .5, 0, .15, 1, .15);
+    const lamp = theme.flat('#4dff88', .8);
+    part(unit, theme.steel, head, 0, .08, 0, w, .5, d);
+    part(unit, iron, head, 0, .36, 0, w * .66, .12, d * .66);
+    part(unit, iron, head, 0, -.215, 0, w - .06, .09, d - .06);
+    part(unit, lamp, head, 0, -.09, 0, w + .012, .07, d + .012);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) part(unit, ochre, head, side * (w / 2 - .06), .1, end * (d / 2 - .06), .15, .52, .15);
+    if (s.wide) {
+      const long = group(0, -.33, 0, head);
+      long.rotation.y = s.turned ? Math.PI / 2 : 0;
+      part(wedge, chrome, long, 0, 0, 0, .5, .14, 1.04).rotation.y = Math.PI / 2;
+      part(wedge, chrome, long, 0, 0, 0, .34, .14, 2.18).rotation.y = Math.PI / 2;
+    } else if (i % 2) {
+      for (const x of [-.3, 0, .3]) for (const z of [-.3, 0, .3]) part(tooth, chrome, head, x, -.33, z, .09, .14, .09).rotation.x = Math.PI;
+    } else {
+      part(unit, chrome, head, 0, -.33, 0, w - .18, .14, d - .18);
     }
-    return { x, z, head, rod, glow, mark, edge, last: 0, offset: Math.random() * CYCLE, period: CYCLE + Math.random() * 1.3 };
+    const mate = s.mate === undefined ? undefined : presses[s.mate];
+    presses.push({
+      x: s.x, z: s.z, hx: s.hx, hz: s.hz, head, rod, lamp, box: collider(s.x, s.z, w, d),
+      offset: mate?.offset ?? Math.random() * 4, period: mate?.period ?? CYCLE + Math.random() * 1.4, last: 0,
+    });
   });
-  presses.forEach((press, i) => {
-    const near = presses.slice(0, i).find(other => Math.hypot(other.x - press.x, other.z - press.z) < 2.6);
-    if (near && Math.random() < 0.4) {
-      press.offset = near.offset;
-      press.period = near.period;
-    }
-  });
-  const blades = layout.slice(0, 3).map(({ x, y: z }, i) => {
-    const mount = new THREE.Group();
-    mount.position.set(x, 0, z);
-    mount.rotation.y = i * Math.PI / 3;
-    p.kit.group.add(mount);
-    const blade = new THREE.Group();
-    mount.add(blade);
-    p.kit.add(new THREE.BoxGeometry(2.48, .54, .23), theme.steel, 0, 0, 0, blade);
-    p.kit.add(new THREE.BoxGeometry(2.52, .14, .115), theme.pale, 0, -.31, 0, blade).rotation.z = .06;
-    p.kit.add(new THREE.BoxGeometry(2.52, .026, .09), caution, 0, .036, 0, mount).castShadow = false;
+
+  const bladeShape = new THREE.Shape([new THREE.Vector2(-1.14, 0), new THREE.Vector2(1.14, .46), new THREE.Vector2(1.14, .96), new THREE.Vector2(-1.14, .96)]);
+  const bladeGeo = kit.keep(new THREE.ExtrudeGeometry(bladeShape, { depth: .08, bevelEnabled: false }).translate(0, 0, -.04));
+  const blades = bladeSpots.map((s, i) => {
+    const mount = group(s.x, 0, s.z);
+    mount.rotation.y = s.turned ? Math.PI / 2 : 0;
     for (const side of [-1, 1]) {
-      p.kit.add(new THREE.BoxGeometry(.09, CONFIG.world.wallHeight - 1.7, .12), theme.dark, side * 1.32, (CONFIG.world.wallHeight + 1.7) / 2, 0, mount);
+      part(unit, iron, mount, side * 1.3, top / 2, 0, .2, top, .28);
+      part(unit, theme.steel, mount, side * 1.3, .07, 0, .28, .14, .76);
+      part(unit, ochre, mount, side * 1.3, 1.1, 0, .215, .16, .295);
+      collider(s.x + (s.turned ? 0 : side * 1.3), s.z - (s.turned ? side * 1.3 : 0), s.turned ? .28 : .2, s.turned ? .2 : .28, 0, top);
     }
-    return { mount, blade };
+    part(unit, iron, mount, 0, top - .16, 0, 2.8, .32, .36);
+    part(tube, chrome, mount, 0, top - .42, 0, .15, .5, .15).rotation.x = Math.PI / 2;
+    const blade = group(0, HIGH, 0, mount);
+    part(bladeGeo, chrome, blade, 0, 0, 0, 1, 1, 1);
+    part(unit, theme.pale, blade, 0, .25, 0, Math.hypot(2.28, .46), .045, .1).rotation.z = Math.atan2(.46, 2.28);
+    part(unit, iron, blade, 0, 1.13, 0, 2.34, .38, .26);
+    for (const x of [-.8, -.27, .27, .8]) part(tube, ochre, blade, x, 1.13, 0, .065, .3, .065).rotation.x = Math.PI / 2;
+    const cables = [-.7, .7].map(x => part(tube, theme.pale, mount, x, 0, 0, .022, 1, .022));
+    return { mount, blade, cables, offset: i * 1.25, last: 0 };
   });
-  const maces = layout.slice(3, 5).map(({ x, y: z }, i) => {
-    const socket = new THREE.Group();
-    socket.position.set(x, CONFIG.world.wallHeight - .33, z);
-    socket.rotation.y = i ? Math.PI / 2 : 0;
-    p.kit.group.add(socket);
-    const hinge = new THREE.Group();
-    socket.add(hinge);
-    const length = maceLength;
-    p.kit.add(new THREE.CylinderGeometry(.055, .07, length, 8), theme.dark, 0, -length / 2, 0, hinge);
-    const head = p.kit.add(new THREE.IcosahedronGeometry(.43, 1), theme.steel, 0, -length, 0, hinge);
-    for (let n = 0; n < 8; n++) {
-      const a = n * Math.PI / 4;
-      p.kit.add(new THREE.ConeGeometry(.11, .31, 5), theme.pale, Math.sin(a) * .43, -length, Math.cos(a) * .43, hinge)
-        .quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)));
+
+  const spikeAxes = [-1, 1].flatMap(a => [-1.618, 1.618].flatMap(b => [[0, a, b], [a, b, 0], [b, 0, a]].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize())));
+  const chainTop = top - .3;
+  const chainLength = top - 1.3;
+  const maces = maceSpots.map((s, i) => {
+    part(unit, iron, kit.group, s.x, top - .1, s.z, s.turned ? .3 : 1.5, .2, s.turned ? 1.5 : .3);
+    const socket = group(s.x, chainTop, s.z);
+    socket.rotation.y = s.turned ? Math.PI / 2 : 0;
+    part(tube, theme.steel, socket, 0, 0, 0, .17, .46, .17).rotation.x = Math.PI / 2;
+    const hinge = group(0, 0, 0, socket);
+    for (let n = 0; n * .17 < chainLength - .45; n++) {
+      const ring = part(link, chrome, hinge, 0, -.14 - n * .17, 0, 1, 1.15, 1);
+      ring.rotation.y = n % 2 ? Math.PI / 2 : 0;
     }
-    return { hinge, head };
+    const head = group(0, -chainLength, 0, hinge);
+    kit.add(new THREE.IcosahedronGeometry(.46, 1), iron, 0, 0, 0, head);
+    part(tube, ochre, head, 0, 0, 0, .468, .08, .468);
+    for (const v of spikeAxes) {
+      const spike = part(tooth, chrome, head, v.x * .56, v.y * .56, v.z * .56, .11, .34, .11);
+      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+    }
+    return { hinge, head, phase: i * 1.7 };
   });
-  const vents = layout.slice(5, 8).map(({ x, y: z }) => {
-    const grate = theme.flat('#66332a', .12);
-    theme.hex(.57, .1, theme.dark, x, .05, z);
-    for (let j = -2; j <= 2; j++) p.kit.add(new THREE.BoxGeometry(.06, .038, .65), grate, x + j * .17, .116, z);
-    const fire = new THREE.Group();
-    fire.position.set(x, .11, z);
-    p.kit.group.add(fire);
-    const gases = ['#ff4b12', '#ffa524', '#ffe69b'].map((color, i) => {
-      const mesh = p.kit.add(new THREE.ConeGeometry(.44 - .11 * i, 1, 12, 1, true).translate(0, .5, 0),
-        theme.flat(color, 1.3), 0, 0, 0, fire);
-      mesh.castShadow = false;
+
+  const vents = ventSpots.map((s, i) => {
+    const grate = theme.flat('#3a3f4b', 0, .5);
+    part(unit, iron, kit.group, s.x, .012, s.z, .98, .024, .98);
+    for (const side of [-1, 1]) {
+      part(unit, theme.steel, kit.group, s.x + side * .47, .04, s.z, .08, .08, 1.02);
+      part(unit, theme.steel, kit.group, s.x, .04, s.z + side * .47, .86, .08, .08);
+    }
+    for (let j = -3; j <= 3; j++) part(unit, grate, kit.group, s.x + j * .12, .048, s.z, .048, .05, .86);
+    const fire = group(s.x, .07, s.z);
+    const flames = ['#ff3a0c', '#ff8a1c', '#ffd35a', '#e8f4ff'].map((color, n) => {
+      const mat = kit.keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .5 + n * .13, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      const profile = [[.2, 0], [.42, .16], [.34, .42], [.2, .72], [0, 1]].map(([r, y]) => new THREE.Vector2(r * (1 - n * .2), y));
+      const mesh = kit.add(new THREE.LatheGeometry(profile, 14), mat, 0, 0, 0, fire);
+      mesh.castShadow = mesh.receiveShadow = false;
       return mesh;
     });
-    return { x, z, grate, fire, gases };
+    const spark = theme.flat('#ffb347', 2.2);
+    const embers = Array.from({ length: 14 }, () => part(tooth, spark, fire, 0, 0, 0, .028, .1, .028));
+    return { x: s.x, z: s.z, grate, fire, flames, embers, offset: i * 1.93 };
   });
+
   const height = (t: number) => {
     if (t < WARN) return HIGH;
     if (t < DROP) return HIGH - 0.3 * ((t - WARN) / (DROP - WARN)) + Math.sin(t * 70) * 0.04;
     if (t < HIT) return THREE.MathUtils.lerp(HIGH - 0.3, LOW, ((t - DROP) / (HIT - DROP)) ** 2);
     if (t < LIFT) return LOW;
-    return THREE.MathUtils.lerp(LOW, HIGH, (t - LIFT) / (CYCLE - LIFT));
+    return THREE.MathUtils.lerp(LOW, HIGH, Math.min(1, (t - LIFT) / (CYCLE - LIFT)));
+  };
+  const BLADE_CYCLE = 3.8;
+  const drop = (t: number) => {
+    if (t < 1.5) return HIGH;
+    if (t < 2.1) return HIGH + Math.sin(t * 65) * .035;
+    if (t < 2.26) return THREE.MathUtils.lerp(HIGH, 0, ((t - 2.1) / .16) ** 2);
+    if (t < 2.65) return 0;
+    return HIGH * Math.min(1, (t - 2.65) / (BLADE_CYCLE - 2.65));
   };
   let time = 0;
   p.tick((dt, player, inside, px, pz) => {
@@ -327,94 +386,117 @@ function pressRoom(p: Parts): void {
       struck = true;
       player.die(cause);
     };
+    const feet = player.position.y;
+    const crown = feet + CONFIG.player.height * (player.crouched ? .73 : 1);
+    const sound = (x: number, y: number, z: number) => {
+      const far = Math.hypot(room.center.x + x - player.position.x, room.center.z + z - player.position.z);
+      return { far, gain: THREE.MathUtils.clamp(1 - far / 15, 0.1, 0.8), at: { x: room.center.x + x, y, z: room.center.z + z, cut: inside ? 20000 : far < 11 ? 1800 : 650 } };
+    };
     presses.forEach((s, i) => {
-      const t = Math.min(CYCLE - 0.001, (time + s.offset) % s.period);
-      const phase = !moving ? 3 : t >= DROP - 0.15 && t < LIFT ? 2 : t >= WARN - 0.8 && t < LIFT ? 1 : 0;
-      s.mark.material=lamps[phase];
-      s.edge.visible = phase === 1;
-      s.glow.color.copy(s.mark.material.color);
-      s.glow.emissive.copy(s.glow.color);
-      s.glow.emissiveIntensity = phase === 1 || phase === 2 ? 1.6 + Math.sin(t * 24) * 0.7 : 0.8;
+      const t = Math.min(CYCLE - .001, (time + s.offset) % s.period);
       const y = moving ? height(t) : THREE.MathUtils.damp(s.head.position.y, HIGH, 5, dt);
       s.head.position.y = y;
-      const reach = CONFIG.world.wallHeight - y - HEAD;
+      const warn = moving && t >= WARN - .8 && t < LIFT;
+      const danger = warn && t >= DROP - .15;
+      s.lamp.color.set(!moving ? '#70989d' : danger ? '#ff2a2a' : warn ? '#ffd000' : '#4dff88');
+      s.lamp.emissive.copy(s.lamp.color);
+      s.lamp.emissiveIntensity = warn ? 1.7 + Math.sin(t * 24) * .7 : .7;
+      const reach = Math.max(.05, top - .6 - y - HEAD);
       s.rod.scale.y = reach;
       s.rod.position.y = HEAD + reach / 2;
+      const low = y - HEAD < 1;
+      s.box.y0 = low ? y - HEAD : -10;
+      s.box.y1 = low ? y + HEAD : -10;
       const crossed = (at: number) => s.last < at && t >= at;
-      const dx = p.room.center.x + s.x - player.position.x;
-      const dz = p.room.center.z + s.z - player.position.z;
-      const far = Math.hypot(dx, dz);
-      if (moving && (inside || (far < 24 && i % 3 === 0))) {
-        const gain = inside ? THREE.MathUtils.clamp(1 - far / 14, 0.12, 0.8) : 0.45 * (1 - far / 24);
-        const at = { x: p.room.center.x + s.x, y, z: p.room.center.z + s.z, cut: inside ? 20000 : far < 11 ? 1800 : 650 };
-        if (crossed(WARN)) player.device('hiss', gain * 0.6, at);
-        if (crossed(HIT)) player.device('slam', gain, at);
-        if (inside && !struck && !player.mauled && t < LIFT && y - HEAD < CRUSH && covered(px - s.x, pz - s.z)) {
-          player.device('crush', 1, at);
-          hit('pres');
-        }
+      const cue = sound(s.x, y, s.z);
+      if (moving && (inside ? cue.far < 11 : cue.far < 24 && i % 7 === 0)) {
+        const gain = inside ? cue.gain : .3 * (1 - cue.far / 24);
+        if (crossed(WARN)) player.device('hiss', gain * 0.5, cue.at);
+        if (crossed(HIT)) player.device('slam', gain, cue.at);
+      }
+      if (live && !struck && t < LIFT && y - HEAD < CRUSH && y - HEAD < crown && y + HEAD > feet + .3
+        && Math.abs(px - s.x) < s.hx - .06 && Math.abs(pz - s.z) < s.hz - .06) {
+        player.device('crush', 1, cue.at);
+        hit('pres');
       }
       s.last = t;
     });
-    blades.forEach(({ mount, blade }, i) => {
-      const t = (time + i * 1.07) % CYCLE;
-      blade.position.y = moving ? height(t) : HIGH;
-      if (!live) return;
-      const at = mount.worldToLocal(player.position.clone());
-      const body = player.crouched ? CONFIG.player.height * .73 : CONFIG.player.height;
-      if (Math.abs(at.x) < 1.38 && Math.abs(at.z) < .31
-        && at.y <= blade.position.y + .3 && at.y + body >= blade.position.y - .39) hit('pres');
-    });
-    maces.forEach(({ hinge, head }, i) => {
-      hinge.rotation.z = moving ? Math.sin(time * 2.25 + i * 1.65) * .46 : 0;
-      if (!live) return;
-      const at = head.getWorldPosition(new THREE.Vector3());
-      if (Math.hypot(at.x - player.position.x, at.z - player.position.z) < .69
-        && at.y < player.position.y + (player.crouched ? 1.55 : 2.12)) hit('pres');
-    });
-    vents.forEach(({ x, z, grate, fire, gases }, i) => {
-      const t = (time + i * 1.77) % 5.8;
-      fire.visible = moving && t >= 1 && t < 3;
-      const red = moving && t < 3 ? Math.min(1, t) : 0;
-      grate.emissive.setRGB(red, .055 * red, .008);
-      grate.emissiveIntensity = .15 + red * 1.4;
-      const rise = THREE.MathUtils.smoothstep(t, 1, 1.1) * (1 - THREE.MathUtils.smoothstep(t, 2.9, 3));
-      gases.forEach((gas, n) => {
-        const height = Math.max(.001, Math.min(3.25, CONFIG.world.wallHeight - .55) * rise);
-        gas.scale.set(1 + .13 * Math.sin(time * 31 + n), height * (1 - n * .23), 1);
-        gas.rotation.y = time * (i + 1) * 2;
+    blades.forEach(blade => {
+      const t = (time + blade.offset) % BLADE_CYCLE;
+      const y = moving ? drop(t) : THREE.MathUtils.damp(blade.blade.position.y, HIGH, 5, dt);
+      blade.blade.position.y = y;
+      blade.cables.forEach(cable => {
+        const length = Math.max(.05, top - .45 - y - 1.3);
+        cable.scale.y = length;
+        cable.position.y = y + 1.3 + length / 2;
       });
-      if (live && t - dt < 1 && t >= 1) {
-        player.device('roar', .54, { x: room.center.x + x, y: .22, z: room.center.z + z });
+      const cue = sound(blade.mount.position.x, y, blade.mount.position.z);
+      if (moving && inside && cue.far < 13) {
+        if (blade.last < 1.5 && t >= 1.5) player.device('hiss', cue.gain * .6, cue.at);
+        if (blade.last < 2.26 && t >= 2.26) player.device('slam', cue.gain, cue.at);
       }
-      if (live && fire.visible && rise > .2 && Math.hypot(px - x, pz - z) < .7) hit('alev');
+      blade.last = t;
+      if (!live || t > 2.65) return;
+      const at = blade.mount.worldToLocal(player.position.clone());
+      if (Math.abs(at.x) < 1.16 && Math.abs(at.z) < .3 && y < crown && y + .9 > feet) hit('pres');
+    });
+    maces.forEach(({ hinge, head, phase }) => {
+      const swing = moving ? Math.sin(time * 2 + phase) * .55 : 0;
+      hinge.rotation.z = moving ? swing : THREE.MathUtils.damp(hinge.rotation.z, 0, 2, dt);
+      const at = head.getWorldPosition(new THREE.Vector3());
+      const cue = sound(at.x - room.center.x, at.y, at.z - room.center.z);
+      if (moving && inside && cue.far < 7 && Math.sin((time - dt) * 2 + phase) * Math.sin(time * 2 + phase) < 0) player.device('hiss', cue.gain * .35, cue.at);
+      if (live && Math.hypot(at.x - player.position.x, at.z - player.position.z) < .82 && at.y - .6 < crown && at.y + .6 > feet) hit('pres');
+    });
+    vents.forEach(({ x, z, grate, fire, flames, embers, offset }, i) => {
+      const t = (time + offset) % 5.8;
+      const red = !moving ? 0 : t < 1 ? t : t < 3 ? 1 : Math.max(0, 1 - (t - 3) * 2.5);
+      grate.emissive.setRGB(1, .12, .02);
+      grate.emissiveIntensity = red * red * 2.2;
+      const rise = moving ? THREE.MathUtils.smoothstep(t, 1, 1.1) * (1 - THREE.MathUtils.smoothstep(t, 2.9, 3)) : 0;
+      fire.visible = rise > .01;
+      const tall = 3.5 * rise;
+      flames.forEach((flame, n) => {
+        const wobble = 1 + .12 * Math.sin(time * 37 + n * 2.1 + i);
+        flame.scale.set(wobble, Math.max(.001, tall * (1 - n * .2) * (1 + .07 * Math.sin(time * 53 + n))), wobble);
+        flame.rotation.y = time * (7 + n * 3);
+      });
+      embers.forEach((ember, n) => {
+        const life = (time * 1.9 + n * .173) % 1;
+        const a = n * 2.4 + time * 3;
+        ember.position.set(Math.cos(a) * (.1 + life * .28), life * tall * 1.12, Math.sin(a) * (.1 + life * .28));
+        ember.scale.setScalar(Math.max(.001, .06 * (1 - life)));
+      });
+      const cue = sound(x, .3, z);
+      if (moving && inside && cue.far < 12) {
+        if (t - dt < 0 || (t < dt)) player.device('hiss', cue.gain * .8, cue.at);
+        if (t - dt < 1 && t >= 1) player.device('roar', cue.gain, cue.at);
+      }
+      if (live && rise > .2 && feet < tall && Math.hypot(px - x, pz - z) < .62) hit('alev');
     });
   });
 
-  theme.hex(0.55, 0.1, theme.dark, LX, 0.05, LZ);
-  theme.hex(0.34, 1.1, theme.steel, LX, 0.6, LZ, undefined, 0.28);
-  p.kit.solid(LX, LZ, 0.6, 0.6, 1.2);
-  const neighbor = room.edgeAngles[room.neighbors.indexOf(26)];
-  const face = new THREE.Vector2(Math.cos(neighbor) * p.kit.apothem - LX, Math.sin(neighbor) * p.kit.apothem - LZ).normalize();
-  const console = new THREE.Group();
-  console.position.set(LX, 0, LZ);
-  console.rotation.y = Math.atan2(face.x, face.y);
-  p.kit.group.add(console);
-  const moveBreaker = breakerHandle(p.kit, theme, console);
+  const console = group(breaker.x, 0, breaker.y);
+  console.rotation.y = Math.atan2(inward.x, inward.y);
+  part(unit, iron, console, 0, .05, 0, .9, .1, .7);
+  part(unit, theme.steel, console, 0, .6, 0, .34, 1.1, .28);
+  for (const x of [-.22, .22]) part(tube, iron, console, x, (top + 1.6) / 2, -.12, .05, top - 1.6, .05);
+  collider(breaker.x, breaker.y, .7, .7, 0, 1.6);
+  const moveBreaker = breakerHandle(kit, theme, console);
   let throwing = -1;
-  p.watch(createUse(room, LX, LZ, (player) => (has('pres') || throwing >= 0 || player.usingStation() ? null : {
+  p.watch(createUse(room, breaker.x, breaker.y, (player) => (has('pres') || throwing >= 0 || player.usingStation() ? null : {
     title: 'Pres şalterini indir',
     run: () => {
-      const x = room.center.x + LX;
-      const z = room.center.z + LZ;
-      player.station(x + face.x * 0.95, z + face.y * 0.95, x, z, LEVER_TIME, () => {
+      const x = room.center.x + breaker.x;
+      const z = room.center.z + breaker.y;
+      player.station(room.center.x + stand.x, room.center.z + stand.y, x, z, LEVER_TIME, () => {
         throwing = 0;
         player.act('lower');
         player.device('breaker', 1);
       });
     },
   })));
-  const mark = beacon(p.kit.group, LX, 2.2, LZ, 'alert');
+  const mark = beacon(kit.group, breaker.x, 2.2, breaker.y, 'alert');
   p.tick((dt) => {
     mark(dt, !has('pres'));
     let up = has('pres') ? 1 : 0;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ladder } from '../Rooms/RoomCore';
 import { type Lesson, LESSONS } from './Scenes';
-import { CONFIG, game, quarantine, saveGame, BENCH, BRIDGE_BAY } from '../Core/World';
+import { CONFIG, game, quarantine, saveGame, BENCH } from '../Core/World';
 import { characterLine, cursorMode } from '../UI/UI';
 
 export type StoryContext = {
@@ -223,7 +223,7 @@ export class Director {
     }
     const bridge = c.bridgeLanding;
     if (!paused && c.room === 13 && bridge && !game.crafted && !game.lessons.includes('bridgeSeen')
-      && c.position.y > -0.2 && Math.hypot(c.position.x - bridge.x, c.position.z - bridge.z) < BRIDGE_BAY.length + 1.4) {
+      && c.position.y > -0.2 && Math.hypot(c.position.x - bridge.x, c.position.z - bridge.z) < 4.5) {
       game.lessons.push('bridgeSeen');
       saveGame();
       characterLine('Sanırım bunu tamir edebilirim.');

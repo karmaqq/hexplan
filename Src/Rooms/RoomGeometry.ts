@@ -351,11 +351,13 @@ const pattern = `
     float margin = abs(p.x) - 1.4;
     etch = hpMark(margin,0.16) + hpMark(hpRepeat(p.y,0.14),0.025)*step(abs(p.x),1.15);
     lightLine = hpMark(margin,0.038) * step(abs(p.y),5.4) + hpMark(hpBox(p+vec2(0.0,2.0),vec2(1.68,1.15)),0.034);
-  } else if (motif == 8 || motif == 9 || motif == 17 || motif == 19) {
+  } else if (motif == 19) {
+    tileSize = vec2(2.5);
+  } else if (motif == 8 || motif == 9 || motif == 17) {
     tileSize = vec2(1.25,2.5);
     float border = motif == 17 ? 7.64 : 7.24;
     if (motif == 17) h = r;
-    float rail = motif == 19 ? abs(p.x)-3.1 : (motif == 9 ? r : h)-border;
+    float rail = (motif == 9 ? r : h)-border;
     float stripe = step(0.48,fract((p.x+p.y)*1.9));
     etch = hpMark(rail,0.32) + hpMark(hpRepeat(p.x,0.25),0.026)*step(0.6,abs(hpRepeat(p.y,2.5)));
     lightLine = hpMark(rail,0.24)*stripe + hpMark(abs(rail)-0.32,0.021);

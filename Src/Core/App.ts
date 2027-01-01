@@ -5,7 +5,7 @@ import { JournalView } from '../UI/Journal';
 import { createGuide } from './Route';
 import * as THREE from 'three';
 import { startCursor, PromptView, PauseMenu, applyStoredSettings, resetAllSettings, installPauseGate, persistSetting, restoreDisplayMode, type DisplayMode } from '../UI/UI';
-import { CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
+import { BRIDGE_BAY, CONFIG, WORLD_BUILD_KEYS, axialToWorld, buildWorldState, type WorldState, game, loadGame, resetRun, saveGame } from './World';
 import { RoomBuilder, type Box, type RoomPlayerState } from '../Rooms/RoomCore';
 import { riftEntry, riftPreview, riftSurface } from '../Rooms/RoomsFinale';
 import { PlayerController } from '../Player/Controller';
@@ -790,7 +790,11 @@ export class App {
       mode: this.player.mode,
       boosting: this.player.boosting,
       ladders: this.roomBuilder.roomLadders,
-      bridgeLanding: here === 13 ? { x: (center.x + dock.x) / 2, z: (center.z + dock.z) / 2 } : undefined,
+      bridgeLanding: here === 13 ? (() => {
+        const inset = BRIDGE_BAY.landing + BRIDGE_BAY.length + 0.3;
+        const share = 0.5 - inset / Math.hypot(dock.x - center.x, dock.z - center.z);
+        return { x: center.x + (dock.x - center.x) * share, z: center.z + (dock.z - center.z) * share };
+      })() : undefined,
     });
     this.space.mesh.visible = (__LOCAL__ && tools.ghostActive) || [5,15,31,32].includes(here);
     this.space.mesh.position.copy(this.camera.position);
