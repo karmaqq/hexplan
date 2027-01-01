@@ -12,7 +12,6 @@ const SELF = fileURLToPath(import.meta.url);
 
 const IS_WIN = process.platform === 'win32';
 const PORT = Number(process.env.HEXPLAN_PORT) || 5173;
-const VIEWERS_PORT = 5174;
 const DEV_URL = `http://localhost:${PORT}/`;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'target', 'src-tauri', 'src_target']);
@@ -268,47 +267,22 @@ function probe(port = PORT) {
 }
 
 async function sunucu(args = []) {
-  const viewers = args.includes('--izleyici');
-  const port = viewers ? VIEWERS_PORT : PORT;
-  const url = viewers ? `http://127.0.0.1:${port}/dev/story/index.html` : DEV_URL;
-  title(viewers ? 'İzleyiciler' : 'Önizleme', 'linke Ctrl + sol tık');
+  title('Önizleme', 'linke Ctrl + sol tık');
   if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
-  if (await probe(port)) {
-    ok(`Önizleme hazır  ${paint('cyan', url)}`);
+  if (await probe()) {
+    ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
     return;
   }
   line(paint('dim', 'Sunucu başlıyor…'));
   const { createServer } = await import('vite');
-  const options = { server: { port, strictPort: true }, logLevel: 'error', clearScreen: false };
-  if (viewers) {
-    const { viewerServer } = await import('./model/viewer-server.mjs');
-    Object.assign(options, {
-      configFile: false,
-      publicDir: false,
-      cacheDir: 'node_modules/.vite-hexplan-tools',
-      optimizeDeps: { entries: ['dev/model/viewer.html', 'dev/story/index.html', 'dev/story/playback.html'] },
-      define: { __LOCAL__: 'false' },
-      resolve: { alias: { '#local-tools': path.resolve('Src/Tools.ts') } },
-      plugins: [viewerServer(), {
-        name: 'hexplan-viewers-ready',
-        configureServer(server) {
-          server.middlewares.use('/__hexplan/ready', (req, res, next) => {
-            if (req.method !== 'GET') return next();
-            res.writeHead(204, { 'x-hexplan-dev': '1' });
-            res.end();
-          });
-        },
-      }],
-    });
-    options.server.host = '127.0.0.1';
-  }
+  const options = { server: { port: PORT, strictPort: true }, logLevel: 'error', clearScreen: false };
   const server = await createServer(options);
   await server.listen();
   process.once('SIGINT', async () => {
     await server.close();
     process.exit(0);
   });
-  ok(`Önizleme hazır  ${paint('cyan', url)}`);
+  ok(`Önizleme hazır  ${paint('cyan', DEV_URL)}`);
   info('Durdurmak için Ctrl+C');
   if (!args.includes('--arka')) return;
   let idle = 0;
@@ -354,13 +328,9 @@ async function background(args, logFile, ready) {
   process.exit(1);
 }
 
-async function onizle(args = []) {
+async function onizle() {
   if (!fs.existsSync('node_modules')) await step('Paketler kuruluyor', 'npm install');
-  const viewers = args.includes('--izleyici');
-  const ready = () => probe(viewers ? VIEWERS_PORT : PORT);
-  const launch = viewers ? ['sunucu', '--arka', '--izleyici'] : ['sunucu', '--arka'];
-  const log = viewers ? 'node_modules/.hexplan-viewers.log' : 'node_modules/.hexplan-server.log';
-  if (!(await ready())) await background(launch, log, ready);
+  if (!(await probe())) await background(['sunucu', '--arka'], 'node_modules/.hexplan-server.log', probe);
 }
 
 async function panelAc() {
@@ -804,90 +774,28 @@ function demo() {
 export const terminal = { windowsPty, paint: paintTerminal, print, md, report, input, clearInput, resize, close, restart, stream, demo };
 
 async function panel() {
-  const { runPanel } = await import('./panel/panel.mjs');
+  const { runPanel } = await import('./panel.mjs');
   await runPanel({
     walk, readJson, posix, stripAnsi, detach, probe, openUrl, findExe, findInstaller, reveal, title, info,
     codeExt: CODE_EXT,
     devUrl: DEV_URL, urlFile: PANEL_URL_FILE,
     self: SELF,
     isWin: IS_WIN,
-    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'prompt', 'harita'],
+    commands: ['sunucu', 'tarayici', 'gelistir', 'oyna', 'build', 'cekirdek', 'exe', 'kurulum', 'prompt'],
   });
-}
-
-export function sourceMap(root = process.cwd(), symbols = true) {
-  const roots = ['Src', 'dev', 'hex_core', 'src-tauri/src'];
-  const exts = new Set(['.ts', '.mjs', '.css', '.blood', '.rs', '.json', '.html']);
-  const symbolPatterns = {
-    '.ts': /^export[ \t]+(?:default[ \t]+|declare[ \t]+|abstract[ \t]+|async[ \t]+)*(?:function\*?|class|const|let|var|type|interface|enum)[ \t]+([A-Za-z_$][\w$]*)/gm,
-    '.blood': /^(?:pub[ \t]+(?:fn|type|struct|const)[ \t]+(\w+)|@export\(["']([^"']+)["']\))/gm,
-    '.rs': /^[ \t]*(?:pub(?:\([^\r\n)]+\))?[ \t]+)?(?:async[ \t]+)?(?:fn|struct|enum|const|type|trait)[ \t]+(\w+)/gm,
-  };
-  symbolPatterns['.mjs'] = symbolPatterns['.ts'];
-  const files = ['index.html', 'src-tauri/build.rs', 'src-tauri/capabilities/default.json'].filter(rel => fs.existsSync(path.join(root, rel)));
-  for (const dir of roots) {
-    const fullDir = path.join(root, dir);
-    if (!fs.existsSync(fullDir)) continue;
-    walk(fullDir, full => {
-      const rel = posix(path.relative(root, full));
-      if (exts.has(path.extname(rel))) files.push(rel);
-    });
-  }
-  files.sort();
-  const readGuide = file => {
-    const full = path.join(root, file);
-    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : '';
-  };
-  const roomIndex = readGuide('YAPI_RAPORU.md').split(/^## Oda indeksi[ \t]*\r?$/m)[1]?.split(/^## /m, 1)[0] ?? '';
-  const doc = readGuide('AGENTS.md') + '\n' + roomIndex;
-  return files.map(file => {
-    const pattern = symbols ? symbolPatterns[path.extname(file)] : undefined;
-    const found = pattern ? [...new Set(Array.from(fs.readFileSync(path.join(root, file), 'utf8').matchAll(pattern), match => match[1] ?? match[2]))] : [];
-    return { file, documented: doc.includes(file), symbols: found };
-  });
-}
-
-async function harita(args = []) {
-  const symbols = args.includes('--sembol');
-  const files = sourceMap(process.cwd(), symbols);
-  title('Harita', `${files.length} kaynak dosya`);
-  if (symbols) {
-    for (const entry of files) line([entry.file, entry.symbols.join(', ')].filter(Boolean).join('  '));
-    return;
-  }
-  const missing = files.filter(entry => !entry.documented);
-  ok(`${files.length - missing.length} dosya haritada`);
-  for (const entry of missing) bad(entry.file);
-  if (args.includes('--denetle')) {
-    const tracked = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', windowsHide: true });
-    if (tracked.status !== 0) {
-      bad('Bağımlılık denetimi için proje dosyaları okunamadı.');
-      process.exitCode = 1;
-      return;
-    }
-    const { dependencyTree } = await import('./panel/panel.mjs');
-    const graph = await dependencyTree(tracked.stdout.split('\0'));
-    const broken = graph.nodes.flatMap(node => node.unresolved.map(target => `${node.id} → ${target}`));
-    for (const failure of broken) bad(failure);
-    for (const file of graph.issues) bad(`Kaynak çözümlenemedi: ${file}`);
-    if (!broken.length && !graph.issues.length) ok(`${graph.edges.length} bağımlılık bağlantısı doğrulandı`);
-    if (missing.length || broken.length || graph.issues.length) process.exitCode = 1;
-  }
-  info('Sembol indeksi: node dev/araclar.mjs harita --sembol');
 }
 
 const COMMANDS = {
   md: { group: 'Kod', info: 'Markdown dosyasını terminalde tablo ve listeyle göster', run: ([file = 'README.md']) => process.stdout.write(md(fs.readFileSync(file, 'utf8'))) },
   sunucu: { group: 'Önizleme', info: 'Yerel sunucuyu başlat, linki yaz', run: sunucu },
   tarayici: { group: 'Önizleme', info: 'Sunucuyu başlat ve tarayıcıda aç', run: tarayici },
-  prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./panel/prompt.mjs')).syncPrompts()) },
+  prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./prompt.mjs')).syncPrompts()) },
   gelistir: { group: 'Önizleme', info: 'Tauri geliştirme penceresini yerel Vite sunucusu ile aç', run: gelistir },
   build: { group: 'Derle', info: 'Web sürümünü dist klasörüne derle', run: webBuild },
   cekirdek: { group: 'Derle', info: 'Blood çekirdeğini test et ve DLL üret', run: cekirdek },
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },
-  harita: { group: 'Kod', info: 'Harita kapsamını, sembolleri ve bağımlılıkları göster (--sembol, --denetle)', run: harita },
   panel: { group: 'Proje', info: 'Canlı durum paneli (grafikli pencere)', run: panel },
   arka: { group: 'Önizleme', info: 'Sunucuyu arka planda başlat', run: onizle },
   'panel-ac': { group: 'Proje', info: 'Paneli terminalsiz kendi penceresinde aç', run: panelAc },

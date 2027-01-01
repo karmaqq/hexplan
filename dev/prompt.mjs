@@ -380,7 +380,7 @@ const cache = new Map();
 const digest = text => createHash('sha1').update(text).digest('hex');
 const keyOf = (category, text) => digest(category + '\0' + text).slice(0, 12);
 const optional = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
-const markdownPath = root => join(root, 'dev', 'panel', 'prompt.md');
+const markdownPath = root => join(root, 'dev', 'prompt.md');
 const localePath = root => join(root, 'localization', 'tr.json');
 
 function sourceFiles(dir) {
