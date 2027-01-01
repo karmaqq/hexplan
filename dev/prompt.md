@@ -341,8 +341,8 @@ Ayarlar yalnızca bu oturumda sıfırlandı.
 
 ## Etkileşimler
 
-### e4e9d6cfdc4e · Kapı koşulu · hex_core/data.json:68
-Basınç panosundan güç ver
+### 669947e67247 · Kapı koşulu · hex_core/data.json:68
+Basınç panosu
 
 ### 66a9215bcc0c · Kapı koşulu · hex_core/data.json:69 +1
 Karantina şalteri
@@ -359,49 +359,43 @@ Serayı bul
 ### 3e94e4f76f89 · Kapı koşulu · hex_core/data.json:82
 Yedek terminal
 
-### 3112bc8c617a · Etkileşim başlığı · Src/Core/Rules.ts:94 +3
+### 3112bc8c617a · Etkileşim başlığı · Src/Core/Rules.ts:96 +1
 Kapı
 
-### c65aaf81c015 · Etkileşim koşulu · Src/Core/Rules.ts:373 +1
+### c65aaf81c015 · Etkileşim koşulu · Src/Core/Rules.ts:375 +1
 Diğer taraftan açılır
 
-### fcff819b9385 · Etkileşim koşulu · Src/Core/Rules.ts:375
-Güç
+### d2514b040787 · Etkileşim koşulu · Src/Core/Rules.ts:377 +1
+Güç yok
 
-### 0c2d88c5bd60 · Etkileşim koşulu · Src/Core/Rules.ts:378
-Mühürü Kır
-
-### 6d162c7242e3 · Etkileşim koşulu · Src/Core/Rules.ts:378
+### 6d162c7242e3 · Etkileşim koşulu · Src/Core/Rules.ts:380
 Mühür
 
-### 78fc594fc47e · Etkileşim koşulu · Src/Core/Rules.ts:442
-Buradan giremezsin
+### 8b1aa79a9701 · Etkileşim koşulu · Src/Core/Rules.ts:394
+Geri dönülemez
 
-### 26b816c971a8 · Etkileşim koşulu · Src/Core/Rules.ts:442
-Buradan dönemezsin
+### 6808603cb29f · Etkileşim koşulu · Src/Core/Rules.ts:395
+Buradan girilmez
 
-### 7f247bf9873c · Etkileşim başlığı · Src/Core/Rules.ts:445 +1
-Aç
+### d7971d82fe8b · Etkileşim başlığı · Src/Core/Rules.ts:452
+Köprü geçidi
 
-### ce91b0d73ef4 · Etkileşim başlığı · Src/Core/Rules.ts:452
-Köprü Geçidi
+### 52b62ec5d1a9 · Etkileşim başlığı · Src/Core/Rules.ts:452
+Mühürlü kapı
 
-### ad1033901cff · Etkileşim başlığı · Src/Core/Rules.ts:452
-Mühürlü Kapı
-
-### 5e5a885bd399 · Etkileşim başlığı · Src/Player/Inventory.ts:383
+### 5e5a885bd399 · Etkileşim başlığı · Src/Player/Inventory.ts:401
 Sandığı kapat
 
-### 3993629c76f2 · Etkileşim başlığı · Src/Player/Inventory.ts:385
+### 3993629c76f2 · Etkileşim başlığı · Src/Player/Inventory.ts:403
 Sandık
 
-### c24ae7156b63 · Etkileşim başlığı · Src/Player/Inventory.ts:397
+### c24ae7156b63 · Etkileşim başlığı · Src/Player/Inventory.ts:415
 Köprüyü kur
 
-### eda6f5ba17a9 · Etkileşim başlığı · Src/Player/Inventory.ts:397
+### eda6f5ba17a9 · Etkileşim başlığı · Src/Player/Inventory.ts:415
 Parçayı teslim et
 
-### 25924e2bfaf2 · Etkileşim başlığı · Src/Player/Inventory.ts:397
+### 25924e2bfaf2 · Etkileşim başlığı · Src/Player/Inventory.ts:415
 Köprü tezgâhı
 
 ### 5cdf1b25372f · Etkileşim başlığı · Src/Rooms/RoomGeometry.ts:164
@@ -443,82 +437,82 @@ Parkuru başlat
 ### 97362dee5d9d · Etkileşim başlığı · Src/Rooms/RoomsFoundation.ts:1354 +1
 Vanayı çevir
 
-### e53e5004fcde · Etkileşim başlığı · Src/Rooms/RoomsFoundation.ts:1361
-Kilitli
+### 7af3113bc600 · Etkileşim başlığı · Src/Rooms/RoomsFoundation.ts:1362
+Servis kapağı
 
-### 2f343802e211 · Etkileşim başlığı · Src/Rooms/RoomsFoundation.ts:2012
+### c5f23ea32cf8 · Etkileşim koşulu · Src/Rooms/RoomsFoundation.ts:1366
+Frekans kilidi
+
+### 2f343802e211 · Etkileşim başlığı · Src/Rooms/RoomsFoundation.ts:2018
 Sapma kaidesini ayarla
 
-### 26fec33b92fd · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:164
+### 26fec33b92fd · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:167
 Gaz sayacını başlat
 
-### 978c45b8dbee · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:165
-Basınç hattına güç ver
-
-### d0f6a3a303ca · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:459
+### d0f6a3a303ca · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:463
 Sigorta yuvası
 
-### da7e1ae5e969 · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:460
+### da7e1ae5e969 · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:464
 Sigorta
 
-### 9c4280c29b22 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:791
+### 9c4280c29b22 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:804
 Kadim kitabı oku
 
-### e9ceaf5a5457 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1214
+### e9ceaf5a5457 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1227
 Kaz
 
-### f0661c2bfb10 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1226
+### f0661c2bfb10 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1239
 Sandığı aç
 
-### 7c94e4c5b6c0 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1231
+### 7c94e4c5b6c0 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1244
 Su Çekirdeğini al
 
-### 7f35ca002157 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1584
+### 7f35ca002157 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1597
 Vana yuvası
 
-### 1765fc5da5ca · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:1619
-09’da karantina sayacını başlat
+### ef7f18f872e9 · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:1632
+Devre dışı
 
-### 4cafffcec587 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1986
+### 4cafffcec587 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1999
 Servis kilidi
 
-### 7ec0f309a3fb · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:1987
+### 7ec0f309a3fb · Etkileşim koşulu · Src/Rooms/RoomsHazards.ts:2000
 Bakım anahtarı
 
-### b6d0779cd5a1 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:1998
+### b6d0779cd5a1 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2011
 Rüzgâr ölçerini kontrol et
 
-### 4fdf9328c036 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2080
+### 4fdf9328c036 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2093
 Kılavuz hizasını kontrol et
 
-### 108cee03d26f · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2080
+### 108cee03d26f · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2093
 Kılavuz başlığını çevir
 
-### 72ccd0542da9 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2429
+### 72ccd0542da9 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2442
 Uzan
 
-### 3df46f9ab6e9 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2432
+### 3df46f9ab6e9 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:2445
 Teleskoptan bak
 
-### 83e93ccc7afd · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:3167
+### 83e93ccc7afd · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:3192
 Taşı fırlat
 
-### f1c0a05656a4 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:3169
+### f1c0a05656a4 · Etkileşim başlığı · Src/Rooms/RoomsHazards.ts:3194
 Taş al
 
-### a0e379f699d0 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:488
+### a0e379f699d0 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:557
 Pres şalterini indir
 
-### 5cd059dae6c3 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:642
+### 5cd059dae6c3 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:711
 İpi çek
 
-### e6ac536b7391 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:906
+### e6ac536b7391 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:974
 [] Çekirdeği
 
-### 0c6d677dce7e · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:906
-[1] Çekirdeği · [2]
+### 85340b0c7053 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:974
+[] Çekirdeği yuvası
 
-### d182e6ab43e4 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:964
+### d182e6ab43e4 · Etkileşim başlığı · Src/Rooms/RoomsMechanisms.ts:1032
 Bakım anahtarını al
 
 
@@ -572,175 +566,97 @@ Ses Çekirdeği
 ### 831b86d8dfa1 · NAMES · Src/Player/Inventory.ts:106
 Işık Çekirdeği
 
-### 3347c3ce4d3a · textContent · Src/Player/Inventory.ts:683
+### 3347c3ce4d3a · textContent · Src/Player/Inventory.ts:701
 Boş
 
 
 ## Görevler ve öğretici
 
-### 70af8d66433c · key · Src/Story/Scenes.ts:748
+### 70af8d66433c · key · Src/Story/Scenes.ts:746
 W
 
-### 0bd86c6fcd56 · key · Src/Story/Scenes.ts:749
+### 0bd86c6fcd56 · key · Src/Story/Scenes.ts:747
 A
 
-### 6183aa1e6282 · key · Src/Story/Scenes.ts:750
+### 6183aa1e6282 · key · Src/Story/Scenes.ts:748
 S
 
-### 8139f669010c · key · Src/Story/Scenes.ts:751
+### 8139f669010c · key · Src/Story/Scenes.ts:749
 D
 
-### f0cb39a1b1b8 · key · Src/Story/Scenes.ts:757
+### f0cb39a1b1b8 · key · Src/Story/Scenes.ts:754
 BOŞLUK
 
-### 8c589f17ba2a · key · Src/Story/Scenes.ts:758
+### 8c589f17ba2a · key · Src/Story/Scenes.ts:755
 SHIFT
 
-### a96d7c87311c · key · Src/Story/Scenes.ts:759
+### a96d7c87311c · key · Src/Story/Scenes.ts:756
 C
 
-### 52c6498332ef · LESSONS · Src/Story/Scenes.ts:774
-İlk adımlar
+### 4052255fd71a · LESSONS · Src/Story/Scenes.ts:770
+Hareket
 
-### 89e4fdb60fd2 · LESSONS · Src/Story/Scenes.ts:774
-Biraz hareket et.
-
-### bfba4fe6d73e · LESSONS · Src/Story/Scenes.ts:778
-Feneri al
-
-### cde29f2af1b6 · LESSONS · Src/Story/Scenes.ts:778
-01’deki kayıt panosunu UV ışığında oku.
-
-### 101be2ed60c1 · LESSONS · Src/Story/Scenes.ts:783
+### 101be2ed60c1 · LESSONS · Src/Story/Scenes.ts:774
 UV feneri
 
-### ea225c55f996 · LESSONS · Src/Story/Scenes.ts:783
-Bazı yazılar yalnız mor ışıkta görünür.
+### 8122521be96b · echo · Src/Story/Scenes.ts:777
+Eğilme
 
-### d18421590d93 · LESSONS · Src/Story/Scenes.ts:787
-Dinleme parkuru
+### 64a48e5da1ef · echo · Src/Story/Scenes.ts:778
+Yürüme
 
-### 0ac261bab397 · LESSONS · Src/Story/Scenes.ts:787
-Ekip kulaklığını almak için kaidede parkuru başlat.
+### ed56ec85a83a · echo · Src/Story/Scenes.ts:779
+Koşma
 
-### f4f2fa7ca889 · echo · Src/Story/Scenes.ts:791
-Eğilmek
+### 558ef92678e2 · echo · Src/Story/Scenes.ts:780
+Zıplama
 
-### 1be4e89252e3 · echo · Src/Story/Scenes.ts:791
-Eğilerek halkaya ilerle
+### 3aab5c6df895 · echo · Src/Story/Scenes.ts:781 +1
+Tırmanma
 
-### 6d733d684064 · echo · Src/Story/Scenes.ts:792
-Yürümek
+### 328b8e0b93e3 · echo · Src/Story/Scenes.ts:782
+Atlama
 
-### 9d7f40cc47f3 · echo · Src/Story/Scenes.ts:792
-Sakin adımlarla ilerle
-
-### a5dc0969e0d6 · echo · Src/Story/Scenes.ts:793
-Koşmak
-
-### e279b706f6c9 · echo · Src/Story/Scenes.ts:793
-Koşarak ilerle
-
-### 84f53ddaac70 · echo · Src/Story/Scenes.ts:794
-Zıplamak
-
-### d7fc04b1f2e8 · echo · Src/Story/Scenes.ts:794
-Engelleri zıplayarak geç
-
-### 30a18b625182 · echo · Src/Story/Scenes.ts:795
-Tırman
-
-### bfca789e229a · echo · Src/Story/Scenes.ts:796
-Yere atla
-
-### 454bd0f67980 · LESSONS · Src/Story/Scenes.ts:798
-Merdiven
-
-### 39dd79cc1222 · LESSONS · Src/Story/Scenes.ts:798
-Merdivene tırman
-
-### feff01960183 · LESSONS · Src/Story/Scenes.ts:803
+### feff01960183 · LESSONS · Src/Story/Scenes.ts:789
 Kulaklık
 
-### 243f1bc1c08e · LESSONS · Src/Story/Scenes.ts:803
-Kulaklığı tak ve sesleri takip et.
+### 38750c9cd29f · LESSONS · Src/Story/Scenes.ts:793
+Çanta dolu
 
-### d26a7d75cca6 · LESSONS · Src/Story/Scenes.ts:807
-Saklı Şeyler
-
-### 18118cb53530 · LESSONS · Src/Story/Scenes.ts:807
-Yerde gizli bir şey var
-
-### 56ba9be4a1dd · LESSONS · Src/Story/Scenes.ts:811
-Sessiz ol
-
-### d10e9a6c77bd · LESSONS · Src/Story/Scenes.ts:811
-Burada bir şey dinliyor. Eğilerek ilerle.
-
-### 594062b66e8b · LESSONS · Src/Story/Scenes.ts:815
-Ellerin dolu
-
-### 8a995202834d · LESSONS · Src/Story/Scenes.ts:815
-Eşyalarını sandıklara koy veya yere at.
-
-### 5783ba76a5e8 · LESSONS · Src/Story/Scenes.ts:820
-Görevlere bakmak için
-
-### 46de8cefdf3d · key · Src/Story/Scenes.ts:820
-TAB
-
-### 4d9f6cf3730d · LESSONS · Src/Story/Scenes.ts:824
-Ortak sandık
-
-### 86166b549d6a · LESSONS · Src/Story/Scenes.ts:824
-Tıkla ya da sürükleyip bırak.
-
-### de902bc75c7d · LESSONS · Src/Story/Scenes.ts:828
-Yeni botlar
-
-### b16cb8d70043 · LESSONS · Src/Story/Scenes.ts:828
-Koşarken farkı hisset.
-
-### ff6cf0033907 · LESSONS · Src/Story/Scenes.ts:832
-Manzara
-
-### 340d12f8d8d4 · LESSONS · Src/Story/Scenes.ts:832
-Manzaraya kendi gözünden bak.
-
-### 378b68271974 · key · Src/Story/Scenes.ts:832
-V
+### 5a587dab84ab · LESSONS · Src/Story/Scenes.ts:793
+Eşyayı bırak
 
 
 ## Oyun içi bildirimler
 
-### e4a8f5ec85b9 · showNotice · Src/Player/Inventory.ts:248
+### e4a8f5ec85b9 · showNotice · Src/Player/Inventory.ts:249
 Çanta dolu. Mühür yerde. G ile yer açıp E ile al.
 
-### 864d2d78a95c · refuse · Src/Player/Inventory.ts:522
+### 864d2d78a95c · refuse · Src/Player/Inventory.ts:540
 Çanta dolu
 
-### b18c9bd89bd7 · refuse · Src/Player/Inventory.ts:522
+### b18c9bd89bd7 · refuse · Src/Player/Inventory.ts:540
 Sandık dolu
 
-### d547c4f3a9a2 · refuse · Src/Player/Inventory.ts:538
+### d547c4f3a9a2 · refuse · Src/Player/Inventory.ts:556
 Sandığa sığmıyor
 
-### de9393c87aa8 · showNotice · Src/Player/Inventory.ts:587
+### de9393c87aa8 · showNotice · Src/Player/Inventory.ts:605
 Ortak sandık
 
-### c41feeef3587 · showNotice · Src/Player/Inventory.ts:1389
+### c41feeef3587 · showNotice · Src/Player/Inventory.ts:1408
 Mühür tükendi
 
-### feefd3c3d0cb · showNotice · Src/Rooms/RoomsHazards.ts:2000
+### feefd3c3d0cb · showNotice · Src/Rooms/RoomsHazards.ts:2013
 Rüzgâr ölçeri çalışıyor
 
-### 638240ceeb0b · showNotice · Src/Rooms/RoomsHazards.ts:2088
+### 638240ceeb0b · showNotice · Src/Rooms/RoomsHazards.ts:2101
 Dış kılavuz hizalı
 
-### 8777762d9816 · showNotice · Src/Rooms/RoomsHazards.ts:2971
+### 8777762d9816 · showNotice · Src/Rooms/RoomsHazards.ts:2982
 Envanter dolu
 
-### 8fae56614fea · showNotice · Src/Rooms/RoomsMechanisms.ts:970
+### 8fae56614fea · showNotice · Src/Rooms/RoomsMechanisms.ts:1038
 Bakım anahtarı alet askısına eklendi
 
 
@@ -911,46 +827,46 @@ Dört hane · UV arşiv kaydı
 ### 4d8a292b134e · textContent · Src/Rooms/RoomsFoundation.ts:1244
 Güvenlik kodu
 
-### b11389e0f701 · textContent · Src/Rooms/RoomsHazards.ts:264
+### b11389e0f701 · textContent · Src/Rooms/RoomsHazards.ts:267
 GAZ KESİLDİ
 
-### 175386550eb4 · textContent · Src/Rooms/RoomsHazards.ts:264
-GAZI KES
+### fff578087fb8 · textContent · Src/Rooms/RoomsHazards.ts:267
+TAHLİYE
 
-### 57fcc583be7a · textContent · Src/Rooms/RoomsHazards.ts:265
-MÜHRÜ KAPAT
+### d3e02abd85a9 · textContent · Src/Rooms/RoomsHazards.ts:268
+MÜHÜR ARŞİVİ
 
-### 5a884bea49bf · textContent · Src/Rooms/RoomsHazards.ts:265
-ŞALTERİ İNDİR
+### ad96ce526a7f · textContent · Src/Rooms/RoomsHazards.ts:268
+TAHLİYE ŞALTERİ
 
-### aa593202b43b · draw · Src/Rooms/RoomsHazards.ts:298
+### aa593202b43b · draw · Src/Rooms/RoomsHazards.ts:301
 KASA AÇIK
 
-### eb8265289a7f · draw · Src/Rooms/RoomsHazards.ts:299
+### eb8265289a7f · draw · Src/Rooms/RoomsHazards.ts:302
 HAZIR
 
-### e217279bdcc6 · draw · Src/Rooms/RoomsHazards.ts:299
+### e217279bdcc6 · draw · Src/Rooms/RoomsHazards.ts:302
 GÜÇ YOK
 
-### f9919cf163f3 · textContent · Src/Rooms/RoomsHazards.ts:547
+### f9919cf163f3 · textContent · Src/Rooms/RoomsHazards.ts:553
 [] sn
 
-### c73967d860d7 · textContent · Src/Rooms/RoomsHazards.ts:1575
+### c73967d860d7 · textContent · Src/Rooms/RoomsHazards.ts:1588
 Balıklar artık susuz. Havuzun ortasına giden yol açıldı.
 
-### 325cf13c0085 · CORES · Src/Rooms/RoomsHazards.ts:3390
+### 325cf13c0085 · CORES · Src/Rooms/RoomsHazards.ts:3415
 SU
 
-### ebe665b2e266 · CORES · Src/Rooms/RoomsHazards.ts:3391
+### ebe665b2e266 · CORES · Src/Rooms/RoomsHazards.ts:3416
 IŞIK
 
-### d60b2b7236cc · CORES · Src/Rooms/RoomsHazards.ts:3392
+### d60b2b7236cc · CORES · Src/Rooms/RoomsHazards.ts:3417
 SES
 
 ### b6b99c2f8568 · aria-label · Src/Rooms/RoomsMechanisms.ts:130
 Ses seviyesi
 
-### 009c48122eee · textContent · Src/Rooms/RoomsMechanisms.ts:582
+### 009c48122eee · textContent · Src/Rooms/RoomsMechanisms.ts:651
 YÜK DÜŞÜYOR · HALKADAN ÇIK
 
 
@@ -962,77 +878,71 @@ Doğayı özledim, temiz havayı… Bir dakika, benim burnum yok ki.
 ### b989c9426d0e · note · Src/Rooms/RoomsFinale.ts:1523
 UMARIM BUNLARI GERÇEKTEN UNUTURUZ
 
-### cbd0334f32f6 · noteStand · Src/Rooms/RoomsFoundation.ts:2075
+### cbd0334f32f6 · noteStand · Src/Rooms/RoomsFoundation.ts:2081
 Bekçinin Notu
 
-### 4b1c82f29c88 · noteStand · Src/Rooms/RoomsFoundation.ts:2075
+### 4b1c82f29c88 · noteStand · Src/Rooms/RoomsFoundation.ts:2081
 GÖZLERİNİ ALDIK. HÂLÂ DUYUYOR.
 
-### 7df35750651c · noteStand · Src/Rooms/RoomsFoundation.ts:2075 +1
+### 7df35750651c · noteStand · Src/Rooms/RoomsFoundation.ts:2081 +1
 I
 
-### 5fecc83c986e · pages · Src/Rooms/RoomsHazards.ts:682
+### 5fecc83c986e · pages · Src/Rooms/RoomsHazards.ts:693
 Gölgenin hafızası
 
-### 0df4d66937b8 · pages · Src/Rooms/RoomsHazards.ts:684
+### 0df4d66937b8 · pages · Src/Rooms/RoomsHazards.ts:695
 İNSANIN EN İYİ DOSTU KENDİSİDİR. EVET KENDİSİ.
 
-### 9c45e37d80f0 · pages · Src/Rooms/RoomsHazards.ts:685
+### 9c45e37d80f0 · pages · Src/Rooms/RoomsHazards.ts:696
 Ben levhadan ayrıldım. Bir nefes sonra gölgem hâlâ oradaydı.
 
-### 66b9e4aba3d8 · pages · Src/Rooms/RoomsHazards.ts:689
+### 66b9e4aba3d8 · pages · Src/Rooms/RoomsHazards.ts:700
 Üç eksik işaret
 
-### b5b06f2d92e9 · pages · Src/Rooms/RoomsHazards.ts:690
+### b5b06f2d92e9 · pages · Src/Rooms/RoomsHazards.ts:701
 II
 
-### 2582b6120db5 · pages · Src/Rooms/RoomsHazards.ts:691
+### 2582b6120db5 · pages · Src/Rooms/RoomsHazards.ts:702
 S · S · I    /    III · I · II
 
-### 26acb6547c76 · pages · Src/Rooms/RoomsHazards.ts:692
+### 26acb6547c76 · pages · Src/Rooms/RoomsHazards.ts:703
 Biri sustuğunda, biri çekildiğinde, biri kırıldığında… Üçü de aynı yuvayı hatırlıyor.
 
-### 045d2e1cd119 · pages · Src/Rooms/RoomsHazards.ts:696
+### 045d2e1cd119 · pages · Src/Rooms/RoomsHazards.ts:707
 Tutulma
 
-### 0cfb17c81987 · pages · Src/Rooms/RoomsHazards.ts:697 +1
+### 0cfb17c81987 · pages · Src/Rooms/RoomsHazards.ts:708 +1
 III
 
-### 287dad7006ff · pages · Src/Rooms/RoomsHazards.ts:698
+### 287dad7006ff · pages · Src/Rooms/RoomsHazards.ts:709
 DÜNYA   ·   GÜNEŞ   ·   AY
 
-### 1c5c7c67b182 · pages · Src/Rooms/RoomsHazards.ts:699
+### 1c5c7c67b182 · pages · Src/Rooms/RoomsHazards.ts:710
 İki ışın aynı göğe düştüğünde, üçünün arasında sakladığımız şey yeniden parlayacak.
 
-### f0d5126bbf20 · aria-label · Src/Rooms/RoomsHazards.ts:763
+### f0d5126bbf20 · aria-label · Src/Rooms/RoomsHazards.ts:774
 Kadim kitap
 
-### ca5edc3e0c49 · aria-label · Src/Rooms/RoomsHazards.ts:764
+### ca5edc3e0c49 · aria-label · Src/Rooms/RoomsHazards.ts:775
 Önceki sayfa
 
-### 50e462fb6348 · aria-label · Src/Rooms/RoomsHazards.ts:764
+### 50e462fb6348 · aria-label · Src/Rooms/RoomsHazards.ts:775
 Sonraki sayfa
 
-### 2089ae7637cc · aria-label · Src/Rooms/RoomsHazards.ts:764
+### 2089ae7637cc · aria-label · Src/Rooms/RoomsHazards.ts:775
 Kapat
 
-### 646f0730d195 · noteStand · Src/Rooms/RoomsHazards.ts:3510
+### 646f0730d195 · noteStand · Src/Rooms/RoomsHazards.ts:3535
 Bekçinin üçüncü notu
 
-### ea5ecb18c65b · noteStand · Src/Rooms/RoomsHazards.ts:3510
+### ea5ecb18c65b · noteStand · Src/Rooms/RoomsHazards.ts:3535
 Göz gözü görmese bile bu mühür bir anahtar!
 
 
 ## Hikâye ve sinematikler
 
-### c58678c4c524 · HTML metni · Src/Story/Director.ts:194
-Sapma Anomalisi
-
-### 7c89fe28a66e · HTML metni · Src/Story/Director.ts:194
-Anomaliyi çözmediğin sürece kapılar seni farklı yerlere götürür
-
-### 7caa5ea69aa2 · characterLine · Src/Story/Director.ts:229
-Sanırım bunu tamir edebilirim.
+### afb43a7203f6 · textContent · Src/Story/Director.ts:194
+Sapma anomalisi
 
 ### fb901e7e9eff · HTML metni · Src/Story/Scenes.ts:114
 HEXPLAN
@@ -1040,71 +950,77 @@ HEXPLAN
 ### 27e2107320d2 · textContent · Src/Story/Scenes.ts:162
 BAŞLA
 
-### 75264d67e08b · characterLine · Src/Story/Scenes.ts:311
+### 75264d67e08b · characterLine · Src/Story/Scenes.ts:310
 Burası tanıdık geldi.
 
-### ba6c3e431413 · textContent · Src/Story/Scenes.ts:718
+### ba6c3e431413 · textContent · Src/Story/Scenes.ts:716
 YÖRÜNGE AYNASI · HEDEF DÜNYA
 
-### 0a4535d68680 · textContent · Src/Story/Scenes.ts:719
+### 0a4535d68680 · textContent · Src/Story/Scenes.ts:717
 SOĞUTMA · REFERANS · OPTİK HAT BAĞLI
 
 
 ## Ölüm ve yeniden doğma
 
-### 064115b8dd64 · DEATHS · Src/Core/Rules.ts:828
+### 064115b8dd64 · DEATHS · Src/Core/Rules.ts:829
 {oyuncu}, gaz senden daha hızlı davrandı.
 
-### c9e88895e6d4 · DEATHS · Src/Core/Rules.ts:829
+### c9e88895e6d4 · DEATHS · Src/Core/Rules.ts:830
 Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.
 
-### 8ef58afb0921 · DEATHS · Src/Core/Rules.ts:830
-Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.
+### cdf564318a53 · DEATHS · Src/Core/Rules.ts:831
+Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı.
 
-### a574b319797d · DEATHS · Src/Core/Rules.ts:831
+### a574b319797d · DEATHS · Src/Core/Rules.ts:832
 İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?
 
-### 67358daf2180 · DEATHS · Src/Core/Rules.ts:832
+### 67358daf2180 · DEATHS · Src/Core/Rules.ts:833
 Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.
 
-### 6a73e47c74b5 · DEATHS · Src/Core/Rules.ts:833
-Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.
+### d4cf1c5300e5 · DEATHS · Src/Core/Rules.ts:834
+Vana kolunu buldun. Hatta önce o seni buldu.
 
-### 83036a5055b6 · DEATHS · Src/Core/Rules.ts:834
+### 83036a5055b6 · DEATHS · Src/Core/Rules.ts:835
 Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.
 
-### 6de9cd2bf49d · DEATHS · Src/Core/Rules.ts:835
-{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?
+### fb8d55ac4cf3 · DEATHS · Src/Core/Rules.ts:836
+{oyuncu}, unutma sen kedi değilsin. Bu ışık seni anında toz eder.
 
-### fb4e925da82f · DEATHS · Src/Core/Rules.ts:836
+### fb4e925da82f · DEATHS · Src/Core/Rules.ts:837
 {oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.
 
-### df6e46301eb3 · DEATHS · Src/Core/Rules.ts:837
-Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.
+### 160f5671a08b · DEATHS · Src/Core/Rules.ts:838
+Kim pirana dolu bir havuza girmez ki? Balıklar açık büfeye dört yıldız verdi.
 
-### 68f1d353b765 · DEATHS · Src/Core/Rules.ts:838
+### 68f1d353b765 · DEATHS · Src/Core/Rules.ts:839
 Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.
 
-### 024b8252412f · DEATHS · Src/Core/Rules.ts:839
+### 024b8252412f · DEATHS · Src/Core/Rules.ts:840
 Oradaki 3. kişi mi olmaya çalışıyorsun?
 
-### 3ca160fa6ed6 · DEATHS · Src/Core/Rules.ts:840
-Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.
+### a8f123a1ac9f · DEATHS · Src/Core/Rules.ts:841
+Kahramanınla tanışmak istedin ama pek iyi anlaşamadınız. Burada yürüyen bir şeye temas etme.
 
-### 13ea24630c8b · DEATHS · Src/Core/Rules.ts:841
-Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.
+### 553255e1a918 · DEATHS · Src/Core/Rules.ts:842
+Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım.
 
-### fd17fc495b62 · DEATHS · Src/Core/Rules.ts:842
-Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.
+### ce8e1ca07aff · DEATHS · Src/Core/Rules.ts:843
+Boyunu ölçmek için presin altına girmen gerekmiyordu.
 
-### 0a0f46d83c53 · DEATHS · Src/Core/Rules.ts:843
-Mazgal ısınırken üzerinde bekledin. Artık sen de ısındın.
+### c7c9e6f98f2e · DEATHS · Src/Core/Rules.ts:844
+Gürz seni bırakmaya pek niyetli değildi, {oyuncu}.
 
-### 73a2557c1d69 · DEATHS · Src/Core/Rules.ts:844
+### 8084ab8a0a37 · DEATHS · Src/Core/Rules.ts:845
+Senden iki tane olduğunu bilmiyordum {oyuncu}.
+
+### fa7061425683 · DEATHS · Src/Core/Rules.ts:846
+Ateş alttaysa pişirilen sen olursun. Ateşe yaklaşma!
+
+### 73a2557c1d69 · DEATHS · Src/Core/Rules.ts:847
 Öldün. Nasıl başardığını tesis de merak ediyor.
 
-### 64e8c650e818 · replaceChildren · Src/Core/Rules.ts:1249
-Eşyalarını []. odada bulabilirsin
+### ce475076baf4 · replaceChildren · Src/Core/Rules.ts:1531
+Eşyaların · Oda
 
 
 ## Açılış ve yükleme
@@ -1118,26 +1034,26 @@ HEXPLAN
 ### fbbfdb4e01d3 · HTML metni · index.html:10
 Oyun yükleniyor…
 
-### f4b65d7a0c75 · step · Src/Core/App.ts:292
+### f4b65d7a0c75 · step · Src/Core/App.ts:303
 Sesler sentezleniyor…
 
-### 5a4bd8a950c0 · step · Src/Core/App.ts:293
+### 5a4bd8a950c0 · step · Src/Core/App.ts:304
 Odalar, ışıklar, gölgeler ve dokular ayarlanıyor…
 
-### 60ee261e1a39 · step · Src/Core/App.ts:295
+### 60ee261e1a39 · step · Src/Core/App.ts:306
 Final sahnesi önceden kuruluyor…
 
-### f1a0a1f9849f · step · Src/Core/App.ts:297
+### f1a0a1f9849f · step · Src/Core/App.ts:308
 Her şey hazır
 
-### e7e8e4a36a7a · step · Src/Core/App.ts:819
+### e7e8e4a36a7a · step · Src/Core/App.ts:845
 Harita ve odalar yükleniyor…
 
 
 ## Arayüz
 
-### f940c5f9d633 · aria-label · Src/UI/Journal.ts:85
+### f940c5f9d633 · aria-label · Src/UI/Journal.ts:122
 Görev ayrıntıları
 
-### be2b5297014e · aria-label · Src/UI/Journal.ts:89
+### be2b5297014e · aria-label · Src/UI/Journal.ts:126
 Saha defteri

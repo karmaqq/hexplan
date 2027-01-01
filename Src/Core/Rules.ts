@@ -828,22 +828,22 @@ export function createDungeonDoor(style: DoorStyle) {
 const DEATHS = {
   imha: '{oyuncu}, gaz senden daha hızlı davrandı.',
   zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
-  asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
+  asit: "Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı.",
   basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
   elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
-  vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
+  vana: "Vana kolunu buldun. Hatta önce o seni buldu.",
   bekci: 'Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.',
-  isin: '{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?',
+  isin: "{oyuncu}, unutma sen kedi değilsin. Bu ışık seni anında toz eder.",
   lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
-  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
+  pirana: "Kim pirana dolu bir havuza girmez ki? Balıklar açık büfeye dört yıldız verdi.",
   sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
   seraBot: 'Oradaki 3. kişi mi olmaya çalışıyorsun?',
-  golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
-  gurultu: 'Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.',
-  pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
+  golge: "Kahramanınla tanışmak istedin ama pek iyi anlaşamadınız. Burada yürüyen bir şeye temas etme.",
+  gurultu: "Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım.",
+  pres: "Boyunu ölçmek için presin altına girmen gerekmiyordu.",
   gurz: 'Gürz seni bırakmaya pek niyetli değildi, {oyuncu}.',
-  giyotin: 'Tesis seni iki nüsha olarak kayda aldı, {oyuncu}.',
-  alev: 'Mazgal ısınırken üzerinde bekledin. Artık sen de ısındın.',
+  giyotin: "Senden iki tane olduğunu bilmiyordum {oyuncu}.",
+  alev: "Ateş alttaysa pişirilen sen olursun. Ateşe yaklaşma!",
   genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
 };
 export type DeathCause = keyof typeof DEATHS;
@@ -1528,7 +1528,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     const number = document.createElement('b');
     number.style.color = '#ff912f';
     number.textContent = String(target).padStart(2, '0');
-    lost.replaceChildren('Eşyaların · Oda ', number);
+    lost.replaceChildren("Eşyaların · Oda ", number);
     lost.style.display = moved ? 'block' : 'none';
     notice.hidden = false;
     noticeTime = NOTICE_TIME;
