@@ -331,6 +331,12 @@ pub fn restore_lost(move s: State) -> State fails { std.json.Bad } {
     if !s.fuse_in && !has_flag(s, "guc") && lost(s, "fuse") {
         s = respawn(move s, "fuse")?
     }
+    for p in mut s.pickups {
+        if p.item == "wood" && p.room == 15 && p.x == 2.0 && p.z == -2.0 {
+            p.x = 3.4
+            p.z = -5.0
+        }
+    }
     if has_flag(s, "kol11") && !has_flag(s, "muhur12") {
         s.open_locks.push("muhur12")
     }

@@ -197,7 +197,7 @@ export function maintenanceOpening(apothem: number) {
 }
 export const quarantine = { left: 0, armed: false, catching: false, impact: -1, result: 0, hold: 0 };
 export const SEAL_SITE = { x: coreNumber('SEAL_SITE_X'), z: coreNumber('SEAL_SITE_Z') };
-export const BRIDGE_BAY={landing:1.92,length:2.6};
+export const BRIDGE_BAY={ reach: 1.55,landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
 

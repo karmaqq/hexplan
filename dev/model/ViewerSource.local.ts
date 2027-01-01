@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { linkProvenance } from './ViewerProvenance.local';
 
 export type Origin = { file: string; line: number; column: number; text: string };
 type Map4 = { rows: number[][][]; lines: string[] };
@@ -31,6 +32,7 @@ export function linkClone(source: THREE.Object3D, copy: THREE.Object3D): void {
   source.traverse(node => from.push(node));
   let i = 0;
   copy.traverse(node => alias.set(node, from[i++]));
+  linkProvenance(source, copy);
 }
 
 function decode(mappings: string): number[][][] {

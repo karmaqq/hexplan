@@ -206,7 +206,10 @@ export function viewerServer() {
           outCode = inst.code;
           map = inst.map;
         }
-        if (hp !== null && /^\d+$/.test(hp)) outCode = withHpQueries(rel, outCode, hp);
+        if (hp !== null && /^\d+$/.test(hp)) {
+          outCode = withHpQueries(rel, outCode, hp);
+          map = null;
+        }
       } catch (error) {
         console.warn('[hexplan-viewer] enstrümantasyon atlandı:', rel, error?.message);
         outCode = src;
@@ -296,17 +299,7 @@ export function viewerServer() {
           }
 
           if (action === 'undo') {
-            const entry = undoStack.pop();
-            if (!entry) return reply(200, { ok: false, error: 'Geri alınacak taslak değişikliği yok.', drafts: draftList(), version });
-            const changed = [];
-            for (const ch of [...entry.changes].reverse()) {
-              if (ch.prevDraft === null) drafts.delete(ch.file);
-              else drafts.set(ch.file, ch.prevDraft);
-              invalidateDeep(server, ch.file);
-              changed.push(ch.file);
-            }
-            touch(server);
-            return reply(200, { ok: true, changed, drafts: draftList(), version, hashes: Object.fromEntries(changed.map(f => [f, hash(codeFor(f))])) });
+            return reply(200, { ok: false, error: 'Bu sürümde geri alma kapalı.', drafts: draftList(), version });
           }
 
           if (action === 'patch') {
@@ -354,14 +347,20 @@ export function viewerServer() {
             }
             const saved = [];
             const hashes = {};
-            lastToolWrite = Date.now();
             for (const [rel, nextCode] of targets) {
               const p = absPath(rel);
               const disk = readFileSync(p, 'utf8');
+              if (disk === nextCode) {
+                drafts.delete(rel);
+                diskCache.delete(rel);
+                hashes[rel] = hash(nextCode);
+                continue;
+              }
+              lastToolWrite = Date.now();
               mkdirSync(resolve(rootDir, 'dev/model/backups'), { recursive: true });
               writeFileSync(resolve(rootDir, 'dev/model/backups', `${Date.now()}-${basename(rel)}.bak`), disk);
               backups.set(rel, { before: disk, after: hash(nextCode) });
-              if (disk !== nextCode) atomicWrite(p, nextCode);
+              atomicWrite(p, nextCode);
               diskCache.delete(rel);
               drafts.delete(rel);
               invalidateDeep(server, rel);

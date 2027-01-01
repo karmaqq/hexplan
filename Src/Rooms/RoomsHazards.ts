@@ -18,6 +18,9 @@ const formatTime = (seconds: number) => {
   return Math.floor(ticks / 100) + ',' + String(ticks % 100).padStart(2, '0');
 };
 
+const PRESS_TIME = 0.6;
+const PREP_TIME = 3;
+
 function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
   const kit = createRoomKit(room, radius, 'quarantine');
   const theme = createTheme(kit, room, radius);
@@ -166,7 +169,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       run: powered ? () => {
         const x = bx - cos * 0.68 + sin * 0.16;
         const z = bz - sin * 0.68 - cos * 0.16;
-        player.station(x, z, x + cos, z + sin, 3, () => {
+        player.station(x, z, x + cos, z + sin, PRESS_TIME, () => {
           press = 0;
           player.act('tap');
         });
@@ -182,11 +185,11 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
       use.follow(player);
       let elapsed = dt;
       if (press >= 0) {
-        if (player.mauled || player.roomId !== room.id) press = -1;
+        if (player.mauled || !ZONE_ROOMS.includes(player.roomId)) press = -1;
         else {
           press += dt;
-          if (press >= 3) {
-            elapsed = press - 3;
+          if (press >= PREP_TIME) {
+            elapsed = press - PREP_TIME;
             press = -1;
             quarantine.left = QUARANTINE_TIME;
             beat = QUARANTINE_TIME;
@@ -787,9 +790,11 @@ const room11 = make(11, '#97634c', p => {
     if(matchesAction(e, 'interact') && !e.repeat) dialog.close();
   };
   kit.keep({dispose:()=>{if(dialog.open){dialog.close();setChestOpen(false);}}});
+  const bookMark=beacon(kit.group,0,2.3,0,'use',1.25);
+  p.tick((dt,_player,inside)=>bookMark(dt,inside&&!game.lessons.includes('bookRead')));
   p.watch(createUse(p.room,0,0,player=>cursorMode()!=='play'?null:{
     title:'Kadim kitabı oku',
-    run:()=>{player.device('creak',0.36);setChestOpen(true);render(0);dialog.showModal();close.focus();},
+    run:()=>{if(!game.lessons.includes('bookRead')){game.lessons.push('bookRead');saveGame();}player.device('creak',0.36);setChestOpen(true);render(0);dialog.showModal();close.focus();},
   }));
 });
 

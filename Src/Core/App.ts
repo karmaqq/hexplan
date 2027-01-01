@@ -27,6 +27,11 @@ const appearanceKey = (): string => {
   return [name, bodyColor, accentColor, visorColor].join('|');
 };
 
+const RIFT_JUMP = 0.58;
+const RIFT_END = 2.1;
+const RIFT_TUNNEL = 1.6;
+const RIFT_LIMIT = 3.2;
+
 export class App {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -43,7 +48,7 @@ export class App {
   private readonly riftVeil = document.createElement('div');
   private readonly riftMessage = document.createElement('div');
   private readonly arrivalRift = new THREE.Mesh(new THREE.CircleGeometry(1, 40), riftSurface(null));
-  private riftTrip: { room: number; drop: boolean; elapsed: number; arrived: boolean; floor: number } | null = null;
+  private riftTrip: { room: number; drop: boolean; elapsed: number; arrived: boolean; ready: boolean; jumped: number; floor: number } | null = null;
   private riftMessages = 0;
   private riftMessageTimer = 0;
   private readonly portalCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 95);
@@ -597,7 +602,13 @@ export class App {
 
   private crossRift(room: number, drop: boolean): boolean {
     if (this.riftTrip || this.player.mauled || (__LOCAL__ && tools.ghostActive)) return false;
-    this.riftTrip = { room, drop, elapsed: 0, arrived: false, floor: 0 };
+    const trip = { room, drop, elapsed: 0, arrived: false, ready: !drop, jumped: 0, floor: 0 };
+    this.riftTrip = trip;
+    if (drop) {
+      void Promise.all(this.roomBuilder.roomRoots(room).map(root => this.renderer.compileAsync(root, this.camera, this.scene)))
+        .catch(error => console.error('Oda önceden hazırlanamadı', error))
+        .finally(() => { trip.ready = true; });
+    }
     this.player.cine = true;
     this.player.releaseKeys();
     window.clearTimeout(this.riftMessageTimer);
@@ -611,9 +622,11 @@ export class App {
     const trip = this.riftTrip;
     if (!trip) return false;
     trip.elapsed += dt;
-    const time = trip.elapsed;
-    if (!trip.arrived && time >= 0.58) {
+    const wait = trip.elapsed;
+    const leave = trip.drop ? RIFT_TUNNEL : RIFT_JUMP;
+    if (!trip.arrived && wait >= leave && (trip.ready || wait >= RIFT_LIMIT)) {
       trip.arrived = true;
+      trip.jumped = wait;
       this.player.teleportToRoom(trip.room, trip.drop ? undefined : riftEntry());
       trip.floor = this.player.group.position.y;
       const at = this.player.group.position;
@@ -628,6 +641,7 @@ export class App {
       }
       this.roomBuilder.endPreview(trip.room);
     }
+    const time = trip.arrived ? wait - trip.jumped + RIFT_JUMP : Math.min(wait, RIFT_JUMP);
     if (trip.arrived) {
       const closing = THREE.MathUtils.smootherstep(time, 1.58, 2.08);
       this.arrivalRift.material.uniforms.time.value = time;
@@ -646,11 +660,15 @@ export class App {
         if (hit) this.camera.position.y += Math.sin(hit * 40) * .13 * Math.exp(-hit * 9);
       }
     }
-    const pulse = Math.sin(Math.PI * Math.min(1, time / 2.1));
+    const pulse = !trip.drop ? Math.sin(Math.PI * Math.min(1, time / RIFT_END))
+      : THREE.MathUtils.smoothstep(wait, 0, 0.35) * (trip.arrived ? 1 - THREE.MathUtils.smoothstep(time, 1.2, RIFT_END) : 1);
+    const blink = !trip.drop ? 0 : trip.arrived ? 1 - THREE.MathUtils.clamp((wait - trip.jumped) / 0.3, 0, 1)
+      : THREE.MathUtils.clamp((wait - leave + 0.22) / 0.22, 0, 1);
+    this.riftVeil.style.setProperty('--rift-blink', String(blink));
     this.riftVeil.style.opacity = String(Math.max(0, pulse));
-    this.riftVeil.style.transform = `scale(1.06) rotate(${Math.sin(time * 27) * pulse * 1.2}deg)`;
-    this.riftVeil.style.setProperty('--rift-bubble-scale', String(0.92 + 0.18 * Math.min(1, time / 2.1)));
-    if (time >= 2.1) {
+    this.riftVeil.style.transform = `scale(1.06) rotate(${Math.sin(wait * 27) * pulse * 1.2}deg)`;
+    this.riftVeil.style.setProperty('--rift-bubble-scale', String(trip.drop ? 1.04 + 0.12 * Math.sin(wait * 4.2) : 0.92 + 0.18 * Math.min(1, time / RIFT_END)));
+    if (trip.arrived && time >= RIFT_END) {
       this.riftTrip = null;
       this.riftVeil.classList.remove('on');
       this.scene.remove(this.arrivalRift);

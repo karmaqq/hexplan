@@ -347,7 +347,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         !d.open &&
         !(d.flag === "kasa" && quarantine.armed) &&
         (d.rule.kind === "bridge"
-          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < 1.55
+          ? d.a === ctx.player.currentRoomId && p.y > -0.25 && Math.hypot(p.x - bridgeLanding(d).x, p.z - bridgeLanding(d).z) < BRIDGE_BAY.reach
           : Math.hypot(p.x - d.group.position.x, p.z - d.group.position.z) < 2.2),
     );
   }

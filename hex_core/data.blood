@@ -62,7 +62,7 @@ pub const SPAWNS_JSON: str = """
 [
 {"item":"uvLamp","room":0,"x":0,"z":0},
 {"item":"wood","room":16,"x":0,"z":0},
-{"item":"wood","room":15,"x":2,"z":-2},
+{"item":"wood","room":15,"x":3.4,"z":-5},
 {"item":"wood","room":3,"x":-2,"z":2},
 {"item":"wood","room":14,"x":3,"z":1},
 {"item":"rope","room":18,"x":-3,"z":1},

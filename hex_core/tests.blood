@@ -488,3 +488,25 @@ test "tek depo kurtarma tüm örnek yerleşimlerde eşyaları korur" {
         }
     }
 }
+
+test "mühür taşınırken rota sıradaki mühür kapısını izler" {
+    let s = fresh()?
+    let q = fresh_quarantine()
+    s.has_uv = true
+    s.headset_taken = true
+    s.visited.push(1)
+    for flag in ["bridge", "guc", "kasa"] {
+        s.open_locks.push(flag.clone())
+    }
+    s.slots[0] = .Some("seal")
+    assert goal(s, q, 22, false)? == .Some(21)
+    assert next_room(s, q, 22, 21) == .Some(21)
+    s.open_locks.push("muhur21")
+    assert goal(s, q, 22, false)? == .Some(21)
+    assert goal(s, q, 21, false)? == .Some(8)
+    assert next_room(s, q, 21, 8) == .Some(8)
+    s.open_locks.push("kol21")
+    assert goal(s, q, 8, false)? == .Some(3)
+    assert goal(s, q, 3, false)? == .Some(11)
+    assert next_room(s, q, 3, 11) == .Some(11)
+}

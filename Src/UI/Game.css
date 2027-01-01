@@ -238,7 +238,9 @@ body:is(.shot, .cinematic, .scripted-camera, .menu-open, .chest-interaction, :ha
 .rift-veil { display:none; position:absolute; inset:0; pointer-events:none; z-index:29; }
 .rift-veil.on {
   display: block;
-  background: radial-gradient(circle at center, transparent 30%, #6a32b028 55%, #28064de5 96%);
+  background:
+    linear-gradient(rgb(52 12 94 / var(--rift-blink, 0)), rgb(52 12 94 / var(--rift-blink, 0))),
+    radial-gradient(circle at center, transparent 30%, #6a32b028 55%, #28064de5 96%);
 }
 .rift-veil::after {
   content: '';

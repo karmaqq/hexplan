@@ -1,3 +1,4 @@
+import './ViewerProvenance.local';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -7,6 +8,7 @@ import { createItemModel, NAMES } from '../../Src/Player/Inventory';
 import { createKeeper, type KeeperPose } from '../../Src/Player/Keeper';
 import { createRoomKit, RoomBuilder } from '../../Src/Rooms/RoomCore';
 import { linkClone, originsOf, trackOrigins, type Origin } from './ViewerSource.local';
+import { rememberBuilt } from './ViewerProvenance.local';
 import './viewer.css';
 import { Editor } from './ViewerEditor.local';
 
@@ -255,8 +257,17 @@ class ModelViewer {
     head.append(this.heading,
       segment(PAINTS, this.prefs.paint, value => this.setPref('paint', value), 'paint'),
       segment(LIGHTS, this.prefs.light, value => this.setPref('light', value), 'light'));
-    this.editor = new Editor({ scene: this.scene, dom: this.renderer.domElement, camera: () => this.camera, orbit: this.orbit, invalidate: () => { this.dirty = true; this.follow(); } });
-    main.append(head, this.viewport, this.status, this.editor.panel);
+    this.editor = new Editor({
+      scene: this.scene,
+      dom: this.renderer.domElement,
+      camera: () => this.camera,
+      orbit: this.orbit,
+      invalidate: () => { this.dirty = true; this.follow(); },
+      rebuild: () => this.rebuildLive(),
+      onOpenOrigin: () => { this.dirty = true; },
+      status: text => { this.status.textContent = text; },
+    });
+    main.append(head, this.viewport, this.status);
 
     const bar = element('footer', '', 'mv-bar');
     const group = (name: string, tone: string, ...nodes: Node[]) => {
@@ -293,7 +304,7 @@ class ModelViewer {
       tool('PNG', 'M12 3v12M7 11l5 5 5-5M4 20h16', () => void this.save(this.snapshot(), this.prefs.view), 'dev/model/shots içine kaydet'),
       tool('4 görünüm', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', () => void this.save(this.sheet(), '4-gorunum'), 'Tek görselde'),
       tool('Kopyala', 'M9 9h11v11H9zM5 15H4V4h11v1', () => this.copyImage(), 'Görseli panoya al'),
-      tool('Yenile', 'M20 12a8 8 0 1 1-3-6M17 2v5h5', () => location.reload(), 'Koddan yeniden kur'));
+      tool('Yenile', 'M20 12a8 8 0 1 1-3-6M17 2v5h5', () => void this.rebuildLive(), 'Modeli yeniden kur'));
 
     const right = element('aside', '', 'mv-pane mv-right');
     const part = element('div', '', 'mv-block');
@@ -307,12 +318,14 @@ class ModelViewer {
     const report = button('Raporu kopyala', () => this.copyReport(), 'Yapay zekâya yapıştırılacak metin');
     report.className = 'main';
     part.append(this.partInfo, actions, element('h3', 'Kodda oluşturulduğu yer'), this.sourceInfo, this.note, report);
-    const panes: Record<string, HTMLElement> = { part, animation: this.animation, stats: this.stats };
+    const editPane = element('div', '', 'mv-block');
+    editPane.append(this.editor.panel);
+    const panes: Record<string, HTMLElement> = { part, edit: editPane, animation: this.animation, stats: this.stats };
     const body = element('div', '', 'mv-body');
     const open = (name: string) => Object.entries(panes).forEach(([key, node]) => { node.hidden = key !== name; });
     body.append(...Object.values(panes));
     open('part');
-    right.append(segment({ part: 'Parça', animation: 'Hareket', stats: 'Bütçe' }, 'part', open), body);
+    right.append(segment({ part: 'Parça', edit: 'Düzenle', animation: 'Hareket', stats: 'Bütçe' }, 'part', open), body);
 
     this.dialog.append(left, main, right, bar);
     this.viewport.append(this.renderer.domElement);
@@ -355,13 +368,16 @@ class ModelViewer {
   }
 
   private key(e: KeyboardEvent): void {
-    const field = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
-    if (!field && e.ctrlKey && e.code === 'KeyZ') this.editor.undo();
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || !!target?.isContentEditable;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
+      if (this.editor.ownsTarget(target)) return;
+    }
+    if (typing) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const modes = { KeyQ: '', KeyW: 'translate', KeyE: 'rotate', KeyY: 'scale' } as const;
-    if (!field && e.code in modes) return this.editor.mode(modes[e.code as keyof typeof modes]);
-    if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
-    if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    if (e.code in modes) { this.editor.mode(modes[e.code as keyof typeof modes]); e.preventDefault(); return; }
     const toggle = { KeyC: 'ceiling', KeyG: 'grid', KeyB: 'scale', KeyK: 'box', KeyR: 'spin' } as const;
     const view = { Digit1: 'iso', Digit2: 'top', Digit3: 'front', Digit4: 'side' } as const;
     if (e.code in toggle) {
@@ -551,6 +567,7 @@ class ModelViewer {
     this.select(undefined);
     if (!this.built) return;
     this.content.add(this.built.root);
+    rememberBuilt(this.built.root);
     if (this.built.controls) this.animation.append(this.timeControls(), this.built.controls);
     else this.animation.append(element('span', 'Bu modelde hareket yok.'));
     this.cut.value = '1000';
@@ -1084,6 +1101,107 @@ class ModelViewer {
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
   };
+
+  private hp = 0;
+  private rebuilding = false;
+
+  private async rebuildLive(): Promise<void> {
+    if (this.rebuilding || !this.active) return;
+    this.rebuilding = true;
+    this.hp += 1;
+    const model = this.active;
+    const hp = this.hp;
+    const prevCamPos = this.camera.position.clone();
+    const prevTarget = this.orbit.target.clone();
+    const prevZoom = this.camera.zoom;
+    const pickedPath = this.picked ? this.trail(this.picked.object) : null;
+    const pickedInstance = this.picked?.instance;
+    try {
+      let next: Built | undefined;
+      if (model.kind === 'room' && model.room !== undefined) {
+        const roomId = model.room;
+        const mod = await import(/* @vite-ignore */ '/Src/Rooms/RoomCore.ts?hp=' + hp);
+        const tempScene = new THREE.Scene();
+        const liveBuilder = new mod.RoomBuilder(tempScene, this.world) as RoomBuilder;
+        liveBuilder.build();
+        next = { root: new THREE.Group() };
+        const roots = liveBuilder.roomRoots(roomId);
+        roots.forEach(node => {
+          node.updateWorldMatrix(true, true);
+          const copy = clone(node);
+          linkClone(node, copy);
+          copy.visible = true;
+          copy.matrixAutoUpdate = false;
+          const origin = this.world.rooms[roomId].center;
+          const shift = new THREE.Matrix4().makeTranslation(-origin.x, 0, -origin.z);
+          copy.matrix.multiplyMatrices(shift, node.matrixWorld);
+          next!.root.add(copy);
+        });
+      } else if (model.kind === 'item' && model.id.startsWith('item:')) {
+        const itemId = model.id.slice(5) as ItemId;
+        const mod = await import(/* @vite-ignore */ '/Src/Player/Inventory.ts?hp=' + hp);
+        const item = mod.createItemModel(itemId) as THREE.Group;
+        const root = new THREE.Group();
+        root.add(item);
+        next = { root };
+      } else if (model.id === 'player') {
+        const mod = await import(/* @vite-ignore */ '/Src/Player/Character.ts?hp=' + hp);
+        const cm = new mod.CharacterModel({ body: CONFIG.player.bodyColor, accent: CONFIG.player.accentColor, visor: CONFIG.player.visorColor });
+        cm.setBoots(false);
+        const root = new THREE.Group();
+        root.add(cm.root);
+        cm.update(0, { speed: 0, turnRate: 0, sprinting: false });
+        next = { root, dispose: () => cm.dispose() };
+      } else if (model.id === 'keeper') {
+        const [coreMod, keeperMod] = await Promise.all([
+          import(/* @vite-ignore */ '/Src/Rooms/RoomCore.ts?hp=' + hp),
+          import(/* @vite-ignore */ '/Src/Player/Keeper.ts?hp=' + hp),
+        ]);
+        const kit = coreMod.createRoomKit(this.world.rooms[20], this.world.radius, 'viewer-keeper');
+        const keeper = keeperMod.createKeeper(kit.keep);
+        const root = new THREE.Group();
+        root.add(keeper.root);
+        next = { root, dispose: () => kit.dispose() };
+      } else {
+        next = model.build();
+      }
+      if (!next) return;
+      this.built?.dispose?.();
+      this.content.clear();
+      this.originals.clear();
+      this.points = [];
+      this.built = next;
+      this.content.add(next.root);
+      rememberBuilt(next.root);
+      this.box = bounds(next.root);
+      this.applyVisibility();
+      this.applyPaint();
+      this.applyLight();
+      this.applyGuides();
+      this.applyCut();
+      this.camera.position.copy(prevCamPos);
+      this.orbit.target.copy(prevTarget);
+      this.camera.zoom = prevZoom;
+      this.camera.updateProjectionMatrix();
+      this.orbit.update();
+      this.editor.camera();
+      if (pickedPath) {
+        let node: THREE.Object3D | undefined = next.root;
+        for (const i of pickedPath) node = node?.children[i];
+        if (node) await this.select({ object: node, instance: pickedInstance });
+        else this.select(undefined);
+      } else {
+        this.select(undefined);
+      }
+      this.dirty = true;
+      this.status.textContent = 'Önizleme güncellendi.';
+    } catch (error: any) {
+      console.error(error);
+      this.status.textContent = 'Canlı yeniden kurulum başarısız: ' + (error?.message ?? String(error));
+    } finally {
+      this.rebuilding = false;
+    }
+  }
 }
 
 trackOrigins();

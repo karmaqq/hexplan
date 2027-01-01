@@ -57,6 +57,47 @@ pub fn passable(s: State, q: Quarantine, flag: Option<str>, at: u64) -> bool {
     }
 }
 
+fn carries_seal(s: State) -> bool {
+    has_flag(s, "kasa") && !has_flag(s, "muhur") && has_item(s, "seal")
+}
+
+fn seal_goal(s: State, from: u64) -> Option<u64> {
+    if !carries_seal(s) {
+        return Option.None
+    }
+    if !has_flag(s, "muhur21") {
+        return Option.Some(if from == 22 { 21 } else { 22 })
+    }
+    if !has_flag(s, "muhur3") {
+        if from == 22 || !has_flag(s, "kol21") {
+            return Option.Some(if from == 21 { 8 } else { 21 })
+        }
+        return Option.Some(if from == 3 { 11 } else { 3 })
+    }
+    if !has_flag(s, "muhur12") {
+        return Option.Some(if from == 11 { 12 } else { 11 })
+    }
+    if !has_flag(s, "muhur10") {
+        return Option.Some(if from == 11 { 10 } else { 11 })
+    }
+    Option.None
+}
+
+fn opens_here(s: State, from: u64, to: u64) -> bool {
+    if !carries_seal(s) {
+        return false
+    }
+    let all = doors()
+    for d in all {
+        if (d.a == from && d.b == to) || (d.a == to && d.b == from) {
+            if d.flag is .Some(flag) {
+                return seal_keys().contains(flag) || (flag == "kol21" && from == 21)
+            }
+        }
+    }
+    false
+}
+
 fn find_route(s: State, q: Quarantine, from: u64, target: Option<u64>) -> Option<u64> {
     let all = doors()
     let visited = Vec.filled<bool>(ROOM_COUNT, false)
@@ -107,6 +148,9 @@ pub fn chest_near(s: State, q: Quarantine, from: u64) -> u64 {
 pub fn next_room(s: State, q: Quarantine, from: u64, target: u64) -> Option<u64> {
     if from == target {
         return Option.None
+    }
+    if opens_here(s, from, target) {
+        return Option.Some(target)
     }
     find_route(s, q, from, Option.Some(target))
 }
@@ -249,13 +293,13 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
             return Option.Some(chest_near(s, q, from))
         }
         if contains_str(pending.view_of(), "wood") {
-            if unseen(s,3) {
-                return Option.Some(3)
-            }
             for p in ground {
                 if p.room == 14 {
                     return Option.Some(14)
                 }
+            }
+            if unseen(s,3) {
+                return Option.Some(3)
             }
             if unseen(s,6) && !loaded {
                 return Option.Some(6)
@@ -304,6 +348,9 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     }
     if !has_flag(s, "kasa") {
         return Option.Some(9)
+    }
+    if seal_goal(s, from) is .Some(target) {
+        return Option.Some(target)
     }
     let carrying_core = (has_item(s, "coreWater") && !has_flag(s, "core0"))
         || (has_item(s, "coreSound") && !has_flag(s, "core1"))

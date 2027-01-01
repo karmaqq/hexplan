@@ -6,8 +6,8 @@ import { routeHeight } from '../Rooms/RoomsHazards';
 
 const has = (flag: string) => game.openLocks.includes(flag);
 
-const ROUTE_LISTS = ['openLocks', 'visited', 'slots', 'chest'] as const;
-const ROUTE_FLAGS = ['hasBoots', 'hasUv', 'headsetTaken', 'driftSolved', 'crafted', 'fuseIn'] as const;
+const ROUTE_LISTS = ['openLocks', 'visited', 'lessons', 'slots', 'chest'] as const;
+const ROUTE_FLAGS = ['hasBoots', 'hasUv', 'headsetTaken', 'driftSolved', 'crafted', 'benchSeen', 'fuseIn'] as const;
 type RouteSnapshot = Pick<GameState, typeof ROUTE_LISTS[number] | typeof ROUTE_FLAGS[number] | 'counts'> & {
   id: number;
   active: boolean;
@@ -41,10 +41,10 @@ function routeReader(): (id: number) => number | null {
     if (pending || !changed(id, active, armed, full)) return next;
     snapshot = {
       id, active, armed, full, drift: game.driftNodes[0],
-      openLocks: game.openLocks.slice(), visited: game.visited.slice(), slots: game.slots.slice(), chest: game.chest.slice(),
+      openLocks: game.openLocks.slice(), visited: game.visited.slice(), lessons: game.lessons.slice(), slots: game.slots.slice(), chest: game.chest.slice(),
       counts: { ...game.counts }, pickups: game.pickups.map(({ item, room }) => ({ item, room })),
       hasBoots: game.hasBoots, hasUv: game.hasUv, headsetTaken: game.headsetTaken,
-      driftSolved: game.driftSolved, crafted: game.crafted, fuseIn: game.fuseIn,
+      driftSolved: game.driftSolved, crafted: game.crafted, benchSeen: game.benchSeen, fuseIn: game.fuseIn,
     };
     pending = true;
     const equipmentRoute = !game.hasBoots && game.openLocks.includes('exposed') && !game.openLocks.includes('gassed');

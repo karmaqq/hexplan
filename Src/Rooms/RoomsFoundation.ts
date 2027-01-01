@@ -2070,7 +2070,7 @@ function buildRoom07(room: RoomState, radius: number): RoomRuntime {
   });
   floorMark(blood, DOOR_20, 0, 0.9, 0.016);
 
-  const noteAt = onWall(face, DOOR_20, -2.2, 0.93);
+  const noteAt = onWall(face, DOOR_20, -4.5, 0.93);
   const page = noteStand(kit, room, noteAt.x, noteAt.z, {
     title: 'Bekçinin Notu', text: 'GÖZLERİNİ ALDIK. HÂLÂ DUYUYOR.', facing: noteAt.rot, mark: 'I',
     onRead: () => { game.journalRead = true; saveGame(); },
