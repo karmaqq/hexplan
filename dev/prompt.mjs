@@ -121,24 +121,17 @@ function defaultNameUnits(source, add) {
   if (match) add(match.index + match[0].length - match[1].length, match.index + match[0].length, current, MENU, 'Varsayılan karakter adı', quote);
 }
 
-const bloodFields = {
-  ROOM_DEFS_JSON: { key: 'label', category: ROOM, context: 'Oda tabelası' },
-  RULES_JSON: { key: 'manual', category: USE, context: 'Kapı koşulu' },
+const coreFields = {
+  label: { category: ROOM, context: 'Oda tabelası' },
+  manual: { category: USE, context: 'Kapı koşulu' },
 };
-const bloodBlocks = new RegExp(`\\b(${Object.keys(bloodFields).join('|')}):\\s*str\\s*=\\s*"""([\\s\\S]*?)"""`, 'g');
 
-function bloodUnits(source, add) {
-  for (const block of source.matchAll(bloodBlocks)) {
-    const { key, category, context } = bloodFields[block[1]];
-    const offset = block.index + block[0].length - block[2].length - 3;
-    JSON.parse(block[2]);
-    const strings = /("(?:\\.|[^"\\])*")\s*:\s*("(?:\\.|[^"\\])*")|"(?:\\.|[^"\\])*"/g;
-    for (const value of block[2].matchAll(strings)) {
-      if (value[1] !== quote(key)) continue;
-      const end = offset + value.index + value[0].length;
-      add(end - value[2].length, end, JSON.parse(value[2]), category, context,
-        next => quote(next).replaceAll('\\"', '\\u0022'), 'blood');
-    }
+function coreUnits(source, add) {
+  JSON.parse(source);
+  for (const match of source.matchAll(/"(label|manual)"\s*:\s*("(?:\\.|[^"\\])*")/g)) {
+    const { category, context } = coreFields[match[1]];
+    const end = match.index + match[0].length;
+    add(end - match[2].length, end, JSON.parse(match[2]), category, context, quote, 'core');
   }
 }
 
@@ -156,7 +149,7 @@ const sourceGroups = {
 const sourceRules = {
   'index.html': { read: (source, add) => htmlUnits(source, 0, LOAD, add) },
   'Src/Core/Defaults.json': { read: defaultNameUnits },
-  'hex_core/data.blood': { read: bloodUnits },
+  'hex_core/data.json': { read: coreUnits },
   'Src/UI/UI.ts': {
     page: MENU,
     scopes: { ClassDeclaration: { PromptView: UI } },
@@ -410,7 +403,7 @@ function readCatalog(root, pending = new Map()) {
       const key = keyOf(category, text);
       const entry = entries.get(key) ?? { key, text, category, context, locations: [], units: [] };
       if (format === 'dynamic') entry.dynamic = true;
-      if (format === 'blood') entry.core = true;
+      if (format === 'core') entry.core = true;
       entry.locations.push({ file, line: source.slice(0, unit.start).split('\n').length });
       entry.units.push({ ...unit, path });
       entries.set(key, entry);
@@ -499,7 +492,7 @@ function finish(root, catalog, edits) {
     '# Oyun metinleri',
     'Başlığın altındaki tek satırı düzenle ve paneldeki **Prompt** düğmesiyle uygula. Panelin **Oyun metinleri** alanından da doğrudan düzenleyebilirsin.',
     '`[]` oyun sırasında gelen bir değeri gösterir. Birden fazla değer `[1]`, `[2]` olarak görünür. Değer yerlerini sırasıyla ve birer kez kullan. `{oyuncu}` oyuncu adı için kullanılır.',
-    'Her başlık ilk kaynak konumunu ve varsa ek kullanım sayısını gösterir. Aynı kategoride aynı metni kullanan yerler birlikte güncellenir. Blood kaynağındaki oda adı ve kapı koşulu değişikliklerini oyunda görmek için çekirdeği yeniden derle.',
+    'Her başlık ilk kaynak konumunu ve varsa ek kullanım sayısını gösterir. Aynı kategoride aynı metni kullanan yerler birlikte güncellenir. Çekirdek verisindeki oda adı ve kapı koşulu değişikliklerini oyunda görmek için çekirdeği yeniden derle.',
     ...sections,
   ].join('\n\n');
   for (const [path, source] of pending) writeFileSync(path, source);

@@ -1,4 +1,4 @@
-mod hex_core;
+mod commands;
 
 #[tauri::command]
 fn center_cursor(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -34,8 +34,8 @@ pub fn run() {
       set_display_mode,
       center_cursor,
       quit_game,
-      hex_core::core_bootstrap,
-      hex_core::core_route
+      commands::core_bootstrap,
+      commands::core_route
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

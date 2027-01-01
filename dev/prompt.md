@@ -4,7 +4,7 @@ Başlığın altındaki tek satırı düzenle ve paneldeki **Prompt** düğmesiy
 
 `[]` oyun sırasında gelen bir değeri gösterir. Birden fazla değer `[1]`, `[2]` olarak görünür. Değer yerlerini sırasıyla ve birer kez kullan. `{oyuncu}` oyuncu adı için kullanılır.
 
-Her başlık ilk kaynak konumunu ve varsa ek kullanım sayısını gösterir. Aynı kategoride aynı metni kullanan yerler birlikte güncellenir. Blood kaynağındaki oda adı ve kapı koşulu değişikliklerini oyunda görmek için çekirdeği yeniden derle.
+Her başlık ilk kaynak konumunu ve varsa ek kullanım sayısını gösterir. Aynı kategoride aynı metni kullanan yerler birlikte güncellenir. Çekirdek verisindeki oda adı ve kapı koşulu değişikliklerini oyunda görmek için çekirdeği yeniden derle.
 
 ## Menü ve ayarlar
 
@@ -341,22 +341,22 @@ Ayarlar yalnızca bu oturumda sıfırlandı.
 
 ## Etkileşimler
 
-### e4e9d6cfdc4e · Kapı koşulu · hex_core/data.blood:85
+### e4e9d6cfdc4e · Kapı koşulu · hex_core/data.json:68
 Basınç panosundan güç ver
 
-### 66a9215bcc0c · Kapı koşulu · hex_core/data.blood:86 +1
+### 66a9215bcc0c · Kapı koşulu · hex_core/data.json:69 +1
 Karantina şalteri
 
-### 3baaff9cd401 · Kapı koşulu · hex_core/data.blood:94
+### 3baaff9cd401 · Kapı koşulu · hex_core/data.json:77
 Gölge plakaları
 
-### b55680365ebe · Kapı koşulu · hex_core/data.blood:95
+### b55680365ebe · Kapı koşulu · hex_core/data.json:78
 Pres şalteri
 
-### 01593f8234bf · Kapı koşulu · hex_core/data.blood:96
+### 01593f8234bf · Kapı koşulu · hex_core/data.json:79
 Serayı bul
 
-### 3e94e4f76f89 · Kapı koşulu · hex_core/data.blood:99
+### 3e94e4f76f89 · Kapı koşulu · hex_core/data.json:82
 Yedek terminal
 
 ### 3112bc8c617a · Etkileşim başlığı · Src/Core/Rules.ts:94 +3
@@ -746,115 +746,115 @@ Bakım anahtarı alet askısına eklendi
 
 ## Odalar ve cihazlar
 
-### c5c1e7f8e19d · Oda tabelası · hex_core/data.blood:21
+### c5c1e7f8e19d · Oda tabelası · hex_core/data.json:10
 Merkez
 
-### 8b167da3c079 · Oda tabelası · hex_core/data.blood:22
+### 8b167da3c079 · Oda tabelası · hex_core/data.json:11
 Görünmeyen Kayıt
 
-### 5023ac3d0301 · Oda tabelası · hex_core/data.blood:23
+### 5023ac3d0301 · Oda tabelası · hex_core/data.json:12
 Dinleyen Duvar
 
-### 4f90f69397f1 · Oda tabelası · hex_core/data.blood:24
+### 4f90f69397f1 · Oda tabelası · hex_core/data.json:13
 Toz Arşivi
 
-### 318ee33bf691 · Oda tabelası · hex_core/data.blood:25
+### 318ee33bf691 · Oda tabelası · hex_core/data.json:14
 Atölye
 
-### 9f3840691977 · Oda tabelası · hex_core/data.blood:26
+### 9f3840691977 · Oda tabelası · hex_core/data.json:15
 Kör Frekans
 
-### 5554d5ea461f · Oda tabelası · hex_core/data.blood:27
+### 5554d5ea461f · Oda tabelası · hex_core/data.json:16
 Sapma Halkası
 
-### 6e237b51378e · Oda tabelası · hex_core/data.blood:28
+### 6e237b51378e · Oda tabelası · hex_core/data.json:17
 Tırmalama Boşluğu
 
-### 2e614534661a · Oda tabelası · hex_core/data.blood:29
+### 2e614534661a · Oda tabelası · hex_core/data.json:18
 Sandık A
 
-### a80154e692b3 · Oda tabelası · hex_core/data.blood:30
+### a80154e692b3 · Oda tabelası · hex_core/data.json:19
 Karantina
 
-### 45d78d88e0da · Oda tabelası · hex_core/data.blood:31
+### 45d78d88e0da · Oda tabelası · hex_core/data.json:20
 Basınç Panosu
 
-### 3280f2f21ae6 · Oda tabelası · hex_core/data.blood:32
+### 3280f2f21ae6 · Oda tabelası · hex_core/data.json:21
 Mühür Kapısı
 
-### 90a3fca54a03 · Oda tabelası · hex_core/data.blood:33
+### 90a3fca54a03 · Oda tabelası · hex_core/data.json:22
 Sandık B
 
-### 3ea341beed4b · Oda tabelası · hex_core/data.blood:34
+### 3ea341beed4b · Oda tabelası · hex_core/data.json:23
 Balıklı Havuz
 
-### 49dd78e368ae · Oda tabelası · hex_core/data.blood:35
+### 49dd78e368ae · Oda tabelası · hex_core/data.json:24
 Sandık C
 
-### 157222ff0eec · Oda tabelası · hex_core/data.blood:36
+### 157222ff0eec · Oda tabelası · hex_core/data.json:25
 Sera
 
-### 609fca5ddf95 · Oda tabelası · hex_core/data.blood:37
+### 609fca5ddf95 · Oda tabelası · hex_core/data.json:26
 Yankı Odası
 
-### f4e7950f37c9 · Oda tabelası · hex_core/data.blood:38
+### f4e7950f37c9 · Oda tabelası · hex_core/data.json:27
 Ekip Dolabı
 
-### 9892f3429b19 · Oda tabelası · hex_core/data.blood:39
+### 9892f3429b19 · Oda tabelası · hex_core/data.json:28
 Sandık D
 
-### 996a395d60ac · Oda tabelası · hex_core/data.blood:40
+### 996a395d60ac · Oda tabelası · hex_core/data.json:29
 Açık Tavan
 
-### e04e13325281 · Oda tabelası · hex_core/data.blood:41
+### e04e13325281 · Oda tabelası · hex_core/data.json:30
 Kör Bekçi
 
-### 9727ddaaaed9 · Oda tabelası · hex_core/data.blood:42
+### 9727ddaaaed9 · Oda tabelası · hex_core/data.json:31
 Terkedilmiş Hücre
 
-### 4ae52731629a · Oda tabelası · hex_core/data.blood:43
+### 4ae52731629a · Oda tabelası · hex_core/data.json:32
 Mühür Arşivi
 
-### 2fe0d12b9685 · Oda tabelası · hex_core/data.blood:44
+### 2fe0d12b9685 · Oda tabelası · hex_core/data.json:33
 Vana Köprüsü
 
-### 1c6c3c98fe29 · Oda tabelası · hex_core/data.blood:45
+### 1c6c3c98fe29 · Oda tabelası · hex_core/data.json:34
 Gürültü Odası
 
-### e1d717bedaad · Oda tabelası · hex_core/data.blood:46
+### e1d717bedaad · Oda tabelası · hex_core/data.json:35
 Pres Hattı
 
-### 2b7b2107ebe7 · Oda tabelası · hex_core/data.blood:47
+### 2b7b2107ebe7 · Oda tabelası · hex_core/data.json:36
 Gölge Odası
 
-### 8a9e9905052a · Oda tabelası · hex_core/data.blood:48
+### 8a9e9905052a · Oda tabelası · hex_core/data.json:37
 Ters Yüz Boşluk
 
-### 265750b3afc2 · Oda tabelası · hex_core/data.blood:49
+### 265750b3afc2 · Oda tabelası · hex_core/data.json:38
 Eşik Kolu
 
-### d41d23eee600 · Oda tabelası · hex_core/data.blood:50
+### d41d23eee600 · Oda tabelası · hex_core/data.json:39
 Ana Mekanizma
 
-### d1567b1a197a · Oda tabelası · hex_core/data.blood:51
+### d1567b1a197a · Oda tabelası · hex_core/data.json:40
 Gizli Katman
 
-### 413f2b3dadeb · Oda tabelası · hex_core/data.blood:52
+### 413f2b3dadeb · Oda tabelası · hex_core/data.json:41
 Solmuş Sera
 
-### e03933219809 · Oda tabelası · hex_core/data.blood:53
+### e03933219809 · Oda tabelası · hex_core/data.json:42
 Seyir Cebi
 
-### 823a0188d071 · Oda tabelası · hex_core/data.blood:54
+### 823a0188d071 · Oda tabelası · hex_core/data.json:43
 Dış Hücre
 
-### ce2e715af7f8 · Oda tabelası · hex_core/data.blood:55
+### ce2e715af7f8 · Oda tabelası · hex_core/data.json:44
 Yedek Terminal
 
-### e3ebad8ba112 · Oda tabelası · hex_core/data.blood:56
+### e3ebad8ba112 · Oda tabelası · hex_core/data.json:45
 Geri Çağırma Halkası
 
-### bd7a0ddb4004 · Oda tabelası · hex_core/data.blood:57
+### bd7a0ddb4004 · Oda tabelası · hex_core/data.json:46
 Son Boşluk
 
 ### 612b25cd0b88 · draw · Src/Rooms/RoomModels.ts:559

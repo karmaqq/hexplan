@@ -1,26 +1,26 @@
 # Hexplan — Ajan Resepsiyonu
 
-37 odalı 3D bulmaca. Veri ve kurallar Blood (`hex_core/`), C ABI ve IPC Rust (`src-tauri/`), çizim ve etkileşim TypeScript (`Src/`). Giriş: `index.html` → `Src/Core/App.ts`.
+37 odalı 3D bulmaca. Veri ve kurallar Rust (`hex_core/`), masaüstü IPC Rust (`src-tauri/`), çizim ve etkileşim TypeScript (`Src/`). Giriş: `index.html` → `Src/Core/App.ts`.
 
 ## Protokol
 
 1. Sorununu yalnızca aşağıdaki tablodan eşleştir; başka klasör tarama, toplu dosya okuma, tahmini arama yapma.
 2. Sembolü `rg -n "<sembol>" <dosya>` ile bul, yalnızca o aralığı oku. Sembol bilinmiyorsa `rg -n "^export " <dosya>`.
-3. Okuma sırası: `hex_core/data.blood` → `hex_core/*.blood` → `Src/` → `src-tauri/src/`. Kural Blood'da, sunum TS'te.
+3. Okuma sırası: `hex_core/data.json` → `hex_core/src/` → `Src/` → `src-tauri/src/`. Kural `hex_core`'da, sunum TS'te.
 4. Kaynağa yorum ekleme. Değişikliği tek giriş noktasında yap, çağrısız taslağı sil.
-5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.dll|lib|h|wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
+5. Okuma dışı: `node_modules`, `dist`, `src-tauri/target`, `hex_core/target`, `src-tauri/icons`, `src-tauri/gen`, `*.lock`, `hex_core/*.wasm`, `dev/prompt.md`, `Level.md`, `YAPI_RAPORU.md` (satır hedefi verilmedikçe).
 6. Bu çalışma ağacında güncel yol haritası `plan.md`, oda yönlendirmesi aşağıdaki **Oda indeksi** bölümündedir.
 
 ## Yönlendirme
 
 | İş / belirti | Dosya | Sembol / anahtar |
 |---|---|---|
-| Oda, kapı, eşya, kural verisi | `hex_core/data.blood` | `ROOM_DEFS_JSON`, `DOORS_TABLE`, `RULES_JSON`, `SPAWNS_JSON`, `BRIDGE_COST_JSON`, `VERSION` |
-| Hex ızgara, kenarlar, kapı ayrıştırma | `hex_core/grid.blood` | `world_layout`, `parse_door`, `doors`, `reachable`, `create_all_edges` |
-| Hedef ve ilk kapı kararı | `hex_core/route.blood` | `goal`, `next_room`, `passable`, `exits_for`, `need_room` |
-| Başlangıç, kayıt, envanter, kilit işlemi, eşya kurtarma | `hex_core/state.blood` | `fresh`, `load_state`, `normalize_progress`, `fit_storage`, `restore_lost`, `inventory_action`, `recovery_rooms` |
-| Blood C ABI uçları, graf ve kural testleri, paket | `hex_core/lib.blood`, `hex_core/tests.blood`, `hex_core/package.blood` | `hex_core_bootstrap`, `hex_core_route`, `hex_core_inventory`, `hex_core_rooms`, `OpenDoorGraph` |
-| Rust FFI, trap, IPC, izinler | `src-tauri/src/hex_core.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/main.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `hex_core_bootstrap`, `hex_core_route` |
+| Oda, kapı, eşya, kural verisi | `hex_core/data.json` | `rooms`, `doors`, `rules`, `spawns`, `bridgeCost`, `version` |
+| Hex ızgara, kenarlar, kapı ayrıştırma | `hex_core/src/grid.rs` | `world_layout`, `parse_door`, `doors`, `reachable` |
+| Hedef ve ilk kapı kararı | `hex_core/src/route.rs` | `goal`, `next_room`, `passable`, `need_room` |
+| Başlangıç, kayıt, envanter, kilit işlemi, eşya kurtarma | `hex_core/src/state.rs` | `fresh`, `load_state`, `normalize_progress`, `fit_storage`, `restore_lost`, `inventory_action`, `recovery_rooms` |
+| Çekirdek API, WebAssembly uçları, testler | `hex_core/src/lib.rs`, `hex_core/src/data.rs`, `hex_core/src/wasm.rs`, `hex_core/src/tests.rs` | `bootstrap`, `inventory`, `rooms`, `route`, `core_bootstrap`, `core_route` |
+| Tauri IPC ve izinler | `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/build.rs`, `src-tauri/capabilities/default.json` | `core_bootstrap`, `core_route` |
 | Açılış, ana döngü, yapılandırma | `index.html`, `Src/Core/App.ts` | `applyConfig`, `WORLD_BUILD_KEYS` |
 | Dünya durumu, kapı tablosu, sabitler | `Src/Core/World.ts`, `Src/Core/Defaults.json` | `DOORS`, `CONFIG`, `CHEST_ROOMS`, `BAG_SIZE`, `game` |
 | Rota okları ve hologram | `Src/Core/Route.ts` | `routeReader`, `createHologram` |
@@ -89,6 +89,6 @@
 
 ## Doğrulama
 
-`hex_core/package.blood` ile sabitlenen Blood 0.0.26 sürümünü kullan. `core:build` DLL ve WebAssembly çıktısını üretir. LLVM araçlarına `wasm-ld` dahildir. Windows gereksinimleri için [Blood Windows kılavuzuna](https://github.com/anomalyco/blood/blob/v0.0.26/docs/windows-bootstrap.md) bak.
+`rustup target add wasm32-unknown-unknown` bir kez gerekir. `core:build` çekirdek testlerini çalıştırır ve `hex_core/hex_core.wasm` çıktısını üretir. `hex_core/data.json` veya `hex_core/src/` değişince yeniden çalıştır.
 
 `npm run core:build` · `cargo test --manifest-path src-tauri/Cargo.toml` · `npx tsc --noEmit` · `npm run build`

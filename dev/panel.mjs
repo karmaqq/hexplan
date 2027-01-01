@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 const LANGUAGES = new Map(Object.entries({
   TypeScript: ['.ts', '.tsx', '.mts', '.cts'], JavaScript: ['.js', '.jsx', '.mjs', '.cjs'],
-  CSS: ['.css'], HTML: ['.html', '.htm'], Rust: ['.rs'], Blood: ['.blood'],
+  CSS: ['.css'], HTML: ['.html', '.htm'], Rust: ['.rs'],
   PowerShell: ['.ps1'], Shell: ['.sh', '.bash'], Batch: ['.bat', '.cmd'], Python: ['.py'],
   GLSL: ['.glsl', '.vert', '.frag'], WGSL: ['.wgsl'],
 }).flatMap(([language, extensions]) => extensions.map(ext => [ext, language])));
@@ -639,7 +639,7 @@ async function status(tools) {
     pkg = tools.readJson('package.json');
   } catch {}
 
-  const newest = [...records, ...all.filter((r) => r.ext === '.blood')].reduce((max, r) => Math.max(max, r.mtime), 0);
+  const newest = [...records, ...all.filter((r) => r.file === 'hex_core/data.json')].reduce((max, r) => Math.max(max, r.mtime), 0);
   const artifact = (p) => {
     const stat = fileStat(p);
     return stat && { ...stat, stale: stat.mtime < newest };
@@ -786,7 +786,7 @@ export async function runPanel(tools) {
         const { key, value } = JSON.parse(await readBody());
         const result = prompts.editPrompt(process.cwd(), key, value);
         tty.print(`\n${tty.paint('green', '✓ Metin güncellendi')} (${result.places} yer)\n${tty.md(result.files.map((f) => '- `' + f + '`').join('\n'))}`);
-        if (result.files.some((f) => f.endsWith('.blood'))) tty.print(tty.paint('yellow', '⚠ Blood metni değişti: Çekirdek düğmesiyle derle.') + '\n');
+        if (result.files.some((f) => f === 'hex_core/data.json' || f === 'hex_core\\data.json')) tty.print(tty.paint('yellow', '⚠ Çekirdek metni değişti: Çekirdek düğmesiyle derle.') + '\n');
         return send(200, 'application/json', JSON.stringify(result));
       } catch (error) {
         tty.print(`\n${tty.paint('red', '✗ Metin')}  ${error.message}\n`);

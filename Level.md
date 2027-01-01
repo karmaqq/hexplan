@@ -1,6 +1,6 @@
 # PETEK: Oyun ve Seviye Belgesi
 
-Tek tasarım belgesi. Kapı satırları `hex_core/data.blood` içindeki `DOORS_TABLE` ile aynı olmalıdır.
+Tek tasarım belgesi. Kapı satırları `hex_core/data.json` içindeki `doors` ile aynı olmalıdır.
 
 ## Oyun
 37 altıgen odalı tesis. Oyuncu tüpten düşer, tesisin söndüğünü görür. Üç çekirdeği (Su, Ses, Işık) 29'daki mekanizmaya takar, 34’teki terminali çalıştırır ve 0’daki platforma döner.
@@ -54,7 +54,7 @@ Tablo önerilen hedefleri gösterir. Aradaki bağlantı odaları oyuncunun bulun
 
 Saha defteri sol HUD’da ana görevi sürekli gösterir. Tab ile açılan ayrıntılarda bitmemiş keşifler, malzeme durumu, bilinen ortak sandık içeriği ve düşen eşyalar görünür. Tamamlanan teslimatlar ve mevcut malzemeler yeşil, eksikler kırmızıdır. Hikâye notları deftere eklenmez. Oyun dünyasındaki önerilen rota ayrı ayardan yönetilir.
 
-Saha defterinin görev durumu `Src/UI/Journal.ts`, oyun dünyasındaki rota oku `Src/Core/Route.ts` içindedir. Blood çekirdeği hedef, kapı, eşya ve kayıt kurallarını yürütür.
+Saha defterinin görev durumu `Src/UI/Journal.ts`, oyun dünyasındaki rota oku `Src/Core/Route.ts` içindedir. Rust çekirdeği (`hex_core/`) hedef, kapı, eşya ve kayıt kurallarını yürütür.
 
 ## Rota kararları ve geri dönüşler
 
@@ -78,7 +78,7 @@ Saha defterinin görev durumu `Src/UI/Journal.ts`, oyun dünyasındaki rota oku 
 - Tek yönlü geçitleri ters yönde kullanma. Kör Bekçi odasını kestirme yapma. Botsuz seraya yalnızca sera hedeflendiğinde gir.
 - Bir kapı kilitliyse açma yönünü kontrol et. Yol noktaları odalar arasındaki yönü gösterir. Oda içindeki işlemi nesne üzerindeki işaret anlatır.
 - Kayıt yüklenirken eksik çiviyi boş sandık yuvasına geri koy. Sandık doluysa 10’daki yedek konumu kullan. Mevcut bir çiviyi çoğaltma.
-- Masaüstü kaydının yüklenmesi ve v3/v4 dönüşümleri Blood çekirdeğinden geçer. `hexplan-save` anahtarı ve v5 JSON alan adları kullanılır.
+- Masaüstü kaydının yüklenmesi ve v3/v4 dönüşümleri Rust çekirdeğinden geçer. `hexplan-save` anahtarı ve v5 JSON alan adları kullanılır.
 - Ölüm, yarım görev ve erken teslim senaryolarında hem hedefi hem de ilk kapıyı denetle. Fiziksel geçişleri, süreyi ve görünürlüğü oyun içinde ayrıca doğrula.
 
 ## Zemin ve oda kimliği

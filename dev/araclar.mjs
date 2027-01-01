@@ -486,16 +486,14 @@ function reveal(file) {
 }
 
 function coreStale() {
-  const dll = 'hex_core/hex_core.dll';
   const wasm = 'hex_core/hex_core.wasm';
-  if (!fs.existsSync(dll) || !fs.existsSync(wasm)) return true;
-  const built = Math.min(fs.statSync(dll).mtimeMs, fs.statSync(wasm).mtimeMs);
-  return fs.readdirSync('hex_core')
-    .filter((f) => (f.endsWith('.blood') && f !== 'tests.blood') || f === 'package.lock')
+  if (!fs.existsSync(wasm)) return true;
+  const built = fs.statSync(wasm).mtimeMs;
+  return ['data.json', 'Cargo.toml', 'Cargo.lock', ...fs.readdirSync('hex_core/src').filter((f) => f !== 'tests.rs').map((f) => 'src/' + f)]
     .some((f) => fs.statSync(path.join('hex_core', f)).mtimeMs > built);
 }
 
-const buildCore = () => step('Blood çekirdeği kontrol, test ve derleme', 'npm run core:build');
+const buildCore = () => step('Oyun çekirdeği testi ve derlemesi', 'npm run core:build');
 
 async function ensureCore() {
   if (coreStale()) await buildCore();
@@ -697,10 +695,10 @@ async function webBuild() {
 }
 
 async function cekirdek() {
-  title('Çekirdek', 'Blood kontrol, test ve DLL');
+  title('Çekirdek', 'Rust testleri ve WebAssembly');
   await buildCore();
-  const source = fs.readFileSync('hex_core/tests.blood', 'utf8');
-  for (const [, name] of source.matchAll(/^test "(.+)" \{/gm)) ok(name);
+  const source = fs.readFileSync('hex_core/src/tests.rs', 'utf8');
+  for (const [, name] of source.matchAll(/^#\[test\]\s+fn (\w+)/gm)) ok(name.replaceAll('_', ' '));
 }
 
 async function gelistir() {
@@ -1003,7 +1001,6 @@ const REGEX_TOKENS = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', 
 const REGEX_KEYWORDS = new Set(['return', 'throw', 'case', 'typeof', 'in', 'of', 'new', 'delete', 'void', 'await', 'yield', 'else', 'do', 'instanceof']);
 const FUNCTION_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/gm;
 const FUNCTION_ASSIGN = /^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=\n]+)?\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm;
-const BLOOD_FN = /^[ \t]*(?:(?:pub|static|extern|inline|unsafe)\s+)*fn\s+([A-Za-z_]\w*)\s*(?:<[^\n(]+>)?\s*\(/gm;
 const RUST_FN = /^[ \t]*(?:pub(?:\([^\n)]*\))?\s+)?(?:(?:async|const|unsafe)\s+)*fn\s+([A-Za-z_]\w*)\s*(?:<[^\n(]+>)?\s*\(/gm;
 
 const blank = (text, from, to) => text.slice(from, to).replace(/[^\n]/g, ' ');
@@ -1090,7 +1087,7 @@ function scriptParts(text) {
 
 export function sourceFunctions(text, ext) {
   const script = SCRIPT_EXT.has(ext) || ext === '.html' || ext === '.htm';
-  const patterns = script ? [FUNCTION_DECL, FUNCTION_ASSIGN] : ext === '.blood' ? [BLOOD_FN] : ext === '.rs' ? [RUST_FN] : [];
+  const patterns = script ? [FUNCTION_DECL, FUNCTION_ASSIGN] : ext === '.rs' ? [RUST_FN] : [];
   if (!patterns.length) return [];
   const parts = script ? scriptParts(text) : [];
   if (ext !== '.html' && ext !== '.htm') parts.unshift({ text, offset: 0 });
@@ -1366,7 +1363,7 @@ const COMMANDS = {
   prompt: { group: 'Kod', info: 'prompt.md değişikliklerini koda uygula ve listeyi yenile', run: async () => console.log((await import('./prompt.mjs')).syncPrompts()) },
   gelistir: { group: 'Önizleme', info: 'Tauri geliştirme penceresini yerel Vite sunucusu ile aç', run: gelistir },
   build: { group: 'Derle', info: 'Web sürümünü dist klasörüne derle', run: webBuild },
-  cekirdek: { group: 'Derle', info: 'Blood çekirdeğini test et ve DLL üret', run: cekirdek },
+  cekirdek: { group: 'Derle', info: 'Oyun çekirdeğini test et ve WebAssembly üret', run: cekirdek },
   oyna: { group: 'Derle', info: 'Exe derle ve hemen aç, kurmadan', run: oyna },
   exe: { group: 'Derle', info: 'Yalnızca exe derle, klasörünü göster', run: exeDerle },
   kurulum: { group: 'Derle', info: 'Derle ve bu bilgisayara kur, masaüstü sürümü güncellenir', run: kurulum },

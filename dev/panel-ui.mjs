@@ -369,7 +369,7 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 <script>
 var TOKEN='__TOKEN__';
 var WINDOWS_PTY='__WINDOWS_PTY__';
-var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Blood denetimi ve DLL derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kontrol',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt']]]];
+var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Rust testleri ve WebAssembly derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kontrol',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -732,7 +732,7 @@ function largestFile(f,maxBytes){
 }
 var usageMode='languages',usageData=null,usageKey='';
 var usagePalette=['#418bd0','#f1cc60','#9e73d8','#51c6a7','#ee9379','#f077a8','#77badc'];
-var languageColors={TypeScript:'#418bd0',JavaScript:'#f1cc60',CSS:'#9e73d8',Blood:'#e71c1c',Rust:'#ee9379',HTML:'#51c6a7',PowerShell:'#2e444e'};
+var languageColors={TypeScript:'#418bd0',JavaScript:'#f1cc60',CSS:'#9e73d8',Rust:'#ee9379',HTML:'#51c6a7',PowerShell:'#2e444e'};
 var percentFormat=new Intl.NumberFormat('tr-TR',{style:'percent',maximumFractionDigits:1});
 function renderUsage(){
   if(!usageData)return;
@@ -842,7 +842,7 @@ function fileLinkValue(value){
   if(m){line=Number(m[1]);column=Number(m[2]||1);value=value.slice(0,m.index);}
   value=value.replace(/^["']|["']$/g,'');
   if(!value||/https?:\/\//i.test(value)||/[<>|?*]/.test(value))return null;
-  var looksFile=/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|css|html?|json|md|rs|blood|toml|lock|txt|xml|yml|yaml|glsl|vert|frag|wgsl|py|sh|ps1|bat|cmd|log|svg|png|jpe?g|webp|ico|sql|csv|ini|cfg|env|gitignore)$/i.test(value);
+  var looksFile=/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|css|html?|json|md|rs|toml|lock|txt|xml|yml|yaml|glsl|vert|frag|wgsl|py|sh|ps1|bat|cmd|log|svg|png|jpe?g|webp|ico|sql|csv|ini|cfg|env|gitignore)$/i.test(value);
   if(!looksFile&&!(/[\\/]/.test(value)&&/\.[a-z0-9_-]{1,12}$/i.test(value)))return null;
   return {file:value,line:line,column:column};
 }

@@ -1,16 +1,17 @@
 import defaults from './Defaults.json';
-import { bootstrapCore, coreData, coreNumber, coreRooms } from './CoreBridge';
+import core from '../../hex_core/data.json';
+import { bootstrapCore, coreRooms } from './CoreBridge';
 
 export const CROUCH_RATIO = 0.73;
 export const BOOTS_SPEED = 1.5;
 export const POISON_ROOM = 31;
 
-export const BAG_SIZE = coreNumber('BAG_SIZE');
-export const CHEST_SIZE = coreNumber('CHEST_SIZE');
+export const BAG_SIZE = core.bagSize;
+export const CHEST_SIZE = core.chestSize;
 
 export type DoorType = 'A' | 'P' | 'L' | 'S' | 'T' | 'K';
 
-const TABLE = coreData('DOORS_TABLE');
+const TABLE = core.doors;
 
 export type Door = { a: number; b: number; type: DoorType; flag?: string };
 
@@ -24,7 +25,7 @@ export type DoorRule = {
   route?: boolean;
 };
 
-export const DOOR_RULES: Readonly<Record<string, DoorRule>> = JSON.parse(coreData('RULES_JSON'));
+export const DOOR_RULES: Readonly<Record<string, DoorRule>> = core.rules as Readonly<Record<string, DoorRule>>;
 export const SEAL_KEYS = Object.keys(DOOR_RULES).filter(key => DOOR_RULES[key].kind === 'seal');
 export const sealCharges = () => SEAL_KEYS.filter(k => !game.openLocks.includes(k)).length;
 export const driftGateReady = () => game.driftSolved || game.driftNodes[0];
@@ -105,12 +106,12 @@ export type RoomDef = {
   note: string;
 };
 
-export const ROOM_DEFS: RoomDef[] = JSON.parse(coreData('ROOM_DEFS_JSON'));
+export const ROOM_DEFS = core.rooms as RoomDef[];
 export const CHEST_ROOMS: readonly number[] = ROOM_DEFS.filter(room => room.role === 'chest').map(room => room.id);
 
 export type Axial = { q: number; r: number };
 
-export const DIRS: Axial[] = JSON.parse(coreData('DIRS_JSON'));
+export const DIRS: Axial[] = core.dirs;
 
 export function dirAngle(dir: Axial, radius: number): number {
   const p = axialToWorld(dir.q, dir.r, radius);
@@ -155,7 +156,7 @@ type WorldLayout = {
 let layout: WorldLayout | undefined;
 
 function loadedLayout(): WorldLayout {
-  if (!layout) throw new Error('Blood dünya düzeni yüklenmedi.');
+  if (!layout) throw new Error('Dünya düzeni yüklenmedi.');
   return layout;
 }
 
@@ -196,7 +197,7 @@ export function maintenanceOpening(apothem: number) {
   return { angle: 0, offset: -0.36 * (apothem - 0.16), width: Math.max(1.66, CONFIG.player.radius * 2 + 0.38) };
 }
 export const quarantine = { left: 0, armed: false, catching: false, impact: -1, result: 0, hold: 0 };
-export const SEAL_SITE = { x: coreNumber('SEAL_SITE_X'), z: coreNumber('SEAL_SITE_Z') };
+export const SEAL_SITE = core.sealSite;
 export const BRIDGE_BAY={ reach: 1.55,landing:1.92,length:2.6};
 export const POOL_DEPTH = 2.2;
 export const poolRadius = (hexRadius: number): number => hexRadius * 0.6;
@@ -222,8 +223,8 @@ export type ItemId = 'uvLamp' | 'headset' | 'wood' | 'nails' | 'rope' | 'bridge'
 export type Spawn = { item: ItemId; room: number; x: number; z: number; y?: number; needs?: ItemId };
 
 const SAVE_KEY = 'hexplan-save';
-const VERSION = coreNumber('VERSION');
-export const BRIDGE_COST: Readonly<Record<'wood' | 'nails' | 'rope', number>> = JSON.parse(coreData('BRIDGE_COST_JSON'));
+const VERSION = core.version;
+export const BRIDGE_COST: Readonly<Record<'wood' | 'nails' | 'rope', number>> = core.bridgeCost;
 
 export type GameState = {
   version: number;
@@ -335,7 +336,7 @@ export function saveGame(): void {
 }
 
 export function resetRun(): void {
-  if (!runTemplate) throw new Error('Blood başlangıç durumu yüklenmedi.');
+  if (!runTemplate) throw new Error('Başlangıç durumu yüklenmedi.');
   const initial = structuredClone(runTemplate);
   const previousWatch = game.openLocks.includes(MAINTENANCE.aligned) ? 'alignment'
     : game.openLocks.includes(MAINTENANCE.inspected) ? 'service'

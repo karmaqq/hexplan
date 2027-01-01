@@ -7,7 +7,7 @@
     "check:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "build": "npm run check:unused -- --project tsconfig.release.json && vite build",
     "preview": "vite preview",
-    "core:build": "cd hex_core && blood check && blood test && blood build hex_core --emit cdylib --emit-header hex_core.h -o hex_core.dll && blood build hex_core --target wasm32-unknown-unknown --emit cdylib -o hex_core.wasm",
+    "core:build": "cargo test --manifest-path hex_core/Cargo.toml && cargo build --release --target wasm32-unknown-unknown --target-dir hex_core/target --manifest-path hex_core/Cargo.toml && node -e \"require('fs').copyFileSync('hex_core/target/wasm32-unknown-unknown/release/hex_core.wasm','hex_core/hex_core.wasm')\"",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

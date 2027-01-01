@@ -19,7 +19,7 @@ export default defineConfig(({ command, isPreview }) => {
     build: { sourcemap: false, emptyOutDir: true },
     server: {
       host: '127.0.0.1', port: 5173, strictPort: true,
-      watch: { ignored: /[/\\](?:src-tauri[/\\]target(?:[/\\]|$)|hex_core[/\\]hex_core\.(?:dll|lib|h)$)/i },
+      watch: { ignored: /[/\\](?:src-tauri[/\\]target(?:[/\\]|$)|hex_core[/\\]target(?:[/\\]|$))/i },
     },
     define: { __LOCAL__: JSON.stringify(local) },
     resolve: { alias: { '#local-tools': local ? entry : resolve('Src/Tools.ts') } },
