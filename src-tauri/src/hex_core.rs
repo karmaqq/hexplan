@@ -81,7 +81,7 @@ fn route(raw: &str, room: u64, active: bool, armed: bool, bag_full: bool) -> Res
     trap_check()?;
     match next {
         -1 => Ok(None),
-        0..=36 => Ok(Some(next as u64)),
+        0..=1405 => Ok(Some(next as u64)),
         _ => Err(format!("Blood returned an invalid route result: {next}")),
     }
 }
@@ -111,9 +111,11 @@ mod tests {
     #[test]
     fn native_route_points_out_of_the_current_room() {
         let mut save = bootstrap("").unwrap()["initial"].take();
-        assert_eq!(route(&save.to_string(), 0, false, false, false).unwrap(), None);
+        assert_eq!(route(&save.to_string(), 0, false, false, false).unwrap(), Some(0));
         save["hasUv"] = serde_json::json!(true);
-        assert_eq!(route(&save.to_string(), 0, false, false, false).unwrap(), Some(1));
+        assert_eq!(route(&save.to_string(), 0, false, false, false).unwrap(), Some(38 + 2));
+        save["openLocks"] = serde_json::json!(["final"]);
+        assert_eq!(route(&save.to_string(), 0, false, false, false).unwrap(), None);
     }
 
     #[test]

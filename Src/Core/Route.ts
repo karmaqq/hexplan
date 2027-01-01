@@ -1,8 +1,9 @@
 import { CONFIG, BRIDGE_BAY, bagFull, game, quarantine, type GameState, type RoomState, type Spawn } from './World';
-import { routeCore } from './CoreBridge';
+import { routeCore, type CoreRoute } from './CoreBridge';
 import { dust } from '../Rooms/RoomsFoundation';
 import * as THREE from 'three';
 import { routeHeight } from '../Rooms/RoomsHazards';
+import { beacon } from '../Rooms/RoomCore';
 
 const has = (flag: string) => game.openLocks.includes(flag);
 
@@ -17,11 +18,13 @@ type RouteSnapshot = Pick<GameState, typeof ROUTE_LISTS[number] | typeof ROUTE_F
   pickups: Pick<Spawn, 'item' | 'room'>[];
 };
 
-function routeReader(): (id: number) => number | null {
+function routeReader() {
   let snapshot: RouteSnapshot | undefined;
+  let generation = 0;
   let pending = false;
   let room = -1;
-  let next: number | null = null;
+  let resolvedRoom = -1;
+  let result: CoreRoute | null = null;
   function changed(id: number, active: boolean, armed: boolean, full: boolean): boolean {
     const last = snapshot;
     return !last || id !== last.id || active !== last.active || armed !== last.armed || full !== last.full
@@ -32,13 +35,12 @@ function routeReader(): (id: number) => number | null {
       || game.pickups.length !== last.pickups.length
       || game.pickups.some((p, i) => p.item !== last.pickups[i].item || p.room !== last.pickups[i].room);
   }
-  return id => {
-    if (room !== id) next = null;
+  function read(id: number): CoreRoute | null {
     room = id;
     const active = quarantine.left > 0;
     const armed = quarantine.armed;
     const full = Number.isFinite(bagFull.at);
-    if (pending || !changed(id, active, armed, full)) return next;
+    if (pending || !changed(id, active, armed, full)) return result;
     snapshot = {
       id, active, armed, full, drift: game.driftNodes[0],
       openLocks: game.openLocks.slice(), visited: game.visited.slice(), lessons: game.lessons.slice(), slots: game.slots.slice(), chest: game.chest.slice(),
@@ -47,20 +49,34 @@ function routeReader(): (id: number) => number | null {
       driftSolved: game.driftSolved, crafted: game.crafted, benchSeen: game.benchSeen, fuseIn: game.fuseIn,
     };
     pending = true;
-    const equipmentRoute = !game.hasBoots && game.openLocks.includes('exposed') && !game.openLocks.includes('gassed');
-    const guidance = equipmentRoute ? { ...game, openLocks: [...game.openLocks, 'gassed'] } : game;
-    void routeCore({ raw: JSON.stringify(guidance), room: id, active, armed, bagFull: full }).then(result => {
-      if (!changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) next = result;
-    }).catch(error => console.error('Rota okunamadı', error)).finally(() => { pending = false; });
-    return next;
+    const requested = generation;
+    void routeCore({ raw: JSON.stringify(game), room: id, active, armed, bagFull: full }).then(value => {
+      if (requested !== generation || changed(room, quarantine.left > 0, quarantine.armed, Number.isFinite(bagFull.at))) return;
+      resolvedRoom = id;
+      result = value;
+    }).catch(error => {
+      if (requested === generation) console.error('Rota okunamadı', error);
+    }).finally(() => { if (requested === generation) pending = false; });
+    return result;
+  }
+  return {
+    read,
+    next: (id: number) => resolvedRoom === id ? result?.next ?? null : null,
+    reset() {
+      generation++;
+      snapshot = undefined;
+      pending = false;
+      result = null;
+      resolvedRoom = -1;
+    },
   };
 }
 
 const COUNT = 3;
 const SPACING = 0.5;
 const HOVER = 0.14;
-const APPEAR = 0.75;
-const VANISH = 0.32;
+const APPEAR = 0.32;
+const VANISH = 0.14;
 
 const vertexShader = `
   uniform float time, ghost;
@@ -182,23 +198,33 @@ function createHologram(scene: THREE.Scene) {
 
 export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
   const hologram = createHologram(scene);
-  const nextFor = routeReader();
+  const doorway = new THREE.Group();
+  const doorwayMark = beacon(doorway, 0, 0, 0, '#9cfad0', 0.8);
+  scene.add(doorway);
+  const route = routeReader();
   const position = new THREE.Vector3();
   const length = 1.5;
   return {
-    update(dt: number, id: number, player: THREE.Vector3): void {
-      const next = CONFIG.ui.showRoute ? nextFor(id) : null;
+    reset: route.reset,
+    update(dt: number, id: number, player: THREE.Vector3, hidden: boolean): CoreRoute | null {
+      const goal = hidden ? null : route.read(id);
+      const next = !hidden && CONFIG.ui.showRoute ? route.next(id) : null;
       const room = rooms[id];
       const side = next === null ? -1 : room.neighbors.indexOf(next);
       const cover = id === 3 ? dust.cover : 0;
+      const atBridge = id === 13 && next === 29 && !has('bridge');
+      doorway.visible = side >= 0 && cover < 0.8 && !atBridge;
+      doorwayMark(dt, doorway.visible);
       if (next === null || side < 0) {
         hologram.update(dt, null, player, cover);
-        return;
+        return goal;
       }
       const angle = room.edgeAngles[side];
       const neighbor = rooms[next].center;
       const threshold = Math.hypot(neighbor.x - room.center.x, neighbor.z - room.center.z) / 2;
-      const gap = id === 13 && next === 29 && !has('bridge')
+      doorway.position.set(room.center.x + Math.cos(angle) * (threshold - 0.5), 2.85,
+        room.center.z + Math.sin(angle) * (threshold - 0.5));
+      const gap = atBridge
         ? BRIDGE_BAY.landing + BRIDGE_BAY.length + 0.16
         : 0.38;
       const r = threshold - gap - length / 2;
@@ -206,6 +232,7 @@ export function createGuide(scene: THREE.Scene, rooms: readonly RoomState[]) {
       const z = Math.sin(angle) * r;
       position.set(room.center.x + x, routeHeight(room, x, z), room.center.z + z);
       hologram.update(dt, { key: `${id}:${next}:${gap}`, position, heading: -angle - Math.PI / 2 }, player, cover);
+      return goal;
     },
   };
 }

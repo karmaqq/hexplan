@@ -430,12 +430,10 @@ export default defineConfig({
 const SCRIPT_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 const REGEX_TOKENS = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^']);
 const REGEX_KEYWORDS = new Set(['return', 'throw', 'case', 'typeof', 'in', 'of', 'new', 'delete', 'void', 'await', 'yield', 'else', 'do', 'instanceof']);
-const FUNCTION_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*\(/gm;
-const FUNCTION_ASSIGN = /^(?:export\s+)?(?:const|let|var)\s+[A-Za-z_$][\w$]*(?:\s*:[^=]+)?\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm;
-const BLOOD_FN = /^\s*(?:(?:pub|static|extern|inline|unsafe)\s+)*fn\s+[A-Za-z_]\w*\s*\(/gm;
-
-export const isScript = (ext) => SCRIPT_EXT.has(ext);
-export const isBlood = (ext) => ext === '.blood';
+const FUNCTION_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/gm;
+const FUNCTION_ASSIGN = /^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=\n]+)?\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm;
+const BLOOD_FN = /^[ \t]*(?:(?:pub|static|extern|inline|unsafe)\s+)*fn\s+([A-Za-z_]\w*)\s*(?:<[^\n(]+>)?\s*\(/gm;
+const RUST_FN = /^[ \t]*(?:pub(?:\([^\n)]*\))?\s+)?(?:(?:async|const|unsafe)\s+)*fn\s+([A-Za-z_]\w*)\s*(?:<[^\n(]+>)?\s*\(/gm;
 
 const blank = (text, from, to) => text.slice(from, to).replace(/[^\n]/g, ' ');
 
@@ -512,25 +510,30 @@ function stripLiterals(text) {
 }
 
 function scriptParts(text) {
-  const parts = [text];
+  const parts = [];
   for (const match of text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (!/\bsrc\s*=/.test(match[1])) parts.push(match[2]);
+    if (!/\bsrc\s*=/.test(match[1])) parts.push({ text: match[2], offset: match.index + match[0].indexOf('>') + 1 });
   }
   return parts;
 }
 
-export function countMainFunctions(text) {
-  let count = 0;
-  for (const part of scriptParts(text)) {
-    const code = stripLiterals(part);
-    count += (code.match(FUNCTION_DECL) || []).length;
-    count += (code.match(FUNCTION_ASSIGN) || []).length;
+export function sourceFunctions(text, ext) {
+  const script = SCRIPT_EXT.has(ext) || ext === '.html' || ext === '.htm';
+  const patterns = script ? [FUNCTION_DECL, FUNCTION_ASSIGN] : ext === '.blood' ? [BLOOD_FN] : ext === '.rs' ? [RUST_FN] : [];
+  if (!patterns.length) return [];
+  const parts = script ? scriptParts(text) : [];
+  if (ext !== '.html' && ext !== '.htm') parts.unshift({ text, offset: 0 });
+  const hits = new Map();
+  for (const part of parts) {
+    const code = stripLiterals(part.text);
+    for (const pattern of patterns) {
+      for (const match of code.matchAll(pattern)) {
+        const offset = part.offset + match.index;
+        hits.set(offset, { name: match[1], line: text.slice(0, offset).split('\n').length });
+      }
+    }
   }
-  return count;
-}
-
-export function countBloodFunctions(text) {
-  return (stripLiterals(text).match(BLOOD_FN) || []).length;
+  return [...hits.values()].sort((a, b) => a.line - b.line);
 }
 
 const require = createRequire(import.meta.url);

@@ -1,4 +1,5 @@
-import { BRIDGE_COST, CONFIG, MAINTENANCE, RETURN_RIFT_USED, frequencyLinkReady, game, recoveryPickups } from '../Core/World';
+import { BRIDGE_COST, CHEST_ROOMS, CONFIG, MAINTENANCE, ROOM_DEFS, game, quarantine, recoveryPickups } from '../Core/World';
+import type { CoreRoute } from '../Core/CoreBridge';
 import { NAMES } from '../Player/Inventory';
 import { cursorMode } from './UI';
 
@@ -8,24 +9,61 @@ const materials = Object.keys(BRIDGE_COST) as Material[];
 const has = (flag: string) => game.openLocks.includes(flag);
 const seen = (room: number) => game.visited.includes(room);
 
-function mainTask(): Discovery {
-  const installed = ['core0', 'core1', 'core2'].filter(has).length;
-  if (has('final')) return { title: 'Kapsül yolculuğu', status: 'Tamamlandı' };
-  if (has('kol34')) return { title: 'Kapsüle dön', status: 'Kapsül hazır' };
-  if (installed === 3) return { title: 'Terminale eriş', status: 'Kapsül onay bekliyor' };
-  if (!game.hasUv) return { title: 'Feneri al', status: '' };
-  if (!game.headsetTaken) return { title: 'Keşif Yap', status: 'UV feneri alındı' };
-  if (!has('bridge')) return { title: 'Geçişi onar', status: game.crafted ? 'Köprü hazır' : game.benchSeen ? 'Köprü parçalarını topla' : game.lessons.includes('bridgeSeen') ? 'Tezgâha dön' : 'Hasarlı geçidi incele' };
-  if (!has('guc')) return { title: 'Gücü geri getir', status: game.fuseIn ? 'Sigorta takıldı' : 'Güç hattı devre dışı' };
-  if (!has('kasa')) return { title: 'Karantina', status: 'Tüpleri zamanında kapat' };
-  return { title: 'Çekirdekleri bul', status: '' };
+function mainTask(goal: CoreRoute | null, room: number): Discovery {
+  if (has('final')) return { title: 'Kapsül yolculuğu', status: 'Tamamlandı', tone: 'ready' };
+  if (!goal) return { title: 'Rota hazırlanıyor', status: '' };
+  const { target, next } = goal;
+  const holding = (item: string) => game.slots.some(slot => slot === item);
+  const carryingCore = game.slots.some(slot => slot?.startsWith('core'));
+  let destination = target;
+  let title: string;
+  if (quarantine.left > 0) title = quarantine.armed ? 'Mühür arşivine ulaş' : 'Tahliye şalterine ulaş';
+  else if (target === 6 && !game.driftSolved) title = 'Sapma Halkası’nı sabitle';
+  else if (!game.hasUv && target === 0) title = 'UV fenerini al';
+  else if (!game.headsetTaken && target === 1) title = 'Kayıt odasına ulaş';
+  else if (!game.headsetTaken && target === 2) title = game.soundSolved ? 'Kulaklığı al' : 'Dinleme parkurunu tamamla';
+  else if (!has('bridge') && target === 13) title = game.crafted ? 'Köprüyü yerleştir' : 'Hasarlı geçidi incele';
+  else if (!has('bridge') && target === 29 && room === 13) {
+    title = 'Köprüyü yerleştir';
+    destination = 13;
+  } else if (!has('bridge') && target === 4) title = game.crafted ? 'Köprüyü al' : game.benchSeen ? 'Köprü tezgâhına dön' : 'Atölyeyi incele';
+  else if (holding('seal') && !has('muhur') && [3, 8, 10, 11, 12, 21, 22].includes(target)) title = 'Mühürlü geçitleri aç';
+  else if (CHEST_ROOMS.includes(target) && !game.slots.includes(null)) title = 'Çantada yer aç';
+  else if (CHEST_ROOMS.includes(target) && game.chest.some(Boolean) && game.pickups.every(p => p.room !== target)) title = 'Eşyayı sandıktan al';
+  else if (!has('bridge')) title = 'Köprü parçalarını topla';
+  else if (!has('guc') && target === 10) title = game.fuseIn ? 'Gücü geri getir' : 'Basınç panosuna ulaş';
+  else if (!has('guc') && target === 5) title = 'Sigortayı al';
+  else if (!has('guc') && target === 29) title = 'Ana Mekanizma’yı incele';
+  else if (!has('kasa') && target === 9) title = 'Karantina istasyonuna ulaş';
+  else if (target === 17 && !game.hasBoots) title = 'Koruyucu botları al';
+  else if (target === 22 && !has('muhur')) title = 'Mührü al';
+  else if (target === 26 || target === 25 && !has('pres')) title = 'Ses hattına ulaş';
+  else if (target === 24) title = 'Ses Çekirdeği’ni al';
+  else if (target === 25) title = 'Dişliyi al';
+  else if (!has('disli') && holding('gear') && (target === 30 || target === 29 && !carryingCore)) {
+    title = 'Dişliyi yerleştir';
+    destination = 29;
+  }
+  else if (target === 29) title = carryingCore ? 'Çekirdeği yerleştir' : 'Ana Mekanizma’ya dön';
+  else if (target === 28 || target === 27) title = 'Vana kolunu bul';
+  else if (target === 23) title = 'Vana Köprüsü’ne ulaş';
+  else if (target === 13) title = 'Su Çekirdeği’ni al';
+  else if (target === 30 || target === 31 || target === 33) title = 'Işık hattını hizala';
+  else if (target === 32) title = 'Işık Çekirdeği’ni al';
+  else if (target === 34) title = 'Terminali etkinleştir';
+  else if (target === 35) title = 'Geri Çağırma Halkası’na ulaş';
+  else if (target === 0) title = 'Kapsüle dön';
+  else title = ROOM_DEFS[target]?.role === 'chest' ? 'Sandığa ulaş' : 'Hedefe ulaş';
+  const location = ROOM_DEFS[destination];
+  const status = location ? `${String(location.id).padStart(2, '0')} · ${location.label}` : '';
+  return { title, status, tone: room === destination && next === null ? 'ready' : undefined };
 }
 
 function entries(): Discovery[] {
   const active: Discovery[] = [];
   const add = (when: boolean, title: string, status: string) => { if (when) active.push({ title, status }); };
   add(seen(2) && !game.headsetTaken, 'Dinleme parkuru', game.soundSolved ? 'Kulaklık hazır' : 'Keşfedildi');
-  add(seen(5) && !has('guc'), 'Kör Frekans', game.listenSolved ? 'Sinyaller çözüldü' : frequencyLinkReady() ? 'Bağlantı hazır' : 'Henüz keşfedilmedi');
+  add(seen(5) && !has('guc'), 'Kör Frekans', game.listenSolved ? 'Tamamlandı' : 'Keşfedildi');
   const cores = [
     { title: 'Su hattı', item: 'coreWater', discovered: has('waterCoreSeen') },
     { title: 'Ses hattı', item: 'coreSound', discovered: seen(24) },
@@ -38,13 +76,12 @@ function entries(): Discovery[] {
     active.push({ title, status: installedCore ? 'Çekirdek Yerleştirildi' : held ? 'Çekirdek Alındı' : 'Çekirdek Aranıyor',
       tone: installedCore ? 'ready' : held ? 'held' : undefined });
   });
-  add(has('exposed') && !game.hasBoots, 'Koruyucu ekipman', 'Dolap açıldı');
+  add(has('exposed') && !game.hasBoots, 'Koruyucu ekipman', 'Bekliyor');
   add(seen(27) && !has('bolme'), 'Tavan düzeneği', 'Keşfedildi');
-  add(has('bolme') && !has('drain'), 'Havuz vanası', has('vana') ? 'Vana takıldı' : game.slots.includes('valve') ? 'Kol alındı' : 'Vana kolu açığa çıktı');
+  add(has('bolme') && !has('drain'), 'Havuz vanası', has('vana') ? 'Takıldı' : 'Bekliyor');
   add(seen(29) && ['core0', 'core1', 'core2'].some(has) && !has(MAINTENANCE.key), 'Bakım gözü', 'Ödül hazır');
   add(seen(19) && has(MAINTENANCE.key) && !has(MAINTENANCE.gate), 'Avlu servisi', 'Kilitli');
   add(has(MAINTENANCE.gate) && !has(MAINTENANCE.aligned), 'Dış bakım kılavuzu', 'Hiza bekliyor');
-  add(seen(35) && has('kol34') && !has(RETURN_RIFT_USED), 'Geri Çağırma yarığı', 'Hazır');
   return active;
 }
 
@@ -70,8 +107,9 @@ export class JournalView {
   private expanded = false;
   private rendered = '';
   private currentTask = '';
-  private headsetTaken = game.headsetTaken;
-  private headsetCueUntil = 0;
+  private goal: CoreRoute | null = null;
+  private room = 0;
+  private readonly shortcut = node('small', '', 'Tab · Saha defteri');
   private summary = node('section', 'quest-summary');
   private readonly body = node('div', 'quest-body');
 
@@ -80,7 +118,7 @@ export class JournalView {
     if (!enabled) return;
     container.append(this.root);
     const header = node('header', 'quest-header');
-    header.append(node('small', '', 'Ana görev'));
+    header.append(node('small', '', 'Ana görev'), this.shortcut);
     this.body.setAttribute('role', 'region');
     this.body.setAttribute('aria-label', 'Görev ayrıntıları');
     this.body.setAttribute('aria-keyshortcuts', 'PageUp PageDown');
@@ -101,7 +139,6 @@ export class JournalView {
       }
       if (event.repeat) return;
       event.preventDefault();
-      if (!game.benchSeen && !game.crafted && !has('bridge')) return;
       this.expanded = !this.expanded;
       this.render();
     }, true);
@@ -129,13 +166,12 @@ export class JournalView {
 
   reset(): void {
     this.expanded = false;
-    this.headsetTaken = game.headsetTaken;
-    this.headsetCueUntil = 0;
+    this.goal = null;
   }
 
-  update(hidden: boolean): void {
-    if (game.headsetTaken && !this.headsetTaken) this.headsetCueUntil = performance.now() + 1450;
-    this.headsetTaken = game.headsetTaken;
+  update(hidden: boolean, goal: CoreRoute | null = this.goal, room = this.room): void {
+    this.goal = goal;
+    this.room = room;
     this.root.hidden = !this.root.isConnected || hidden || cursorMode() !== 'play';
     if (!this.root.hidden) {
       if (!CONFIG.ui.showTasks) this.expanded = false;
@@ -144,15 +180,14 @@ export class JournalView {
   }
 
   private render(): void {
-    const main = performance.now() < this.headsetCueUntil
-      ? { title: 'Keşif Yap', status: 'Kulaklık alındı', tone: 'ready' }
-      : mainTask();
+    const main = mainTask(this.goal, this.room);
     const discoveries = this.expanded ? entries() : [];
     const parts = this.expanded ? materialStatus() : [];
     const recovered = this.expanded ? recoveryPickups().map(p => NAMES[p.item]) : [];
     const key = JSON.stringify([main, discoveries, parts, recovered, this.expanded, CONFIG.ui.showTasks]);
     if (key === this.rendered) return;
     this.rendered = key;
+    this.shortcut.hidden = !CONFIG.ui.showTasks;
     const status = main.status ? node('span', main.tone ? `quest-${main.tone}` : '', main.status) : null;
     if (this.currentTask !== main.title) {
       const previous = this.summary;
@@ -169,17 +204,14 @@ export class JournalView {
       this.summary.replaceChildren(node('b', '', main.title));
       if (status) this.summary.append(status);
     }
-    const showBody = this.expanded && !!(discoveries.length || parts.length || recovered.length);
+    const showBody = this.expanded;
     const wasOpen = this.body.classList.contains('open');
     const scrollTop = wasOpen ? this.body.firstElementChild?.scrollTop ?? 0 : 0;
     const previousRows = wasOpen ? Array.from(this.body.querySelectorAll<HTMLLIElement>('[data-discovery]')) : [];
     const existing = new Map(previousRows.map(row => [row.dataset.discovery, row.dataset.status] as const));
     this.body.classList.toggle('open', showBody);
     this.body.setAttribute('aria-hidden', String(!showBody));
-    if (!showBody) {
-      if (wasOpen && this.expanded) this.body.firstElementChild?.classList.add('quest-discovery-exit');
-      return;
-    }
+    if (!showBody) return;
     const body = node('div', 'quest-content');
     const titles = new Set(discoveries.map(item => item.title));
     const retiring = previousRows.flatMap((row, index) =>
@@ -229,6 +261,7 @@ export class JournalView {
       body.append(node('small', '', 'Köprü malzemeleri'), list);
     }
     if (recovered.length) body.append(node('small', '', 'Düşen eşyalar'), node('p', '', recovered.join('  /  ')));
+    if (!discoveries.length && !parts.length && !recovered.length) body.append(node('p', '', 'Henüz ek kayıt yok.'));
     this.body.replaceChildren(body);
     body.scrollTop = scrollTop;
   }

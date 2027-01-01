@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Ladder } from '../Rooms/RoomCore';
 import { type Lesson, LESSONS } from './Scenes';
 import { CONFIG, game, quarantine, saveGame, BENCH, BRIDGE_BAY } from '../Core/World';
-import { characterLine, cursorMode } from '../UI/UI';
+import { cursorMode } from '../UI/UI';
 
 export type StoryContext = {
   room: number;
@@ -191,7 +191,7 @@ export class Director {
   constructor() {
     this.drift.className = 'drift-warning';
     this.drift.setAttribute('role', 'status');
-    this.drift.innerHTML = '<b>Sapma Anomalisi</b><span>Anomaliyi çözmediğin sürece kapılar seni farklı yerlere götürür</span>';
+    this.drift.textContent = 'Sapma anomalisi';
     document.getElementById('app')?.append(this.drift);
     window.addEventListener('keydown', (e) => {
       this.down.add(e.code);
@@ -226,7 +226,6 @@ export class Director {
       && c.position.y > -0.2 && Math.hypot(c.position.x - bridge.x, c.position.z - bridge.z) < BRIDGE_BAY.reach) {
       game.lessons.push('bridgeSeen');
       saveGame();
-      characterLine('Sanırım bunu tamir edebilirim.');
     }
     if (!game.benchSeen && game.lessons.includes('bridgeSeen') && c.room === BENCH.room
       && Math.hypot(c.local.x - BENCH.x, c.local.z - BENCH.z) < BENCH_REACH) {
@@ -238,7 +237,7 @@ export class Director {
   }
 
   private updateLesson(dt: number, c: StoryContext, paused: boolean): void {
-    if (quarantine.left > 0) {
+    if (!CONFIG.ui.showHelp || c.intro || cursorMode() !== 'play' || quarantine.left > 0) {
       this.praise = 0;
       this.drop();
       this.card.hide();
@@ -252,24 +251,20 @@ export class Director {
       }
       return;
     }
-    if (this.active?.lesson.id === 'chest' && cursorMode() !== 'chest') {
-      game.lessons.push('chest');
-      saveGame();
+    const eligible = LESSONS.filter(l => (l.repeat || !game.lessons.includes(l.id)) && l.when(c));
+    const next = eligible.find(l => l.urgent) ?? eligible[0];
+    if (this.active && next?.urgent && next !== this.active.lesson && !this.active.lesson.when(c)) {
+      this.practise(dt, c, this.active, paused);
       this.drop();
-      return;
+      this.praise = 0;
+      this.card.hide();
     }
-    const open = (l: Lesson) => CONFIG.ui.showHelp && !c.intro && (l.repeat || !game.lessons.includes(l.id));
-    const urgent = this.active && !this.active.lesson.urgent
-      && LESSONS.some((l) => l.urgent && open(l) && l.when(c));
-    if (urgent) this.drop();
     if (this.active) {
       this.practise(dt, c, this.active, paused);
       return;
     }
     if (paused) return;
     this.quiet = Math.max(0, this.quiet - dt);
-    const eligible = LESSONS.filter((l) => open(l) && l.when(c));
-    const next = eligible.find((l) => l.urgent) ?? eligible[0];
     if (!next) {
       this.waiting = { id: '', time: 0 };
       return;

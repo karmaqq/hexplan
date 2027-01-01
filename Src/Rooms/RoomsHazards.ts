@@ -165,7 +165,7 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
     const powered = game.openLocks.includes('guc');
     return {
       title: 'Gaz sayacını başlat',
-      needs: powered ? undefined : [{ label: 'Basınç hattına güç ver', met: false }],
+      needs: powered ? undefined : [{ label: 'Güç yok', met: false }],
       run: powered ? () => {
         const x = bx - cos * 0.68 + sin * 0.16;
         const z = bz - sin * 0.68 - cos * 0.16;
@@ -264,8 +264,8 @@ function buildQuarantineRoom(room: RoomState, radius: number): RoomRuntime {
         line.style.transform = 'scaleX(' + (held ? 1 : ratio) + ')';
         line.style.background = value.style.color = tone;
         order.style.color = held ? '#75ffab' : '#ff5353';
-        const text = held ? 'GAZ KESİLDİ' : quarantine.catching ? 'GAZI KES'
-          : quarantine.armed ? 'MÜHRÜ KAPAT' : 'ŞALTERİ İNDİR';
+        const text = held ? 'GAZ KESİLDİ' : quarantine.catching ? 'TAHLİYE'
+          : quarantine.armed ? 'MÜHÜR ARŞİVİ' : 'TAHLİYE ŞALTERİ';
         if (order.textContent !== text) order.textContent = text;
         if ((heart -= dt) <= 0) {
           heart = held ? 0.75 : 1.05 - urgency * 0.49;
@@ -1621,7 +1621,7 @@ function buildValveBridge(room: RoomState, radius: number): RoomRuntime {
   const use = createUse(room, Math.cos(SWITCH_ANGLE) * (pool + 1), Math.sin(SWITCH_ANGLE) * (pool + 1), (player) => {
     if (quarantine.armed || game.openLocks.includes('kasa') || throwing >= 0 || player.usingStation() ||
         Math.abs(player.position.y) > 0.12 || Math.hypot(player.position.x - room.center.x, player.position.z - room.center.z) < pool) return null;
-    if (quarantine.left <= 0) return { title: 'Tahliye şalteri', needs: [{ label: '09’da karantina sayacını başlat', met: false }] };
+    if (quarantine.left <= 0) return { title: 'Tahliye şalteri', needs: [{ label: 'Devre dışı', met: false }] };
     return {
       title: 'Karantina şalteri',
       run: () => {

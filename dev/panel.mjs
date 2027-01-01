@@ -3,9 +3,8 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { isBuiltin } from 'node:module';
 import { PANEL_HTML } from './panel-ui.mjs';
-import { countBloodFunctions, countMainFunctions, isBlood, isScript, terminal as tty } from './araclar.mjs';
+import { sourceFunctions, terminal as tty } from './araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
 const LANGUAGES = new Map(Object.entries({
@@ -47,8 +46,8 @@ function inspectFile(tools, file) {
   const lines = text.split('\n').length;
   const blank = lines - filled(text);
   const code = lines - blank;
-  const functions = isScript(ext) ? countMainFunctions(text) : isBlood(ext) ? countBloodFunctions(text) : 0;
-  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, functions };
+  const symbols = sourceFunctions(text, ext);
+  const rec = { file: tools.posix(file), name: path.basename(file), ext, mtime: st.mtimeMs, size: st.size, lines, code, blank, symbols, functions: symbols.length };
   fileCache.set(file, rec);
   return rec;
 }
@@ -64,6 +63,14 @@ function sourceRecords(tools) {
   if (fs.existsSync('Src')) tools.walk('Src', (f) => tools.codeExt.has(path.extname(f).toLowerCase()) && records.push(inspectFile(tools, f)));
   if (fs.existsSync('index.html')) records.push(inspectFile(tools, 'index.html'));
   return records;
+}
+
+function sourceMap(tools) {
+  const guide = read('AGENTS.md');
+  return projectRecords(tools)
+    .filter(({ ext }) => LANGUAGES.has(ext))
+    .sort((a, b) => a.file.localeCompare(b.file, 'tr'))
+    .map(({ file, symbols }) => ({ file, symbols, documented: guide.includes('`' + file + '`') }));
 }
 
 export function projectUsage(files, root = process.cwd()) {
@@ -169,13 +176,37 @@ async function must(...args) {
   return r.out;
 }
 
+function lineStats(raw) {
+  const rows = raw.split('\0');
+  const stats = new Map();
+  for (let i = 0; i < rows.length && rows[i]; i++) {
+    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(rows[i]);
+    if (!match) continue;
+    const [, add, del, name] = match;
+    const file = name || rows[i += 2];
+    if (file) stats.set(file, add === '-' ? { binary: true } : { add: Number(add), del: Number(del) });
+  }
+  return stats;
+}
+
+function untrackedStats(file) {
+  try {
+    const info = fs.lstatSync(file);
+    if (!info.isFile()) return {};
+    const bytes = fs.readFileSync(file);
+    if (bytes.subarray(0, 8000).includes(0)) return { binary: true };
+    let lines = bytes.length && bytes.at(-1) !== 10 ? 1 : 0;
+    for (const byte of bytes) if (byte === 10) lines++;
+    return { add: lines, del: 0 };
+  } catch {
+    return {};
+  }
+}
+
 function changes() {
   const parts = (gitRead(['status', '--porcelain', '-z', '-uall']) || '').split('\0');
-  const stats = new Map();
-  for (const row of (gitRead(['diff', '--numstat', '--no-renames', '-z', 'HEAD']) || '').split('\0')) {
-    const [add, del, file] = row.split('\t');
-    if (file) stats.set(file, { add, del });
-  }
+  const head = gitRead(['rev-parse', '--verify', 'HEAD']);
+  const stats = lineStats(gitRead(['diff', '--numstat', '--find-renames', '-z', head || '--cached']) || '');
   const list = [];
   for (let i = 0; i < parts.length; i++) {
     if (!parts[i]) continue;
@@ -183,7 +214,7 @@ function changes() {
     const path = parts[i].slice(3);
     const old = /[RC]/.test(code) ? parts[++i] : null;
     const kind = /U|AA|DD/.test(code) ? 'C' : code === '??' ? 'A' : code.includes('R') ? 'R' : code.includes('D') ? 'D' : code.includes('A') ? 'A' : 'M';
-    list.push({ path, old, kind, ...stats.get(path) });
+    list.push({ path, old, kind, ...(code === '??' ? untrackedStats(path) : stats.get(path)) });
   }
   return list;
 }
@@ -487,7 +518,7 @@ const actions = {
   async diff({ file, hash }) {
     const opts = ['--no-color', '--no-ext-diff', '--no-textconv', '--unified=3'];
     if (hash) {
-      const result = await git('show', ...opts, '--format=fuller', '--patch', validHash(hash));
+      const result = await git('show', ...opts, '--format=', '--diff-merges=first-parent', '--patch', validHash(hash));
       if (!result.ok) throw new Error(result.out);
       return result.raw;
     }
@@ -679,6 +710,13 @@ export async function runPanel(tools) {
         return send(200, 'application/json', JSON.stringify(await status(tools)));
       } catch (error) {
         return send(500, 'text/plain', String(error));
+      }
+    }
+    if (url.pathname === '/api/harita' && req.method === 'GET') {
+      try {
+        return send(200, 'application/json', JSON.stringify(sourceMap(tools)));
+      } catch {
+        return send(500, 'text/plain; charset=utf-8', 'Kaynak haritası oluşturulamadı.');
       }
     }
     if (url.pathname === '/api/calis' && req.method === 'POST') {

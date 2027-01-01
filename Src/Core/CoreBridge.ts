@@ -113,16 +113,21 @@ export async function bootstrapCore<T>(raw: string): Promise<T> {
   return wasmJson<T>(raw, 'hex_core_bootstrap', 8192);
 }
 
-export async function routeCore(request: { raw: string; room: number; active: boolean; armed: boolean; bagFull: boolean }): Promise<number | null> {
-  if (hasCore()) return coreCall<number | null>('core_route', request);
+export type CoreRoute = { target: number; next: number | null };
+
+export async function routeCore(request: { raw: string; room: number; active: boolean; armed: boolean; bagFull: boolean }): Promise<CoreRoute | null> {
   const { raw, room, active, armed, bagFull } = request;
-  return withInput(raw, (core, pointer, length) => {
+  const value = hasCore() ? await coreCall<number | null>('core_route', request) : await withInput(raw, (core, pointer, length) => {
     const result = Number(core.hex_core_route(pointer, length, BigInt(room), Number(active), Number(armed), Number(bagFull)));
     checkTrap(core);
     if (result === -1) return null;
-    if (result < 0) throw new Error('Blood rota durumunu okuyamadı.');
     return result;
   });
+  if (value === null) return null;
+  const stride = 38;
+  if (value < 0 || value >= 37 * stride) throw new Error('Blood rota durumunu okuyamadı.');
+  const next = value % stride;
+  return { target: Math.floor(value / stride), next: next === 0 ? null : next - 1 };
 }
 
 export function coreInventory<T>(request: object): T {

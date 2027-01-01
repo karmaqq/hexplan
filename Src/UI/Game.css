@@ -685,10 +685,9 @@ body:is(.shot, .cinematic, .scripted-camera, .menu-open, .chest-interaction, :ha
 body:has(.journal-sheet.on:not(.notice-sheet), .character-line) .notice-sheet { visibility:hidden; }
 @media (max-width: 850px) {
   :root { --hud-center-width: calc(100vw - 2 * var(--hud-edge)); }
-  body:has(.q-timer.on, .quarantine-order.on, .quarantine-count:not(:empty), .drift-warning.on) .quest {
+  body:has(.q-timer.on, .quarantine-order.on, .quarantine-count:not(:empty), .drift-warning.on, .death-notice:not([hidden])) .quest {
     --quest-top: calc(var(--hud-edge) + 94px);
   }
-  #app:has(.death-notice:not([hidden])) .quest { visibility: hidden; }
 }
 @media (max-height: 440px) {
   :root { --hotbar-height: 48px; }

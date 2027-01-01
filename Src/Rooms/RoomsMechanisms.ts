@@ -812,7 +812,6 @@ function waterChannel(p: Parts) {
 function mechanism(p: Parts): void {
   waterChannel(p);
   maintenanceLocker(p);
-  const functions = { core0: 'Ayna soğutması', core1: 'Yön referansı', core2: 'Optik hizalama' };
   const carrierModel = new THREE.Group();
   carrierModel.position.set(0, Math.min(3.35, CONFIG.world.wallHeight * 0.7), 0);
   p.kit.group.add(carrierModel);
@@ -903,7 +902,7 @@ function mechanism(p: Parts): void {
     if (!stand) return null;
     const full = has(stand.core.flag);
     return {
-      title: full ? `${stand.core.name} Çekirdeği` : `${stand.core.name} Çekirdeği · ${functions[stand.core.flag]}`,
+      title: full ? `${stand.core.name} Çekirdeği` : `${stand.core.name} Çekirdeği yuvası`,
       labelOnly: full,
       at: stand.high.clone().setY(2.1),
       ready: !full && close(stand.x) && game.slots[game.selected] === stand.core.item,

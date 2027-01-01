@@ -98,7 +98,7 @@ fn opens_here(s: State, from: u64, to: u64) -> bool {
     false
 }
 
-fn find_route(s: State, q: Quarantine, from: u64, target: Option<u64>) -> Option<u64> {
+fn find_route(s: State, q: Quarantine, from: u64, target: Option<u64>, through_keeper: bool) -> Option<u64> {
     let all = doors()
     let visited = Vec.filled<bool>(ROOM_COUNT, false)
     if from >= visited.len() {
@@ -118,8 +118,8 @@ fn find_route(s: State, q: Quarantine, from: u64, target: Option<u64>) -> Option
                 continue
             }
             if match target {
-                .Some(t) => room != t && (room == 20 || (room == 31 && !s.has_boots))
-                .None => room == 20 || (room == 31 && !s.has_boots)
+                .Some(t) => room != t && ((!through_keeper && room == 20) || (room == 6 && !s.drift_solved) || (room == 31 && !s.has_boots))
+                .None => (!through_keeper && room == 20) || (room == 6 && !s.drift_solved) || (room == 31 && !s.has_boots)
             } {
                 continue
             }
@@ -142,7 +142,7 @@ pub fn chest_near(s: State, q: Quarantine, from: u64) -> u64 {
     if chest_rooms().contains(from) {
         return from
     }
-    find_route(s, q, from, Option.None) ?? from
+    find_route(s, q, from, Option.None, false) ?? find_route(s, q, from, Option.None, true) ?? from
 }
 
 pub fn next_room(s: State, q: Quarantine, from: u64, target: u64) -> Option<u64> {
@@ -152,7 +152,10 @@ pub fn next_room(s: State, q: Quarantine, from: u64, target: u64) -> Option<u64>
     if opens_here(s, from, target) {
         return Option.Some(target)
     }
-    find_route(s, q, from, Option.Some(target))
+    match find_route(s, q, from, Option.Some(target), false) {
+        .Some(step) => Option.Some(step)
+        .None => find_route(s, q, from, Option.Some(target), true)
+    }
 }
 
 fn need_room(s: State, q: Quarantine, item: str, at: u64, from: u64) -> u64 {
@@ -160,27 +163,11 @@ fn need_room(s: State, q: Quarantine, item: str, at: u64, from: u64) -> u64 {
         return chest_near(s, q, from)
     }
     for p in s.pickups {
-        if p.item == item {
+        if p.item == item && (p.room == from || next_room(s, q, from, p.room) != .None) {
             return p.room
         }
     }
     at
-}
-
-fn tour(visited: [u64], rooms: [u64]) -> Option<u64> {
-    for r in rooms {
-        let found = false
-        for v in visited {
-            if v == r {
-                found = true
-                break
-            }
-        }
-        if !found {
-            return Option.Some(r)
-        }
-    }
-    Option.None
 }
 
 fn unseen(s: State, id: u64) -> bool {
@@ -201,14 +188,14 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     if has_flag(s, "final") {
         return Option.None
     }
-    if from == 29 && has_item(s, "gear") && !has_flag(s, "disli") {
-        return Option.Some(30)
-    }
     if q.active {
         return Option.Some(if q.armed { 22 } else { 23 })
     }
+    if from == 6 && !s.drift_solved {
+        return Option.Some(6)
+    }
     if !s.has_boots && has_flag(s, "exposed") {
-        return Option.Some(if has_flag(s, "gassed") { 17 } else { 31 })
+        return Option.Some(17)
     }
     if !s.has_uv {
         return Option.Some(0)
@@ -224,12 +211,12 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     }
     let full = s.slots.len() > 0 && !s.slots.contains(.None)
     let can_stash = s.chest.contains(.None)
-    if full && can_stash && bag_full {
-        return Option.Some(chest_near(s, q, from))
-    }
     if !has_flag(s, "bridge") {
         if s.crafted {
-            return Option.Some(if has_item(s, "bridge") { 29 } else { need_room(s, q, "bridge", 4, from) })
+            if has_item(s, "bridge") {
+                return Option.Some(if from == 13 { 29 } else { 13 })
+            }
+            return Option.Some(if full && can_stash { chest_near(s, q, from) } else { need_room(s, q, "bridge", 4, from) })
         }
         let cost = bridge_cost()?
         let loaded = (has_item(s, "wood") && count_of(s.counts, "wood") < cost.wood)
@@ -298,15 +285,9 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
                     return Option.Some(14)
                 }
             }
-            if unseen(s,3) {
-                return Option.Some(3)
-            }
-            if unseen(s,6) && !loaded {
-                return Option.Some(6)
-            }
-            for id in [16u64, 15] {
+            for id in [3u64, 16, 15] {
                 for p in ground {
-                    if p.room == id {
+                    if p.room == id && p.item == "wood" {
                         return Option.Some(id)
                     }
                 }
@@ -317,20 +298,7 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
             if stored(s, "rope") {
                 return Option.Some(chest_near(s, q, from))
             }
-            let rope: Option<u64> = Option.None
-            for p in ground {
-                if p.item == "rope" && p.room != 18 {
-                    rope = Option.Some(p.room)
-                    break
-                }
-            }
-            if rope == .Some(19) && unseen(s, 19) {
-                return tour(s.visited.view_of(), [7, 20, 19])
-            }
-            if from == 19 && unseen(s, 36) {
-                return Option.Some(36)
-            }
-            return Option.Some(rope ?? need_room(s, q, "rope", 18, from))
+            return Option.Some(need_room(s, q, "rope", 18, from))
         }
         return Option.Some(need_room(s, q, "nails", 10, from))
     }
@@ -352,6 +320,16 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     if seal_goal(s, from) is .Some(target) {
         return Option.Some(target)
     }
+    if !has_flag(s, "muhur") && stored(s, "seal") {
+        return Option.Some(chest_near(s, q, from))
+    }
+    if !has_flag(s, "muhur") {
+        for p in s.pickups {
+            if p.item == "seal" {
+                return Option.Some(if full && can_stash { chest_near(s, q, from) } else { p.room })
+            }
+        }
+    }
     let carrying_core = (has_item(s, "coreWater") && !has_flag(s, "core0"))
         || (has_item(s, "coreSound") && !has_flag(s, "core1"))
         || (has_item(s, "coreLight") && !has_flag(s, "core2"))
@@ -359,14 +337,18 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
         if !has_flag(s, "kol34") {
             return Option.Some(34)
         }
-        return Option.Some(if from == 34 || from == 35 { 35 } else { 0 })
+        let rift_ready = has_flag(s, "ray1") && has_flag(s, "ray2") && !has_flag(s, "donusYarigiKullanildi")
+        return Option.Some(if rift_ready && from != 0 { 35 } else { 0 })
     }
-    if carrying_core && (from == 29 || full || !has_item(s, "coreSound")) {
+    if carrying_core && (from == 29 || full || bag_full || !has_item(s, "coreSound")) {
         return Option.Some(29)
     }
     if !has_flag(s, "core1") && !has_item(s, "coreSound") {
         if full {
-            return Option.Some(if has_item(s, "gear") { 29 } else { chest_near(s, q, from) })
+            if has_item(s, "gear") && !has_flag(s, "disli") {
+                return Option.Some(if from == 29 { 30 } else { 29 })
+            }
+            return Option.Some(chest_near(s, q, from))
         }
         if stored(s, "coreSound") {
             return Option.Some(chest_near(s, q, from))
@@ -381,7 +363,7 @@ pub fn goal(s: State, q: Quarantine, from: u64, bag_full: bool) -> Option<u64> f
     }
     if !has_flag(s, "disli") {
         if has_item(s, "gear") {
-            return Option.Some(29)
+            return Option.Some(if from == 29 { 30 } else { 29 })
         }
         return Option.Some(if full { chest_near(s, q, from) } else { need_room(s, q, "gear", 25, from) })
     }

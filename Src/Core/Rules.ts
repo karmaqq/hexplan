@@ -1,6 +1,6 @@
 import { tools } from '../Tools';
 import * as THREE from 'three';
-import { type WorldState, BRIDGE_BAY, CONFIG, DEFAULT_CONFIG, DOOR_RULES, DOORS, type DoorRule, type DoorType, driftGateReady, game, quarantine, recoveryRooms, visit } from './World';
+import { type WorldState, BRIDGE_BAY, CONFIG, DOOR_RULES, DOORS, type DoorRule, type DoorType, driftGateReady, game, quarantine, recoveryRooms, visit } from './World';
 import { matchesAction, type PlayerController } from '../Player/Controller';
 import { createItemModel, type ItemSystem, NAMES } from '../Player/Inventory';
 import { cursorMode, type Prompt, type Requirement } from '../UI/UI';
@@ -367,20 +367,19 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
   }
 
   function requirements({ rule }: Door): Requirement[] {
-    const { item, from, needs, manual } = rule;
+    const { item, from, needs } = rule;
     const list: Requirement[] = [];
     if (from && !from.includes(ctx.player.currentRoomId)) {
-      return [{ label: "Diğer taraftan açılır", met: false }];
+      return [{ label: "Kilitli", met: false }];
     }
     if (needs) list.push({ label: "Güç", met: game.openLocks.includes(needs) });
     if (rule.kind === "seal") {
       const ready = ctx.items.has('seal');
-      list.push({ label: ready ? "Mühürü Kır" : "Mühür", met: ready });
+      list.push({ label: "Mühür", met: ready });
     } else if (item) {
       const have = ctx.items.has(item) ? 1 : 0;
       list.push({ label: NAMES[item], have, need: 1, met: have === 1 });
     }
-    if (manual) list.push({ label: manual, met: false });
     return list;
   }
 
@@ -439,8 +438,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
         const { x, z } = d.group.position;
         const at = new THREE.Vector3(x, 1.7, z);
         if (state === "wrong") {
-          const label = d.flag === "kacis20" ? "Buradan giremezsin" : d.style === "entry" ? "Buradan dönemezsin" : "Diğer taraftan açılır";
-          return { title: "Kapı", at, ready: false, needs: [{ label, met: false }] };
+          return { title: "Kilitli kapı", at, ready: false };
         }
         return { title: d.style === "shortcut" ? "Kapı" : "Aç", at, ready: true };
       }
@@ -451,7 +449,7 @@ export function createLockSystem(ctx: MechanicContext): Mechanic {
       return {
         title: door.rule.kind === "bridge" ? "Köprü Geçidi" : door.rule.kind === "seal" ? "Mühürlü Kapı" : "Kapı",
         at: door.rule.kind === "bridge" ? bridgeLanding(door) : new THREE.Vector3(x, 1.7, z),
-        ready: needs.every((r) => r.met),
+        ready: !door.rule.manual && needs.every((r) => r.met),
         needs,
       };
     },
@@ -825,26 +823,26 @@ export function createDungeonDoor(style: DoorStyle) {
 }
 
 const DEATHS = {
-  imha: '{oyuncu}, gaz senden daha hızlı davrandı.',
-  zehir: 'Karantinada dikilip zehirli havayı içine çeke çeke çektin. Nefes egzersizi için yanlış oda.',
-  asit: 'Asit banyosu yaptın. Cildin artık pürüzsüz, çünkü ortada cilt kalmadı. Orası spa değildi.',
-  basinc: 'İki saniye durdun, {oyuncu}. Buhar seni duvara kadar götürdü. Bu sefer yürüyelim mi?',
-  elektrik: 'Açık kabloların içine indin. Saçların hiç bu kadar dik durmamıştı. Yüksek gerilim şaka kaldırmıyor.',
-  vana: 'Vana kolunu buldun. Hatta önce o seni buldu. Bu kez yerde bekliyor.',
-  bekci: 'Bekçi sesini takip etti. Eğil, siperin arkasından ilerle veya bir taşı başka yöne fırlat.',
-  isin: '{oyuncu}, ışığa doğru yürü dedim. İçine atla demedim. Faraş nerede?',
-  lazer: '{oyuncu}, seni tek parça bekliyordum. Dört parça geldin. Bir dahaki sefere yeşili bekle.',
-  pirana: 'Balıklı havuza yüzmeye girdin. Balıklar açık büfeye dört yıldız verdi. Köprü diye bir şey var.',
-  sera: 'Zehirli serada manzara seyrine daldın. Bitkiler seni gübre listesine aldı. Bu zehri ancak botlarla koşarak geçersin.',
-  seraBot: 'Oradaki 3. kişi mi olmaya çalışıyorsun?',
-  golge: 'Dört saniye önceki senle tanıştın. Pek iyi anlaşamadınız.',
-  gurultu: 'Seni üst kattan bile duydum, {oyuncu}. Biraz daha sessiz olalım. C ile eğil.',
-  pres: 'Boyunu ölçmek için presin altına girmen gerekmiyordu. Önce ritmi dinle.',
-  alev: 'Mazgal ısınırken üzerinde bekledin. Artık sen de ısındın.',
-  genel: 'Öldün. Nasıl başardığını tesis de merak ediyor.',
+  imha: 'Karantina süresi doldu',
+  zehir: 'Zehirli gaz',
+  asit: 'Asit teması',
+  basinc: 'Basınç tahliyesi',
+  elektrik: 'Elektrik çarpması',
+  vana: 'Darbe',
+  bekci: 'Bekçi saldırısı',
+  isin: 'Işın teması',
+  lazer: 'Lazer teması',
+  pirana: 'Havuzda öldün',
+  sera: 'Serada öldün',
+  seraBot: 'Serada öldün',
+  golge: 'Gölge teması',
+  gurultu: 'Gürültü odasında öldün',
+  pres: 'Pres darbesi',
+  alev: 'Alev teması',
+  genel: 'Öldün',
 };
 export type DeathCause = keyof typeof DEATHS;
-const NOTICE_TIME = 10;
+const NOTICE_TIME = 4;
 
 const ARCS = 14;
 const STEPS = 6;
@@ -1199,6 +1197,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
   veil.style.cssText =
     'position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 50px #ff2d2d';
   notice.className = 'death-notice';
+  notice.setAttribute('role', 'status');
   notice.hidden = true;
   const lost = document.createElement('div');
   lost.style.cssText = 'position:absolute;bottom:22%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#000d;color:white;font:600 17px system-ui;pointer-events:none;display:none;z-index:30';
@@ -1226,8 +1225,7 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
         ctx.player.respawn(26, { x: Math.cos(angle) * inset, z: Math.sin(angle) * inset });
         ctx.player.faceTowards(room.center.x, room.center.z);
         danger(0);
-        message = shadowAttempts === 1 ? 'Eşik seni geri çağırdı. İki yankı daha duyuluyor.'
-          : 'Eşik hâlâ açık. İçeriden son bir yankı geliyor.';
+        message = DEATHS.golge;
         notice.textContent = '';
         lost.style.display = 'none';
         notice.hidden = false;
@@ -1241,12 +1239,12 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
     const moved = ctx.items.scatter(target);
     ctx.player.respawn();
     danger(0);
-    message = DEATHS[cause].replace('{oyuncu}', () => CONFIG.player.name.trim() || DEFAULT_CONFIG.player.name);
+    message = DEATHS[cause];
     notice.textContent = '';
     const number = document.createElement('b');
     number.style.color = '#ff912f';
-    number.textContent = String(target);
-    lost.replaceChildren('Eşyalarını ', number, '. odada bulabilirsin');
+    number.textContent = String(target).padStart(2, '0');
+    lost.replaceChildren('Eşyaların · Oda ', number);
     lost.style.display = moved ? 'block' : 'none';
     notice.hidden = false;
     noticeTime = NOTICE_TIME;
@@ -1496,9 +1494,9 @@ export function createDeathSystem(ctx: MechanicContext, typeKey: () => void): De
       visit(ctx.player.currentRoomId);
       noticeTime -= dt;
       const elapsed = NOTICE_TIME - noticeTime;
-      if (elapsed >= 5) lost.style.display = 'none';
+      if (noticeTime <= 0) lost.style.display = 'none';
       if (noticeTime > 0 && notice.textContent !== message) {
-        const count = Math.ceil(message.length * Math.min(1, elapsed / 2.45));
+        const count = Math.ceil(message.length * Math.min(1, elapsed / 0.55));
         if (count > (notice.textContent?.length ?? 0)) {
           if (message[count-1] !== ' ') typeKey();
           notice.textContent = message.slice(0, count);

@@ -285,6 +285,7 @@ export class App {
     this.player.restart();
     this.roomState.roomId = 0;
     this.story.reset();
+    this.guide.reset();
     this.journal.reset();
     this.outcome.reset(this);
     this.roomBuilder.endPreview(0);
@@ -578,13 +579,14 @@ export class App {
     this.gameTime+=dt;
     this.items.update(this.gameTime);
     const introducing = !!this.intro?.phase;
-    this.journal.update(introducing || departing() || this.player.mauled || this.player.seals.active);
-    this.guide.update(dt, this.player.currentRoomId, this.player.group.position);
+    const hudHidden = introducing || departing() || this.player.mauled || this.player.seals.active;
+    const goal = this.guide.update(dt, room.roomId, this.player.group.position, hudHidden);
+    this.journal.update(hudHidden, goal, room.roomId);
     this.intro?.update(dt);
     if (introducing && !this.intro?.phase) this.look = appearanceKey();
     this.outcome.observe(this,!!this.intro?.phase || departing());
     this.prompts.update(
-      introducing || this.player.mauled || this.player.seals.active ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
+      hudHidden ? [] : [this.items.prompt(), ...this.mechanics.map((m) => m.prompt?.() ?? null), this.roomBuilder.doorPrompt()],
       this.player.group.position,
     );
     this.sound.update(
@@ -610,6 +612,9 @@ export class App {
         .finally(() => { trip.ready = true; });
     }
     this.player.cine = true;
+    this.journal.update(true);
+    this.prompts.update([], this.player.group.position);
+    this.guide.update(1, this.player.currentRoomId, this.player.group.position, true);
     this.player.releaseKeys();
     window.clearTimeout(this.riftMessageTimer);
     this.riftMessage.hidden = true;
@@ -676,12 +681,9 @@ export class App {
         this.player.body.rotation.set(0, 0, 0);
         this.player.cine = false;
         this.player.releaseKeys();
-        const name = CONFIG.player.name.trim() || 'Atlas';
         const messages = [
-          'Anomali seni buraya attı. Kapıları ne zaman düzeltecekler…',
-          'Buradan hiç geçtin mi? Ben sanki geçmiş gibiyim.',
-          `Bunu bilerek mi yaptın, ${name}?`,
-          'Sanırım gitmek istediğin yerde değilsin. Anomaliye dön.',
+          'Anomali geçişi',
+          'Konum değişti',
         ];
         this.riftMessage.textContent = messages[this.riftMessages++ % messages.length];
         this.riftMessage.hidden = false;

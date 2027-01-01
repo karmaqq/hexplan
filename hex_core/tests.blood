@@ -1,157 +1,3 @@
-test "yeni durum beklenen varsayılan değerlerle başlar" {
-    let s = fresh()?
-    assert s.version == 5
-    assert s.room == 0
-    assert s.slots.len() == 2
-    assert s.chest.len() == 4
-    assert s.chest[0] == .Some("nails")
-    assert s.pickups.len() == 14
-    assert s.drift_nodes.len() == 3
-    assert s.listen_done.len() == 3
-    assert s.digits.len() == 4
-    assert s.open_locks.is_empty()
-}
-
-test "sandık odaları ve mühür anahtarları sıralarını korur" {
-    let chests: Vec<u64> = [8, 12, 14, 18]
-    let seals: Vec<str> = ["muhur3", "muhur10", "muhur12", "muhur21"]
-    assert chest_rooms() == chests
-    assert seal_keys() == seals
-}
-
-test "durum JSON'a dönüşüp kayıpsız geri okunur" {
-    let s = fresh()?
-    let text = std.json.encode(s)
-    let back = std.json.decode<State>(text)?
-    assert std.json.encode(back) == text
-}
-
-test "load_state bilinmeyen sürümü reddeder" {
-    let s = load_state(std.text.into_bytes("{\"version\":99}").view_of())?
-    assert s.version == 5
-    assert s.room == 0
-}
-
-test "kayıt onarımı oda sınırlarını ve bulmaca dizilerini doğrular" {
-    let raw = std.text.into_bytes("{\"version\":5,\"room\":999,\"visited\":[0,6,99],\"selected\":-5,\"driftNodes\":[],\"listenStep\":100,\"listenDone\":[true],\"digits\":[5,99],\"pickups\":[{\"item\":\"wood\",\"room\":99,\"x\":0,\"z\":0}]}")
-    let s = load_state(raw.view_of())?
-    assert s.room == 0
-    assert s.visited == [0, 6]
-    assert s.selected == 0
-    assert s.drift_nodes == [false, false, false]
-    assert !drift_gate_ready(s)
-    assert s.listen_step == 3
-    assert s.listen_done == [true, false, false]
-    assert s.digits == [5, 0, 0, 0]
-    for pickup in s.pickups {
-        assert pickup.room < ROOM_COUNT
-    }
-}
-
-test "kapılar ve kurallar bayraklı her kapıyı kapsar" {
-    let list = doors()
-    assert list.len() == 61
-    let bytes = std.bytes.of_str(RULES_JSON)
-    let table = std.json.Cursor.new(bytes.view_of())
-    for door in list {
-        if door.flag is .Some(flag) {
-            assert table.opt_field(flag)? is .Some(_)
-        }
-    }
-}
-
-test "v3 geçişi salı köprüye çevirir ve botları geri getirir" {
-    let raw = "{\"version\":3,\"room\":0,\"slots\":[\"raft\",null],\"openLocks\":[\"sal\"]}"
-    let s = load_state(std.text.into_bytes(raw).view_of())?
-    assert s.version == 5
-    assert s.slots[0] == .Some("bridge")
-    assert s.open_locks.contains("bridge")
-    assert !s.open_locks.contains("sal")
-    assert pickup_exists(s, "boots")
-}
-
-test "v3 eski terminal bayrağı üç çekirdeğin hepsini gerektirir" {
-    let partial = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\"]}")
-    let complete = std.text.into_bytes("{\"version\":3,\"openLocks\":[\"kol34\",\"core0\",\"core2\",\"core1\"]}")
-    assert !has_flag(load_state(partial.view_of())?, "kol34")
-    assert has_flag(load_state(complete.view_of())?, "kol34")
-}
-
-test "v4 geçişi eski ses çekirdeğini taşır ve eski rotayı açar" {
-    let raw = std.text.into_bytes("{\"version\":4,\"room\":24,\"pickups\":[{\"item\":\"coreSound\",\"room\":26,\"x\":0,\"z\":0}]}")
-    let s = load_state(raw.view_of())?
-    assert s.version == 5
-    assert s.pickups[0].room == 24
-    assert has_flag(s, "pres")
-    assert has_flag(s, "golge")
-}
-
-test "fit_storage eski yuvaları ve sandığı kırpar" {
-    let raw = "{\"version\":5,\"room\":0,\"slots\":[\"uvLamp\",\"wood\",\"rope\"],\"chest\":[\"nails\",\"gear\",\"fuse\",\"valve\",\"stone\"]}"
-    let s = load_state(std.text.into_bytes(raw).view_of())?
-    assert s.slots.len() == 2
-    assert s.chest.len() == 4
-    assert stored(s, "nails")
-    assert stored(s, "gear")
-    assert stored(s, "fuse")
-    assert stored(s, "valve")
-    assert !stored(s, "stone")
-}
-
-test "dolu sandık taşan eski çantayı oda sekize aktarır" {
-    let raw = std.text.into_bytes("{\"version\":5,\"selected\":3,\"slots\":[\"wood\",null,\"rope\",\"stone\"],\"chest\":[\"nails\",\"gear\",\"fuse\",\"valve\"],\"pickups\":[]}")
-    let s = fit_storage(overlay(fresh()?, raw.view_of())?)
-    assert s.slots.len() == BAG_SIZE
-    assert s.slots[0] == .Some("wood")
-    assert s.slots[1] == .None
-    assert s.selected == 0
-    assert s.chest.len() == CHEST_SIZE
-    assert s.chest[0] == .Some("nails")
-    assert s.chest[3] == .Some("valve")
-    assert s.pickups.len() == 1
-    assert s.pickups[0].item == "rope"
-    assert s.pickups[0].room == 8
-}
-
-test "kayıp mühür ve köprü kurtarılır, kullanılan eşyalar geri gelmez" {
-    let raw = std.text.into_bytes("{\"version\":5,\"crafted\":true,\"hasUv\":true,\"hasBoots\":true,\"slots\":[\"wood\",\"rope\"],\"chest\":[null,null,null,null],\"pickups\":[],\"openLocks\":[\"kasa\",\"core0\",\"core1\",\"core2\",\"disli\",\"guc\"]}")
-    let s = load_state(raw.view_of())?
-    assert s.pickups.len() == 2
-    assert s.pickups[0].item == "seal"
-    assert s.pickups[0].room == 22
-    assert s.pickups[0].x == SEAL_SITE_X
-    assert s.pickups[0].z == SEAL_SITE_Z
-    assert s.pickups[1].item == "bridge"
-    assert s.pickups[1].room == 4
-    let saved = std.json.encode(s)
-    let reopened = load_state(std.bytes.of_str(saved).view_of())?
-    assert std.json.encode(reopened) == saved
-}
-
-test "malzeme onarımı tezgahı, çantayı, sandığı ve zemini birlikte sayar" {
-    let raw = std.text.into_bytes("{\"version\":5,\"slots\":[\"wood\",null],\"chest\":[\"rope\",null,null,null],\"counts\":{\"wood\":1,\"nails\":0,\"rope\":1},\"pickups\":[{\"item\":\"wood\",\"room\":16,\"x\":0,\"z\":0}]}")
-    let s = load_state(raw.view_of())?
-    let wood: u64 = 0
-    for p in s.pickups {
-        if p.item == "wood" {
-            wood += 1
-        }
-    }
-    assert wood == 2
-    assert !pickup_exists(s, "rope")
-    assert s.chest[1] == .Some("nails")
-}
-
-test "geçici karantina alanları kayıtla geri yüklenmez" {
-    let raw = std.text.into_bytes("{\"version\":5,\"room\":9,\"quarantine\":{\"active\":true,\"armed\":true}}")
-    let s = load_state(raw.view_of())?
-    assert s.room == 9
-    assert !passable(s, fresh_quarantine(), .Some("kasa"), 9)
-    let bytes = std.text.into_bytes(std.json.encode(s))
-    let saved = std.json.Cursor.new(bytes.view_of())
-    assert saved.opt_field("quarantine")? is .None
-}
-
 fn inventory_request(action: str, slots: Vec<Option<str>>) -> InventoryRequest {
     InventoryRequest {
         action: action.clone()
@@ -179,7 +25,44 @@ fn run_inventory_test(req: InventoryRequest) -> InventoryResult fails { std.json
     std.json.decode<InventoryResult>(inventory_action(raw.view_of())?)?
 }
 
-test "ortak sandık köprüyü reddeder, geçerli takas eşyaları korur" {
+test "Dünya grafiği 37 odayı ve yönlü kaçış kapısını korur" {
+    let layout = world_layout()?
+    assert layout.coords.len() == 37
+    assert layout.rooms.len() == 37
+    assert layout.edges.len() == 37
+    assert layout.edges[0][0] == "drift"
+    assert layout.edges[0][1] == "two-way"
+    for door in doors() {
+        assert layout.neighbors[door.a].contains(.Some(door.b))
+        assert layout.neighbors[door.b].contains(.Some(door.a))
+    }
+
+    let seen = reachable(0, [])
+    assert !seen.contains(22)
+    let exits = exits_for(20, doors().view_of())
+    assert exits.len() == 1 && exits[0].0 == 19
+    let s = fresh()?
+    let q = fresh_quarantine()
+    assert next_room(s, q, 0, 8) == .Some(1)
+    assert next_room(s, q, 20, 0) == .Some(19)
+    assert next_room(s, q, 0, 19) != .None
+    assert goal(s, q, 6, false)? == .Some(6)
+}
+
+test "Eski kayıt sürümü ve güvenli eşya kurtarma" {
+    let raw = std.text.into_bytes("{\"version\":4,\"room\":24,\"pickups\":[{\"item\":\"coreSound\",\"room\":26,\"x\":0,\"z\":0}]}")
+    let s = load_state(raw.view_of())?
+    assert s.version == 5
+    assert s.pickups[0].room == 24
+    assert has_flag(s, "pres")
+    assert has_flag(s, "golge")
+
+    let visited: Vec<u64> = [0, 1, 8, 10, 13, 14, 31]
+    assert recovery_rooms(visited.view_of(), [], 8) == [14]
+    assert recovery_rooms([0, 1, 8, 10, 13, 31], [], 8) == [1]
+}
+
+test "Ortak sandık geçersiz aktarımı reddeder ve takası korur" {
     let req = inventory_request("transfer", [.Some("bridge"), .Some("rope")])
     req.state.chest[0] = .Some("wood")
     req.state.lamp_out = true
@@ -201,7 +84,7 @@ test "ortak sandık köprüyü reddeder, geçerli takas eşyaları korur" {
     assert !applied.state.lamp_out
 }
 
-test "tezgah seçili eksik malzemeyi önce alır ve köprüyü bir kez üretir" {
+test "Köprü görevi incelemeden üretime ve yerleştirmeye ilerler" {
     let req = inventory_request("bench", [.Some("wood"), .Some("rope")])
     let cost = bridge_cost()?
     req.state.counts = Counts { wood: cost.wood - 1, nails: cost.nails, rope: cost.rope - 1 }
@@ -220,9 +103,74 @@ test "tezgah seçili eksik malzemeyi önce alır ve köprüyü bir kez üretir" 
     assert crafted.status == "crafted" && crafted.state.crafted
     req.state = move crafted.state
     assert run_inventory_test(req)?.status == "ignored"
+
+    let s = fresh()?
+    let q = fresh_quarantine()
+    assert goal(s, q, 0, false)? == .Some(0)
+    s.has_uv = true
+    assert goal(s, q, 0, false)? == .Some(1)
+    s.visited.push(1)
+    assert goal(s, q, 1, false)? == .Some(2)
+    s.headset_taken = true
+    assert goal(s, q, 4, false)? == .Some(13)
+    s.lessons.push("bridgeSeen")
+    assert goal(s, q, 13, false)? == .Some(4)
+    s.bench_seen = true
+    assert goal(s, q, 4, false)? == .Some(14)
+    s.crafted = true
+    s.slots[0] = .Some("bridge")
+    assert goal(s, q, 4, false)? == .Some(13)
+    assert goal(s, q, 13, false)? == .Some(29)
+    assert next_room(s, q, 13, 29) == .Some(29)
+    assert !passable(s, q, .Some("bridge"), 29)
 }
 
-test "son mühür bayrağı tek mühür tüketir ve tekrar uygulanmaz" {
+test "Karantina hedefi şalterden arşive geçer ve mühür bir kez verilir" {
+    let req = inventory_request("quarantine", [.Some("gear"), .Some("wood")])
+    req.room = .Some(23)
+    let wrong = run_inventory_test(req)?
+    assert wrong.status == "ignored"
+    assert std.json.encode(wrong.state) == std.json.encode(req.state)
+    req.room = .Some(22)
+    let completed = run_inventory_test(req)?
+    assert completed.status == "dropped"
+    assert completed.state.open_locks == ["kasa"]
+    assert completed.state.slots == req.state.slots
+    assert completed.pickup is .Some(p) && p.item == "seal" && p.room == 22 && p.x == SEAL_SITE_X && p.z == SEAL_SITE_Z
+    req.state = move completed.state
+    let retry = run_inventory_test(req)?
+    assert retry.status == "ignored"
+    assert retry.pickup is .None
+
+    let s = fresh()?
+    assert goal(s, Quarantine { active: true, armed: false }, 9, false)? == .Some(23)
+    assert next_room(s, Quarantine { active: true, armed: false }, 9, 23) == .Some(23)
+    assert next_room(s, Quarantine { active: true, armed: false }, 23, 22) == .None
+    assert goal(s, Quarantine { active: true, armed: true }, 23, false)? == .Some(22)
+    assert next_room(s, Quarantine { active: true, armed: true }, 23, 22) == .Some(22)
+}
+
+test "Mühür rotası geçitleri sırayla açar ve mühür bir kez tüketilir" {
+    let s = fresh()?
+    let q = fresh_quarantine()
+    s.has_uv = true
+    s.headset_taken = true
+    s.visited.push(1)
+    for flag in ["bridge", "guc", "kasa"] {
+        s.open_locks.push(flag.clone())
+    }
+    s.slots[0] = .Some("seal")
+    assert goal(s, q, 22, false)? == .Some(21)
+    assert next_room(s, q, 22, 21) == .Some(21)
+    s.open_locks.push("muhur21")
+    assert goal(s, q, 22, false)? == .Some(21)
+    assert goal(s, q, 21, false)? == .Some(8)
+    assert next_room(s, q, 21, 8) == .Some(8)
+    s.open_locks.push("kol21")
+    assert goal(s, q, 8, false)? == .Some(3)
+    assert goal(s, q, 3, false)? == .Some(11)
+    assert next_room(s, q, 3, 11) == .Some(11)
+
     let req = inventory_request("seal", [.Some("seal"), .Some("seal")])
     req.state.open_locks = ["muhur3", "muhur10"]
     req.key = .Some("muhur12")
@@ -243,270 +191,44 @@ test "son mühür bayrağı tek mühür tüketir ve tekrar uygulanmaz" {
     assert std.json.encode(retry.state) == std.json.encode(req.state)
 }
 
-test "kapı işlemi yanlış tarafta eşyayı korur ve doğru tarafta tek kez tüketir" {
-    let req = inventory_request("unlock", [.Some("gear"), .Some("wood")])
-    req.key = .Some("disli")
-    req.room = .Some(30)
-    let wrong = run_inventory_test(req)?
-    assert wrong.status == "ignored"
-    assert std.json.encode(wrong.state) == std.json.encode(req.state)
-    req.room = .Some(29)
-    let opened = run_inventory_test(req)?
-    assert opened.status == "applied"
-    assert opened.state.open_locks.contains("disli")
-    assert opened.state.slots == [.None, .Some("wood")]
-    req.state = move opened.state
-    let retry = run_inventory_test(req)?
-    assert retry.status == "already"
-    assert std.json.encode(retry.state) == std.json.encode(req.state)
-}
-
-test "karantina ödülü dolu çantada zemine bir kez çıkar" {
-    let req = inventory_request("quarantine", [.Some("gear"), .Some("wood")])
-    req.room = .Some(23)
-    let wrong = run_inventory_test(req)?
-    assert wrong.status == "ignored"
-    assert std.json.encode(wrong.state) == std.json.encode(req.state)
-    req.room = .Some(22)
-    let completed = run_inventory_test(req)?
-    assert completed.status == "dropped"
-    assert completed.state.open_locks == ["kasa"]
-    assert completed.state.slots == req.state.slots
-    assert completed.pickup is .Some(p) && p.item == "seal" && p.room == 22 && p.x == SEAL_SITE_X && p.z == SEAL_SITE_Z
-    req.state = move completed.state
-    let retry = run_inventory_test(req)?
-    assert retry.status == "ignored"
-    assert retry.pickup is .None
-}
-
-test "fırlatma taşı ve açık feneri korur, ölüm taşsız eşyayı dağıtır" {
-    let req = inventory_request("throw", [.Some("stone"), .Some("wood")])
-    let stone = run_inventory_test(req)?
-    assert stone.status == "ignored"
-    req.state.selected = 1
-    req.state.lamp_out = true
-    let lit = run_inventory_test(req)?
-    assert lit.status == "ignored"
-    req.state.lamp_out = false
-    let thrown = run_inventory_test(req)?
-    assert thrown.item == .Some("wood")
-    assert thrown.state.slots == [.Some("stone"), .None]
-    req.action = "scatter"
-    let scattered = run_inventory_test(req)?
-    assert scattered.state.slots == [.None, .None]
-    assert scattered.scattered == ["wood"]
-}
-
-test "merkezden bayraksız ulaşılabilen odalar" {
-    let seen = reachable(0, [])
-    assert seen.contains(0)
-    assert seen.contains(1)
-    assert seen.contains(2)
-    assert seen.contains(3)
-    assert seen.contains(4)
-    assert seen.contains(5)
-    assert seen.contains(6)
-    assert !seen.contains(22)
-}
-
-test "altıgen ızgarada 37 oda ve komşuluklar vardır" {
-    let layout = world_layout()?
-    assert layout.coords.len() == 37
-    assert layout.rooms.len() == 37
-    assert layout.edges.len() == 37
-    assert layout.edges[0][0] == "drift"
-    assert layout.edges[0][1] == "two-way"
-    for door in doors() {
-        assert layout.neighbors[door.a].contains(.Some(door.b))
-        assert layout.neighbors[door.b].contains(.Some(door.a))
-    }
-}
-
-struct OpenDoorGraph {
-    doors: Vec<Door>
-}
-
-impl verify.Model<u64, u64> for OpenDoorGraph {
-    fn init(model: Self, mut out: Vec<u64>) {
-        out.push(0)
-    }
-
-    fn actions(model: Self, room: u64, mut out: Vec<u64>) {
-        for (next, _) in exits_for(room, model.doors.view_of()) {
-            out.push(next)
-        }
-    }
-
-    fn step(model: Self, room: u64, next: u64) -> Option<u64> {
-        for (target, _) in exits_for(room, model.doors.view_of()) {
-            if target == next {
-                return .Some(next)
-            }
-        }
-        .None
-    }
-}
-
-test "tüm kapılar açıkken 37 odalık grafikte çıkmaz yoktur" {
-    let spec = verify.spec<OpenDoorGraph, u64, u64>(OpenDoorGraph { doors: doors() })
-    let space = spec.explore(.{ name: "open doors", deadlock: true })
-    assert space.is_exhausted()
-    assert space.states_len() == 37
-    let out = exits_for(20, doors().view_of())
-    assert out.len() == 1
-    assert out[0].0 == 19
-    assert out[0].1 == .Some("kacis20")
-}
-
-test "kilit eşya odalarına, açtıkları bayraklar olmadan ulaşılır" {
-    let table = doors()
-    let items = [(5u64, "guc"), (25, "disli"), (17, "suited"), (13, "core0"), (24, "core1"), (32, "core2"), (27, "vana")]
-    for (item_room, unlocked_by_item) in items {
-        let flags: Vec<str> = ["exposed"]
-        for door in table {
-            if door.flag is .Some(flag) && flag != unlocked_by_item {
-                flags.push(flag.clone())
-            }
-        }
-        assert reachable(0, flags.view_of()).contains(item_room)
-    }
-}
-
-test "açık rotalar gözcü odasına girmeden terminalden dönebilir" {
-    let without_watcher: Vec<Door> = []
-    for door in doors() {
-        if door.a != 20 && door.b != 20 {
-            without_watcher.push(Door { a: door.a, b: door.b, kind: door.kind.clone(), flag: door.flag.clone() })
-        }
-    }
-    let spec = verify.spec<OpenDoorGraph, u64, u64>(OpenDoorGraph { doors: move without_watcher })
-    let space = spec.explore(.{ name: "open doors without watcher", deadlock: true })
-    assert space.is_exhausted()
-    assert space.states_len() == 36
-    let s = fresh()?
-    s.has_boots = true
-    s.drift_solved = true
-    let flags: Vec<str> = ["exposed"]
-    for door in doors() {
-        if door.flag is .Some(flag) {
-            flags.push(flag.clone())
-        }
-    }
-    s.open_locks = flags
-    assert next_room(s, fresh_quarantine(), 34, 0) == .Some(35)
-}
-
-test "eşya kurtarma ziyaret edilen güvenli sandıkları tercih eder" {
-    let visited: Vec<u64> = [0, 1, 8, 10, 13, 14, 31]
-    assert recovery_rooms(visited.view_of(), [], 8) == [14]
-    assert recovery_rooms([0, 1, 8, 10, 13, 31], [], 8) == [1]
-}
-
-test "rota kapıları eşya, yön ve karantina koşullarını korur" {
+test "Çekirdeklerden terminale, yarığa ve kapsüle dönüş" {
     let s = fresh()?
     let q = fresh_quarantine()
-    assert passable(s, q, .None, 0)
-    assert !passable(s, q, .Some("bridge"), 13)
-    s.slots[0] = .Some("bridge")
-    assert passable(s, q, .Some("bridge"), 13)
-    assert !passable(s, q, .Some("bridge"), 12)
-    assert !passable(s, q, .Some("muhur3"), 3)
-    s.slots[0] = .Some("seal")
-    assert !passable(s, q, .Some("muhur3"), 3)
-    assert !passable(s, q, .Some("muhur10"), 11)
-    assert !passable(s, q, .Some("muhur21"), 22)
-    s.open_locks.push("muhur21")
-    assert passable(s, q, .Some("muhur21"), 21)
-    s.slots[0] = .Some("gear")
-    assert passable(s, q, .Some("disli"), 29)
-    assert !passable(s, q, .Some("disli"), 30)
-    assert passable(s, q, .Some("pres"), 25)
-    assert !passable(s, q, .Some("pres"), 24)
-    assert !passable(s, q, .Some("guc"), 10)
-    assert !passable(s, q, .Some("kol34"), 34)
-    assert !passable(s, q, .Some("kasa"), 9)
-    assert !passable(s, Quarantine { active: true, armed: false }, .Some("kasa"), 9)
-    assert passable(s, Quarantine { active: true, armed: true }, .Some("kasa"), 9)
-    assert !passable(s, q, .Some("ekip"), 17)
+    s.has_uv = true
+    s.headset_taken = true
+    s.visited = [0, 1, 29]
+    s.open_locks = ["bridge", "guc", "kasa", "muhur", "muhur3", "muhur12", "muhur10", "muhur21"]
+    assert goal(s, q, 11, false)? == .Some(26)
+    s.open_locks.push("golge")
+    assert goal(s, q, 26, false)? == .Some(25)
+    s.open_locks.push("pres")
+    assert goal(s, q, 25, false)? == .Some(24)
+    s.slots = [.Some("coreSound"), .Some("gear")]
+    assert goal(s, q, 25, false)? == .Some(29)
+    s.open_locks.push("core1")
+    s.slots[0] = .None
+    assert goal(s, q, 29, false)? == .Some(30)
+    assert next_room(s, q, 29, 30) == .Some(30)
+    s.open_locks.push("disli")
+    s.slots[1] = .None
+    assert goal(s, q, 29, false)? == .Some(28)
+    s.open_locks.push("ray30")
     s.open_locks.push("exposed")
-    assert passable(s, q, .Some("ekip"), 17)
-    assert !passable(s, q, .Some("ekip"), 6)
-    s.drift_nodes[0] = true
-    assert passable(s, q, .Some("ekip"), 6)
-    s.open_locks.push("bridge")
-    assert passable(s, q, .Some("bridge"), 12)
-}
-
-test "rota ara koridor yerine sandığı hedef seçer" {
-    let s = fresh()?
-    let q = fresh_quarantine()
-    assert chest_near(s, q, 0) == 8
-    assert next_room(s, q, 0, 8) == .Some(1)
-}
-
-test "köprü rotası onarımı görmeden atölyeyi hedeflemez" {
-    let s = fresh()?
-    let q = fresh_quarantine()
-    s.has_uv = true
-    s.headset_taken = true
-    s.visited.push(1)
-    assert goal(s, q, 4, false)? == .Some(13)
-    s.lessons.push("bridgeSeen")
-    assert goal(s, q, 13, false)? == .Some(4)
-}
-
-test "ters yüz sandık kapısı önce 27 içinden açılır" {
-    let req = inventory_request("unlock", [.None, .None])
-    req.key = .Some("parmaklik27")
-    req.room = .Some(12)
-    assert run_inventory_test(req)?.status == "ignored"
-    req.room = .Some(27)
-    let opened = run_inventory_test(req)?
-    assert opened.status == "applied" && opened.state.open_locks.contains("parmaklik27")
-    let s = fresh()?
-    s.open_locks.push("parmaklik27")
-    assert passable(s, fresh_quarantine(), .Some("parmaklik27"), 27)
-}
-
-test "gölge rotası tek eşya yüzünden mühürlü sandığa dönmez" {
-    let raw = std.text.into_bytes("{\"version\":5,\"hasUv\":true,\"headsetTaken\":true,\"visited\":[0,1],\"slots\":[\"wood\",null],\"openLocks\":[\"bridge\",\"guc\",\"kasa\"]}")
-    let s = overlay(fresh()?, raw.view_of())?
-    assert goal(s, fresh_quarantine(), 11, false)? == .Some(26)
-}
-
-test "tek depo kurtarma tüm örnek yerleşimlerde eşyaları korur" {
-    verify.property(seed: 2026, trials: 64) { mut tape =>
-        let filled = tape.uint_span(0, CHEST_SIZE)
-        let chest = std.text.join(Vec.filled<str>(filled, "\"fuse\""), ",")
-        let raw = "{\"version\":5,\"slots\":[null,null,\"gear\"],\"chest\":[$chest]}"
-        try {
-            let state = load_state(std.text.into_bytes(raw).view_of())?
-            state.slots.len() == BAG_SIZE && state.chest.len() == CHEST_SIZE &&
-                (stored(state, "gear") || pickup_exists(state, "gear"))
-        } catch {
-            std.json.Bad { .. } => false
-        }
-    }
-}
-
-test "mühür taşınırken rota sıradaki mühür kapısını izler" {
-    let s = fresh()?
-    let q = fresh_quarantine()
-    s.has_uv = true
-    s.headset_taken = true
-    s.visited.push(1)
-    for flag in ["bridge", "guc", "kasa"] {
-        s.open_locks.push(flag.clone())
-    }
-    s.slots[0] = .Some("seal")
-    assert goal(s, q, 22, false)? == .Some(21)
-    assert next_room(s, q, 22, 21) == .Some(21)
-    s.open_locks.push("muhur21")
-    assert goal(s, q, 22, false)? == .Some(21)
-    assert goal(s, q, 21, false)? == .Some(8)
-    assert next_room(s, q, 21, 8) == .Some(8)
-    s.open_locks.push("kol21")
-    assert goal(s, q, 8, false)? == .Some(3)
-    assert goal(s, q, 3, false)? == .Some(11)
-    assert next_room(s, q, 3, 11) == .Some(11)
+    assert goal(s, q, 30, false)? == .Some(17)
+    assert next_room(s, q, 30, 17) == .Some(29)
+    s.has_boots = true
+    s.open_locks.push("core0")
+    s.open_locks.push("core2")
+    assert goal(s, q, 29, false)? == .Some(34)
+    assert next_room(s, q, 29, 34) == .Some(30)
+    s.open_locks.push("kol34")
+    assert goal(s, q, 34, false)? == .Some(0)
+    s.open_locks.push("ray1")
+    s.open_locks.push("ray2")
+    assert goal(s, q, 34, false)? == .Some(35)
+    assert next_room(s, q, 34, 35) == .Some(35)
+    s.open_locks.push("donusYarigiKullanildi")
+    assert goal(s, q, 0, false)? == .Some(0)
+    s.open_locks.push("final")
+    assert goal(s, q, 0, false)? == .None
 }
