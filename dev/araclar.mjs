@@ -3,10 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { execFile, spawn, spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import os from 'node:os';
-import { setTimeout as delay } from 'node:timers/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 
 const SELF = fileURLToPath(import.meta.url);
 
@@ -582,10 +580,47 @@ function findBrowser(names) {
   return null;
 }
 
+const MAXIMIZE_SCRIPT = Buffer.from(`$source = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class HexplanWindow {
+  delegate bool Callback(IntPtr handle, IntPtr state);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Callback callback, IntPtr state);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr handle, StringBuilder text, int count);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr handle, int command);
+  public static bool Maximize(string title) {
+    bool found = false;
+    EnumWindows(delegate (IntPtr handle, IntPtr state) {
+      if (!IsWindowVisible(handle)) return true;
+      StringBuilder text = new StringBuilder(256);
+      GetWindowText(handle, text, 256);
+      if (text.ToString() != title) return true;
+      ShowWindow(handle, 3);
+      found = true;
+      return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+'@
+Add-Type -TypeDefinition $source
+for ($i = 0; $i -lt 75; $i++) {
+  if ([HexplanWindow]::Maximize('Hexplan Panel')) { break }
+  Start-Sleep -Milliseconds 200
+}
+`, 'utf16le').toString('base64');
+
+function maximizeWindow() {
+  if (IS_WIN) detach('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', MAXIMIZE_SCRIPT], { windowsHide: true });
+}
+
 function openUrl(url, { app = false, browsers = ['brave'] } = {}) {
   const exe = findBrowser(browsers);
   if (exe) {
     detach(exe, app ? [`--app=${url}`, '--start-maximized'] : [url]);
+    if (app) maximizeWindow();
     return true;
   }
   if (IS_WIN) detach('cmd.exe', ['/c', 'start', '', url]);
@@ -748,7 +783,7 @@ export default defineConfig({
   ensureGitignore();
   ok('Yapılandırma dosyaları hazır');
 
-  await step('Terminal paketleri kuruluyor', 'npm install -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0');
+  await step('Günlük paketleri kuruluyor', 'npm install -D @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0');
   await step('Oyun paketi kuruluyor', 'npm install three');
   await step('Geliştirme paketleri kuruluyor', 'npm install -D vite typescript @types/three @tauri-apps/cli lil-gui');
 
@@ -1104,55 +1139,93 @@ export function sourceFunctions(text, ext) {
   return [...hits.values()].sort((a, b) => a.line - b.line);
 }
 
-const require = createRequire(import.meta.url);
 const clients = new Set();
-const HISTORY_LIMIT = 2_000_000;
-const EVENT_LIMIT = 20_000;
-let history = [];
-let historySize = 0;
-let shell = null;
-let size = [100, 30];
-let started = false;
-let restarting = null;
-let state = { status: 'idle', name: '', code: null, session: 0 };
-const windowsBuild = IS_WIN ? Number(os.release().split('.')[2]) : 0;
-const useConptyDll = windowsBuild >= 18309;
-const windowsPty = IS_WIN ? { backend: windowsBuild >= 18309 ? 'conpty' : 'winpty', buildNumber: windowsBuild } : undefined;
+const LOG_LIMIT = 2_000_000;
+const ENTRY_LIMIT = 20_000;
+const boot = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+let entries = [];
+let bytes = 0;
+let lastId = 0;
+let width = 100;
+let runs = [];
+let runSeq = 0;
+const RUN_LIMIT = 12;
 const C = { red: 31, green: 32, yellow: 33, cyan: 36, dim: 2, bold: 1 };
 const paintTerminal = (c, s) => `\x1b[${C[c]}m${s}\x1b[0m`;
+const idOf = (n) => `${boot}:${n}`;
 
-function send(res, event) {
-  if (!res.destroyed && !res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
-}
-
-function broadcast(event) {
-  for (const res of clients) send(res, event);
+function send(res, event, id) {
+  if (!res.destroyed && !res.writableEnded) res.write(`${id ? `id: ${id}\n` : ''}data: ${JSON.stringify(event)}\n\n`);
 }
 
 function record(event) {
-  history.push(event);
-  historySize += event.text?.length || 0;
-  if (historySize > HISTORY_LIMIT || history.length > EVENT_LIMIT) {
-    let remove = 0;
-    while (remove < history.length - 1 && (historySize > HISTORY_LIMIT * .85 || history.length - remove > EVENT_LIMIT * .85)) {
-      historySize -= history[remove++].text?.length || 0;
+  const entry = { ...event, id: ++lastId };
+  entries.push(entry);
+  bytes += entry.text?.length || 0;
+  if (bytes > LOG_LIMIT || entries.length > ENTRY_LIMIT) {
+    let drop = 0;
+    while (drop < entries.length - 1 && (bytes > LOG_LIMIT * .85 || entries.length - drop > ENTRY_LIMIT * .85)) {
+      bytes -= entries[drop++].text?.length || 0;
     }
-    history.splice(0, remove);
+    entries.splice(0, drop);
   }
-  broadcast(event);
-}
-
-function setState(next) {
-  state = { ...state, ...next };
-  broadcast({ type: 'state', ...state });
-}
-
-function output(text) {
-  if (text) record({ type: 'output', text: String(text) });
+  for (const res of clients) send(res, entry, idOf(entry.id));
 }
 
 function print(text) {
-  output(String(text).replace(/\r?\n/g, '\r\n'));
+  const out = String(text).replace(/\r?\n/g, '\r\n');
+  if (out) record({ type: 'output', text: out });
+}
+
+function sink() {
+  const decoder = new StringDecoder('utf8');
+  let pending = '';
+  let timer = null;
+  const flush = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (pending) record({ type: 'output', text: pending });
+    pending = '';
+  };
+  return {
+    write(chunk) {
+      const text = typeof chunk === 'string' ? chunk : decoder.write(chunk);
+      pending += text;
+      const cut = pending.lastIndexOf('\n');
+      if (cut >= 0) {
+        record({ type: 'output', text: pending.slice(0, cut + 1).replace(/\r?\n/g, '\r\n') });
+        pending = pending.slice(cut + 1);
+      }
+      clearTimeout(timer);
+      timer = null;
+      if (pending.length > 65536) flush();
+      else if (pending) timer = setTimeout(flush, 120);
+      return text;
+    },
+    end() {
+      pending += decoder.end();
+      flush();
+    },
+  };
+}
+
+function finish({ name, code, ms, errors = 0, warnings = 0 }) {
+  const last = runs.at(-1);
+  const kept = last && last.name === name && last.code === code ? runs.slice(0, -1) : runs;
+  runs = [...kept, { id: ++runSeq, name, code, ms, errors, warnings, at: Date.now() }].slice(-RUN_LIMIT);
+  for (const res of clients) send(res, { type: 'runs', runs });
+}
+
+function clear() {
+  entries = [];
+  bytes = 0;
+  record({ type: 'clear' });
+}
+
+function setWidth(value) {
+  if (!Number.isInteger(value) || value < 20 || value > 1000) return false;
+  width = value;
+  return true;
 }
 
 function md(text) {
@@ -1169,7 +1242,7 @@ function md(text) {
       if (!body.length) continue;
       const widths = Array.from({ length: Math.max(...body.map((r) => r.length)) }, (_, k) =>
         Math.max(1, Math.min(60, Math.max(...body.map((r) => Array.from(r[k] || '').length)))));
-      while (widths.reduce((a, b) => a + b + 3, -3) >= size[0] && Math.max(...widths) > 8) widths[widths.indexOf(Math.max(...widths))]--;
+      while (widths.reduce((a, b) => a + b + 3, -3) >= width && Math.max(...widths) > 8) widths[widths.indexOf(Math.max(...widths))]--;
       body.forEach((r, n) => {
         const wrapped = widths.map((w, k) => {
           const char = Array.from(r[k] || '');
@@ -1194,155 +1267,37 @@ function report(name, code, log, ms) {
   for (const m of log.matchAll(/^error(?:\[(\w+)\])?: (.*)\r?\n\s*--> (.+?):(\d+)/gm)) found.push([`${m[3]}:${m[4]}`, m[1] || 'rust', m[2]]);
   if (!found.length && code) for (const l of log.split('\n').filter((l) => /error|hata|✗|panic|failed/i.test(l)).slice(-8)) found.push(['—', 'çıktı', l.trim()]);
   const warnings = (log.match(/^\s*(warning|uyarı)\b/gim) || []).length;
+  finish({ name, code, ms, errors: found.length, warnings });
   if (found.length) print('\n' + md(['## Sorunlar', '| Konum | Kod | Mesaj |', '|---|---|---|', ...found.slice(0, 20).map((r) => `| ${r.join(' | ').replace(/\n/g, ' ')} |`)].join('\n')));
   const status = code ? paintTerminal('red', `✗ ${name} başarısız (kod ${code})`) : paintTerminal('green', `✓ ${name} tamamlandı`);
   print(`${status}${warnings ? paintTerminal('yellow', `  ⚠ ${warnings} uyarı`) : ''}  ${paintTerminal('dim', (ms / 1000).toFixed(1) + ' sn')}\n`);
 }
 
-function pickShell() {
-  if (process.platform !== 'win32') return [process.env.SHELL || 'bash', []];
-  const has = (exe) => spawnSync('where', [exe], { windowsHide: true }).status === 0;
-  const bash = `${process.env.ProgramFiles}\\Git\\bin\\bash.exe`;
-  if (process.env.HEXPLAN_SHELL) return [process.env.HEXPLAN_SHELL, []];
-  if (has('pwsh.exe')) return ['pwsh.exe', ['-NoLogo']];
-  return fs.existsSync(bash) ? [bash, ['--login', '-i']] : ['powershell.exe', ['-NoLogo']];
-}
-
-const clearPowerShellLine = Buffer.from(
-  "if (Get-Module PSReadLine) { Set-PSReadLineKeyHandler -Chord Escape -ScriptBlock { " +
-  "$line = ''; $cursor = 0; [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor); " +
-  "if ($line.Length) { [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, '') } } }",
-  'utf16le',
-).toString('base64');
-
-function open() {
-  if (shell) return true;
-  started = true;
-  try {
-    const [file, args] = pickShell();
-    const name = file.split(/[\\/]/).pop();
-    const powerShell = /^(powershell|pwsh)(\.exe)?$/i.test(name);
-    const clearable = powerShell || /^bash(\.exe)?$/i.test(name);
-    const shellArgs = powerShell ? [...args, '-NoExit', '-EncodedCommand', clearPowerShellLine] : args;
-    setState({ status: 'starting', name, code: null, clearable, session: state.session + 1 });
-    const child = require('node-pty').spawn(file, shellArgs, {
-      name: 'xterm-256color', cols: size[0], rows: size[1], cwd: process.cwd(), useConptyDll,
-      env: { ...process.env, LANGUAGE: 'tr', CHERE_INVOKING: '1', CARGO_TERM_COLOR: 'always' },
-    });
-    shell = child;
-    child.onData((data) => { if (shell === child) output(data); });
-    child.onExit(({ exitCode }) => {
-      if (shell !== child) return;
-      shell = null;
-      if (state.status === 'stopping') return;
-      print(paintTerminal(exitCode ? 'red' : 'dim', `\nKabuk kapandı (kod ${exitCode}). Enter: yeniden aç\n`));
-      setState({ status: 'exited', code: exitCode });
-    });
-    setState({ status: 'running' });
-    return true;
-  } catch (error) {
-    print(paintTerminal('red', `Terminal açılamadı: ${error.message}\n`) + 'Kur: npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0\n');
-    setState({ status: 'error' });
-    return false;
-  }
-}
-
-function input(text) {
-  if (state.status === 'stopping') return false;
-  if (!shell) return /^[\r\n]+$/.test(text) && open();
-  try {
-    shell.write(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function clearInput() {
-  if (state.status !== 'running' || !state.clearable) return false;
-  return input(/^bash(\.exe)?$/i.test(state.name) ? '\x01\x0b' : '\x1b');
-}
-const resize = (c, r) => {
-  if (!Number.isInteger(c) || !Number.isInteger(r) || c < 2 || r < 2 || c > 1000 || r > 500) return false;
-  if (c === size[0] && r === size[1]) return true;
-  size = [c, r];
-  try { shell?.resize(c, r); return true; } catch { return false; }
+const resumeFrom = (header) => {
+  const [id, n] = String(header || '').split(':');
+  const num = Number(n);
+  if (id !== boot || !Number.isInteger(num) || num > lastId) return null;
+  if (entries.length && num < entries[0].id - 1) return null;
+  return num;
 };
-const treeArgs = child => ['/PID', String(child.pid), '/T', '/F'];
-const hiddenProcess = { windowsHide: true, timeout: 4000 };
 
-function killPty(child) {
-  try { child.kill(IS_WIN ? undefined : 'SIGKILL'); } catch {}
-}
-
-function processExited(pid) {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return error.code === 'ESRCH';
-  }
-}
-
-async function stopShell(child) {
-  if (IS_WIN) await new Promise(resolve => execFile('taskkill.exe', treeArgs(child), hiddenProcess, () => resolve()));
-  killPty(child);
-  const deadline = Date.now() + 4000;
-  while (shell === child && !processExited(child.pid)) {
-    if (Date.now() >= deadline) return false;
-    await delay(50);
-  }
-  if (shell === child) shell = null;
-  return true;
-}
-
-function close() {
-  const child = shell;
-  if (!child) return;
-  if (IS_WIN) spawnSync('taskkill.exe', treeArgs(child), { ...hiddenProcess, stdio: 'ignore' });
-  killPty(child);
-}
-
-function restart() {
-  if (restarting) return restarting;
-  restarting = (async () => {
-    if (shell) {
-      setState({ status: 'stopping' });
-      if (!await stopShell(shell)) {
-        setState({ status: shell ? 'running' : 'exited' });
-        return false;
-      }
-    }
-    history = [];
-    historySize = 0;
-    broadcast({ type: 'reset' });
-    return open();
-  })().finally(() => { restarting = null; });
-  return restarting;
-}
-function stream(res) {
+function stream(req, res) {
   res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
-  send(res, { type: 'snapshot', events: history, state });
+  res.write('retry: 1000\n\n');
+  const from = resumeFrom(req.headers['last-event-id']);
+  if (from === null) send(res, { type: 'clear' });
+  for (const entry of entries) if (from === null || entry.id > from) send(res, entry, idOf(entry.id));
+  send(res, { type: 'runs', runs });
+  send(res, { type: 'ready' });
   clients.add(res);
   const heartbeat = setInterval(() => {
     if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
   }, 15000);
   heartbeat.unref();
   res.on('close', () => { clearInterval(heartbeat); clients.delete(res); });
-  if (!started) open();
 }
 
-function demo() {
-  print('\n' + md(['## Markdown örneği', 'Bu bir **deneme çıktısı**, projede hiçbir şey değişmez.', '- Liste maddesi', '- Komut adı: `git status`', '', '| Araç | Görev | Süre |', '|---|---|---|', '| tsc | Tür denetimi | 2 sn |', '| vite | Web build | 6 sn |', '| cargo | Exe derleme | 90 sn |'].join('\n')));
-  print('\n' + paintTerminal('cyan', '▶ örnek: başarılı iş') + '\n');
-  report('başarılı örnek', 0, '', 1200);
-  print('\n' + paintTerminal('cyan', '▶ örnek: uyarılı iş') + '\n');
-  report('uyarılı örnek', 0, 'warning: kullanılmayan değişken', 800);
-  print('\n' + paintTerminal('cyan', '▶ örnek: hatalı iş (sahte)') + '\n');
-  report('hatalı örnek', 1, "Src/Ornek.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.\nerror[E0425]: cannot find value `oda` in this scope\n  --> src-tauri/src/ornek.rs:8", 2400);
-  print(paintTerminal('dim', 'Örnek bitti. Enter ile kabuk satırına dön.') + '\n');
-}
-
-export const terminal = { windowsPty, paint: paintTerminal, print, md, report, input, clearInput, resize, close, restart, stream, demo };
+export const konsol = { paint: paintTerminal, print, md, report, finish, sink, clear, setWidth, stream };
 
 async function panel() {
   const { runPanel } = await import('./panel.mjs');

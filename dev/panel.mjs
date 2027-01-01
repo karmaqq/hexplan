@@ -4,7 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { PANEL_HTML } from './panel-ui.mjs';
-import { sourceFunctions, terminal as tty } from './araclar.mjs';
+import { sourceFunctions, konsol } from './araclar.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 
 const LANGUAGES = new Map(Object.entries({
@@ -92,7 +92,7 @@ export function projectUsage(files, root = process.cwd()) {
   return { languages: sorted(languages), folders: sorted(folders) };
 }
 
-const job = { key: '', running: false, log: '', code: null, child: null };
+const job = { key: '', running: false, log: '', code: null, child: null, started: 0 };
 let server = null;
 let previewUp = false;
 
@@ -106,8 +106,10 @@ const checks = {
 function shell(command) {
   return new Promise((resolve) => {
     let out = '';
-    const child = spawn(command, { shell: true, windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 120000);
+    const child = spawn(command, { shell: true, windowsHide: true, detached: process.platform !== 'win32' });
+    const timer = setTimeout(() => killTree(child), 120000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     child.on('error', () => resolve({ code: 1, out }));
@@ -142,7 +144,7 @@ async function runChecks(tools, records) {
     ? { state: 'ok', size: bundleSize(), first: '' }
     : { state: 'bad', size: 0, first: tools.stripAnsi(build.out).trim().split('\n')[0] || 'build çalışmadı' };
   for (const [name, result] of [['TypeScript denetimi', ts], ['Derleme denetimi', build]]) {
-    if (result.code) tty.report(name, result.code, tools.stripAnsi(result.out), Date.now() - began);
+    if (result.code) konsol.report(name, result.code, tools.stripAnsi(result.out), Date.now() - began);
   }
   checks.running = false;
 }
@@ -571,33 +573,40 @@ function startJob(tools, key, onReady) {
   if (key === 'sunucu' && server) return 'Önizleme zaten açık.';
   const args = [key];
   const child = spawn(process.execPath, [tools.self, ...args], { windowsHide: true, detached: !tools.isWin, env: { ...process.env, FORCE_COLOR: '1', CARGO_TERM_COLOR: 'always', HEXPLAN_PANEL: '1' } });
-  Object.assign(job, { key, running: true, code: null, child, log: '' });
-  tty.print('\n' + tty.paint('cyan', `▶ ${args.join(' ')}`) + '\n');
   const started = Date.now();
-  const finish = (code) => {
-    if (server === child) server = null;
+  Object.assign(job, { key, running: true, code: null, child, log: '', started });
+  konsol.print('\n' + konsol.paint('cyan', `▶ ${args.join(' ')}`) + '\n');
+  const out = konsol.sink();
+  const err = konsol.sink();
+  const settle = (code) => {
+    out.end();
+    err.end();
     if (job.child !== child || !job.running) return;
     job.running = false;
     job.code = code;
-    tty.report(args.join(' '), code, job.log, Date.now() - started);
+    konsol.report(args.join(' '), code, job.log, Date.now() - started);
   };
-  const collect = (data) => {
+  const ended = (code) => {
+    if (server === child) server = null;
+    settle(code);
+  };
+  const collect = (sink) => (data) => {
     if (job.child !== child && server !== child) return;
-    tty.print(String(data));
-    job.log = (job.log + tools.stripAnsi(String(data))).slice(-30000);
+    const text = sink.write(data);
+    job.log = (job.log + tools.stripAnsi(text)).slice(-30000);
     if (key === 'sunucu' && job.running && job.log.includes('Önizleme hazır')) {
       server = child;
-      finish(0);
+      settle(0);
       onReady?.();
     }
   };
-  child.stdout.on('data', collect);
-  child.stderr.on('data', collect);
+  child.stdout.on('data', collect(out));
+  child.stderr.on('data', collect(err));
   child.on('error', (e) => {
-    collect(String(e));
-    finish(1);
+    collect(err)(String(e));
+    ended(1);
   });
-  child.on('close', (code) => finish(code ?? 1));
+  child.on('close', (code) => ended(code ?? 1));
   return '';
 }
 
@@ -608,14 +617,19 @@ export async function gitAction(body) {
   if (!Object.hasOwn(actions, body.a)) return { ok: false, text: 'Bilinmeyen işlem' };
   if (busy) return { ok: false, text: 'Başka bir git işlemi sürüyor.' };
   busy = true;
+  const began = Date.now();
   try {
     const raw = String(await actions[body.a](body));
     const limit = body.a === 'diff' ? 1_000_000 : 60000;
     const text = raw.slice(0, limit) + (raw.length > limit ? '\n\n… Çıktı sınır nedeniyle kısaltıldı.' : '');
-    if (body.a !== 'diff') tty.print(`\n${tty.paint('green', '✓ git ' + body.a)}  ${text}\n`);
+    if (body.a !== 'diff') {
+      konsol.print(`\n${konsol.paint('green', '✓ git ' + body.a)}  ${text}\n`);
+      konsol.finish({ name: 'git ' + body.a, code: 0, ms: Date.now() - began });
+    }
     return { ok: true, text };
   } catch (error) {
-    tty.print(`\n${tty.paint('red', '✗ git ' + body.a)}\n${error.message}\n`);
+    konsol.print(`\n${konsol.paint('red', '✗ git ' + body.a)}\n${error.message}\n`);
+    if (body.a !== 'diff') konsol.finish({ name: 'git ' + body.a, code: 1, ms: Date.now() - began, errors: 1 });
     return { ok: false, text: error.message };
   } finally {
     busy = false;
@@ -690,9 +704,9 @@ export async function runPanel(tools) {
 
   process.on('exit', () => {
     killTree(server);
-    tty.close();
     if (job.running) killTree(job.child);
   });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0));
 
   const web = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -709,13 +723,12 @@ export async function runPanel(tools) {
     if (Object.hasOwn(assets, url.pathname)) return send(200, url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', read(assets[url.pathname]));
     if (url.pathname === '/api/akis' && url.searchParams.get('t') === token) {
       touch();
-      return tty.stream(res);
+      return konsol.stream(req, res);
     }
     if (url.pathname === '/') {
       if (url.searchParams.get('t') !== token) return send(403, 'text/plain', 'Yetkisiz');
       touch();
-      return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token)
-        .replace("'__WINDOWS_PTY__'", JSON.stringify(tty.windowsPty ?? null)));
+      return send(200, 'text/html; charset=utf-8', PANEL_HTML.replace('__TOKEN__', token));
     }
     if (url.pathname === '/api/kapat' && req.method === 'POST' && url.searchParams.get('t') === token) {
       if (closing !== null) clearTimeout(closing);
@@ -761,23 +774,11 @@ export async function runPanel(tools) {
       return send(204, 'text/plain');
     }
     if (url.pathname === '/api/temizle' && req.method === 'POST') {
-      return send(tty.clearInput() ? 204 : 409, 'text/plain', 'Yalnızca açık kabuk satırı temizlenebilir.');
-    }
-    if (url.pathname === '/api/ornek' && req.method === 'POST') {
-      tty.demo();
+      konsol.clear();
       return send(204, 'text/plain');
     }
-    if (url.pathname === '/api/yeniden-baslat' && req.method === 'POST') {
-      const restarted = await tty.restart();
-      return send(restarted ? 204 : 503, 'text/plain', restarted ? '' : 'Kabuk yeniden başlatılamadı. Terminal durumunu kontrol et.');
-    }
-    if (url.pathname === '/api/girdi' && req.method === 'POST') {
-      const text = await readBody();
-      if (text.length > 1_000_000) return send(413, 'text/plain', 'Terminal girdisi çok büyük');
-      return send(tty.input(text) ? 204 : 409, 'text/plain');
-    }
     if (url.pathname === '/api/boyut' && req.method === 'POST') {
-      return send(tty.resize(Number(url.searchParams.get('c')), Number(url.searchParams.get('r'))) ? 204 : 400, 'text/plain');
+      return send(konsol.setWidth(Number(url.searchParams.get('c'))) ? 204 : 400, 'text/plain');
     }
     if (url.pathname === '/api/metin') {
       try {
@@ -785,11 +786,11 @@ export async function runPanel(tools) {
         if (req.method !== 'POST') return send(200, 'application/json', JSON.stringify(prompts.listPrompts()));
         const { key, value } = JSON.parse(await readBody());
         const result = prompts.editPrompt(process.cwd(), key, value);
-        tty.print(`\n${tty.paint('green', '✓ Metin güncellendi')} (${result.places} yer)\n${tty.md(result.files.map((f) => '- `' + f + '`').join('\n'))}`);
-        if (result.files.some((f) => f === 'hex_core/data.json' || f === 'hex_core\\data.json')) tty.print(tty.paint('yellow', '⚠ Çekirdek metni değişti: Çekirdek düğmesiyle derle.') + '\n');
+        konsol.print(`\n${konsol.paint('green', '✓ Metin güncellendi')} (${result.places} yer)\n${konsol.md(result.files.map((f) => '- `' + f + '`').join('\n'))}`);
+        if (result.files.some((f) => f === 'hex_core/data.json' || f === 'hex_core\\data.json')) konsol.print(konsol.paint('yellow', '⚠ Çekirdek metni değişti: Çekirdek düğmesiyle derle.') + '\n');
         return send(200, 'application/json', JSON.stringify(result));
       } catch (error) {
-        tty.print(`\n${tty.paint('red', '✗ Metin')}  ${error.message}\n`);
+        konsol.print(`\n${konsol.paint('red', '✗ Metin')}  ${error.message}\n`);
         return send(400, 'text/plain', error.message);
       }
     }
@@ -797,8 +798,9 @@ export async function runPanel(tools) {
       if (job.running) {
         const child = job.child;
         killTree(child);
+        konsol.finish({ name: job.key, code: 130, ms: Date.now() - job.started });
         Object.assign(job, { running: false, code: 130, child: null });
-        tty.print(tty.paint('yellow', '^C durduruldu') + '\n');
+        konsol.print(konsol.paint('yellow', '^C durduruldu') + '\n');
       } else {
         killTree(server);
         server = null;
@@ -860,8 +862,8 @@ export async function runPanel(tools) {
           for (const item of validated) fs.writeFileSync(item.full, item.after, 'utf8');
           toolPlans.delete(body.id);
           gitCache.at = 0;
-          tty.print('\n' + tty.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'İçe aktarma yolları')) + ': ' + items.length + ' dosya uygulandı\n');
-          for (const item of items) tty.print('  ' + item.file + ' · ' + item.count + ' değişiklik\n');
+          konsol.print('\n' + konsol.paint('green', '✓ ' + (plan.kind === 'yorum' ? 'Yorum temizliği' : 'İçe aktarma yolları')) + ': ' + items.length + ' dosya uygulandı\n');
+          for (const item of items) konsol.print('  ' + item.file + ' · ' + item.count + ' değişiklik\n');
           return reply({ count: items.length });
         }
         throw Error('Geçersiz plan işlemi');

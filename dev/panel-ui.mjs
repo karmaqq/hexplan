@@ -49,16 +49,20 @@ svg{display:block;width:16px;height:16px;flex:none}
 .status.ok{color:var(--good)}.status.bad{color:var(--bad)}.status.warn{color:var(--warn)}
 .status[href]:hover,.status[data-check]:hover{background:#292c30;cursor:pointer}
 #connection{flex:none;font-size:11px;white-space:nowrap}
-#work{display:grid;grid-template-columns:minmax(194px,.55fr) minmax(120px,.45fr) minmax(280px,1.05fr) minmax(290px,1fr);grid-template-rows:minmax(290px,1.2fr) minmax(220px,.9fr);grid-template-areas:"stats stats find git" "usage term term git";gap:9px;padding:9px;min-height:0;min-width:0;overflow:auto}
+#work{display:grid;grid-template-columns:minmax(194px,.55fr) minmax(120px,.45fr) minmax(280px,1.05fr) minmax(290px,1fr);grid-template-rows:minmax(290px,max-content) minmax(220px,1fr);grid-template-areas:"stats stats find git" "usage term term git";gap:9px;padding:9px;min-height:0;min-width:0;overflow:auto}
 .a-term{grid-area:term;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);position:relative;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 #stats-pane{grid-area:stats}
-#find-pane{grid-area:find}
+#find-pane{grid-area:find;contain:size}
 #side{grid-area:git}
 #jobhead{min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--line)}
 #joblabel{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;font-size:12px}
 #joblabel-text{overflow:hidden;text-overflow:ellipsis}
 .tbtns{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
 .tbtns button{font-size:12px;padding:4px 7px}
+#runs{display:flex;gap:6px;padding:5px 10px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);scrollbar-width:thin}
+#runs[hidden]{display:none}
+.run{flex:none;display:flex;align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--inset);font-size:11px;white-space:nowrap}
+.run small{color:var(--dim)}
 #terminal-body{position:relative;flex:1;min-height:0;min-width:0;display:flex;background:var(--bg)}
 #xterm{flex:1;min-height:0;min-width:0;position:relative;padding:0;overflow:hidden;background:var(--bg)}
 #xterm .xterm{height:100%;padding:9px 9px 6px 12px}
@@ -70,9 +74,6 @@ svg{display:block;width:16px;height:16px;flex:none}
 #zoom button+button{border-top:1px solid #45494f}
 #zoom button:hover{background:#ffffff0b;color:var(--text)}
 #tail{position:absolute;bottom:9px;right:53px;background:var(--card);border:1px solid var(--hover);z-index:5}
-#terminal-draft{position:absolute;left:12px;right:52px;bottom:9px;z-index:6;display:grid;gap:6px;padding:8px;background:var(--card);border:1px solid var(--hover);border-radius:var(--r)}
-#terminal-draft[hidden]{display:none}
-#terminal-draft textarea{box-sizing:border-box;width:100%;min-height:64px;max-height:150px;resize:vertical;font-family:Consolas,monospace}
 #term-menu{position:fixed;min-width:186px;padding:4px;background:#1d2024;border:1px solid var(--hover);border-radius:var(--r);z-index:20}
 #term-menu button{display:flex;width:100%;justify-content:space-between;text-align:left}
 #term-menu kbd{font:10px "Cascadia Mono",Consolas,monospace;color:var(--dim)}
@@ -280,27 +281,21 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
         <ul id="usage-legend"></ul>
       </figure>
     </section>
-    <section class="a-term" aria-label="Terminal">
+    <section class="a-term" aria-label="Günlük">
       <div id="jobhead">
-        <div id="joblabel" class="label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m4 6 6 6-6 6m9 0h7"/></svg><span id="joblabel-text">Terminal</span></div>
+        <div id="joblabel" class="label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m4 6 6 6-6 6m9 0h7"/></svg><span id="joblabel-text">Günlük</span></div>
         <div class="tbtns">
-          <button id="wipe" title="Gönderilmemiş terminal girdisini sil (Ctrl+Shift+L)">Temizle</button>
-          <button id="restart" title="Kabuk oturumunu yeniden başlat">Yeniden başlat</button>
-          <button id="demo" title="Zararsız örnek çıktı">Örnek</button>
+          <button id="wipe" title="Günlüğü temizle (Ctrl+Shift+L)">Temizle</button>
           <button id="stop" class="danger" hidden>Durdur</button>
         </div>
       </div>
+      <div id="runs" aria-label="Son işler" hidden></div>
       <div id="terminal-body">
         <div id="xterm"></div>
-        <form id="terminal-draft" hidden>
-          <label for="draft-input">Gönderilmemiş terminal girdisi</label>
-          <textarea id="draft-input" rows="4" spellcheck="false"></textarea>
-          <div><button class="mini main" id="draft-send" type="submit">Terminale gönder</button></div>
-        </form>
         <button id="tail" class="mini" hidden>↓ En sona git</button>
-        <div id="zoom" aria-label="Terminal yazı boyutu">
-          <button id="font-larger" aria-label="Terminal yazısını büyüt" title="Terminal yazısını büyüt">+</button>
-          <button id="font-smaller" aria-label="Terminal yazısını küçült" title="Terminal yazısını küçült">−</button>
+        <div id="zoom" aria-label="Günlük yazı boyutu">
+          <button id="font-larger" aria-label="Günlük yazısını büyüt" title="Günlük yazısını büyüt">+</button>
+          <button id="font-smaller" aria-label="Günlük yazısını küçült" title="Günlük yazısını küçült">−</button>
         </div>
       </div>
     </section>
@@ -329,14 +324,12 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
   </main>
   <footer class="actions" id="actions"></footer>
 </div>
-<div id="term-menu" role="menu" aria-label="Terminal işlemleri" hidden>
+<div id="term-menu" role="menu" aria-label="Günlük işlemleri" hidden>
   <button data-term="copy" role="menuitem">Kopyala <kbd>Ctrl+C</kbd></button>
-  <button data-term="paste" role="menuitem">Yapıştır <kbd>Ctrl+V</kbd></button>
   <button data-term="all" role="menuitem">Tümünü seç <kbd>Ctrl+Shift+A</kbd></button>
   <hr>
   <button data-term="tail" role="menuitem">En sona git</button>
-  <button data-term="clear" role="menuitem">Girdiyi temizle <kbd>Ctrl+Shift+L</kbd></button>
-  <button data-term="restart" role="menuitem" class="danger">Yeniden başlat</button>
+  <button data-term="clear" role="menuitem">Günlüğü temizle <kbd>Ctrl+Shift+L</kbd></button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="ask" aria-labelledby="asktext"><form method="dialog"><button class="dialog-close" value="no" aria-label="Kapat" title="Kapat" autofocus>×</button><pre id="asktext"></pre><div class="tools"><button class="mini danger" value="yes">Evet, onaylıyorum</button></div></form></dialog>
@@ -368,7 +361,6 @@ dialog pre{font:12px/1.6 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap
 </div></dialog>
 <script>
 var TOKEN='__TOKEN__';
-var WINDOWS_PTY='__WINDOWS_PTY__';
 var GROUPS=[['Çalıştır',[['sunucu','Önizle','Sunucuyu başlat'],['tarayici','Tarayıcı','Oyunu tarayıcıda aç'],['gelistir','Geliştir','Tauri penceresinde canlı geliştirme'],['oyna','Oyna','Uygulamayı derle ve aç']]],['Derle',[['build','Web derle','Web sürümünü dist klasörüne derle'],['cekirdek','Çekirdek','Rust testleri ve WebAssembly derlemesi'],['exe','Uygulama','Windows uygulamasını derle'],['kurulum','Kur','Derle ve bilgisayara kur']]],['Kontrol',[['yorum','Yorum','Yorumları temizle'],['duzelt','İçe aktarma','İçe aktarma yollarını düzelt']]]];
 var ACTIONS=[].concat.apply([],GROUPS.map(function(g){return g[1];}));
 function $(id){return document.getElementById(id);}
@@ -620,13 +612,11 @@ function copyText(text){
   if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(function(){toast('Kopyalandı');}).catch(function(){toast('Pano izni yok; metni seçip Ctrl+C kullan.');});
   toast('Pano izni yok; metni seçip Ctrl+C kullan.');
 }
-$('git-command-list').innerHTML=GIT_COMMANDS.map(function(c,i){return '<div class="help-row"><div><code>'+esc(c[0])+'</code><small>'+esc(c[1])+'</small></div><div class="tools"><button class="mini" data-git-copy="'+i+'">Kopyala</button><button class="mini" data-git-insert="'+i+'" title="Komutu çalıştırmadan terminale yaz">Terminale ekle</button></div></div>';}).join('');
+$('git-command-list').innerHTML=GIT_COMMANDS.map(function(c,i){return '<div class="help-row"><div><code>'+esc(c[0])+'</code><small>'+esc(c[1])+'</small></div><div class="tools"><button class="mini" data-git-copy="'+i+'">Kopyala</button></div></div>';}).join('');
 $('git-help-open').onclick=function(){$('git-help').showModal();};
 $('git-command-list').addEventListener('click',function(e){
-  var b=e.target.closest('[data-git-copy],[data-git-insert]');if(!b)return;
-  if(b.dataset.gitCopy!==undefined)copyText(GIT_COMMANDS[Number(b.dataset.gitCopy)][0]);
-  else if(typeof xt!=='undefined'&&ready&&terminalState.status==='running'){$('git-help').close();xt.focus();xt.paste(GIT_COMMANDS[Number(b.dataset.gitInsert)][0]);}
-  else toast('Terminal henüz hazır değil.');
+  var b=e.target.closest('[data-git-copy]');if(!b)return;
+  copyText(GIT_COMMANDS[Number(b.dataset.gitCopy)][0]);
 });
 var toolKind='',toolPlan=null,toolSelected=new Set(),toolRevision=0,toolWorking=false,toolApplying=false;
 function toolRequest(body){return post('/api/arac-plan',JSON.stringify(body)).then(function(r){if(!r.ok)return r.text().then(function(t){throw Error(t||'Araç işlemi başarısız');});return r.json();});}
@@ -798,7 +788,7 @@ function lock(){var off=job.running||gitBusy;document.querySelectorAll('.actions
 function showJob(j){
 job=j;
 var names={};ACTIONS.forEach(function(a){names[a[0]]=a[1];});
-$('joblabel-text').textContent=(names[j.key]||'Terminal')+(j.running?' · çalışıyor…':j.code?' · hata '+j.code:'');
+$('joblabel-text').textContent=(names[j.key]||'Günlük')+(j.running?' · çalışıyor…':j.code?' · hata '+j.code:'');
 $('stop').hidden=!j.server&&!j.running;$('stop').textContent=j.running?'İşi durdur':'Önizlemeyi durdur';lock();
 if(j.running&&!polling){polling=true;setTimeout(poll,document.hidden?3000:400);}
 }
@@ -894,53 +884,10 @@ function terminalBufferLinks(buffer,cols,y){
 function openWeb(url){
   try{var parsed=new URL(url);if(!['http:','https:'].includes(parsed.protocol))return;window.open(parsed.href,'_blank','noopener,noreferrer');}catch{}
 }
-function currentShellLine(buffer,cols){
-  if(buffer.type!=='normal')return null;
-  var currentRow=buffer.baseY+buffer.cursorY,first=currentRow,last=currentRow;
-  while(first>0&&buffer.getLine(first)?.isWrapped)first--;
-  while(last+1<buffer.length&&buffer.getLine(last+1)?.isWrapped)last++;
-  var text='';
-  for(var n=first;n<=currentRow;n++)text+=buffer.getLine(n)?.translateToString(false)||'';
-  var prefix=/^\s*[$#] /.exec(text)||/^PS [^>\r\n]*> ?/i.exec(text)||/^[a-z]:\\[^>\r\n]*> ?/i.exec(text)||/^[^\s@]+@[^\s]+[^\r\n]*?[$#] /.exec(text);
-  if(!prefix)return null;
-  var promptEnd=0,chars=0;
-  while(promptEnd<(currentRow-first)*cols+cols&&chars<prefix[0].length){
-    var cell=buffer.getLine(first+Math.floor(promptEnd/cols))?.getCell(promptEnd%cols);
-    chars+=(cell?.getChars()||' ').length;
-    promptEnd+=Math.max(1,cell?.getWidth()||1);
-  }
-  return {currentRow:currentRow,first:first,last:last,promptEnd:promptEnd};
-}
-function cursorMove(buffer,cols,row,col){
-  if(buffer.viewportY!==buffer.baseY)return 0;
-  var line=currentShellLine(buffer,cols);
-  if(!line||row<line.first||row>line.last)return 0;
-  var first=line.first,last=line.last,promptEnd=line.promptEnd;
-  var cursor=(line.currentRow-first)*cols+buffer.cursorX;
-  if(cursor<promptEnd)return 0;
-  var end=(last-first)*cols,lastLine=buffer.getLine(last);
-  for(var i=cols-1;i>=0;i--){
-    var cell=lastLine?.getCell(i);
-    if(cell?.getChars()){end+=i+Math.max(1,cell.getWidth());break;}
-  }
-  end=Math.max(end,cursor);
-  var target=(row-first)*cols+Math.max(0,Math.min(cols,col));
-  if(target<promptEnd)return 0;
-  target=Math.min(target,end);
-  function at(pos){return buffer.getLine(first+Math.floor(pos/cols))?.getCell(pos%cols);}
-  if(target<end&&at(target)?.getWidth()===0)target--;
-  var from=Math.min(cursor,target),to=Math.max(cursor,target),steps=0;
-  for(var pos=from;pos<to;pos++){
-    var c=at(pos);
-    if(!c||c.getWidth()!==0)steps++;
-  }
-  return (target<cursor?-1:1)*steps;
-}
 if(window.Terminal&&window.FitAddon){
   var xt=new Terminal({
     fontFamily:'"Cascadia Mono",Consolas,monospace',fontSize:13,lineHeight:1.12,scrollback:20000,
-    windowsPty:WINDOWS_PTY||undefined,
-    cursorBlink:true,cursorStyle:'bar',allowTransparency:false,scrollOnUserInput:true,altClickMovesCursor:true,linkHandler:{activate:function(event,url){openWeb(url);},allowNonHttpProtocols:false},
+    disableStdin:true,cursorBlink:false,cursorStyle:'bar',cursorInactiveStyle:'none',allowTransparency:false,linkHandler:{activate:function(event,url){openWeb(url);},allowNonHttpProtocols:false},
     theme:{background:'#101113',foreground:'#d4d7dc',cursor:'#d4d7dc',cursorAccent:'#101113',selectionBackground:'#40566c',selectionInactiveBackground:'#35404c',black:'#25282c',red:'#e18b89',green:'#74b891',yellow:'#d8b473',blue:'#8eacd1',magenta:'#c3a2cc',cyan:'#9bbfc1',white:'#d4d7dc',brightBlack:'#818791',brightRed:'#f1a29f',brightGreen:'#9bd5ac',brightYellow:'#ebc98a',brightBlue:'#a9c7ed',brightMagenta:'#ddbce7',brightCyan:'#b6dbdd',brightWhite:'#f0f1f3'}
   }),fa=new FitAddon.FitAddon();
   xt.loadAddon(fa);xt.open($('xterm'));
@@ -949,78 +896,67 @@ if(window.Terminal&&window.FitAddon){
       return {text:link.text,range:link.range,activate:function(){if(link.kind==='url')openWeb(link.url);else openFile(link.file,link.line,link.column);}};
     }));}catch{callback([]);}
   }});
-  var terminalState={status:'idle'},ready=false,connectionEpoch=0,renderQueue=Promise.resolve(),requestQueue=Promise.resolve(),fitFrame=0,resizeTimer=0,terminalAction=false,inputRevision=0;
-  function terminalReady(value,message){
+  var ready=false,queue=[],draining=false,fitFrame=0,widthTimer=0,zoomAnchor=null;
+  function connectionView(value,message){
     ready=value;$('connection').textContent=message;$('connection').className=value?'ok':'warn';
-    $('wipe').disabled=!value||terminalAction;$('restart').disabled=!value||terminalAction;$('demo').disabled=!value;
-  }
-  function stateView(state){
-    if(terminalState.session!==undefined&&state.session!==terminalState.session)discardDraft();
-    terminalState=state;
-    var labels={idle:'Kabuk bekleniyor',starting:'Kabuk başlatılıyor…',stopping:'Eski kabuk kapatılıyor…',running:state.name||'Kabuk açık',exited:'Kabuk kapandı · Enter ile aç',error:'Kabuk açılamadı · Enter ile dene'};
-    $('joblabel').title=labels[state.status]||'Terminal';
-  }
-  function enqueue(url,body,epoch){
-    var task=requestQueue.then(function(){
-      if(epoch!==undefined&&(!ready||epoch!==connectionEpoch))throw Error('Terminal bağlantısı yok');
-      return post(url,body).then(async function(r){if(!r.ok)throw Error((await r.text())||(r.status===409?'Kabuk kapalı; Enter ile aç':'HTTP '+r.status));});
-    });
-    requestQueue=task.catch(function(){});
-    return task;
+    $('wipe').disabled=!value;
   }
   function writeTerm(text){return new Promise(function(resolve){xt.write(text,resolve);});}
   function scrollView(){$('tail').hidden=xt.buffer.active.viewportY>=xt.buffer.active.baseY;}
-  function selectionView(){var has=xt.hasSelection();$('term-menu').querySelector('[data-term="copy"]').disabled=!has;}
-  function applyEvent(event){
-    if(event.type==='output')return writeTerm(event.text);
-    if(event.type==='reset'){
-      inputRevision++;
-      xt.reset();xt.clear();xt.clearSelection();
-      xt.scrollToBottom();
-      discardDraft();
-    }
-    if(event.type==='state')stateView(event);
-    scrollView();selectionView();
-    return Promise.resolve();
+  function selectionView(){$('term-menu').querySelector('[data-term="copy"]').disabled=!xt.hasSelection();}
+  var actionNames={};ACTIONS.forEach(function(a){actionNames[a[0]]=a[1];});
+  function runsView(list){
+    var box=$('runs');
+    box.hidden=!list.length;box.textContent='';
+    list.slice().reverse().forEach(function(r){
+      var state=r.code===130?'warn':r.code?'bad':r.warnings?'warn':'ok';
+      var chip=document.createElement('span'),mark=document.createElement('span'),name=document.createElement('span'),detail=document.createElement('small');
+      chip.className='run';mark.className=state;
+      mark.textContent=r.code===130?'■':r.code?'✗':'✓';
+      name.textContent=actionNames[r.name]||r.name;
+      detail.textContent=(r.ms/1000).toFixed(1)+' sn'+(r.errors?' · '+r.errors+' sorun':'')+(r.warnings?' · ⚠ '+r.warnings:'');
+      chip.title=new Date(r.at).toLocaleTimeString('tr-TR')+(r.code===130?' · durduruldu':r.code?' · hata '+r.code:' · tamamlandı');
+      chip.append(mark,name,detail);box.appendChild(chip);
+    });
+  }
+  function resetView(){xt.reset();xt.clearSelection();xt.write('\x1b[?25l');}
+  async function drain(){
+    if(draining)return;
+    draining=true;
+    try{
+      while(queue.length){
+        var batch=queue.splice(0),text='';
+        for(var event of batch){
+          if(event.type==='runs'){runsView(event.runs);continue;}
+          if(event.type==='output'){text+=event.text;continue;}
+          if(text){await writeTerm(text);text='';}
+          if(event.type==='clear')resetView();
+          else if(event.type==='ready'){connectionView(true,'● Bağlı');xt.scrollToBottom();}
+        }
+        if(text)await writeTerm(text);
+        scrollView();selectionView();
+      }
+    }catch(e){connectionView(false,'Günlük okunamadı');}
+    finally{draining=false;if(queue.length)drain();}
   }
   function connect(){
     var source=new EventSource('/api/akis?t='+TOKEN);
-    source.onopen=function(){terminalReady(false,'Eşitleniyor…');};
-    source.onerror=function(){connectionEpoch++;terminalReady(false,'Bağlantı kesildi');};
+    source.onopen=function(){connectionView(false,'Eşitleniyor…');};
+    source.onerror=function(){
+      connectionView(false,'Bağlantı kesildi');
+      if(source.readyState===2){source.close();setTimeout(connect,1500);}
+    };
     source.onmessage=function(e){
       var event;try{event=JSON.parse(e.data);}catch{return;}
-      var epoch=connectionEpoch;
-      renderQueue=renderQueue.then(async function(){
-        if(epoch!==connectionEpoch)return;
-        if(event.type==='snapshot'){
-          terminalReady(false,'Eşitleniyor…');
-          xt.reset();xt.clear();xt.clearSelection();
-          var block='';
-          for(var item of event.events){
-            if(epoch!==connectionEpoch)return;
-            if(item.type==='output'){block+=item.text;if(block.length>=65536){await writeTerm(block);block='';}}
-            else{if(block){await writeTerm(block);block='';}await applyEvent(item);}
-          }
-          if(block)await writeTerm(block);
-          if(epoch!==connectionEpoch)return;
-          stateView(event.state);terminalReady(true,'● Bağlı');xt.scrollToBottom();scrollView();
-        }else await applyEvent(event);
-      }).catch(function(){terminalReady(false,'Terminal verisi okunamadı');});
+      queue.push(event);drain();
     };
   }
-  terminalReady(false,'Bağlanıyor…');
-  xt.onData(function(data){
-    if(!ready||terminalState.status==='stopping')return;
-    if(terminalState.status!=='running'&&!/^[\r\n]+$/.test(data))return;
-    inputRevision++;
-    enqueue('/api/girdi',data,connectionEpoch).catch(function(e){toast(e.message);});
-  });
-  function sendSize(){
-    clearTimeout(resizeTimer);
-    resizeTimer=setTimeout(function(){enqueue('/api/boyut?c='+xt.cols+'&r='+xt.rows).catch(function(){});},70);
+  connectionView(false,'Bağlanıyor…');
+  function sendWidth(){
+    clearTimeout(widthTimer);
+    widthTimer=setTimeout(function(){post('/api/boyut?c='+xt.cols).catch(function(){});},120);
   }
-  xt.onResize(sendSize);
-  var zoomAnchor=null;
+  xt.onResize(sendWidth);
   function fitTerm(){
     if(fitFrame)return;
     fitFrame=requestAnimationFrame(function(){
@@ -1031,14 +967,13 @@ if(window.Terminal&&window.FitAddon){
         fa.fit();
         if(anchor&&!anchor.isDisposed)xt.scrollToLine(anchor.line);
         scrollView();
-      }catch(e){console.error('Terminal boyutu:',e);}
+      }catch(e){console.error('Günlük boyutu:',e);}
       finally{anchor?.dispose();}
     });
   }
   new ResizeObserver(fitTerm).observe($('xterm'));
-  try{fa.fit();}catch(e){console.error('İlk terminal boyutu:',e);}
-  clearTimeout(resizeTimer);
-  enqueue('/api/boyut?c='+xt.cols+'&r='+xt.rows).catch(function(){}).then(connect);
+  try{fa.fit();}catch(e){console.error('İlk günlük boyutu:',e);}
+  post('/api/boyut?c='+xt.cols).catch(function(){}).then(connect);
   if(document.fonts)document.fonts.ready.then(fitTerm);
   function changeFont(delta){
     var buffer=xt.buffer.active;
@@ -1066,110 +1001,27 @@ if(window.Terminal&&window.FitAddon){
     }
     xt.focus();
   }
-  var draft=$('terminal-draft'),draftInput=$('draft-input');
-  function discardDraft(){draftInput.value='';draft.hidden=true;}
-  function pasteText(text){
-    if(!text||!ready||terminalAction)return;
-    if(/[\r\n]/.test(text)){
-      draft.hidden=false;
-      draftInput.setRangeText(text,draftInput.selectionStart,draftInput.selectionEnd,'end');
-      draftInput.focus();
-    }else{xt.focus();xt.paste(text);}
+  function clearLog(){
+    if(!ready)return;
+    post('/api/temizle').then(function(r){if(!r.ok)throw Error();}).catch(function(){toast('Günlük temizlenemedi');});
+    xt.focus();
   }
-  draft.addEventListener('submit',function(e){
-    e.preventDefault();
-    if(!ready||terminalAction||terminalState.status!=='running'){toast('Önce kabuğu aç');return;}
-    var text=draftInput.value;
-    discardDraft();xt.focus();xt.paste(text);
-  });
-  draftInput.addEventListener('keydown',function(e){
-    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='l'){e.preventDefault();clearTerminal();}
-  });
-  async function paste(){
-    try{pasteText(await navigator.clipboard.readText());}catch{toast('Pano erişimi yok; Ctrl+V ile yapıştır');xt.focus();}
-  }
-  async function terminalCommand(url){
-    if(!ready||terminalAction)return;
-    terminalAction=true;inputRevision++;$('wipe').disabled=true;$('restart').disabled=true;
-    try{await enqueue(url,undefined,connectionEpoch);}catch(e){toast(e.message);}
-    finally{terminalAction=false;$('wipe').disabled=!ready;$('restart').disabled=!ready;xt.focus();}
-  }
-  function clearTerminal(){
-    var hadDraft=!draft.hidden;
-    if(hadDraft){discardDraft();xt.focus();}
-    if(terminalState.status!=='running'||!terminalState.clearable||!currentShellLine(xt.buffer.active,xt.cols)){
-      if(!hadDraft)toast('Temizlenecek açık kabuk girdisi yok');
-      return;
-    }
-    terminalCommand('/api/temizle');
-  }
-  function restartTerminal(){terminalCommand('/api/yeniden-baslat');}
-  $('wipe').onclick=clearTerminal;$('restart').onclick=restartTerminal;
-  $('demo').onclick=function(){enqueue('/api/ornek',undefined,connectionEpoch).catch(function(e){toast(e.message);});xt.focus();};
-  $('xterm').addEventListener('paste',function(e){
-    if(!e.clipboardData)return;
-    e.preventDefault();e.stopImmediatePropagation();pasteText(e.clipboardData.getData('text/plain'));
-  },true);
-  var clickStart=null,clickTimer=0;
-  $('xterm').addEventListener('pointerdown',function(e){
-    clearTimeout(clickTimer);
-    clickStart=e.button===0&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey?{x:e.clientX,y:e.clientY,drag:false}:null;
-  },true);
-  $('xterm').addEventListener('pointermove',function(e){
-    if(clickStart&&Math.hypot(e.clientX-clickStart.x,e.clientY-clickStart.y)>4)clickStart.drag=true;
-  },true);
-  $('xterm').addEventListener('pointercancel',function(){clickStart=null;},true);
-  $('xterm').addEventListener('click',function(e){
-    var start=clickStart;clickStart=null;
-    if(!start||start.drag||e.detail!==1||!ready||terminalState.status!=='running'||terminalAction)return;
-    if(xt.modes.mouseTrackingMode!=='none'||xt.buffer.active.type!=='normal')return;
-    var screen=$('xterm').querySelector('.xterm-screen');
-    if(!screen)return;
-    var rect=screen.getBoundingClientRect();
-    if(!rect.width||!rect.height||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>=rect.bottom)return;
-    var buffer=xt.buffer.active,revision=inputRevision,epoch=connectionEpoch;
-    var cursorPosition=[buffer.baseY,buffer.viewportY,buffer.cursorY,buffer.cursorX].join(':');
-    var row=buffer.viewportY+Math.floor((e.clientY-rect.top)*xt.rows/rect.height),
-      col=Math.round((e.clientX-rect.left)*xt.cols/rect.width);
-    var linkCol=Math.floor((e.clientX-rect.left)*xt.cols/rect.width)+1,linkRow=row+1;
-    if(terminalBufferLinks(buffer,xt.cols,linkRow).some(function(link){
-      var a=link.range.start,b=link.range.end;
-      return (linkRow>a.y||linkCol>=a.x)&&(linkRow<b.y||linkCol<=b.x);
-    }))return;
-    clickTimer=setTimeout(function(){
-      var live=xt.buffer.active;
-      if(!ready||epoch!==connectionEpoch||inputRevision!==revision||xt.hasSelection()||live.type!=='normal'||xt.modes.mouseTrackingMode!=='none')return;
-      if([live.baseY,live.viewportY,live.cursorY,live.cursorX].join(':')!==cursorPosition)return;
-      var steps=cursorMove(live,xt.cols,row,col);
-      if(!steps)return;
-      var key=xt.modes.applicationCursorKeysMode?'\x1bO':'\x1b[';
-      inputRevision++;
-      enqueue('/api/girdi',(key+(steps<0?'D':'C')).repeat(Math.min(1000,Math.abs(steps))),epoch).catch(function(error){toast(error.message);});
-      xt.focus();
-    },170);
-  },true);
+  $('wipe').onclick=clearLog;
   xt.attachCustomKeyEventHandler(function(e){
     if(e.type!=='keydown')return true;
     if(e.key==='Escape'&&xt.hasSelection()){xt.clearSelection();return false;}
-    if(terminalAction){e.preventDefault();return false;}
     if(!(e.ctrlKey||e.metaKey)||e.altKey)return true;
     var k=e.key.toLowerCase();
     if(k==='c'&&(xt.hasSelection()||e.shiftKey||e.metaKey)){e.preventDefault();copy();return false;}
-    if(k==='v'){
-      if(e.shiftKey){e.preventDefault();paste();}
-      return false;
-    }
     if(e.shiftKey&&k==='a'){e.preventDefault();xt.selectAll();return false;}
-    if(e.shiftKey&&k==='l'){e.preventDefault();clearTerminal();return false;}
+    if(e.shiftKey&&k==='l'){e.preventDefault();clearLog();return false;}
     return true;
   });
   var menu=$('term-menu');
   function hideMenu(){menu.hidden=true;}
   $('xterm').addEventListener('contextmenu',function(e){
     e.preventDefault();e.stopPropagation();menu.hidden=false;selectionView();
-    menu.querySelector('[data-term="paste"]').disabled=!ready;
     menu.querySelector('[data-term="clear"]').disabled=!ready;
-    menu.querySelector('[data-term="restart"]').disabled=!ready;
     menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-4))+'px';
     menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-4))+'px';
     var first=menu.querySelector('button:not(:disabled)');if(first)first.focus();
@@ -1177,7 +1029,7 @@ if(window.Terminal&&window.FitAddon){
   menu.addEventListener('click',function(e){
     var button=e.target.closest('[data-term]');if(!button)return;
     hideMenu();
-    var actions={copy:copy,paste:paste,all:function(){xt.selectAll();xt.focus();},tail:function(){xt.scrollToBottom();xt.focus();},clear:clearTerminal,restart:restartTerminal};
+    var actions={copy:copy,all:function(){xt.selectAll();xt.focus();},tail:function(){xt.scrollToBottom();xt.focus();},clear:clearLog};
     actions[button.dataset.term]();
   });
   menu.addEventListener('keydown',function(e){
@@ -1188,11 +1040,10 @@ if(window.Terminal&&window.FitAddon){
   });
   document.addEventListener('pointerdown',function(e){if(!menu.hidden&&!menu.contains(e.target))hideMenu();});
   window.addEventListener('resize',hideMenu);
-  xt.focus();
 }else{
-  $('xterm').textContent='Terminal bileşenleri kurulu değil. npm i -D node-pty@1.1.0 @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0';
-  $('connection').textContent='Terminal kullanılamıyor';
-  ['wipe','restart','demo','font-smaller','font-larger'].forEach(function(id){$(id).disabled=true;});
+  $('xterm').textContent='Günlük bileşenleri kurulu değil. npm i -D @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0';
+  $('connection').textContent='Günlük kullanılamıyor';
+  ['wipe','font-smaller','font-larger'].forEach(function(id){$(id).disabled=true;});
 }
 var prompts=[],picked='',promptRequest=null,promptVersion='';
 function loadPrompts(force){
